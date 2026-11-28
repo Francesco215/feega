@@ -10,6 +10,7 @@ import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboardin
 import { ViewKind, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
+import { coverEditor, revealEditor, type Swap } from './menu-swap';
 import { overlayPlan } from './overlay';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
@@ -114,7 +115,7 @@ const AUTO_PORT = 0;
 let route = Route.Home;
 let overlayOn = false;
 let menuOpen = false;
-let snapshotUrl: string | null = null;
+let swapping = false;
 let rendered = new Set<string>();
 let lastState: ShellState | null = null;
 let shownKey = '';
@@ -139,13 +140,68 @@ const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean)
 
 const tabChips = (tab: TabInfo, active: boolean, known: Set<string>) => [tabChip(tab, active, !known.has(tab.id)), ...tab.views.filter((view) => view.id !== ViewKind.Editor).map((view) => viewChip(tab, view, active, !known.has(`${tab.id}/${view.id}`)))];
 
-const toggleMenu = async (open: boolean) => {
-  snapshotUrl = open ? await bridge.snapshot() : null;
-  menuOpen = open;
-  syncOverlay();
+const PAINT_FRAMES = 2;
+
+const frames = (count: number) =>
+  new Promise<void>((resolve) => {
+    const tick = (left: number) => (left === 0 ? resolve() : requestAnimationFrame(() => tick(left - 1)));
+    tick(count);
+  });
+
+const unmountSnapshot = () => document.querySelector('.snapshot')?.remove();
+
+const mountSnapshot = async (url: string) => {
+  unmountSnapshot();
+  const image = el('img', { class: 'snapshot' }) as HTMLImageElement;
+  image.src = url;
+  document.body.append(image);
+  await image.decode().catch(() => undefined);
+  await frames(PAINT_FRAMES);
+};
+
+const swap: Swap = {
+  capture: () => bridge.snapshot().catch(() => null),
+  mount: mountSnapshot,
+  unmount: unmountSnapshot,
+  setEditorHidden: async (hidden) => {
+    overlayOn = hidden;
+    if (hidden) {
+      await frames(PAINT_FRAMES);
+    }
+    await bridge.overlay(hidden);
+    if (!hidden) {
+      await frames(PAINT_FRAMES);
+    }
+  }
+};
+
+const redraw = () => {
   if (lastState) {
     render(lastState);
   }
+};
+
+const openMenu = async () => {
+  await coverEditor(swap);
+  menuOpen = true;
+  swapping = false;
+  redraw();
+};
+
+const closeMenu = async () => {
+  menuOpen = false;
+  const revealed = revealEditor(swap);
+  redraw();
+  await revealed;
+  swapping = false;
+};
+
+const toggleMenu = async (open: boolean) => {
+  if (swapping) {
+    return;
+  }
+  swapping = true;
+  await (open ? openMenu() : closeMenu());
 };
 
 const goHome = () => {
@@ -163,11 +219,14 @@ const showRoute = (next: Route) => {
 };
 
 const syncOverlay = () => {
-  const wanted = overlayPlan({ menuOpen, settings: route === Route.Settings, onboarding: lastState?.onboarded === false }).hideEditor;
-  if (wanted !== overlayOn) {
-    overlayOn = wanted;
-    void bridge.overlay(wanted);
+  if (swapping) {
+    return;
   }
+  const wanted = overlayPlan({ menuOpen, settings: route === Route.Settings, onboarding: lastState?.onboarded === false }).hideEditor;
+  if (wanted === overlayOn) {
+    return;
+  }
+  void swap.setEditorHidden(wanted).then(() => menuOpen || unmountSnapshot());
 };
 
 const accountChip = (state: ShellState) => {
@@ -327,12 +386,6 @@ const renderBar = (state: ShellState) => {
   const add = el('button', { class: 'add', html: PLUS, title: 'new project or open folder', on: run(() => bridge.activate(null)) });
   bar.replaceChildren(home, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
   document.querySelector('.menu')?.remove();
-  document.querySelector('.snapshot')?.remove();
-  if (menuOpen && snapshotUrl) {
-    const image = el('img', { class: 'snapshot' }) as HTMLImageElement;
-    image.src = snapshotUrl;
-    document.body.append(image);
-  }
   if (menuOpen) {
     document.body.append(accountMenu(state));
   }
