@@ -363,7 +363,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return out;
     }
     const note = out.skipped.length ? `Not written: ${out.skipped.join(', ')}` : undefined;
-    return writtenAll([out.change], '', note);
+    return writtenAll([out.change, ...out.others], "", note);
   }
 
   async function goWritten(rawAt: string, ask: GoAsk): Promise<Written> {

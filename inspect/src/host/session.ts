@@ -597,7 +597,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
-    await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change]), by: author });
+    await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
 

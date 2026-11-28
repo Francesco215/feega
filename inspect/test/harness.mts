@@ -191,7 +191,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const { ask, gate } = m as unknown as { ask: ApplyAsk; gate?: Gate };
       const plan = await edits.propsPlan(ask);
       if (gate !== Gate.Apply && plan.ok && plan.cautions.length) {
-        await reply({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change]) });
+        await reply({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]) });
       } else {
         const out = await edits.applyProps(ask);
         saves.push(out);
