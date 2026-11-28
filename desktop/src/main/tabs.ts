@@ -12,6 +12,8 @@ export const CHROME_HEIGHT = 44;
 const MAX_LOG_LINES = 200;
 const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
 const OPAQUE_BACKGROUND = '#121212';
+const PAINT_TIMEOUT_MS = 250;
+const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const NO_APP = 'no web app (package.json) found in this folder';
 
 type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; pick: ((app: string | null) => void) | null };
@@ -31,6 +33,15 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       tab.view.setVisible(!overlay && id === active && tab.info.status === TabStatus.Ready);
       tab.view.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
     }
+  };
+
+  const painted = async (id: string | null) => {
+    const contents = id ? tabs.get(id)?.view.webContents : undefined;
+    if (!contents) {
+      return;
+    }
+    const twoFrames = contents.executeJavaScript(AFTER_TWO_FRAMES).catch(() => undefined);
+    await Promise.race([twoFrames, new Promise((resolve) => setTimeout(resolve, PAINT_TIMEOUT_MS))]);
   };
 
   const patch = (id: string, change: Partial<TabInfo>) => {
@@ -170,9 +181,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       const image = await tab.view.webContents.capturePage();
       return image.toDataURL();
     },
-    overlay: (open: boolean) => {
+    overlay: async (open: boolean) => {
       overlay = open;
       layout();
+      if (!open) {
+        await painted(active);
+      }
     },
     closeAll: () => {
       quitting = true;
