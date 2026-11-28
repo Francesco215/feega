@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { basename, join, resolve } from 'node:path';
@@ -15,6 +15,7 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
+import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
@@ -27,6 +28,7 @@ import { catalogAt, nodePorts, projectCreator, type NewProjectAsk } from './proj
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
+const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
@@ -105,7 +107,21 @@ app.whenReady().then(() => {
     editor: editor.get()
   });
 
-  const publish = () => window.webContents.send(Channel.State, state());
+  const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
+  menuView.setBackgroundColor(TRANSPARENT);
+  window.contentView.addChildView(menuView);
+  const accountMenu = menuLayer(
+    { setVisible: (visible) => menuView.setVisible(visible), setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
+    { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
+  );
+  window.on('resize', () => accountMenu.resize());
+
+  const publish = () => {
+    window.webContents.send(Channel.State, state());
+    if (accountMenu.state() === MenuState.Open) {
+      menuView.webContents.send(Channel.State, state());
+    }
+  };
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
@@ -256,7 +272,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CheckNode, checkRuntime);
   ipcMain.handle(Channel.OpenLink, (_event, link: Link) => shell.openExternal(LINKS[link]));
   ipcMain.handle(Channel.Overlay, (_event, open: boolean) => tabs.overlay(open));
-  ipcMain.handle(Channel.Snapshot, () => tabs.snapshot());
+  ipcMain.handle(Channel.Menu, (_event, next: MenuState) => {
+    accountMenu.show(next);
+    publish();
+  });
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());
@@ -265,6 +284,7 @@ app.whenReady().then(() => {
   updates.start();
 
   void window.loadFile(join(__dirname, 'renderer', 'index.html'));
+  void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
   deliverLink = (url) => {
     if (acceptDeepLink(url)) {

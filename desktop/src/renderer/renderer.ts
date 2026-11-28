@@ -10,8 +10,8 @@ import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboardin
 import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
-import { coverEditor, revealEditor, type Swap } from './menu-swap';
-import { overlayPlan } from './overlay';
+import { editorHidden } from './overlay';
+import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
 type Bridge = {
@@ -32,7 +32,8 @@ type Bridge = {
   setPreferences: (change: Partial<ShellState['preferences']>) => Promise<void>;
   openLink: (link: Link) => Promise<void>;
   overlay: (open: boolean) => Promise<void>;
-  snapshot: () => Promise<string | null>;
+  menu: (state: MenuState) => Promise<void>;
+  openSettings: () => void;
   checkUpdates: () => Promise<void>;
   installUpdate: () => Promise<void>;
   quit: () => Promise<void>;
@@ -114,8 +115,6 @@ const AUTO_PORT = 0;
 
 let route = Route.Home;
 let overlayOn = false;
-let menuOpen = false;
-let swapping = false;
 let rendered = new Set<string>();
 let lastState: ShellState | null = null;
 let shownKey = '';
@@ -140,70 +139,6 @@ const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean)
 
 const tabChips = (tab: TabInfo, active: boolean, known: Set<string>) => [tabChip(tab, active, !known.has(tab.id)), ...tab.views.filter((view) => view.id !== ViewKind.Editor).map((view) => viewChip(tab, view, active, !known.has(`${tab.id}/${view.id}`)))];
 
-const PAINT_FRAMES = 2;
-
-const frames = (count: number) =>
-  new Promise<void>((resolve) => {
-    const tick = (left: number) => (left === 0 ? resolve() : requestAnimationFrame(() => tick(left - 1)));
-    tick(count);
-  });
-
-const unmountSnapshot = () => document.querySelector('.snapshot')?.remove();
-
-const mountSnapshot = async (url: string) => {
-  unmountSnapshot();
-  const image = el('img', { class: 'snapshot' }) as HTMLImageElement;
-  image.src = url;
-  document.body.append(image);
-  await image.decode().catch(() => undefined);
-  await frames(PAINT_FRAMES);
-};
-
-const swap: Swap = {
-  capture: () => bridge.snapshot().catch(() => null),
-  mount: mountSnapshot,
-  unmount: unmountSnapshot,
-  setEditorHidden: async (hidden) => {
-    overlayOn = hidden;
-    if (hidden) {
-      await frames(PAINT_FRAMES);
-    }
-    await bridge.overlay(hidden);
-    if (!hidden) {
-      await frames(PAINT_FRAMES);
-    }
-  }
-};
-
-const redraw = () => {
-  if (lastState) {
-    render(lastState);
-  }
-};
-
-const openMenu = async () => {
-  await coverEditor(swap);
-  menuOpen = true;
-  swapping = false;
-  redraw();
-};
-
-const closeMenu = async () => {
-  menuOpen = false;
-  const revealed = revealEditor(swap);
-  redraw();
-  await revealed;
-  swapping = false;
-};
-
-const toggleMenu = async (open: boolean) => {
-  if (swapping) {
-    return;
-  }
-  swapping = true;
-  await (open ? openMenu() : closeMenu());
-};
-
 const goHome = () => {
   showRoute(Route.Home);
   void bridge.activate(null);
@@ -211,7 +146,6 @@ const goHome = () => {
 
 const showRoute = (next: Route) => {
   route = next;
-  menuOpen = false;
   syncOverlay();
   if (lastState) {
     render(lastState);
@@ -219,20 +153,18 @@ const showRoute = (next: Route) => {
 };
 
 const syncOverlay = () => {
-  if (swapping) {
-    return;
-  }
-  const wanted = overlayPlan({ menuOpen, settings: route === Route.Settings, onboarding: lastState?.onboarded === false }).hideEditor;
+  const wanted = editorHidden({ settings: route === Route.Settings, onboarding: lastState?.onboarded === false });
   if (wanted === overlayOn) {
     return;
   }
-  void swap.setEditorHidden(wanted).then(() => menuOpen || unmountSnapshot());
+  overlayOn = wanted;
+  void bridge.overlay(wanted);
 };
 
 const accountChip = (state: ShellState) => {
   const label = state.email ?? 'guest';
   const avatar = el('span', { class: `avatar${state.email ? '' : ' guest'}`, text: label[0] });
-  return el('button', { class: 'chip', on: () => toggleMenu(!menuOpen) }, avatar, el('span', { text: label }));
+  return el('button', { class: 'chip', on: run(() => bridge.menu(MenuState.Open)) }, avatar, el('span', { text: label }));
 };
 
 const menuRow = (label: string, on: () => void, hint = '') => el('button', { class: 'row', on }, el('span', { text: label }), el('span', { class: 'hint', text: hint }));
@@ -297,7 +229,7 @@ const accountMenu = (state: ShellState) => {
   const rows = [
     who,
     account,
-    menuRow('settings', () => showRoute(Route.Settings), shortcuts().settings),
+    menuRow('settings', () => bridge.openSettings(), shortcuts().settings),
     menuRow('check for updates', run(() => bridge.checkUpdates()), updateHint(state)),
     menuRow('docs', run(() => bridge.openLink(Link.Docs)), '↗'),
     menuRow('community', run(() => bridge.openLink(Link.Community)), '↗'),
@@ -385,10 +317,6 @@ const renderBar = (state: ShellState) => {
   const home = el('button', { class: `home${state.active === null ? ' on' : ''}`, html: mark(), title: 'projects', on: goHome });
   const add = el('button', { class: 'add', html: PLUS, title: 'new project or open folder', on: run(() => bridge.activate(null)) });
   bar.replaceChildren(home, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
-  document.querySelector('.menu')?.remove();
-  if (menuOpen) {
-    document.body.append(accountMenu(state));
-  }
   renderNotice(state.update);
 };
 
@@ -665,20 +593,10 @@ function render(state: ShellState) {
   renderMain(state);
 }
 
-document.addEventListener('click', (event) => {
-  if (menuOpen && !(event.target as HTMLElement).closest('.menu, .chip')) {
-    toggleMenu(false);
-  }
-});
-
-document.addEventListener('keydown', (event) => {
+const shellKeys = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
     if (lastState?.onboarded === false) {
       skipOnboarding(onboardingDeps);
-      return;
-    }
-    if (menuOpen) {
-      toggleMenu(false);
       return;
     }
     if (route === Route.Settings) {
@@ -689,8 +607,44 @@ document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key === ',') {
     showRoute(Route.Settings);
   }
-});
+};
 
-bridge.onSettings(() => showRoute(Route.Settings));
-bridge.onState(render);
-void bridge.state().then(render);
+const nextPaint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+const closeMenu = async () => {
+  document.body.replaceChildren();
+  await nextPaint();
+  await bridge.menu(MenuState.Closed);
+};
+
+const dismisses = (target: HTMLElement) => !target.closest('.menu') || target.closest('button') !== null;
+
+const renderMenu = (state: ShellState) => document.body.replaceChildren(accountMenu(state));
+
+const startMenuLayer = () => {
+  document.documentElement.classList.add('menu-layer');
+  document.addEventListener('click', (event) => {
+    if (dismisses(event.target as HTMLElement)) {
+      void closeMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      void closeMenu();
+    }
+  });
+  bridge.onState(renderMenu);
+};
+
+const startShell = () => {
+  document.addEventListener('keydown', shellKeys);
+  bridge.onSettings(() => showRoute(Route.Settings));
+  bridge.onState(render);
+  void bridge.state().then(render);
+};
+
+if (location.hash === `#${MENU_HASH}`) {
+  startMenuLayer();
+} else {
+  startShell();
+}
