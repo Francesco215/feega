@@ -72,8 +72,10 @@ const tabOf = (kind: ViewKind, name: string, active: ViewKind): ViewTab => ({ id
 
 const IN_EDITOR_TAB: ViewKind[] = [ViewKind.Editor, ViewKind.Focus];
 
+export const inEditorTab = (kind: ViewKind): boolean => IN_EDITOR_TAB.includes(kind);
+
 export function tabsOf(open: OpenViews, active: ViewKind): ViewTab[] {
-  const editor = { ...tabOf(ViewKind.Editor, '', active), active: IN_EDITOR_TAB.includes(active) };
+  const editor = { ...tabOf(ViewKind.Editor, '', active), active: inEditorTab(active) };
   const tabs = [editor];
   if (open.pages) {
     tabs.push(tabOf(ViewKind.PagesCanvas, '', active));
