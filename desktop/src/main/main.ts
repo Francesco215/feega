@@ -256,6 +256,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CheckNode, checkRuntime);
   ipcMain.handle(Channel.OpenLink, (_event, link: Link) => shell.openExternal(LINKS[link]));
   ipcMain.handle(Channel.Overlay, (_event, open: boolean) => tabs.overlay(open));
+  ipcMain.handle(Channel.Snapshot, () => tabs.snapshot());
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());

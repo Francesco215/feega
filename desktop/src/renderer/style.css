@@ -1357,3 +1357,14 @@ pre {
 .update-notice.quiet .body {
   display: none;
 }
+
+.snapshot {
+  position: fixed;
+  top: 44px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  width: 100%;
+  height: calc(100% - 44px);
+}
