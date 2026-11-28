@@ -43,6 +43,12 @@ export const propsFor = (row: ComponentRow, chosen: string | undefined, edits: R
   ...edits
 });
 
+export function focusValues(seed: Record<string, unknown>, row: ComponentRow, chosen: string | undefined, edits: Record<string, unknown>, controls: Controls): Record<string, unknown> {
+  const untouched = chosen === undefined && Object.keys(edits).length === 0;
+
+  return untouched ? seed : { ...seed, ...propsFor(row, chosen, edits, controls) };
+}
+
 export const presetsOf = (row: ComponentRow, chosen: string | undefined, controls: Controls): EdgeExample[] => edgePresets(controls, codeProps(row, chosen));
 
 export function displayOf(value: unknown): string {

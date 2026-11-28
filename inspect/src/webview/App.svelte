@@ -72,7 +72,7 @@
   import { ExampleProps } from './component-props.svelte';
   import ComponentsList from './ComponentsList.svelte';
   import type { FilesChange } from './files-change';
-  import { componentFocus, keyOfFocus } from './components';
+  import { componentFocus, keyOfComponent, keyOfFocus } from './components';
   import type { ComponentRow } from '../host/component-list';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
@@ -400,6 +400,8 @@
     mounted: (status) => {
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
       untrack(() => focus && (componentProps.controls[keyOfFocus(focus)] = status.controls));
+      mountSeed = status.props;
+      untrack(showChosenProps);
       sendProps();
       askUsageProps();
     },
@@ -767,7 +769,17 @@
   let sectionsClosed = $state<string[]>([]);
   const toggleSection = (key: string) => ((sectionsClosed = toggled(sectionsClosed, key)), savePrefs());
 
-  const componentProps = new ExampleProps(() => savePrefs());
+  let mountSeed: Record<string, unknown> = {};
+
+  function showChosenProps() {
+    const row = focus && projectComponents.find((candidate) => keyOfComponent(candidate) === keyOfFocus(focus!));
+    if (row && mount) {
+      mount = { ...mount, values: componentProps.focusValuesOf(row, mountSeed) };
+      sendProps();
+    }
+  }
+
+  const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
     toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders } });
