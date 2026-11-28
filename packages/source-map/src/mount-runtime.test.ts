@@ -124,6 +124,23 @@ describe('startMount', () => {
     expect(win.document.getElementById('feega-focus-canvas')!.textContent).not.toContain('padding:16px');
   });
 
+  it('un componente a livello di blocco riempie la larghezza del viewport', async () => {
+    const { start, win, wait } = setup({ draw: (el) => (el.innerHTML = '<header>menu</header>') });
+    start();
+    await wait(50);
+
+    expect(win.document.getElementById('root')!.hasAttribute('data-feega-fill')).toBe(true);
+    expect(win.document.getElementById('feega-focus-canvas')!.textContent).toContain('[data-feega-fill]{flex:1 1 100%');
+  });
+
+  it('un componente inline resta della sua misura', async () => {
+    const { start, win, wait } = setup({ draw: (el) => (el.innerHTML = '<span>ok</span>') });
+    start();
+    await wait(50);
+
+    expect(win.document.getElementById('root')!.hasAttribute('data-feega-fill')).toBe(false);
+  });
+
   it('ignores a page error once the component is on screen', async () => {
     const { start, win, posted, wait } = setup({ draw: (el) => (el.innerHTML = '<b>hi</b>') });
     start();
