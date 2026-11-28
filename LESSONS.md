@@ -1429,3 +1429,7 @@ non solo con la build.
 ## Components variants do nothing in the open component
 
 **Signal:** clicking Long text or Empty in the Components list leaves the preview on the seeded `title` and `Text`. **Move:** with the canvas unreleased, the open component is the only preview and it renders `mount.values`, not `ExampleProps.propsOf`; every choice or edit must flow through `focusValues` into `mount` (`showChosenProps` in `inspect/src/webview/App.svelte`).
+
+## Inspect e2e shows old bridge code
+
+**Signal:** a fix in `packages/source-map/src` has no effect in an e2e run; the app's `node_modules/.feega-inspect/*.js` lacks it. **Move:** that folder is rewritten on every `startDev`, so a copy of the app shared by name with another agent gets clobbered by the other worktree's launcher; use a uniquely named copy and kill the dev servers a failed run left behind.

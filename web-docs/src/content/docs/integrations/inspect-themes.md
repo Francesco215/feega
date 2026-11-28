@@ -5,9 +5,9 @@ sidebar:
   order: 5
 ---
 
-Feega Inspect reads the themes your project really supports, lists them in the toolbar next to
-the device size and writes each edit to the theme you are looking at. A project with no theme
-shows no theme control.
+Feega Inspect reads the themes your project really supports and writes each edit to the theme you
+are looking at. The toolbar next to the device size has a sun and a moon button for Light and
+Dark; any other theme the project defines sits in the small menu beside them.
 
 ## Where the themes come from
 
@@ -29,14 +29,15 @@ When two sources name the same theme the framework wins over the stylesheet.
 
 ## Switch the preview
 
-Choose a theme from the **Theme** menu in the toolbar. The preview shows it at once and keeps it
-across reloads and hot updates.
+Click **Light theme** (sun) or **Dark theme** (moon) in the toolbar. The preview shows it at once,
+on the page and on a component opened from the Components tab, and keeps it across reloads and
+hot updates. Other themes are in the menu beside the buttons.
 
-- A class or attribute theme is set on the page's `<html>` element. **Default** puts back what the
-  page had.
-- A theme from the system setting is emulated: Feega Inspect makes the page see
-  `prefers-color-scheme` as the theme you chose, in its CSS and in `matchMedia`, without touching
-  your operating system.
+- Dark applies every way the project themes itself: its dark class or attribute is set on the
+  `<html>` element, and `prefers-color-scheme` is emulated at the same time.
+- Light removes them and emulates `prefers-color-scheme: light`.
+- `prefers-color-scheme` is emulated in the page's CSS and in `matchMedia`, without touching your
+  operating system.
 
 ## Edits go to the theme
 

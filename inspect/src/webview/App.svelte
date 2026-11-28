@@ -21,9 +21,9 @@
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
   import BreakpointBar from './BreakpointBar.svelte';
-  import ThemeBar from './ThemeBar.svelte';
+  import SchemeToggle from './SchemeToggle.svelte';
   import { DEFAULT as DEFAULT_THEME_ENTRY, DEFAULT_THEME, type Theme } from '@feega/live-edit/themes';
-  import { activeApply, stillThere, themeBadge, writtenTheme } from './theme-pick';
+  import { stillThere, themeBadge, writtenTheme } from './theme-pick';
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
@@ -55,7 +55,7 @@
   import { readAskOf, withUsage, type Mounted } from './usage-values';
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, schemeApplyOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { hasSourceInfo } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
@@ -715,8 +715,7 @@
 
   function showTheme() {
     const plain = $state.snapshot(themes);
-    const emulating = viewing === View.Focus && userScheme !== null;
-    bridge.theme(plain.map((t) => t.apply), emulating ? schemeApplyOf(plain, themeName, userScheme!) : activeApply(plain, themeName));
+    bridge.theme(allWaysOf(plain), userScheme === null ? appliesOf(plain, themeName) : schemeAppliesOf(plain, userScheme));
     bridge.canvas(userScheme, transparentCanvas);
   }
 
@@ -725,7 +724,8 @@
   let transparentCanvas = $state(false);
   let zoomNow = $state(REAL_SIZE);
   const darkThemeName = $derived(themeOfScheme(themes, Scheme.Dark));
-  const shownScheme = $derived(userScheme ?? (darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
+  const extraChosen = $derived(extraThemesOf(themes).some((theme) => theme.name === themeName));
+  const shownScheme = $derived(userScheme ?? (extraChosen ? null : darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
 
   function switchScheme(next: Scheme) {
     userScheme = next;
@@ -749,6 +749,11 @@
       return;
     }
     bridge.scroll(e.deltaX / fit.scale, e.deltaY / fit.scale);
+  }
+
+  function chooseExtra(name: string) {
+    userScheme = null;
+    chooseTheme(name);
   }
 
   function chooseTheme(name: string) {
@@ -1426,7 +1431,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    userScheme = null;
     pageDark = false;
     transparentCanvas = false;
     bridge.useFocus(true);
@@ -1445,7 +1449,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    userScheme = null;
     pageDark = false;
     transparentCanvas = false;
     viewing = View.Page;
@@ -1789,7 +1792,7 @@
       </form>
       <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
       {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
-      {#if themes.length > 1}<ThemeBar {themes} choice={themeName} onchoose={chooseTheme} />{/if}
+      <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
       {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
       <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: new URL(route, url).toString() })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
@@ -1892,7 +1895,7 @@
         <ModeSwitch {mode} onmode={setMode} />
         <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={14} /></button>
         <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={14} /></button>
-        {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} scheme={shownScheme} onscheme={switchScheme} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
+        {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
       </div>
 
       {#if docked}<DockTab edge={docked.edge} box={tabBox(docked, area)} onrestore={undock} />{/if}

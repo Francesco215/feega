@@ -92,6 +92,31 @@ describe('a theme applied to the page', () => {
   });
 });
 
+describe('a theme with several ways to apply', () => {
+  it('puts the class on the root and emulates the scheme together', () => {
+    const { doc, win } = page();
+    applyTheme(doc, { themes: ALL, active: DARK_MEDIA, also: [DARK_CLASS] });
+    expect(doc.documentElement.classList.contains('dark')).toBe(true);
+    expect(win.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
+  });
+
+  it('restores both on default', () => {
+    const { doc, win } = page();
+    applyTheme(doc, { themes: ALL, active: DARK_MEDIA, also: [DARK_CLASS] });
+    applyTheme(doc, { themes: ALL, active: null });
+    expect(doc.documentElement.classList.contains('dark')).toBe(false);
+    expect(win.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
+  });
+
+  it('puts the class back when the app removes it', async () => {
+    const { doc } = page();
+    applyTheme(doc, { themes: ALL, active: DARK_MEDIA, also: [DARK_CLASS] });
+    doc.documentElement.classList.remove('dark');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(doc.documentElement.classList.contains('dark')).toBe(true);
+  });
+});
+
 describe('a media theme emulated on the page', () => {
   it('turns the dark queries on and the light ones off', () => {
     const { doc } = page();

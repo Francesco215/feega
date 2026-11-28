@@ -93,7 +93,7 @@ describe('shell tabs', () => {
 
 describe('barControlsOf', () => {
   it('puts zoom, scheme and the transparent canvas on the bottom bar of a focus view', () => {
-    expect(barControlsOf(ViewKind.Focus)).toEqual([FocusControl.Zoom, FocusControl.Scheme, FocusControl.Transparent]);
+    expect(barControlsOf(ViewKind.Focus)).toEqual([FocusControl.Zoom, FocusControl.Transparent]);
   });
 
   it.each([ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas])('adds nothing to the bottom bar of %s', (kind) => {

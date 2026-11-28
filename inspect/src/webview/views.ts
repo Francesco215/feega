@@ -30,7 +30,6 @@ export enum Presentation {
 
 export enum FocusControl {
   Zoom = 'zoom',
-  Scheme = 'scheme',
   Transparent = 'transparent'
 }
 
@@ -40,7 +39,7 @@ export const VIEWS: Record<ViewKind, ViewSpec> = {
   [ViewKind.Editor]: { title: () => 'Page', icon: ViewIcon.House, closable: false, controls: [], chrome: Chrome.Full },
   [ViewKind.PagesCanvas]: { title: () => 'Pages canvas', icon: ViewIcon.Grid, closable: true, controls: [], chrome: Chrome.Bare },
   [ViewKind.ComponentsCanvas]: { title: () => 'Components canvas', icon: ViewIcon.Boxes, closable: true, controls: [], chrome: Chrome.Bare },
-  [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Scheme, FocusControl.Transparent], chrome: Chrome.Full }
+  [ViewKind.Focus]: { title: (name) => name, icon: ViewIcon.Component, closable: true, controls: [FocusControl.Zoom, FocusControl.Transparent], chrome: Chrome.Full }
 };
 
 const PRESENTATION: Record<HostKind, Presentation> = {

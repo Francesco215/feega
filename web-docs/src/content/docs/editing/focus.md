@@ -7,7 +7,7 @@ sidebar:
 
 Select an element inside a component and press `F`, or use the focus action on its row in Layers. The component opens in the same tab, in place of the page.
 
-While a component is focused, its zoom, light and dark and transparent canvas controls sit in the floating bar at the bottom, next to Design, Navigate, undo and redo.
+While a component is focused, its zoom and transparent canvas controls sit in the floating bar at the bottom, next to Design, Navigate, undo and redo.
 
 ## Real component: React, Vue, Svelte, Next.js, Nuxt and Astro
 
@@ -50,7 +50,7 @@ If the component cannot render alone, for example because its provider lives ins
 
 The component sits on one of two neutral greys: a dark grey when the background behind the instance on your page is dark, a light grey otherwise, so white text on a dark site stays readable. The checkerboard button in the bottom bar switches to a transparent checkerboard instead.
 
-The sun or moon button is always in the bottom bar. It starts in the scheme of the page behind the component and also switches the canvas between the two greys. With a dark theme in the project it switches to that theme and back, through the same theme preview as the toolbar. Without one it emulates `prefers-color-scheme: dark` in the tab, and the canvas follows the scheme.
+The sun and moon buttons in the toolbar switch the component between light and dark, the same as for the page, and the canvas follows between the two greys. A dark class or attribute of your project is set on the component, and `prefers-color-scheme` is emulated in the tab.
 
 The component opens at its real size, centered. Use Fit, minus, plus and the percentage (it resets to 100%) in the bottom bar, or Cmd or Ctrl with the mouse wheel, or pinch on a trackpad. Variants show at the same zoom.
 
