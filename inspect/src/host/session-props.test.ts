@@ -42,22 +42,22 @@ const read: ReadAsk = { component: 'src/Card.svelte', usage: 'src/Page.svelte:5:
 const ask: ApplyAsk = { component: 'src/Card.tsx', usage: 'src/Home.tsx:4:3', set: { title: 'New' }, remove: [] };
 
 describe('apply props in the session', () => {
-  it('holds an edit that would replace an expression and shows the diff', async () => {
+  it('refuses an edit that would replace an expression and tells why', async () => {
     const { sent, deliver, text } = setup();
 
     await deliver({ kind: ToHost.ApplyProps, ask });
 
     expect(text()).toBe(HOME);
-    expect(sent.find((m) => m.kind === ToView.PropsPreview)).toMatchObject({ reason: expect.stringContaining('title'), files: [{ path: 'src/Home.tsx' }] });
+    expect(sent.find((m) => m.kind === ToView.Edited)).toMatchObject({ ok: false, reason: expect.stringContaining('post.title') });
+    expect(sent.some((m) => m.kind === ToView.PropsPreview)).toBe(false);
   });
 
-  it('writes what the diff showed once approved', async () => {
-    const { sent, deliver, text } = setup();
+  it('refuses even when the approval gate is open', async () => {
+    const { deliver, text } = setup();
 
     await deliver({ kind: ToHost.ApplyProps, ask, gate: Gate.Apply });
 
-    expect(text()).toContain('title="New"');
-    expect(sent.some((m) => m.kind === ToView.Edited && m.ok)).toBe(true);
+    expect(text()).toBe(HOME);
   });
 
   it('writes without asking when the usage holds a literal', async () => {
@@ -66,15 +66,6 @@ describe('apply props in the session', () => {
     await deliver({ kind: ToHost.ApplyProps, ask: { ...ask, set: { size: 3 } } });
 
     expect(text()).toContain('size={3}');
-    expect(sent.some((m) => m.kind === ToView.PropsPreview)).toBe(false);
-  });
-
-  it('does not ask when previews are off', async () => {
-    const { sent, deliver, text } = setup({ [SettingKey.PreviewUnknown]: false });
-
-    await deliver({ kind: ToHost.ApplyProps, ask });
-
-    expect(text()).toContain('title="New"');
     expect(sent.some((m) => m.kind === ToView.PropsPreview)).toBe(false);
   });
 });

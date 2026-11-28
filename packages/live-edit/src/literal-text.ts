@@ -65,7 +65,7 @@ function escapedLiteral(value: string, quote: string): string {
   return quote === '`' ? safe.replace(/\$\{/g, '\\${') : safe;
 }
 
-const literalChange = (literal: StringLiteral, value: string): FileChange => ({
+export const literalChange = (literal: StringLiteral, value: string): FileChange => ({
   path: literal.path,
   before: literal.text,
   after: literal.text.slice(0, literal.start) + escapedLiteral(value, literal.quote) + literal.text.slice(literal.end)
