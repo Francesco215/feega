@@ -23,10 +23,12 @@ const NONE = undefined;
 
 const longText = FILLER.repeat(Math.ceil(EDGE_LONG_TEXT_LENGTH / FILLER.length)).slice(0, EDGE_LONG_TEXT_LENGTH);
 
-const EMPTY: Record<string, unknown> = { text: '', array: [] };
+const TEXT_KINDS = new Set(['text', 'children']);
+
+const EMPTY: Record<string, unknown> = { text: '', children: '', array: [] };
 
 const RULES: Record<EdgePreset, Rule> = {
-  [EdgePreset.LongText]: { label: 'Long text', valueOf: (c) => (c.kind === 'text' ? longText : NONE) },
+  [EdgePreset.LongText]: { label: 'Long text', valueOf: (c) => (TEXT_KINDS.has(c.kind) ? longText : NONE) },
   [EdgePreset.Empty]: { label: 'Empty', valueOf: (c) => EMPTY[c.kind] },
   [EdgePreset.MissingImage]: { label: 'Missing image', valueOf: (c) => (c.kind === 'text' && IMAGE_NAME.test(c.name) ? MISSING_IMAGE_URL : NONE) },
   [EdgePreset.ExtremeNumbers]: { label: 'Extreme numbers', valueOf: (c, nth) => (c.kind === 'number' ? EXTREME_NUMBERS[nth % EXTREME_NUMBERS.length] : NONE) }

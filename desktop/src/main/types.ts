@@ -64,6 +64,7 @@ export enum Channel {
   SetPreferences = 'set-preferences',
   OpenLink = 'open-link',
   Overlay = 'overlay',
+  Snapshot = 'snapshot',
   ShowSettings = 'show-settings',
   OpenSettings = 'open-settings',
   SetEditorSetting = 'set-editor-setting',

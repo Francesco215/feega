@@ -1425,3 +1425,7 @@ non solo con la build.
 ## Design mode follows links after a text edit that never ended
 
 **Signal:** in Design mode a click navigates the preview instead of selecting, and reload does not help. **Move:** the click overlay is hidden while `editing` is true; every way a text edit can end without a change (Escape, a double click on an element with no source) must reply `TEXT_CANCEL`, or the overlay stays gone and clicks reach the page (`editText` in `packages/source-map/src/bridge.js`).
+
+## Components variants do nothing in the open component
+
+**Signal:** clicking Long text or Empty in the Components list leaves the preview on the seeded `title` and `Text`. **Move:** with the canvas unreleased, the open component is the only preview and it renders `mount.values`, not `ExampleProps.propsOf`; every choice or edit must flow through `focusValues` into `mount` (`showChosenProps` in `inspect/src/webview/App.svelte`).

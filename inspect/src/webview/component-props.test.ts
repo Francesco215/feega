@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentRow } from '../host/component-list';
 import { Badge, type Controls } from './canvas-card';
-import { FieldKind, badgeOf, bestExample, displayOf, fieldsOf, loadedFrom, parseField, propsFor, savedOf, withEdit } from './component-props';
+import { FieldKind, badgeOf, bestExample, displayOf, fieldsOf, focusValues, loadedFrom, parseField, propsFor, savedOf, withEdit } from './component-props';
 import { EdgePreset } from './edge-presets';
 
 const example = (line: number, props: Record<string, unknown>, unresolved: string[] = []) => ({ id: `src/p.svelte:${line}`, file: 'src/p.svelte', line, props, unresolved }) as ComponentRow['examples'][number];
@@ -181,5 +181,33 @@ describe('edge presets', () => {
   it('badge as edge until edited', () => {
     expect(badgeOf(rows, EdgePreset.Empty, {}, { title: '' })).toBe(Badge.Edge);
     expect(badgeOf(rows, EdgePreset.Empty, { n: 1 }, { title: '' })).toBe(Badge.Edited);
+  });
+});
+
+describe('focusValues', () => {
+  const calloutControls: Controls = [
+    { name: 'title', kind: 'text', required: false },
+    { name: 'children', kind: 'children', required: true }
+  ];
+  const seed = { title: 'title', children: { $text: 'Text' } };
+  const unused = row([]);
+
+  it('keeps the mounted values when nothing is chosen or edited', () => {
+    expect(focusValues(seed, unused, undefined, {}, calloutControls)).toEqual(seed);
+  });
+
+  it('shows the long text variant in the title and in the children', () => {
+    const values = focusValues(seed, unused, EdgePreset.LongText, {}, calloutControls);
+
+    expect((values.title as string).length).toBeGreaterThan(seed.title.length);
+    expect((values.children as string).length).toBeGreaterThan(seed.title.length);
+  });
+
+  it('shows the empty variant with no title and no children text', () => {
+    expect(focusValues(seed, unused, EdgePreset.Empty, {}, calloutControls)).toEqual({ title: '', children: '' });
+  });
+
+  it('puts the edits over the variant', () => {
+    expect(focusValues(seed, unused, EdgePreset.Empty, { title: 'Hi' }, calloutControls)).toEqual({ title: 'Hi', children: '' });
   });
 });
