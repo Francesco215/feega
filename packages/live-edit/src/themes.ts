@@ -7,7 +7,7 @@ export enum ThemeKind {
 
 export type Apply = { kind: ThemeKind; target: 'html'; attribute?: string; value: string };
 
-export type Theme = { name: string; variant: string | null; apply: Apply };
+export type Theme = { name: string; variant: string | null; apply: Apply; also?: Apply[] };
 
 export type ThemeProject = { packageJson: string | null; tailwindConfig: string | null; sheets: string[]; sources: string[] };
 
@@ -150,13 +150,24 @@ function selectorThemes(sheets: string[]): Theme[] {
 
 const mediaThemes = (sheets: string[]): Theme[] => sheets.flatMap((s) => [...s.matchAll(SCHEME_QUERY)].map((m) => theme(m[1], { kind: ThemeKind.Media, value: m[1] })));
 
+const sameApply = (a: Apply, b: Apply) => a.kind === b.kind && a.attribute === b.attribute && a.value === b.value;
+
 export const DEFAULT: Theme = { name: DEFAULT_THEME, variant: '', apply: { kind: ThemeKind.Default, target: ROOT, value: '' } };
 
 export function readThemes(project: ThemeProject): Theme[] {
   const sheets = bare(project.sheets);
   const found = [...tailwindThemes(project), ...nextThemes(project), ...modeWatcherThemes(project), ...daisyThemes(project), ...selectorThemes(sheets), ...mediaThemes(sheets)];
   const unique = new Map<string, Theme>();
-  found.forEach((t) => !unique.has(t.name) && unique.set(t.name, t));
+  found.forEach((t) => {
+    const first = unique.get(t.name);
+    if (!first) {
+      unique.set(t.name, t);
+      return;
+    }
+    if (!sameApply(first.apply, t.apply) && !first.also?.some((a) => sameApply(a, t.apply))) {
+      first.also = [...(first.also ?? []), t.apply];
+    }
+  });
   return [DEFAULT, ...unique.values()];
 }
 
