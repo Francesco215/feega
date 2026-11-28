@@ -7,6 +7,9 @@ import { Scopes, escaped } from './module-scope';
 
 export type ComponentExample = { id: string; file: string; line: number; props: Record<string, Json>; unresolved: string[] };
 
+const SVELTE_BIND = /^bind:/;
+const ELEMENT_REF = 'bind:this';
+
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length;
@@ -22,8 +25,8 @@ function exampleOf(file: string, page: string, tagAt: number, lookup: Lookup): C
   }
   const props: Record<string, Json> = {};
   const unresolved: string[] = [];
-  for (const attribute of attributesOf(page, tagAt).filter((a) => !spreads(a))) {
-    const name = camel(nameOf(attribute));
+  for (const attribute of attributesOf(page, tagAt).filter((a) => !spreads(a) && a.name !== ELEMENT_REF)) {
+    const name = camel(nameOf(attribute).replace(SVELTE_BIND, ''));
     const literal = valueIn(syntax, attribute);
     const value = literal === DYNAMIC ? toJson(valueOfExpression(expressionOf(attribute), lookup)) : literal;
     if (value === undefined) {

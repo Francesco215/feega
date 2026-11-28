@@ -38,6 +38,15 @@ describe('examplesOf literals', () => {
     expect(react.props).toEqual({ n: 4, open: true });
   });
 
+  it('names a Svelte bound prop after the prop, not after bind:', async () => {
+    const root = project({ [PAGE]: "<script>\n  const q = 'hi';\n</script>\n<Card bind:value={q} bind:this={el} />" });
+
+    const [example] = await examplesOf(root, 'Card', [PAGE]);
+
+    expect(example.props).toEqual({ value: 'hi' });
+    expect(example.unresolved).toEqual([]);
+  });
+
   it('is empty when no file renders the component', async () => {
     const root = project({ [PAGE]: '<div />' });
 
