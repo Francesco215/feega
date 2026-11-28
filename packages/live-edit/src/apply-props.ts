@@ -1,6 +1,5 @@
 import type { LiveAt } from './class-patch';
 import { dataSource, stringLiteral, type StringLiteral } from './data-source';
-import { dataSource, stringLiteral } from './data-source';
 import type { FileChange, ReadFile } from './files';
 import { escapedLiteral } from './literal-text';
 import { literalChange } from './literal-text';
