@@ -13,7 +13,7 @@
 <div class="fields" data-testid="prop-fields">
   {#each fields as field (field.name)}
     <label class="field" class:edited={field.edited}>
-      <span class="name">{field.name} =</span>
+      <span class="name">{field.label} =</span>
       {#if field.kind === FieldKind.Toggle}
         <input type="checkbox" checked={field.value === 'true'} data-testid="prop-field" data-name={field.name} onchange={(e) => onedit(field.name, String((e.currentTarget as HTMLInputElement).checked), field.kind)} />
       {:else}

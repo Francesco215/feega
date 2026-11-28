@@ -16,11 +16,13 @@ export enum FieldKind {
   Json = 'json'
 }
 
-export type Field = { name: string; kind: FieldKind; value: string; edited: boolean };
+export type Field = { name: string; label: string; kind: FieldKind; value: string; edited: boolean };
 
 const KIND_OF: Record<string, FieldKind> = { number: FieldKind.Number, toggle: FieldKind.Toggle, array: FieldKind.Json, object: FieldKind.Json };
 const JSON_START = /^\s*[{[]/;
 const NOT_A_FIELD = new Set(['children', 'callback']);
+const CONTENT = 'children';
+const CONTENT_LABEL = 'Content';
 const PLACEHOLDER: Record<FieldKind, (name: string) => unknown> = {
   [FieldKind.Text]: (name) => name,
   [FieldKind.Number]: () => 0,
@@ -89,14 +91,17 @@ export function fieldsOf(row: ComponentRow, chosen: string | undefined, edits: R
   const declared = (controls ?? []).filter((control) => !NOT_A_FIELD.has(control.kind)).map((control) => control.name);
   const open = example ? example.unresolved : declared;
   const preset = presetPropsOf(chosen, controls, codeProps(row, chosen));
-  const names = [...new Set([...open, ...Object.keys(edits)])];
+  const content = controls?.some((control) => control.kind === CONTENT) ? [CONTENT] : [];
+  const names = [...new Set([...open, ...Object.keys(edits), ...content])];
 
   return names.map((name) => {
     const control = controls?.find((c) => c.name === name);
     const edited = name in edits;
-    const value = edited ? edits[name] : (preset[name] ?? example?.props[name] ?? placeholderOf(control, name));
+    const isContent = name === CONTENT && content.length > 0;
+    const shown = isContent ? '' : (example?.props[name] ?? placeholderOf(control, name));
+    const value = edited ? edits[name] : (preset[name] ?? shown);
 
-    return { name, kind: kindOf(control), value: displayOf(value), edited };
+    return { name, label: isContent ? CONTENT_LABEL : name, kind: kindOf(control), value: displayOf(value), edited };
   });
 }
 
