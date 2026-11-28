@@ -13,8 +13,7 @@ export type Focus = { name: string; source: Source; index: number; usage: FocusU
 type Row = Omit<LayerNode, 'tag' | 'display' | 'direction' | 'position' | 'children'>;
 
 export enum FocusKey {
-  Enter = 'enter',
-  Exit = 'exit'
+  Enter = 'enter'
 }
 
 export enum SnapshotReason {
@@ -44,7 +43,6 @@ const NOTICE: Record<SnapshotReason, (detail?: string) => string> = {
 export const snapshotNoticeOf = (reason: string | null | undefined, detail?: string): string | null => NOTICE[reason as SnapshotReason]?.(detail) ?? null;
 
 const FOCUS_LETTER = 'f';
-const ESCAPE = 'escape';
 
 const nameOfFile = (file: string) => file.split('/').pop()!.replace(/\.[^.]+$/, '');
 
@@ -58,11 +56,7 @@ export function rowFocus(node: Row): Focus | null {
 }
 
 export function focusKeyOf(key: string, state: { open: boolean; available: boolean }): FocusKey | null {
-  const pressed = key.toLowerCase();
-  if (state.open) {
-    return pressed === ESCAPE ? FocusKey.Exit : null;
-  }
-  return pressed === FOCUS_LETTER && state.available ? FocusKey.Enter : null;
+  return !state.open && key.toLowerCase() === FOCUS_LETTER && state.available ? FocusKey.Enter : null;
 }
 
 export enum Scheme {
