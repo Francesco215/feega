@@ -5,6 +5,9 @@ const FIRST_NAME = /^\{\s*(?:[#:@][a-z]+\s+)?([A-Za-z_$][\w$]*)/;
 export const MODULE_EXTENSIONS = ['', '.ts', '.js', '.svelte.ts', '.svelte.js', '/index.ts', '/index.js'];
 
 const CONSTANT_NAME = /^\{\{?\s*([A-Za-z_$][\w$]*)\s*\}?\}$/;
+const MEMBER_NAME = /^\{\{?\s*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*\}?\}$/;
+const objectDeclaration = (name: string) => new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*(?::[^=]+)?=\\s*\\{`);
+const entryLiteral = (key: string) => new RegExp(`(?:^|[,{\\s])${key}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1)[^\\\\])*)\\1`);
 const literalDeclaration = (name: string) => new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*(?::[^=]+)?=\\s*(['"\`])((?:\\\\.|(?!\\1)[^\\\\])*)\\1\\s*(?:as const)?\\s*[;\\n]`);
 
 const declaration = (name: string) => new RegExp(`\\b(?:const|let|var|function)\\s+(${name})\\b`);
@@ -77,7 +80,56 @@ function literalIn(text: string, path: string, name: string): StringLiteral | nu
   return { path, text, start, end: start + found[2].length, quote: found[1], value: found[2] };
 }
 
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    depth += text[i] === '{' ? 1 : text[i] === '}' ? -1 : 0;
+    if (depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function entryIn(text: string, path: string, name: string, key: string): StringLiteral | null {
+  const head = objectDeclaration(name).exec(text);
+  if (!head) {
+    return null;
+  }
+  const open = head.index + head[0].length - 1;
+  const body = text.slice(open, closing(text, open) + 1);
+  const found = entryLiteral(key).exec(body);
+  if (!found || (found[1] === '`' && found[2].includes('${'))) {
+    return null;
+  }
+  const start = open + found.index + found[0].lastIndexOf(found[1], found[0].length - found[2].length - 2) + 1;
+  return { path, text, start, end: start + found[2].length, quote: found[1], value: found[2] };
+}
+
+async function resolved<T>(read: ReadFile, file: string, text: string, name: string, find: (body: string, path: string) => T | null): Promise<T | null> {
+  const own = find(text, file);
+  if (own) {
+    return own;
+  }
+  const from = text.match(importOf(name));
+  if (!from) {
+    return null;
+  }
+  const base = joined(dirOf(file), from[1]);
+  for (const extension of MODULE_EXTENSIONS) {
+    const body = await read(base + extension);
+    if (body !== null) {
+      return find(body, base + extension);
+    }
+  }
+  return null;
+}
+
 export async function stringLiteral(read: ReadFile, file: string, text: string, expression: string): Promise<StringLiteral | null> {
+  const member = expression.match(MEMBER_NAME);
+  if (member && !member[1].includes('$')) {
+    return resolved(read, file, text, member[1], (body, path) => entryIn(body, path, member[1], member[2]));
+  }
   const name = expression.match(CONSTANT_NAME)?.[1];
   if (!name || name.includes('$')) {
     return null;

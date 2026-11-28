@@ -22,6 +22,8 @@ const SETS: Record<string, { set: Record<string, unknown>; expected: Record<stri
   date: { set: { when: { $date: '2026-01-01T00:00:00.000Z' } }, expected: { JSX: 'when={new Date("2026-01-01T00:00:00.000Z")}', Vue: ":when='new Date(\"2026-01-01T00:00:00.000Z\")'", Svelte: 'when={new Date("2026-01-01T00:00:00.000Z")}', Astro: 'when={new Date("2026-01-01T00:00:00.000Z")}' } }
 };
 
+const c0 = (framework: string) => CASES.find((c) => c.framework === framework)!;
+
 const run = async (c: Case, tag: string, ask: Partial<PropsAsk>, which?: PropsAsk['which']) => {
   const page = c.page(tag);
   const parentLine = page.split('\n').findIndex((l) => l.includes('<main')) + 1;
@@ -30,6 +32,54 @@ const run = async (c: Case, tag: string, ask: Partial<PropsAsk>, which?: PropsAs
 
   return applyProps(async (path) => files[path] ?? null, { component: c.component, usage: { file: c.file, line: parentLine, col }, which, set: {}, remove: [], ...ask });
 };
+
+const runOn = (c: Case, page: string, ask: Partial<PropsAsk>, extra: Record<string, string> = {}) => {
+  const parentLine = page.split('\n').findIndex((l) => l.includes('<main')) + 1;
+  const col = page.split('\n')[parentLine - 1].indexOf('<main') + 1;
+  const files: Record<string, string> = { [c.file]: page, ...extra };
+
+  return applyProps(async (path) => files[path] ?? null, { component: c.component, usage: { file: c.file, line: parentLine, col }, set: {}, remove: [], ...ask });
+};
+
+describe('apply to page writes through a bound expression', () => {
+  const tsx = c0('JSX');
+
+  it('into a constant of the same file', async () => {
+    const page = c0('JSX').page('<Card title={label} />').replace("import Card from './Card';\n", "import Card from './Card';\nconst label = 'Old';\n");
+    const out = await runOn(tsx, page, { set: { title: 'New' } });
+
+    expect(out.ok && out.change.after).toContain("const label = 'New';");
+    expect(out.ok && out.change.after).toContain('title={label}');
+  });
+
+  it('into a constant imported from another file', async () => {
+    const page = tsx.page('<Card title={label} />').replace("import Card from './Card';\n", "import Card from './Card';\nimport { label } from './copy';\n");
+    const out = await runOn(tsx, page, { set: { title: 'New' } }, { 'src/copy.ts': "export const label = 'Old';\n" });
+
+    expect(out.ok && out.others).toEqual([{ path: 'src/copy.ts', before: "export const label = 'Old';\n", after: "export const label = 'New';\n" }]);
+    expect(out.ok && out.change.after).toBe(page);
+  });
+
+  it('into an object entry', async () => {
+    const page = tsx.page('<Card title={post.title} />').replace("import Card from './Card';\n", "import Card from './Card';\nconst post = { id: 1, title: 'Old' };\n");
+    const out = await runOn(tsx, page, { set: { title: 'New' } });
+
+    expect(out.ok && out.change.after).toContain("title: 'New'");
+  });
+
+  it('refuses a non-text value over a bound expression', async () => {
+    const out = await runOn(tsx, tsx.page('<Card size={count} />'), { set: { size: 5 } });
+
+    expect(!out.ok && out.reason).toContain('count');
+  });
+
+  it('keeps the other props of the usage', async () => {
+    const page = tsx.page('<Card title={label} size={2} />').replace("import Card from './Card';\n", "import Card from './Card';\nconst label = 'Old';\n");
+    const out = await runOn(tsx, page, { set: { size: 5 } });
+
+    expect(out.ok && out.change.after).toContain('size={5}');
+  });
+});
 
 describe.each(CASES)('apply to page in $framework', (c) => {
   it.each(Object.entries(SETS))('writes a %s prop as an attribute', async (_name, { set, expected }) => {
@@ -58,11 +108,19 @@ describe.each(CASES)('apply to page in $framework', (c) => {
     expect(out.ok && out.change.after).toBe(out.ok && out.change.before);
   });
 
-  it('asks before replacing an expression', async () => {
+  it('refuses to replace a bound expression and names where it comes from', async () => {
     const dynamic = c.framework === 'Vue' ? '<Card :title="post.title" />' : '<Card title={post.title} />';
     const out = await run(c, dynamic, { set: { title: 'New' } });
 
-    expect(out.ok && out.cautions).toEqual([expect.stringContaining('title')]);
+    expect(!out.ok && out.reason).toContain('post.title');
+  });
+
+  it('names the declaration of a refused expression', async () => {
+    const dynamic = c.framework === 'Vue' ? '<Card :title="label" />' : '<Card title={label} />';
+    const page = c.page(dynamic).replace(/(import Card[^\n]*\n)/, '$1const label = compute();\n');
+    const out = await runOn(c, page, { set: { title: 'New' } });
+
+    expect(!out.ok && out.reason).toMatch(/label.*:\d+/);
   });
 
   it('asks when the usage spreads props', async () => {
