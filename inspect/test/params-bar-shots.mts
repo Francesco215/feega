@@ -15,6 +15,9 @@ await page.locator('[data-testid="pages-tab"]').click();
 await page.locator('[data-testid="page-row"]').first().waitFor();
 assert.equal(await page.locator('[data-testid="page-example"], [data-testid="custom-row"], [data-testid="not-found-badge"]').count(), 0, 'no sub-rows in the list');
 await page.locator('[data-testid="new-page"]').waitFor();
+await page.locator('[data-testid="pages"] [aria-expanded="false"] .tree-twist').evaluateAll((twists) => twists.forEach((t) => (t as HTMLElement).click()));
+await page.locator('[data-testid="page-row"][data-route="/alternatives/[slug=alternative]"]').waitFor();
+await shot('after-pages-tree');
 await shot('after-pages-list');
 
 const dynamic = page.locator('[data-testid="page-row"][data-route="/alternatives/[slug=alternative]"]');
