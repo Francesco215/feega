@@ -6,7 +6,7 @@ const CONVENTIONS: Convention[] = [
   { pattern: /^(?:src\/)?routes\/(.*?)\/?\+page\.svelte$/, index: null },
   { pattern: /^(?:src\/)?app\/(.*?)\/?page\.[jt]sx?$/, index: null },
   { pattern: /^(?:src\/)?pages\/(.*)\.(?:[jt]sx?|vue|astro|svelte)$/, index: /(^|\/)index$/ },
-  { pattern: /^(?:public\/)?(.*\.html)$/, index: /(^|\/)index\.html$/ }
+  { pattern: /^(?:public\/)?(?!(?:src\/)?(?:routes|app|pages)\/)(.*\.html)$/, index: /(^|\/)index\.html$/ }
 ];
 
 const GROUP = /\([^/]*\)\/?/g;
