@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { astroControlsOf } from './astro-props.ts';
 import { controlsOf, type PropControl } from './component-props.ts';
 import { astroModule, reactModule, svelteModule, vueModule, type MountPage, type MountRequest } from './mount-page.ts';
-import { NOOP, PropKind, SAMPLE_TEXT } from './prop-model.ts';
+import { NOOP, PropKind, SAMPLE_TEXT, sampleStringOf } from './prop-model.ts';
 import { svelteControlsOf } from './svelte-props.ts';
 import { vueControlsOf } from './vue-props.ts';
 
@@ -69,7 +69,7 @@ const SEEDS: Record<PropKind, (control: PropControl) => unknown> = {
   [PropKind.Select]: ({ options }) => options?.[0],
   [PropKind.Toggle]: () => false,
   [PropKind.Number]: () => 0,
-  [PropKind.Text]: ({ name }) => name,
+  [PropKind.Text]: ({ name }) => sampleStringOf(name),
   [PropKind.Children]: () => SAMPLE_TEXT,
   [PropKind.Array]: () => [],
   [PropKind.Object]: () => ({}),

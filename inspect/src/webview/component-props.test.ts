@@ -54,7 +54,7 @@ describe('fieldsOf', () => {
     const rows = row([example(1, { n: 5 }, ['title', 'items'])]);
 
     expect(fieldsOf(rows, undefined, {}, controls).map((f) => [f.name, f.kind, f.value])).toEqual([
-      ['title', FieldKind.Text, 'title'],
+      ['title', FieldKind.Text, 'Sample text'],
       ['items', FieldKind.Json, '[]']
     ]);
   });
@@ -80,7 +80,7 @@ describe('fieldsOf', () => {
   });
 
   it('falls back to the names of the unresolved props when the declared ones are not known', () => {
-    expect(fieldsOf(row([example(1, {}, ['quiz'])]), undefined, {}, null).map((f) => [f.name, f.value])).toEqual([['quiz', 'quiz']]);
+    expect(fieldsOf(row([example(1, {}, ['quiz'])]), undefined, {}, null).map((f) => [f.name, f.value])).toEqual([['quiz', 'Sample text']]);
   });
 });
 
