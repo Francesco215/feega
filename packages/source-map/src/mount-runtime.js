@@ -12,6 +12,10 @@ const GAP_PX = 24;
 const CAPTION_PX = 11;
 const FIT_PARAM = 'fit';
 const FIT_PADDING_PX = 16;
+const FILL_ATTR = 'data-feega-fill';
+const FILL_CSS = `[${FILL_ATTR}]{flex:1 1 100%;min-width:0}`;
+const BLOCK_LEVEL = /^(block|flex|grid|table|list-item|flow-root)/;
+const OUT_OF_FLOW = /^(fixed|absolute)$/;
 const FIT_CSS = `body{padding:${FIT_PADDING_PX}px!important}`;
 
 const MARKS = [
@@ -39,14 +43,23 @@ function propsFor(base, extra) {
   return reviveProps({ ...base, ...extra });
 }
 
+function fillsWidth(win, container) {
+  return [...container.children].some((child) => {
+    const style = win.getComputedStyle(child);
+    return BLOCK_LEVEL.test(style.display) || OUT_OF_FLOW.test(style.position);
+  });
+}
+
 export function runMount({ Target, name, file, props, controlsUrl, win = window, render, giveUpMs = GIVE_UP_MS }) {
   const doc = win.document;
   const container = doc.getElementById('root');
   const style = doc.createElement('style');
   style.id = CANVAS_ID;
   const fits = new URLSearchParams(win.location.search).has(FIT_PARAM);
-  style.textContent = fits ? CANVAS_CSS + FIT_CSS : CANVAS_CSS;
+  style.textContent = (fits ? CANVAS_CSS + FIT_CSS : CANVAS_CSS) + FILL_CSS;
   doc.head.append(style);
+  const markFill = () => container.toggleAttribute(FILL_ATTR, fillsWidth(win, container));
+  new win.MutationObserver(markFill).observe(container, { childList: true });
 
   const send = (message) => win.parent.postMessage(message, '*');
   const askedControls = () => Promise.resolve().then(() => win.fetch(controlsUrl)).then((r) => r.json()).then((body) => body.controls).catch(() => null);
