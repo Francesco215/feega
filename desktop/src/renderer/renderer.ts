@@ -10,6 +10,7 @@ import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboardin
 import { ViewKind, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
+import { overlayPlan } from './overlay';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
 type Bridge = {
@@ -30,6 +31,7 @@ type Bridge = {
   setPreferences: (change: Partial<ShellState['preferences']>) => Promise<void>;
   openLink: (link: Link) => Promise<void>;
   overlay: (open: boolean) => Promise<void>;
+  snapshot: () => Promise<string | null>;
   checkUpdates: () => Promise<void>;
   installUpdate: () => Promise<void>;
   quit: () => Promise<void>;
@@ -112,6 +114,7 @@ const AUTO_PORT = 0;
 let route = Route.Home;
 let overlayOn = false;
 let menuOpen = false;
+let snapshotUrl: string | null = null;
 let rendered = new Set<string>();
 let lastState: ShellState | null = null;
 let shownKey = '';
@@ -136,7 +139,8 @@ const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean)
 
 const tabChips = (tab: TabInfo, active: boolean, known: Set<string>) => [tabChip(tab, active, !known.has(tab.id)), ...tab.views.filter((view) => view.id !== ViewKind.Editor).map((view) => viewChip(tab, view, active, !known.has(`${tab.id}/${view.id}`)))];
 
-const toggleMenu = (open: boolean) => {
+const toggleMenu = async (open: boolean) => {
+  snapshotUrl = open ? await bridge.snapshot() : null;
   menuOpen = open;
   syncOverlay();
   if (lastState) {
@@ -159,7 +163,7 @@ const showRoute = (next: Route) => {
 };
 
 const syncOverlay = () => {
-  const wanted = menuOpen || route === Route.Settings || lastState?.onboarded === false;
+  const wanted = overlayPlan({ menuOpen, settings: route === Route.Settings, onboarding: lastState?.onboarded === false }).hideEditor;
   if (wanted !== overlayOn) {
     overlayOn = wanted;
     void bridge.overlay(wanted);
@@ -323,6 +327,12 @@ const renderBar = (state: ShellState) => {
   const add = el('button', { class: 'add', html: PLUS, title: 'new project or open folder', on: run(() => bridge.activate(null)) });
   bar.replaceChildren(home, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
   document.querySelector('.menu')?.remove();
+  document.querySelector('.snapshot')?.remove();
+  if (menuOpen && snapshotUrl) {
+    const image = el('img', { class: 'snapshot' }) as HTMLImageElement;
+    image.src = snapshotUrl;
+    document.body.append(image);
+  }
   if (menuOpen) {
     document.body.append(accountMenu(state));
   }

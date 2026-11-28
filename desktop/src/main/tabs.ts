@@ -162,6 +162,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         await open(dir);
       }
     },
+    snapshot: async () => {
+      const tab = active ? tabs.get(active) : undefined;
+      if (!tab || tab.info.status !== TabStatus.Ready) {
+        return null;
+      }
+      const image = await tab.view.webContents.capturePage();
+      return image.toDataURL();
+    },
     overlay: (open: boolean) => {
       overlay = open;
       layout();
