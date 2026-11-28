@@ -8,8 +8,8 @@ export enum PageKind {
 }
 
 export const PAGE_ICON: Record<PageKind, LayerIcon> = {
-  [PageKind.Static]: LayerIcon.Block,
-  [PageKind.Dynamic]: LayerIcon.Repeat,
+  [PageKind.Static]: LayerIcon.Page,
+  [PageKind.Dynamic]: LayerIcon.PageDynamic,
   [PageKind.Folder]: LayerIcon.Folder
 };
 
