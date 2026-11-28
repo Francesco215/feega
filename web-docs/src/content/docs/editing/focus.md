@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Select an element inside a component and press `F`, or use the focus action on its row in Layers. The component opens in the same tab, in place of the page. `Esc` goes back to the page.
+Select an element inside a component and press `F`, or use the focus action on its row in Layers. The component opens in the same tab, in place of the page.
 
 While a component is focused, its zoom, light and dark and transparent canvas controls sit in the floating bar at the bottom, next to Design, Navigate, undo and redo.
 
