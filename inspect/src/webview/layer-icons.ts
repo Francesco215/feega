@@ -31,7 +31,9 @@ export enum LayerIcon {
   Meta = 'meta',
   Title = 'title',
   Floating = 'floating',
-  Folder = 'folder'
+  Folder = 'folder',
+  Page = 'page',
+  PageDynamic = 'page-dynamic'
 }
 
 export enum Floating {
@@ -83,6 +85,8 @@ export const ICON_SVG: Record<LayerIcon, string> = {
   [LayerIcon.Title]: '<g><line x1="4" y1="2.75" x2="4" y2="13.25"/><line x1="12" y1="2.75" x2="12" y2="13.25"/><line x1="4" y1="8" x2="12" y2="8"/></g>',
   [LayerIcon.Floating]: '<g><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2" stroke-dasharray="1.5 1.5"/><rect x="5.75" y="5.75" width="4.5" height="4.5" rx="1"/></g>',
   [LayerIcon.Folder]: '<path d="M2.25 4.5 Q2.25 3.25 3.5 3.25 L6.25 3.25 L7.75 4.75 L12.5 4.75 Q13.75 4.75 13.75 6 L13.75 11.5 Q13.75 12.75 12.5 12.75 L3.5 12.75 Q2.25 12.75 2.25 11.5 Z"/>',
+  [LayerIcon.Page]: '<g><path d="M4.5 1.75 H9.25 L12.25 4.75 V12.5 Q12.25 14.25 10.5 14.25 H4.5 Q2.75 14.25 2.75 12.5 V3.5 Q2.75 1.75 4.5 1.75 Z"/><path d="M9.25 1.75 V4.75 H12.25"/></g>',
+  [LayerIcon.PageDynamic]: '<g><path d="M4.5 1.75 H9.25 L12.25 4.75 V12.5 Q12.25 14.25 10.5 14.25 H4.5 Q2.75 14.25 2.75 12.5 V3.5 Q2.75 1.75 4.5 1.75 Z"/><path d="M9.25 1.75 V4.75 H12.25"/><path d="M6.25 7.5 H5.5 V12 H6.25"/><path d="M8.75 7.5 H9.5 V12 H8.75"/></g>',
   [LayerIcon.Meta]: '<path d="M6 5L3 8l3 3M10 5l3 3-3 3"/>'
 };
 
