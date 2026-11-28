@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf } from './views';
+import { Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf, inEditorTab } from './views';
 
 const NONE = { focus: null, pages: false, components: false };
 
@@ -122,5 +122,13 @@ describe('settingsRouteOf', () => {
     expect(settingsRouteOf(HostKind.Desktop)).toBe(SettingsRoute.DesktopPage);
     expect(settingsRouteOf(HostKind.Browser)).toBe(SettingsRoute.Submenus);
     expect(settingsRouteOf(HostKind.VsCode)).toBe(SettingsRoute.Submenus);
+  });
+});
+
+describe('inEditorTab', () => {
+  it('keeps the project tab on while a component is in focus', () => {
+    expect(inEditorTab(ViewKind.Editor)).toBe(true);
+    expect(inEditorTab(ViewKind.Focus)).toBe(true);
+    expect(inEditorTab(ViewKind.PagesCanvas)).toBe(false);
   });
 });
