@@ -3,15 +3,16 @@
   import type { ComponentRow } from '../host/component-list';
   import ActionBanner from './ActionBanner.svelte';
   import { keyOfComponent } from './components';
+  import { Listing, emptyText } from './components-load';
   import { NodeKind, buildTree, highlight, visibleNodes } from './components-tree';
   import { freshKeys } from './fresh-keys.svelte';
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import SearchField from './SearchField.svelte';
   import './tree-rows.css';
 
-  type Props = { rows: ComponentRow[]; open: string[]; onopen: (row: ComponentRow) => void; onfolders: (open: string[]) => void; oncanvas?: () => void };
+  type Props = { rows: ComponentRow[]; listing: Listing; open: string[]; onopen: (row: ComponentRow) => void; onfolders: (open: string[]) => void; oncanvas?: () => void };
 
-  let { rows, open, onopen, onfolders, oncanvas }: Props = $props();
+  let { rows, listing, open, onopen, onfolders, oncanvas }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -107,7 +108,7 @@
       {/each}
     </div>
   {:else}
-    <p class="empty" data-testid="components-empty">{rows.length ? 'No component matches.' : 'No components found in this project.'}</p>
+    <p class="empty" data-testid="components-empty">{emptyText(listing, rows.length > 0)}</p>
   {/if}
 </div>
 
