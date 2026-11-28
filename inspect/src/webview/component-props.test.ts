@@ -50,6 +50,19 @@ const controls: Controls = [
 ];
 
 describe('fieldsOf', () => {
+  it('offers the children as a text field called Content', () => {
+    const withChildren: Controls = [...controls, { name: 'children', kind: 'children', required: false }];
+    const rows = row([example(1, { children: { $text: 'Hi' } }, ['title'])]);
+    const content = fieldsOf(rows, undefined, {}, withChildren).find((f) => f.name === 'children');
+
+    expect(content).toMatchObject({ label: 'Content', kind: FieldKind.Text, value: '', edited: false });
+    expect(fieldsOf(rows, undefined, { children: 'Yo' }, withChildren).find((f) => f.name === 'children')).toMatchObject({ value: 'Yo', edited: true });
+  });
+
+  it('labels every other field with its prop name', () => {
+    expect(fieldsOf(row([]), undefined, {}, controls)[0].label).toBe('title');
+  });
+
   it('offers a field for every prop the chosen example could not resolve, prefilled with what the code gave elsewhere', () => {
     const rows = row([example(1, { n: 5 }, ['title', 'items'])]);
 

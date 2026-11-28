@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Controls } from './canvas-card';
-import { EDGE_LONG_TEXT_LENGTH, EdgePreset, edgePresets, presetPropsOf } from './edge-presets';
+import { EDGE_LONG_TEXT_LENGTH, EdgePreset, edgePresets, isPreset, presetPropsOf } from './edge-presets';
 
 const control = (name: string, kind: string) => ({ name, kind, required: false });
 
@@ -51,5 +51,24 @@ describe('presetPropsOf', () => {
     expect(presetPropsOf('src/p.svelte:1', controls, {})).toEqual({});
     expect(presetPropsOf(EdgePreset.Empty, [control('n', 'number')], {})).toEqual({});
     expect(presetPropsOf(undefined, controls, {})).toEqual({});
+  });
+});
+
+describe('union presets', () => {
+  const size = { name: 'size', kind: 'select', required: false, options: ['sm', 'md', 'lg'] };
+
+  it('offers each value of a union prop except the one already shown', () => {
+    const presets = edgePresets([size], { size: 'md' });
+
+    expect(presets.map((p) => p.label)).toEqual(['size: sm', 'size: lg']);
+    expect(presets[1].props).toEqual({ size: 'lg' });
+  });
+
+  it('resolves a union preset by id and recognises it as a preset', () => {
+    const [sm] = edgePresets([size], {});
+
+    expect(presetPropsOf(sm.id, [size], {})).toEqual({ size: 'sm' });
+    expect(isPreset(sm.id)).toBe(true);
+    expect(isPreset('somefile.tsx:3')).toBe(false);
   });
 });

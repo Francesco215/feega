@@ -96,7 +96,9 @@
   import { applyMessage, heldOf, muteMessage, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryPanel from './LibraryPanel.svelte';
-  import NewPage from './NewPage.svelte';
+  import ComponentParams from './ComponentParams.svelte';
+  import PageAddress from './PageAddress.svelte';
+  import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
   import { agentContexts, commentContext, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
@@ -250,7 +252,9 @@
   let seen = $state<string[]>([]);
   let linked = $state<string[]>([]);
   let manual = $state<Record<string, string[]>>({});
-  const pages = $derived(withErrorPage(pageRows(projectRoutes, { seen, linked, manual }, route), route));
+  const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
+  const pages = $derived(withErrorPage(listedPages, route));
+  const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -280,6 +284,7 @@
   const classInfo = $derived(classOfKey(classesState.view, classesState.targetKey));
   const classTarget = $derived(classInfo ? editTarget(classInfo) : null);
   let componentFolders = $state<string[]>([]);
+  let pageFolders = $state<string[]>([]);
   let layersOpen = $state<Record<string, boolean>>({ '(html):0:0': true, '(page):0:0': true });
   const layerDrag = $state<{ source: Source | null; name: string; component: boolean; parentFile: string | null; hint: { id: string; place: AddPlace } | null }>({ source: null, name: '', component: false, parentFile: null, hint: null });
 
@@ -781,10 +786,12 @@
     }
   }
 
+  const focusRow = $derived(focus ? projectComponents.find((candidate) => keyOfComponent(candidate) === keyOfFocus(focus!)) : undefined);
+
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -805,6 +812,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
+    pageFolders = prefs.pageFolders ?? pageFolders;
     for (const [r, flags] of Object.entries((prefs.layers ?? {}) as SavedLayers)) {
       flags.hidden.forEach((k) => layerFlags.toggle('hidden', r, k));
       flags.locked.forEach((k) => layerFlags.toggle('locked', r, k));
@@ -1758,10 +1766,10 @@
     </div>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Pages}>
-      <PagesList rows={pages} onopen={go} onadd={typedExample} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={go} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
-      <ComponentsList rows={projectComponents} listing={componentsListing} props={componentProps} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     </Tabs.Root>
     {/if}
@@ -1775,10 +1783,9 @@
       <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
       {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
-      <NewPage items={libraryItems} onopen={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
       <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
         <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={(action) => (action === ServerAction.ReloadPage ? go(route) : toHost({ kind: ToHost.Server, action }))} />
-        <input bind:value={address} aria-label="Route" data-testid="address" spellcheck="false" />
+        {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
       </form>
       <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
       {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}

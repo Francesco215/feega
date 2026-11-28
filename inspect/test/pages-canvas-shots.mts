@@ -11,7 +11,7 @@ const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
 const { page } = panel;
 
 await page.locator('[data-testid="pages-tab"]').click();
-await page.locator('[data-testid="page-example"]').first().waitFor();
+await page.locator('[data-testid="page-row"]').first().waitFor();
 await page.locator('[data-testid="canvas-open-pages"]').click();
 await page.locator('[data-testid="pages-canvas"]').waitFor();
 

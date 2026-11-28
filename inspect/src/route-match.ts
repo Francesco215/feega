@@ -104,6 +104,14 @@ export function fillRoute(pattern: string, values: Record<string, string>): stri
   return `/${parts.join('/')}`;
 }
 
+export type PathPart = { param: string | null; text: string };
+
+export function pathParts(pattern: string, path: string): PathPart[] {
+  const values = matchRoute(pattern, path) ?? {};
+
+  return segmentsOf(pattern).map((segment) => (segment.kind === Kind.Static ? { param: null, text: segment.name } : { param: segment.name, text: values[segment.name] ?? '' }));
+}
+
 export function labelOf(pattern: string, path: string): string {
   const values = Object.values(matchRoute(pattern, path) ?? {});
 

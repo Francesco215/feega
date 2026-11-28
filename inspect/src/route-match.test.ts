@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignExamples, fillRoute, labelOf, matchRoute, paramsOf } from './route-match';
+import { assignExamples, fillRoute, labelOf, matchRoute, paramsOf, pathParts } from './route-match';
 
 describe('matchRoute', () => {
   it.each([
@@ -112,5 +112,25 @@ describe('assignExamples', () => {
 
   it('leaves unmatched paths out', () => {
     expect(assignExamples(patterns, ['/a/b/c'])).toEqual({ '/blog/[slug]': [], '/docs/[...rest]': [], '/[page]': [] });
+  });
+});
+
+describe('pathParts', () => {
+  it('splits a pattern into text and filled params', () => {
+    expect(pathParts('/quiz/[slug]', '/quiz/identita')).toEqual([
+      { param: null, text: 'quiz' },
+      { param: 'slug', text: 'identita' }
+    ]);
+  });
+
+  it('skips route groups and keeps a missing optional param empty', () => {
+    expect(pathParts('/(site)/docs/[[...rest]]', '/docs')).toEqual([
+      { param: null, text: 'docs' },
+      { param: 'rest', text: '' }
+    ]);
+  });
+
+  it('joins a catch-all value', () => {
+    expect(pathParts('/docs/[...rest]', '/docs/a/b')[1]).toEqual({ param: 'rest', text: 'a/b' });
   });
 });

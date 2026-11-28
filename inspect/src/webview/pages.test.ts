@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_LIMIT, ExampleKind, FieldMode, customLabel, fieldState, LINKED_CAP, NOT_FOUND_PATH, addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage, type Found } from './pages';
+import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage, type Found } from './pages';
 
 const found = (route: string, dynamic = false) => ({ route, dynamic });
 const none: Found = { seen: [], linked: [], manual: {} };
@@ -112,11 +112,6 @@ describe('examples of a dynamic route', () => {
     expect(rows.map((r) => r.examples.length)).toEqual([1, 0]);
   });
 
-  it('are all kept in the data, the list shows EXAMPLE_LIMIT', () => {
-    const linked = Array.from({ length: EXAMPLE_LIMIT + 5 }, (_, i) => `/blog/p${i}`);
-
-    expect(pageRows(blog, knew({ linked }), '/')[1].examples).toHaveLength(EXAMPLE_LIMIT + 5);
-  });
 });
 
 describe('not found example', () => {
@@ -141,12 +136,6 @@ describe('not found example', () => {
     expect(pageRows([found('/about')], none, '/')[0].notFound).toBeNull();
   });
 
-  it('is not counted by the example limit', () => {
-    const linked = Array.from({ length: EXAMPLE_LIMIT }, (_, i) => `/blog/p${i}`);
-
-    expect(pageRows([found('/blog/[slug]', true)], knew({ linked }), '/')[0].examples).toHaveLength(EXAMPLE_LIMIT);
-  });
-
   it('is not remembered as a visited page', () => {
     expect(seenRoutes(seenRoutes([], '/blog/feega-not-found'), NOT_FOUND_PATH)).toEqual([]);
   });
@@ -167,23 +156,3 @@ describe('withErrorPage', () => {
   });
 });
 
-describe('fieldState', () => {
-  it('opens the field when the route has no examples', () => {
-    expect(fieldState(0, FieldMode.Closed)).toBe(FieldMode.Open);
-  });
-
-  it('collapses the field under examples until asked', () => {
-    expect(fieldState(3, FieldMode.Closed)).toBe(FieldMode.Closed);
-    expect(fieldState(3, FieldMode.Open)).toBe(FieldMode.Open);
-  });
-});
-
-describe('customLabel', () => {
-  it('names the single param', () => {
-    expect(customLabel('/alternatives/[slug]')).toBe('Custom slug');
-  });
-
-  it('is generic for several params', () => {
-    expect(customLabel('/[lang]/blog/[slug]')).toBe('Custom value');
-  });
-});
