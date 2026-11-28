@@ -20,11 +20,14 @@ export type Field = { name: string; label: string; kind: FieldKind; value: strin
 
 const KIND_OF: Record<string, FieldKind> = { number: FieldKind.Number, toggle: FieldKind.Toggle, array: FieldKind.Json, object: FieldKind.Json };
 const JSON_START = /^\s*[{[]/;
+const LINK_NAME = /url|src|href|image|img|avatar|photo|picture|thumb/i;
+const SAMPLE_STRING = 'Sample text';
+const SAMPLE_LINK = 'https://example.com';
 const NOT_A_FIELD = new Set(['children', 'callback']);
 const CONTENT = 'children';
 const CONTENT_LABEL = 'Content';
 const PLACEHOLDER: Record<FieldKind, (name: string) => unknown> = {
-  [FieldKind.Text]: (name) => name,
+  [FieldKind.Text]: (name) => (LINK_NAME.test(name) ? SAMPLE_LINK : SAMPLE_STRING),
   [FieldKind.Number]: () => 0,
   [FieldKind.Toggle]: () => false,
   [FieldKind.Json]: () => null
