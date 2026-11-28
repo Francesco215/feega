@@ -46,8 +46,8 @@ describe('focusKeyOf', () => {
     expect(focusKeyOf('f', { open: false, available: true })).toBe(FocusKey.Enter);
   });
 
-  it('leaves on Escape while a component is open, on either tab', () => {
-    expect(focusKeyOf('Escape', { open: true, available: true })).toBe(FocusKey.Exit);
+  it('leaves Escape alone while a component is open, so it does not jump back to a page', () => {
+    expect(focusKeyOf('Escape', { open: true, available: true })).toBeNull();
   });
 
   it('leaves F alone while focused, so the tab is not closed by a stray key', () => {

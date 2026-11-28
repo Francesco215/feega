@@ -1695,7 +1695,7 @@
     const focusKey = cmd || typing(e) || editing ? null : focusKeyOf(e.key, { open: focus !== null, available: Boolean(picked?.component) && mode === Mode.Design && !several });
     if (focusKey) {
       e.preventDefault();
-      focusKey === FocusKey.Exit ? exitFocus() : picked && enterFocus(focusOf(picked));
+      picked && enterFocus(focusOf(picked));
       return;
     }
     if (runShortcut(e, shortcutOf(e, isMac))) {
