@@ -1,6 +1,7 @@
 import type { SupportItem } from './support';
 import type { PageRoute } from './host/page-route';
 import type { ComponentRow } from './host/component-list';
+import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ConfigView, ModeView } from './host/ai/agent-session';
@@ -390,6 +391,7 @@ export enum ToView {
   GitResult = 'git-result',
   Routes = 'routes',
   Components = 'components',
+  ComponentExamples = 'componentExamples',
   FilesChanged = 'files-changed'
 }
 
@@ -556,6 +558,7 @@ export type ViewMessage =
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
+  | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }

@@ -73,6 +73,7 @@
   import ComponentsList from './ComponentsList.svelte';
   import type { FilesChange } from './files-change';
   import { componentFocus, keyOfComponent, keyOfFocus } from './components';
+  import { Listing, withExamples } from './components-load';
   import type { ComponentRow } from '../host/component-list';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
@@ -244,6 +245,7 @@
   let canvasShown = $state<CanvasKind | null>(null);
   let projectRoutes = $state<PageRoute[]>([]);
   let projectComponents = $state<ComponentRow[]>([]);
+  let componentsListing = $state(Listing.Loading);
   let filesChanged = $state<FilesChange | null>(null);
   let seen = $state<string[]>([]);
   let linked = $state<string[]>([]);
@@ -890,7 +892,8 @@
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
-    [ToView.Components]: (m) => (projectComponents = m.components),
+    [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
+    [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
@@ -1758,7 +1761,7 @@
       <PagesList rows={pages} onopen={go} onadd={typedExample} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
-      <ComponentsList rows={projectComponents} props={componentProps} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+      <ComponentsList rows={projectComponents} listing={componentsListing} props={componentProps} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     </Tabs.Root>
     {/if}

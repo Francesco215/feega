@@ -67,7 +67,7 @@ import { viewAsker } from './view-ask';
 import { machineEnv } from './agents';
 import { listRoutes, listedFiles } from './project-routes';
 import { generatorPages, routeRuntime } from './route-runtime';
-import { listComponents } from './component-list';
+import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -328,10 +328,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
   });
   const routesNow = async () => runtime.overlay(await listRoutes(appRootNow()));
-  const componentsNow = () => {
+  const usersOfFile = async (file: string) => {
     const appDir = running?.plan.appDir ?? '';
-    return listComponents(appRootNow(), async (file) => (await usages.usersOf(posix.join(appDir, file))).map((site) => posix.relative(appDir, site.file)));
+    return (await usages.usersOf(posix.join(appDir, file))).map((site) => posix.relative(appDir, site.file));
   };
+  const componentsNow = () => listComponents(appRootNow(), usersOfFile);
+  let componentScans = 0;
   const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
 
   async function routesShown() {
@@ -343,10 +345,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   async function componentsShown() {
-    const components = await componentsNow();
-    live.componentsSent(components);
+    const mine = ++componentScans;
+    const { rows, examplesOf } = await scanComponents(appRootNow(), usersOfFile);
+    live.componentsSent(rows);
     live.watch();
-    await post({ kind: ToView.Components, components });
+    await post({ kind: ToView.Components, components: rows });
+    for (const row of rows) {
+      const examples = await examplesOf(row);
+      if (mine !== componentScans) {
+        return;
+      }
+      await post({ kind: ToView.ComponentExamples, file: row.file, name: row.name, examples });
+    }
   }
 
   async function libraryShown() {

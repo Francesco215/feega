@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { componentsOf, folderOf, listComponents } from './component-list';
+import { componentsOf, folderOf, listComponents, scanComponents } from './component-list';
 
 const file = (path: string, text = '') => ({ path, text });
 const JSX_BODY = 'export function Card() { return <div />; }';
@@ -103,5 +103,25 @@ describe('listComponents', () => {
       ['src/routes/a/+page.svelte', {}, ['item']],
       ['src/routes/b/+page.svelte', { title: 'Domanda 1', n: 3 }, []]
     ]);
+  });
+});
+
+describe('scanComponents', () => {
+  function project(files: Record<string, string>) {
+    const root = mkdtempSync(join(tmpdir(), 'feega-scan-'));
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    return root;
+  }
+
+  it('lists the rows without examples, which come later one component at a time', async () => {
+    const root = project({ 'src/lib/Card.svelte': '<div />', 'src/routes/+page.svelte': '<Card title="x" />' });
+
+    const scan = await scanComponents(root, async () => ['src/routes/+page.svelte']);
+
+    expect(scan.rows.map((r) => [r.name, r.uses, r.examples])).toEqual([['Card', 1, []]]);
+    expect((await scan.examplesOf(scan.rows[0])).map((e) => e.props)).toEqual([{ title: 'x' }]);
   });
 });

@@ -41,7 +41,9 @@ export function folderOf(file: string): string {
 
 const byFolderThenName = (a: ComponentRow, b: ComponentRow) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name);
 
-export async function listComponents(appRoot: string, usersOf: (file: string) => Promise<string[]>): Promise<ComponentRow[]> {
+export type ComponentScan = { rows: ComponentRow[]; examplesOf: (row: ComponentRow) => Promise<ComponentExample[]> };
+
+export async function scanComponents(appRoot: string, usersOf: (file: string) => Promise<string[]>): Promise<ComponentScan> {
   const scan = await scanProject(appRoot, MAX_SOURCES);
   const sources = await Promise.all(
     scan.sources.map(async (full) => {
@@ -54,9 +56,13 @@ export async function listComponents(appRoot: string, usersOf: (file: string) =>
   for (const { file } of found) {
     users.set(file, users.get(file) ?? (await usersOf(file)));
   }
-  const rows = await Promise.all(
-    found.map(async ({ name, file }) => ({ name, file, folder: folderOf(file), uses: users.get(file)?.length ?? 0, examples: await examplesOf(appRoot, name, users.get(file) ?? []) }))
-  );
+  const rows = found.map(({ name, file }) => ({ name, file, folder: folderOf(file), uses: users.get(file)?.length ?? 0, examples: [] as ComponentExample[] }));
 
-  return rows.sort(byFolderThenName);
+  return { rows: rows.sort(byFolderThenName), examplesOf: (row) => examplesOf(appRoot, row.name, users.get(row.file) ?? []) };
+}
+
+export async function listComponents(appRoot: string, usersOf: (file: string) => Promise<string[]>): Promise<ComponentRow[]> {
+  const { rows, examplesOf: examples } = await scanComponents(appRoot, usersOf);
+
+  return Promise.all(rows.map(async (row) => ({ ...row, examples: await examples(row) })));
 }
