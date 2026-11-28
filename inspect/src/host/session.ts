@@ -676,6 +676,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.App, url: running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
     await postSettings();
+    void routesNow().then(runtime.run).catch(() => undefined);
   }
 
   async function useApp(next: string) {
