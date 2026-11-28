@@ -77,5 +77,7 @@ describe('kindOf', () => {
   it('gives each kind its own icon', () => {
     expect(new Set(Object.values(PAGE_ICON)).size).toBe(Object.values(PageKind).length);
     expect(PAGE_ICON[PageKind.Folder]).toBe(LayerIcon.Folder);
+    expect(PAGE_ICON[PageKind.Static]).toBe(LayerIcon.Page);
+    expect(PAGE_ICON[PageKind.Dynamic]).toBe(LayerIcon.PageDynamic);
   });
 });
