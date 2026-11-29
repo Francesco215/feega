@@ -48,6 +48,20 @@ describe('runtime route entries', () => {
     expect(sourcedOf(runtime.overlay(routes), BLOG)).toEqual(['/blog/hello', '/blog/world', '/blog/linked']);
   });
 
+  it('asks the endpoint at the root of a dev server url that ends with a slash', async () => {
+    let asked = '';
+    const runtime = routeRuntime({
+      base: () => 'http://localhost:5173/',
+      enabled: () => true,
+      files: async () => FILES,
+      shown: async () => undefined,
+      fetcher: async (url) => ((asked = String(url)), { ok: true, json: async () => ({ entries: [] }) } as Response)
+    });
+    await runtime.run([dynamic(BLOG)]);
+
+    expect(new URL(asked).pathname).toBe('/__feega/route-entries');
+  });
+
   it('asks one route at a time and shows the list after each answer', async () => {
     const { runtime, shown, overlapped } = setup({ [FILES.get(BLOG)!]: { entries: [{ slug: 'a1' }] }, [FILES.get(SHOP)!]: { entries: [{ id: '42' }] } });
     await runtime.run([dynamic(BLOG), dynamic(SHOP)]);
