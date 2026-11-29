@@ -45,3 +45,15 @@ describe('nodePlatform settings file', () => {
     expect(JSON.parse(readFileSync(join(root, '.feega', 'settings.json'), 'utf8'))).toEqual({ [SettingKey.Notifications]: false });
   });
 });
+
+describe('nodePlatform saves', () => {
+  it('two editors writing the same shared file at once both succeed', async () => {
+    const shared = join(mkdtempSync(join(tmpdir(), 'feega-shared-')), 'editor-settings.json');
+    const one = platformWith({ [SETTINGS_FILE_ENV]: shared }).platform;
+    const two = platformWith({ [SETTINGS_FILE_ENV]: shared }).platform;
+
+    const writes = Array.from({ length: 20 }, (_, i) => (i % 2 ? one : two).setSetting(SettingKey.Notifications, i % 3 === 0));
+
+    await expect(Promise.all(writes)).resolves.toBeDefined();
+  });
+});

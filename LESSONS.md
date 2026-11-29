@@ -1433,3 +1433,8 @@ non solo con la build.
 ## Inspect e2e shows old bridge code
 
 **Signal:** a fix in `packages/source-map/src` has no effect in an e2e run; the app's `node_modules/.feega-inspect/*.js` lacks it. **Move:** that folder is rewritten on every `startDev`, so a copy of the app shared by name with another agent gets clobbered by the other worktree's launcher; use a uniquely named copy and kill the dev servers a failed run left behind.
+
+## Two processes, one temp file
+
+- **Signal:** `ENOENT ... rename 'x.json.tmp' -> 'x.json'` in e2e, only sometimes.
+- **Move:** a write-then-rename shared by several processes needs a temp name unique per write (pid + random), not `${path}.tmp`; an in-process queue does not serialize other processes.
