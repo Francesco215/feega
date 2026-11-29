@@ -55,3 +55,9 @@ const links = [
     </details>
   </div>
 </header>
+
+<script>
+  import { closeOnLink } from './menu.mjs';
+
+  document.querySelectorAll<HTMLDetailsElement>('details.sx-menu').forEach(closeOnLink);
+</script>
