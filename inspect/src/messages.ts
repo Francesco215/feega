@@ -1,4 +1,8 @@
 import type { SupportItem } from './support';
+import type { PageRoute } from './host/page-route';
+import type { ComponentRow } from './host/component-list';
+import type { ComponentExample } from './host/component-examples';
+import type { SavedComponents } from './webview/component-props';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ConfigView, ModeView } from './host/ai/agent-session';
 import type { Alert } from './host/ai/agent-alert';
@@ -211,6 +215,7 @@ export enum ToHost {
   Classes = 'classes',
   Link = 'link',
   Attribute = 'attribute',
+  Retag = 'retag',
   ApplyProps = 'apply-props',
   ReadProps = 'read-props',
   Go = 'go',
@@ -226,6 +231,8 @@ export enum ToHost {
   ShareKick = 'share-kick',
   ShareRole = 'share-role',
   LibraryList = 'library-list',
+  Routes = 'routes',
+  Components = 'components',
   LibraryInsert = 'library-insert',
   NewPage = 'new-page',
   Plugin = 'plugin',
@@ -247,7 +254,15 @@ export enum ToHost {
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
   AiRetry = 'ai-retry',
-  Usage = 'usage'
+  Usage = 'usage',
+  GitRefresh = 'git-refresh',
+  GitCommit = 'git-commit',
+  GitPush = 'git-push',
+  GitPull = 'git-pull',
+  GitPullPush = 'git-pull-push',
+  GitIdentity = 'git-identity',
+  GitFix = 'git-fix',
+  GitOpen = 'git-open'
 }
 
 export enum WebviewUsage {
@@ -262,9 +277,50 @@ export enum WebviewUsage {
 
 export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; area: string }>;
 
+export enum GitState {
+  NoGit = 'no-git',
+  NotRepo = 'not-repo',
+  Ready = 'ready'
+}
+
+export enum GitScope {
+  Feega = 'feega',
+  All = 'all'
+}
+
+export enum GitAfter {
+  Stay = 'stay',
+  Push = 'push'
+}
+
+export enum GitAction {
+  Commit = 'commit',
+  Push = 'push',
+  Pull = 'pull'
+}
+
+export enum GitHost {
+  GitHub = 'github',
+  Other = 'other'
+}
+
+export enum GitFix {
+  None = 'none',
+  Pull = 'pull',
+  PullAndPush = 'pull-and-push',
+  Sync = 'sync',
+  Agent = 'agent',
+  SignIn = 'sign-in',
+  Identity = 'identity',
+  CopyInit = 'copy-init',
+  CopyRemote = 'copy-remote'
+}
+
+export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
+
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; layers?: Record<string, { hidden: string[]; locked: string[] }> };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }> };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -295,6 +351,7 @@ export enum ToView {
   Pick = 'pick',
   Change = 'change',
   Server = 'server',
+  Phase = 'phase',
   Settings = 'settings',
   History = 'history',
   IconResults = 'icon-results',
@@ -329,7 +386,13 @@ export enum ToView {
   ShowChat = 'show-chat',
   AgentAsk = 'agent-ask',
   Adapters = 'adapters',
-  PageCreated = 'page-created'
+  PageCreated = 'page-created',
+  Git = 'git',
+  GitResult = 'git-result',
+  Routes = 'routes',
+  Components = 'components',
+  ComponentExamples = 'componentExamples',
+  FilesChanged = 'files-changed'
 }
 
 export enum ShareState {
@@ -419,6 +482,7 @@ export type HostMessage =
   | { kind: ToHost.Classes; at: string }
   | { kind: ToHost.Link; at: string; edit: LinkEdit; instance?: number }
   | { kind: ToHost.Attribute; at: string; name: string; value: string }
+  | { kind: ToHost.Retag; at: string; to: string }
   | { kind: ToHost.ApplyProps; ask: ApplyAsk; gate?: Gate }
   | { kind: ToHost.ReadProps; ask: ReadAsk }
   | { kind: ToHost.Go; at: string; ask: GoAsk }
@@ -434,6 +498,8 @@ export type HostMessage =
   | { kind: ToHost.ShareKick; userId: string }
   | { kind: ToHost.ShareRole; userId: string; role: VisitorRole }
   | { kind: ToHost.LibraryList }
+  | { kind: ToHost.Routes }
+  | { kind: ToHost.Components }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
   | { kind: ToHost.NewPage; route: string; item: string | null }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
@@ -455,13 +521,22 @@ export type HostMessage =
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry }
+  | { kind: ToHost.GitRefresh }
+  | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
+  | { kind: ToHost.GitPush }
+  | { kind: ToHost.GitPull }
+  | { kind: ToHost.GitPullPush }
+  | { kind: ToHost.GitIdentity; name: string; email: string }
+  | { kind: ToHost.GitFix; agent: AcpId }
+  | { kind: ToHost.GitOpen; open: boolean }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null };
 
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null }
+  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo }
+  | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
@@ -481,6 +556,10 @@ export type ViewMessage =
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
+  | { kind: ToView.Routes; routes: PageRoute[] }
+  | { kind: ToView.Components; components: ComponentRow[] }
+  | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
+  | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
@@ -500,6 +579,8 @@ export type ViewMessage =
   | { kind: ToView.ShowChat; chat: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
+  | { kind: ToView.Git; view: GitView }
+  | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean };
 
 export const INSPECT = 'feega:inspect';
@@ -510,6 +591,7 @@ export const PREVIEW_CLEAR_ALL = 'feega:preview:clear-all';
 export const PREVIEW_SETTLE = 'feega:preview:settle';
 export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
+export const LINKS = 'feega:links';
 export const BRIDGE_READY = 'feega:source-map:ready';
 export const MODE = 'feega:mode';
 export const HIDE = 'feega:hide';
@@ -533,6 +615,7 @@ export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_PROPS = 'feega:mount:props';
 export const TEXT_EDIT = 'feega:text:edit';
 export const TEXT_DONE = 'feega:text:done';
+export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
 export const TRACK = 'feega:track';
 export const TRACKED = 'feega:tracked';

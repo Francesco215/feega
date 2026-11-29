@@ -7,7 +7,11 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { el, pill, run, type View } from './dom';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
-import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo } from '../main/types';
+import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
+import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
+import { editorHidden } from './overlay';
+import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
 type Bridge = {
@@ -22,9 +26,14 @@ type Bridge = {
   retryTab: (id: string) => Promise<void>;
   chooseApp: (id: string, app: string) => Promise<void>;
   activate: (id: string | null) => Promise<void>;
+  pickView: (id: string, view: string) => Promise<void>;
+  dropView: (id: string, view: string) => Promise<void>;
+  setEditorSetting: (key: SettingKey, value: SettingValue) => Promise<void>;
   setPreferences: (change: Partial<ShellState['preferences']>) => Promise<void>;
   openLink: (link: Link) => Promise<void>;
   overlay: (open: boolean) => Promise<void>;
+  menu: (state: MenuState) => Promise<void>;
+  openSettings: () => void;
   checkUpdates: () => Promise<void>;
   installUpdate: () => Promise<void>;
   quit: () => Promise<void>;
@@ -106,7 +115,6 @@ const AUTO_PORT = 0;
 
 let route = Route.Home;
 let overlayOn = false;
-let menuOpen = false;
 let rendered = new Set<string>();
 let lastState: ShellState | null = null;
 let shownKey = '';
@@ -114,17 +122,22 @@ let shownKey = '';
 const tabChip = (tab: TabInfo, active: boolean, fresh: boolean) => {
   const close = el('span', { class: 'x', html: CROSS, title: 'close', on: run(() => bridge.closeTab(tab.id)) });
   close.addEventListener('click', (event) => event.stopPropagation());
-  const chip = el('button', { class: `tab${active ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(() => bridge.activate(tab.id)) }, el('span', { class: `dot ${tab.status === TabStatus.Choosing ? 'starting' : tab.status}` }), el('span', { class: 'name', text: tab.name }), close);
+  const open = tab.views.length ? () => bridge.pickView(tab.id, ViewKind.Editor) : () => bridge.activate(tab.id);
+  const own = active && inEditorTab(tab.view as ViewKind);
+  return el('button', { class: `tab${own ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(open) }, el('span', { class: `dot ${tab.status === TabStatus.Choosing ? 'starting' : tab.status}` }), el('span', { class: 'name', text: tab.name }), close);
+};
+
+const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean) => {
+  const close = el('span', { class: 'x', html: CROSS, title: 'close', on: run(() => bridge.dropView(tab.id, view.id)) });
+  close.addEventListener('click', (event) => event.stopPropagation());
+  const chip = el('button', { class: `tab view${active && tab.view === view.id ? ' on' : ''}${fresh ? ' fresh' : ''}`, on: run(() => bridge.pickView(tab.id, view.id)) }, el('span', { class: 'name', text: shellTitleOf(tab.name, view.title) }));
+  if (view.closable) {
+    chip.append(close);
+  }
   return chip;
 };
 
-const toggleMenu = (open: boolean) => {
-  menuOpen = open;
-  syncOverlay();
-  if (lastState) {
-    render(lastState);
-  }
-};
+const tabChips = (tab: TabInfo, active: boolean, known: Set<string>) => [tabChip(tab, active, !known.has(tab.id)), ...tab.views.filter((view) => view.id !== ViewKind.Editor).map((view) => viewChip(tab, view, active, !known.has(`${tab.id}/${view.id}`)))];
 
 const goHome = () => {
   showRoute(Route.Home);
@@ -133,7 +146,6 @@ const goHome = () => {
 
 const showRoute = (next: Route) => {
   route = next;
-  menuOpen = false;
   syncOverlay();
   if (lastState) {
     render(lastState);
@@ -141,17 +153,18 @@ const showRoute = (next: Route) => {
 };
 
 const syncOverlay = () => {
-  const wanted = menuOpen || route === Route.Settings || lastState?.onboarded === false;
-  if (wanted !== overlayOn) {
-    overlayOn = wanted;
-    void bridge.overlay(wanted);
+  const wanted = editorHidden({ settings: route === Route.Settings, onboarding: lastState?.onboarded === false });
+  if (wanted === overlayOn) {
+    return;
   }
+  overlayOn = wanted;
+  void bridge.overlay(wanted);
 };
 
 const accountChip = (state: ShellState) => {
   const label = state.email ?? 'guest';
   const avatar = el('span', { class: `avatar${state.email ? '' : ' guest'}`, text: label[0] });
-  return el('button', { class: 'chip', on: () => toggleMenu(!menuOpen) }, avatar, el('span', { text: label }));
+  return el('button', { class: 'chip', on: run(() => bridge.menu(MenuState.Open)) }, avatar, el('span', { text: label }));
 };
 
 const menuRow = (label: string, on: () => void, hint = '') => el('button', { class: 'row', on }, el('span', { text: label }), el('span', { class: 'hint', text: hint }));
@@ -216,7 +229,7 @@ const accountMenu = (state: ShellState) => {
   const rows = [
     who,
     account,
-    menuRow('settings', () => showRoute(Route.Settings), shortcuts().settings),
+    menuRow('settings', () => bridge.openSettings(), shortcuts().settings),
     menuRow('check for updates', run(() => bridge.checkUpdates()), updateHint(state)),
     menuRow('docs', run(() => bridge.openLink(Link.Docs)), '↗'),
     menuRow('community', run(() => bridge.openLink(Link.Community)), '↗'),
@@ -251,41 +264,59 @@ const portControl = (editorPort: number) => {
   return el('div', { class: 'port-control' }, input, el('div', { class: 'segmented' }, auto, own));
 };
 
+const editorControl = (row: SettingRow, value: SettingValue): HTMLElement => {
+  const change = (next: SettingValue) => void bridge.setEditorSetting(row.key, next);
+  const kind = controlOf(row);
+  if (kind === Control.Switch) {
+    return switchEl(Boolean(value), change);
+  }
+  if (kind === Control.Select) {
+    const select = el('select', { class: 'choice' }) as HTMLSelectElement;
+    select.append(...(row.choices ?? []).map((choice) => new Option(choice.label, choice.value, false, choice.value === String(value))));
+    select.addEventListener('change', () => change(select.value));
+    return select;
+  }
+  const input = el('input', { class: 'text-field' }) as HTMLInputElement;
+  input.value = String(value);
+  input.placeholder = 'auto';
+  input.addEventListener('change', () => change(input.value));
+  input.addEventListener('keydown', (event) => event.stopPropagation());
+  return input;
+};
+
+const group = (name: string, ...rows: HTMLElement[]) => el('section', { class: 'group' }, el('h2', { class: 'group-title', text: name.toLowerCase() }), el('div', { class: 'panel' }, ...rows));
+
 const settingsPanel = (state: ShellState) => {
-  const { editorPort, reopenOnLaunch, telemetry, automaticUpdates, cloud } = state.preferences;
-  return el(
-    'div',
-    { class: 'panel' },
+  const { editorPort, reopenOnLaunch, automaticUpdates, cloud } = state.preferences;
+  const app = group(
+    'App',
     settingRow('editor port', 'port of the first editor. more tabs take the next free one.', portControl(editorPort)),
     settingRow('open last projects on launch', 'reopen the folders that were open when you quit.', switchEl(reopenOnLaunch, (next) => void bridge.setPreferences({ reopenOnLaunch: next }))),
     settingRow('automatic updates', 'check for a new version on launch and every few hours.', switchEl(automaticUpdates, (next) => void bridge.setPreferences({ automaticUpdates: next }))),
     settingRow('Feega Cloud (beta)', 'share and comment through Feega Cloud. applies to editors opened from now on.', switchEl(cloud, (next) => void bridge.setPreferences({ cloud: next }))),
-    settingRow('onboarding', 'walk through the welcome steps again.', pill('show again', 'outline small', run(() => bridge.replayOnboarding()))),
-    settingRow('anonymous usage data', 'counts only, never your code. off starts the editor with FEEGA_TELEMETRY=0.', switchEl(telemetry, (next) => void bridge.setPreferences({ telemetry: next })))
+    settingRow('onboarding', 'walk through the welcome steps again.', pill('show again', 'outline small', run(() => bridge.replayOnboarding())))
   );
+  const editor = groupedSettings().map(({ group: name, rows }) => group(name, ...rows.map((row) => settingRow(row.label, row.hint, editorControl(row, state.editor[row.key])))));
+  return el('div', { class: 'groups' }, app, ...editor);
 };
 
 const settingsView = (state: ShellState): View => ({
   key: 'settings',
   build: () => el('div', { class: 'dash' }, el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'settings' })), pill('done', 'primary', () => showRoute(Route.Home))), settingsPanel(state)),
   patch: (root) => {
-    const typing = root.querySelector('input:focus');
+    const typing = root.querySelector('input:focus, select:focus');
     if (!typing) {
-      root.querySelector('.panel')?.replaceWith(settingsPanel(state));
+      root.querySelector('.groups')?.replaceWith(settingsPanel(state));
     }
   }
 });
 
 const renderBar = (state: ShellState) => {
   const known = rendered;
-  rendered = new Set(state.tabs.map((t) => t.id));
+  rendered = new Set(state.tabs.flatMap((t) => [t.id, ...t.views.map((v) => `${t.id}/${v.id}`)]));
   const home = el('button', { class: `home${state.active === null ? ' on' : ''}`, html: mark(), title: 'projects', on: goHome });
   const add = el('button', { class: 'add', html: PLUS, title: 'new project or open folder', on: run(() => bridge.activate(null)) });
-  bar.replaceChildren(home, ...state.tabs.map((tab) => tabChip(tab, tab.id === state.active, !known.has(tab.id))), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
-  document.querySelector('.menu')?.remove();
-  if (menuOpen) {
-    document.body.append(accountMenu(state));
-  }
+  bar.replaceChildren(home, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
   renderNotice(state.update);
 };
 
@@ -562,20 +593,10 @@ function render(state: ShellState) {
   renderMain(state);
 }
 
-document.addEventListener('click', (event) => {
-  if (menuOpen && !(event.target as HTMLElement).closest('.menu, .chip')) {
-    toggleMenu(false);
-  }
-});
-
-document.addEventListener('keydown', (event) => {
+const shellKeys = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
     if (lastState?.onboarded === false) {
       skipOnboarding(onboardingDeps);
-      return;
-    }
-    if (menuOpen) {
-      toggleMenu(false);
       return;
     }
     if (route === Route.Settings) {
@@ -586,8 +607,44 @@ document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key === ',') {
     showRoute(Route.Settings);
   }
-});
+};
 
-bridge.onSettings(() => showRoute(Route.Settings));
-bridge.onState(render);
-void bridge.state().then(render);
+const nextPaint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+const closeMenu = async () => {
+  document.body.replaceChildren();
+  await nextPaint();
+  await bridge.menu(MenuState.Closed);
+};
+
+const dismisses = (target: HTMLElement) => !target.closest('.menu') || target.closest('button') !== null;
+
+const renderMenu = (state: ShellState) => document.body.replaceChildren(accountMenu(state));
+
+const startMenuLayer = () => {
+  document.documentElement.classList.add('menu-layer');
+  document.addEventListener('click', (event) => {
+    if (dismisses(event.target as HTMLElement)) {
+      void closeMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      void closeMenu();
+    }
+  });
+  bridge.onState(renderMenu);
+};
+
+const startShell = () => {
+  document.addEventListener('keydown', shellKeys);
+  bridge.onSettings(() => showRoute(Route.Settings));
+  bridge.onState(render);
+  void bridge.state().then(render);
+};
+
+if (location.hash === `#${MENU_HASH}`) {
+  startMenuLayer();
+} else {
+  startShell();
+}

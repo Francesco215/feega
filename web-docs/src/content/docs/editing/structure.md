@@ -5,6 +5,8 @@ sidebar:
   order: 8
 ---
 
+Layers name each element by its text, `alt` or `aria-label`, then by a readable `id` or class, then by its type: Frame, Row, Stack, Grid, Button, Link, Image and so on. Components keep their component name. Utility classes such as Tailwind's are never used as names.
+
 Right-click an element, on the page or in Layers, for the structure menu. Right-clicking a layer selects it first. Use the arrow keys to move through the menu, `Enter` to pick and `Esc` to close.
 
 | Action | Shortcut (macOS) |
@@ -18,7 +20,7 @@ Right-click an element, on the page or in Layers, for the structure menu. Right-
 
 ## Add
 
-The **+ Add** button in Layers (or `/`) offers Text, Heading, Button, Link, Image and Container. A new element goes after the selection, or as its last child when the selection is a container.
+The row of icons at the top of Layers adds Text, Heading, Button, Link, Image or Container in one click; drag an icon onto a layer to place it. The last icon, **More elements** (or `/`), opens the full menu with library and plugin items. A new element goes after the selection, or as its last child when the selection is a container.
 
 To choose the place yourself:
 

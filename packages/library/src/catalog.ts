@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { ITEMS_DIR, PREVIEW_FILE, TOKENS_FILE, componentName, itemFiles, loadItems, type Framework, type LibraryItem } from './index';
 
 export const CATALOG_FRAMEWORKS = ['svelte', 'react', 'vue', 'astro'] as const;
@@ -22,7 +22,7 @@ export interface Catalog {
 const read = (path: string) => readFileSync(path, 'utf8');
 
 const filesOf = (item: LibraryItem, framework: Framework, itemsDir: string): CatalogFile[] =>
-	itemFiles(item, framework, itemsDir).map((path) => ({ name: path.slice(path.lastIndexOf('/') + 1), text: read(path) }));
+	itemFiles(item, framework, itemsDir).map((path) => ({ name: basename(path), text: read(path) }));
 
 const pageOf = (tokens: string, item: LibraryItem, itemsDir: string): string => {
 	const dir = join(itemsDir, item.id, 'html');

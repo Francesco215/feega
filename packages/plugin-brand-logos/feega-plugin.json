@@ -1,0 +1,26 @@
+{
+  "id": "feega.brand-logos",
+  "name": "Brand logos",
+  "version": "1.0.0",
+  "permissions": [
+    "project",
+    "edit.insert",
+    "network:cdn.jsdelivr.net",
+    "network:unpkg.com"
+  ],
+  "contributions": {
+    "addMenu": [
+      {
+        "id": "icon",
+        "title": "Brand logo",
+        "popover": "logos"
+      }
+    ],
+    "popover": [
+      {
+        "id": "logos",
+        "title": "Brand logos"
+      }
+    ]
+  }
+}

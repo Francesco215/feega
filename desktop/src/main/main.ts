@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { basename, join, resolve } from 'node:path';
@@ -11,12 +11,15 @@ import { onboardingUrlAllowed } from './onboarding-links';
 import { installMenu } from './menu';
 import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
+import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
+import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
+import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
-import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
+import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
@@ -25,6 +28,7 @@ import { catalogAt, nodePorts, projectCreator, type NewProjectAsk } from './proj
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
+const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
@@ -66,6 +70,10 @@ app.whenReady().then(() => {
   }
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
+  const editor = editorSettings(editorSettingsPath(userData));
+  if (settings.legacyTelemetryOff()) {
+    editor.adoptTelemetryOff();
+  }
   const account = accountStore(userData);
   const pids = pidFile(userData);
   pids.sweep();
@@ -95,10 +103,25 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: settings.get().onboarded
+    onboarded: settings.get().onboarded,
+    editor: editor.get()
   });
 
-  const publish = () => window.webContents.send(Channel.State, state());
+  const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
+  menuView.setBackgroundColor(TRANSPARENT);
+  window.contentView.addChildView(menuView);
+  const accountMenu = menuLayer(
+    { setVisible: (visible) => menuView.setVisible(visible), setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
+    { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
+  );
+  window.on('resize', () => accountMenu.resize());
+
+  const publish = () => {
+    window.webContents.send(Channel.State, state());
+    if (accountMenu.state() === MenuState.Open) {
+      menuView.webContents.send(Channel.State, state());
+    }
+  };
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
@@ -113,7 +136,7 @@ app.whenReady().then(() => {
     quit: () => app.quit()
   });
   const tabs = tabHost(window, publish, pids, {
-    options: () => ({ editorPort: settings.get().preferences.editorPort, telemetry: settings.get().preferences.telemetry, cloud: settings.get().preferences.cloud }),
+    options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs) => settings.remember(dirs),
     closed: (id) => alerts.closed(id)
   });
@@ -180,6 +203,9 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.handle(Channel.ChooseApp, (_event, id: string, app: string) => tabs.choose(id, app));
+  ipcMain.on(Channel.Views, (event, state: { tabs: ViewInfo[]; active: string }) => tabs.views(event.sender, state));
+  ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
+  ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));
   const menu = () => installMenu({ showSettings: () => window.webContents.send(Channel.ShowSettings), checkUpdates: () => void updates.check(CheckMode.Manual), cloud: settings.get().preferences.cloud, setCloud });
   const setCloud = (on: boolean) => {
@@ -187,6 +213,11 @@ app.whenReady().then(() => {
     menu();
     publish();
   };
+  ipcMain.on(Channel.OpenSettings, () => window.webContents.send(Channel.ShowSettings));
+  ipcMain.handle(Channel.SetEditorSetting, (_event, key: SettingKey, value: SettingValue) => {
+    editor.set(key, value);
+    publish();
+  });
   ipcMain.handle(Channel.SetPreferences, (_event, change: Partial<Preferences>) => {
     settings.prefer(change);
     menu();
@@ -241,6 +272,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CheckNode, checkRuntime);
   ipcMain.handle(Channel.OpenLink, (_event, link: Link) => shell.openExternal(LINKS[link]));
   ipcMain.handle(Channel.Overlay, (_event, open: boolean) => tabs.overlay(open));
+  ipcMain.handle(Channel.Menu, (_event, next: MenuState) => {
+    accountMenu.show(next);
+    publish();
+  });
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());
@@ -249,6 +284,7 @@ app.whenReady().then(() => {
   updates.start();
 
   void window.loadFile(join(__dirname, 'renderer', 'index.html'));
+  void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
   deliverLink = (url) => {
     if (acceptDeepLink(url)) {

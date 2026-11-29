@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, posix, relative, resolve } from 'node:path';
 import { appsIn } from '@feega/dev-run/run-plan';
+import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { readProps } from '@feega/live-edit/read-props';
@@ -19,6 +20,7 @@ import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { Attach, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
@@ -40,6 +42,7 @@ import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
+import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf } from './edit-kind';
@@ -62,6 +65,10 @@ import { openAcpAgent } from './ai/acp-session';
 import { editorMcp } from './ai/editor-mcp';
 import { viewAsker } from './view-ask';
 import { machineEnv } from './agents';
+import { listRoutes, listedFiles } from './project-routes';
+import { generatorPages, routeRuntime } from './route-runtime';
+import { listComponents, scanComponents } from './component-list';
+import { projectLive } from './project-live';
 
 const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
@@ -129,6 +136,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const pids = memoOf(platform);
   let route = startRoute;
   let lastError = '';
+  const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
   let nextPick = 0;
   const picks = new Map<number, (pick: Pick | null) => void>();
@@ -309,6 +317,48 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await edits.structure({ op: StructureOp.Add, at, add: { kind: AddKind.Image, src: copied.url, place } }).then((out) => edited(out, null));
   }
 
+  const appRootNow = () => join(root, running?.plan.appDir ?? '');
+  const runtime = routeRuntime({
+    base: () => running?.upstream ?? null,
+    enabled: () => platform.settings()[SettingKey.RouteGenerators] !== false,
+    files: async () => generatorPages(await listedFiles(appRootNow())),
+    shown: async (routes) => {
+      live.routesSent(routes);
+      await post({ kind: ToView.Routes, routes });
+    }
+  });
+  const routesNow = async () => runtime.overlay(await listRoutes(appRootNow()));
+  const usersOfFile = async (file: string) => {
+    const appDir = running?.plan.appDir ?? '';
+    return (await usages.usersOf(posix.join(appDir, file))).map((site) => posix.relative(appDir, site.file));
+  };
+  const componentsNow = () => listComponents(appRootNow(), usersOfFile);
+  let componentScans = 0;
+  const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
+
+  async function routesShown() {
+    const routes = await routesNow();
+    live.routesSent(routes);
+    live.watch();
+    await post({ kind: ToView.Routes, routes });
+    void runtime.run(routes).catch(() => undefined);
+  }
+
+  async function componentsShown() {
+    const mine = ++componentScans;
+    const { rows, examplesOf } = await scanComponents(appRootNow(), usersOfFile);
+    live.componentsSent(rows);
+    live.watch();
+    await post({ kind: ToView.Components, components: rows });
+    for (const row of rows) {
+      const examples = await examplesOf(row);
+      if (mine !== componentScans) {
+        return;
+      }
+      await post({ kind: ToView.ComponentExamples, file: row.file, name: row.name, examples });
+    }
+  }
+
   async function libraryShown() {
     const catalog = (await platform.library?.()) ?? null;
     await post({ kind: ToView.Library, items: catalog ? entriesOf(catalog) : [] });
@@ -356,6 +406,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await edited(out, null);
     if (out.ok) {
       await post({ kind: ToView.PageCreated, route: made.route });
+      await routesShown();
     }
   }
 
@@ -392,6 +443,19 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const pluginList = platform.plugins
     ? pluginsSession({ host: { root: platform.plugins.root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled) })
     : null;
+
+  const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  async function agentFixes(agent: AcpId) {
+    const prompt = await gitChanges.fixPrompt();
+    if (!prompt) {
+      return;
+    }
+    aiAgent = agent;
+    aiStats?.started(agent);
+    await ai.start(agent);
+    aiStats?.sent();
+    await ai.send(prompt, null, []);
+  }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
   const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, post });
@@ -543,7 +607,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
-    await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change]), by: author });
+    await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
 
@@ -608,6 +672,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function logLine(line: string) {
     platform.log(line);
+    phases.line(line);
     if (ERROR.test(line)) {
       lastError = [...lastError.split('\n'), ...line.trim().split('\n')].slice(-ERROR_LINES).join('\n');
     }
@@ -618,9 +683,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return;
     }
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
-    await post({ kind: ToView.App, url: running.url, styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, url: running.url, project: basename(root), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(running) });
     await postSettings();
+    void routesNow().then(runtime.run).catch(() => undefined);
   }
 
   async function useApp(next: string) {
@@ -678,6 +744,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     cancel?.abort();
     const signal = (cancel = new AbortController()).signal;
     lastError = '';
+    phases.begin();
     post({ kind: ToView.Server, state: ServerState.Starting });
     const hooks = {
       log: logLine,
@@ -697,11 +764,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
         return startServer(attach);
       }
+      phases.finish();
       post({ kind: ToView.Server, state: ServerState.Stopped, reason: started.refused });
       return started;
     }
     startedAt = Date.now();
     adopt(started, current);
+    phases.show(COMPILING_FIRST_PAGE);
     await showApp();
     return started;
   }
@@ -815,7 +884,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Picked]: (m) => (picks.get(m.id)?.(m.pick), picks.delete(m.id)),
     [ToHost.Restart]: () => startServer(),
     [ToHost.External]: (m) => platform.openExternal(m.url),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, m.prefs),
+    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
@@ -852,12 +921,21 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.Classes]: (m) => classesShown(m.at),
     [ToHost.Link]: (m) => edits.link(m.at, m.edit, m.instance).then((out) => edited(out, null)),
     [ToHost.Attribute]: (m) => edits.attribute(m.at, m.name, m.value).then((out) => edited(out, null)),
+    [ToHost.Retag]: (m) => edits.retag(m.at, m.to).then((out) => edited(out, null)),
     [ToHost.ApplyProps]: (m) => applyProps(m.ask, m.gate),
     [ToHost.ReadProps]: (m) => usagePropsShown(m.ask),
     [ToHost.Go]: (m) => edits.go(m.at, m.ask).then((out) => edited(out, null)),
     [ToHost.Selected]: (m) => (m.at && usage?.track(UsageKind.ElementSelected), void published?.then((bridge) => bridge?.touch()), sharing.hostSelected(m.at), syncSelection(m.at)),
     [ToHost.Context]: (m) => void (agentContext = m.text),
     [ToHost.Copy]: (m) => (m.text === MCP_COMMAND && usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Agents, outcome: 'completed', choice: ONBOARDING_MCP_CHOICE }), platform.copyText?.(m.text)),
+    [ToHost.GitRefresh]: () => gitChanges.refresh(),
+    [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
+    [ToHost.GitPush]: () => gitChanges.push(),
+    [ToHost.GitPull]: () => gitChanges.pull(),
+    [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
+    [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
+    [ToHost.GitFix]: (m) => agentFixes(m.agent),
+    [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft)),
@@ -868,13 +946,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.ShareKick]: (m) => sharing.kick(m.userId),
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),
     [ToHost.LibraryList]: libraryShown,
+    [ToHost.Routes]: routesShown,
+    [ToHost.Components]: componentsShown,
     [ToHost.LibraryInsert]: libraryInserted,
     [ToHost.NewPage]: pageCreated,
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
-    [ToHost.PreviewReady]: () => usage?.previewReady(),
+    [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.AiList]: ai.list,
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
@@ -950,6 +1030,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     stop: async () => {
       close();
       ai.close();
+      live.dispose();
       usages.dispose();
       classes.dispose();
       pluginList?.stop();

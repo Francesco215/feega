@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeOfFile } from './page-route';
+import { pageOfFile, routeOfFile } from './page-route';
 
 describe('the route a page file renders', () => {
   it.each([
@@ -22,5 +22,10 @@ describe('the route a page file renders', () => {
     expect(routeOfFile('src/routes/blog/[slug]/+page.svelte')).toBe(null);
     expect(routeOfFile('src/lib/Hero.svelte')).toBe(null);
     expect(routeOfFile('pages/_app.tsx')).toBe(null);
+  });
+
+  it('an endpoint folder named like an html file is not a page', () => {
+    expect(pageOfFile('src/routes/templates/preview/[id=template].html')).toBe(null);
+    expect(pageOfFile('src/routes/feed.html/+server.ts')).toBe(null);
   });
 });

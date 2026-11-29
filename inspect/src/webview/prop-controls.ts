@@ -92,8 +92,25 @@ export const EDITORS: Record<ControlKind, Editor> = {
 };
 
 const isJsx = (value: unknown) => typeof value === 'object' && value !== null && JSX_MARK in value;
+const TEXT_MARK = '$text';
+const hasMark = (value: unknown, mark: string) => typeof value === 'object' && value !== null && mark in value;
 
-export const editorFor = (control: PropControl, value: unknown): Editor => EDITORS[isJsx(value) ? ControlKind.Element : control.kind];
+const CHILDREN_EDITORS: Record<string, Editor> = {
+  [FUNCTION_MARK]: { input: Input.Readonly, readonly: true, show: () => 'content', read: () => undefined },
+  [TEXT_MARK]: { input: Input.Text, show: (value) => textOf((value as { $text?: string })[TEXT_MARK]), read: (raw) => ({ [TEXT_MARK]: raw }) }
+};
+
+const childrenEditor = (value: unknown): Editor | undefined => Object.entries(CHILDREN_EDITORS).find(([mark]) => hasMark(value, mark))?.[1];
+
+export function editorFor(control: PropControl, value: unknown): Editor {
+  if (isJsx(value)) {
+    return EDITORS[ControlKind.Element];
+  }
+
+  const children = control.kind === ControlKind.Children ? childrenEditor(value) : undefined;
+
+  return children ?? EDITORS[control.kind];
+}
 
 const plainKind = (value: object): ControlKind => (JSX_MARK in value ? ControlKind.Element : FUNCTION_MARK in value ? ControlKind.Callback : DATE_MARK in value ? ControlKind.Date : ControlKind.Object);
 

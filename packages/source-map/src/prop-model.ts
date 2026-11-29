@@ -44,6 +44,13 @@ const COLOR_VALUE = /^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|lab)a?\(.*\))$/i;
 const FUNCTION_MARK = { $fn: true };
 
 export const NOOP: PropValue = FUNCTION_MARK;
+export const SAMPLE_TEXT: PropValue = { $text: 'Text' };
+
+const LINK_NAME = /url|src|href|image|img|avatar|photo|picture|thumb/i;
+const SAMPLE_STRING = 'Sample text';
+const SAMPLE_LINK = 'https://example.com';
+
+export const sampleStringOf = (name: string): string => (LINK_NAME.test(name) ? SAMPLE_LINK : SAMPLE_STRING);
 export const isNoop = (value: unknown): boolean => typeof value === 'object' && value !== null && (value as { $fn?: unknown }).$fn === true;
 
 const TAG_OF_FALLBACK: Record<string, (value: PropValue) => TypeTag> = {

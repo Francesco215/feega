@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PLUGINS, pluginPath } from './plugins';
 import { permissionWords } from './permissions';
@@ -19,8 +18,8 @@ describe('permission words', () => {
 });
 
 describe('plugins', () => {
-  it('lists the two built-ins', () => {
-    expect(PLUGINS.map((p) => p.id)).toEqual(['mesh-gradient', '3d-object']);
+  it('lists the built-ins', () => {
+    expect(PLUGINS.map((p) => p.id)).toEqual(['mesh-gradient', '3d-object', 'lucide-icons', 'brand-logos', 'gradient-presets', 'phosphor-icons', 'heroicons', 'shadergradient']);
   });
 
   it('writes each permission in plain words', () => {
@@ -35,26 +34,25 @@ describe('plugins', () => {
     expect(object?.permissions.some((line) => line.startsWith('Download files'))).toBe(false);
   });
 
+  it('credits the third-party library a plugin wraps', () => {
+    const lucide = PLUGINS.find((p) => p.id === 'lucide-icons');
+    const mesh = PLUGINS.find((p) => p.id === 'mesh-gradient');
+
+    expect(lucide?.credit).toEqual({ name: 'Lucide', url: 'https://lucide.dev', license: 'ISC' });
+    expect(mesh?.credit).toBeUndefined();
+  });
+
   it('builds the detail path from the id', () => {
     expect(pluginPath('3d-object')).toBe('/plugins/3d-object');
   });
 
-  it('shows two or three real screenshots per plugin, each with alt text', () => {
-    for (const plugin of PLUGINS) {
-      expect(plugin.shots.length).toBeGreaterThanOrEqual(2);
-      expect(plugin.shots.length).toBeLessThanOrEqual(3);
 
-      for (const shot of plugin.shots) {
-        expect(existsSync(`static${shot.src}`), shot.src).toBe(true);
-        expect(shot.alt.length).toBeGreaterThan(40);
-        expect(shot.width / shot.height).toBe(1.6);
-      }
-    }
+  it('labels the plugins Feega made By Feega and the library ones Community and Unofficial', () => {
+    expect(PLUGINS.find((p) => p.id === 'mesh-gradient')?.labels).toEqual(['By Feega']);
+    expect(PLUGINS.find((p) => p.id === 'lucide-icons')?.labels).toEqual(['Community', 'Unofficial']);
   });
 
-  it('picks the card cover from the plugin screenshots', () => {
-    for (const plugin of PLUGINS) {
-      expect(plugin.shots).toContain(plugin.cover);
-    }
+  it('gives each plugin its own pixel icon', () => {
+    expect(new Set(PLUGINS.map((p) => p.icon)).size).toBe(PLUGINS.length);
   });
 });

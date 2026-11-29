@@ -5,12 +5,15 @@ import { diskTree } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
 import { type PidFile } from './pid-file';
 import { frameworkOf } from './project-info';
-import { TabStatus, type AppOption, type TabInfo } from './types';
+import { ViewKind } from '../../../inspect/src/webview/views';
+import { Channel, TabStatus, type AppOption, type TabInfo, type ViewInfo } from './types';
 
 export const CHROME_HEIGHT = 44;
 const MAX_LOG_LINES = 200;
 const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
 const OPAQUE_BACKGROUND = '#121212';
+const PAINT_TIMEOUT_MS = 250;
+const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const NO_APP = 'no web app (package.json) found in this folder';
 
 type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; pick: ((app: string | null) => void) | null };
@@ -30,6 +33,15 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       tab.view.setVisible(!overlay && id === active && tab.info.status === TabStatus.Ready);
       tab.view.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
     }
+  };
+
+  const painted = async (id: string | null) => {
+    const contents = id ? tabs.get(id)?.view.webContents : undefined;
+    if (!contents) {
+      return;
+    }
+    const twoFrames = contents.executeJavaScript(AFTER_TWO_FRAMES).catch(() => undefined);
+    await Promise.race([twoFrames, new Promise((resolve) => setTimeout(resolve, PAINT_TIMEOUT_MS))]);
   };
 
   const patch = (id: string, change: Partial<TabInfo>) => {
@@ -84,7 +96,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const id = `tab-${++next}`;
     const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true } });
     view.setBackgroundColor(OPAQUE_BACKGROUND);
-    const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', apps: [] };
+    const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', apps: [], views: [], view: ViewKind.Editor };
     tabs.set(id, { info, view, stop: async () => undefined, pick: null });
     remember();
     window.contentView.addChildView(view);
@@ -126,15 +138,30 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     await cli?.stop();
   };
 
+  const tabOf = (contents: WebContents) => [...tabs].find(([, tab]) => tab.view.webContents.id === contents.id)?.[0] ?? null;
+
+  const activate = (id: string | null) => {
+    active = id !== null && tabs.has(id) ? id : null;
+    layout();
+    changed();
+  };
+
   return {
     list: () => [...tabs.values()].map((t) => t.info),
     active: () => active,
-    activate: (id: string | null) => {
-      active = id !== null && tabs.has(id) ? id : null;
-      layout();
-      changed();
+    activate,
+    tabOf,
+    views: (contents: WebContents, state: { tabs: ViewInfo[]; active: string }) => {
+      const id = tabOf(contents);
+      if (id) {
+        patch(id, { views: state.tabs, view: state.active });
+      }
     },
-    tabOf: (contents: WebContents) => [...tabs].find(([, tab]) => tab.view.webContents.id === contents.id)?.[0] ?? null,
+    pickView: (id: string, view: string) => {
+      activate(id);
+      tabs.get(id)?.view.webContents.send(Channel.ShowView, view);
+    },
+    dropView: (id: string, view: string) => tabs.get(id)?.view.webContents.send(Channel.CloseView, view),
     send: (id: string, channel: string, ...args: unknown[]) => tabs.get(id)?.view.webContents.send(channel, ...args),
     open,
     close,
@@ -146,9 +173,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         await open(dir);
       }
     },
-    overlay: (open: boolean) => {
+    overlay: async (open: boolean) => {
       overlay = open;
       layout();
+      if (!open) {
+        await painted(active);
+      }
     },
     closeAll: () => {
       quitting = true;

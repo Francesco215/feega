@@ -1,0 +1,26 @@
+{
+  "id": "feega.heroicons",
+  "name": "Heroicons",
+  "version": "1.0.0",
+  "permissions": [
+    "project",
+    "edit.insert",
+    "network:cdn.jsdelivr.net",
+    "network:unpkg.com"
+  ],
+  "contributions": {
+    "addMenu": [
+      {
+        "id": "icon",
+        "title": "Heroicon",
+        "popover": "heroicons"
+      }
+    ],
+    "popover": [
+      {
+        "id": "heroicons",
+        "title": "Heroicons"
+      }
+    ]
+  }
+}

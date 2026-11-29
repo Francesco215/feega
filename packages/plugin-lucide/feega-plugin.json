@@ -1,0 +1,26 @@
+{
+  "id": "feega.lucide-icons",
+  "name": "Lucide icons",
+  "version": "1.0.0",
+  "permissions": [
+    "project",
+    "edit.insert",
+    "network:cdn.jsdelivr.net",
+    "network:unpkg.com"
+  ],
+  "contributions": {
+    "addMenu": [
+      {
+        "id": "icon",
+        "title": "Lucide icon",
+        "popover": "icons"
+      }
+    ],
+    "popover": [
+      {
+        "id": "icons",
+        "title": "Lucide icons"
+      }
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+import { LayerIcon } from './layer-icons';
+import type { PageRow } from './pages';
+
+export enum PageKind {
+  Static = 'static',
+  Dynamic = 'dynamic',
+  Folder = 'folder'
+}
+
+export const PAGE_ICON: Record<PageKind, LayerIcon> = {
+  [PageKind.Static]: LayerIcon.Page,
+  [PageKind.Dynamic]: LayerIcon.PageDynamic,
+  [PageKind.Folder]: LayerIcon.Folder
+};
+
+export type PageNode = { id: string; label: string; row: PageRow | null; children: PageNode[] };
+
+export const kindOf = (node: PageNode): PageKind => (node.row === null ? PageKind.Folder : node.row.dynamic ? PageKind.Dynamic : PageKind.Static);
+
+export type VisiblePage = { node: PageNode; depth: number; parent: string | null };
+
+type Branch = { row: PageRow | null; branches: Map<string, Branch> };
+
+const SEPARATOR = '/';
+const ROOT_ROUTE = '/';
+
+const normal = (query: string) => query.trim().toLowerCase();
+
+const branch = (): Branch => ({ row: null, branches: new Map() });
+
+const partsOf = (route: string) => route.split(SEPARATOR).filter(Boolean);
+
+function place(root: Branch, row: PageRow) {
+  let at = root;
+  for (const part of partsOf(row.route)) {
+    if (!at.branches.has(part)) {
+      at.branches.set(part, branch());
+    }
+    at = at.branches.get(part)!;
+  }
+  at.row = row;
+}
+
+function nodeOf(label: string, path: string, at: Branch): PageNode {
+  const [only] = at.branches;
+  if (at.row === null && at.branches.size === 1 && only[1].branches.size > 0) {
+    const [part, inner] = only;
+    return nodeOf(`${label}${SEPARATOR}${part}`, `${path}${SEPARATOR}${part}`, inner);
+  }
+
+  return { id: path, label, row: at.row, children: childrenOf(path, at) };
+}
+
+const childrenOf = (path: string, at: Branch): PageNode[] => [...at.branches].sort(([a], [b]) => a.localeCompare(b)).map(([part, inner]) => nodeOf(part, `${path}${SEPARATOR}${part}`, inner));
+
+export function buildPagesTree(rows: PageRow[], query: string): PageNode[] {
+  const needle = normal(query);
+  const root = branch();
+
+  for (const row of rows.filter((candidate) => candidate.route.toLowerCase().includes(needle))) {
+    place(root, row);
+  }
+
+  const top = childrenOf('', root);
+
+  return root.row ? [{ id: ROOT_ROUTE, label: ROOT_ROUTE, row: root.row, children: [] }, ...top] : top;
+}
+
+export function visiblePages(nodes: PageNode[], open: ReadonlySet<string>, expandAll: boolean, depth = 0, parent: string | null = null): VisiblePage[] {
+  return nodes.flatMap((node) => {
+    const here: VisiblePage = { node, depth, parent };
+    if (!(expandAll || open.has(node.id))) {
+      return [here];
+    }
+
+    return [here, ...visiblePages(node.children, open, expandAll, depth + 1, node.id)];
+  });
+}

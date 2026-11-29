@@ -15,6 +15,9 @@
   import Check from '@lucide/svelte/icons/check';
   import Icon from './Icon.svelte';
   import FontPicker from './FontPicker.svelte';
+  import TagPicker from './TagPicker.svelte';
+  import { tagNote } from './tag-note';
+  import { isTextTag } from '@feega/live-edit/retag';
   import MissingFont from './MissingFont.svelte';
   import { missingIn } from './missing-font';
   import { UI_ICON_SVG, UiIcon } from './ui-icons';
@@ -30,6 +33,7 @@
   import { OFFSET_SIDES, OffsetSide, flipOffset, initialOffsets, offsetsFromHost, type Offsets } from './position-box';
   import { sourceText } from './page-bridge';
   import { wiringState } from './wiring-state.svelte';
+  import SectionHead from './SectionHead.svelte';
   import ShadowList from './ShadowList.svelte';
   import FillList from './FillList.svelte';
   import IconActions from './IconActions.svelte';
@@ -163,17 +167,14 @@
 </script>
 
 {#snippet header(section: Section, actions?: Snippet, inline = false)}
-  <div class="head" class:inline class:differs={inline && changed(section)} data-row={inline ? section : undefined}>
-    {#if inline}
+  {#if inline}
+    <div class="head inline" class:differs={changed(section)} data-row={section}>
       <span class="label title-inline">{section}</span>
       <div class="control">{@render actions?.()}</div>
-    {:else}
-      <button type="button" class="title" aria-expanded={!closed[section]} onclick={() => (closed[section] = !closed[section])}>
-        <span class="chevron" class:shut={closed[section]}><ChevronDown size={12} /></span>{section}
-      </button>
-      {#if actions}<div class="actions">{@render actions()}</div>{/if}
-    {/if}
-  </div>
+    </div>
+  {:else}
+    <SectionHead title={section} open={!closed[section]} ontoggle={() => (closed[section] = !closed[section])} {actions} />
+  {/if}
 {/snippet}
 
 {#snippet row(label: string, content: Snippet, name = '')}
@@ -370,6 +371,17 @@
     </section>
   {/if}
 
+  {#if has(Section.Typography) && isTextTag(pick.tag)}
+    <section data-section={Section.Tag}>
+      {@render header(Section.Tag)}
+      {#if !closed[Section.Tag]}
+        {#snippet tagRow()}<TagPicker at={sourceText(pick.source)} tag={pick.tag} />{/snippet}
+        {@render row('Tag', tagRow, 'tag')}
+        {#if tagNote(pick)}<p class="tag-note">{tagNote(pick)}</p>{/if}
+      {/if}
+    </section>
+  {/if}
+
   {#if has(Section.Typography)}
     <section data-section={Section.Typography}>
       {@render header(Section.Typography)}
@@ -517,19 +529,20 @@
     border-bottom: 1px solid var(--ui-divider);
   }
 
-  section:has(> .head [aria-expanded='false']) {
+  section:has(:global(> .head [aria-expanded='false'])) {
     padding: 4px 0;
   }
 
-  .properties :global(.head) {
-    display: flex;
-    align-items: center;
-    height: 32px;
-    padding: 0 8px 0 4px;
+  .tag-note {
+    margin: 0;
+    padding: 0 12px 8px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .properties :global(.head.inline) {
     display: grid;
+    align-items: center;
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     gap: 8px;
     height: auto;
@@ -658,41 +671,6 @@
   .posbox .bar.bottom { bottom: 4px; }
   .posbox .bar.left { left: 4px; }
   .posbox .bar.right { right: 4px; }
-
-  .properties :global(.title) {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 4px;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--ui-text);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .properties :global(.chevron) {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    color: var(--ui-text-3);
-    transition: transform 120ms ease;
-  }
-
-  .properties :global(.chevron.shut) {
-    transform: rotate(-90deg);
-  }
-
-  .properties :global(.actions) {
-    display: flex;
-    gap: 2px;
-  }
 
   .properties :global(.row) {
     display: grid;

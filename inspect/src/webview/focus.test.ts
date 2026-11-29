@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pick, Source } from '../messages';
-import { FocusKey, Scheme, focusKeyOf, focusOf, rowFocus, schemeApplyOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor } from './focus';
+import { FocusKey, Scheme, focusKeyOf, focusOf, rowFocus, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor } from './focus';
 
 const CARD: Source = { file: 'src/components/ProductCard.tsx', line: 4, col: 5 };
 
@@ -43,23 +43,23 @@ describe('rowFocus', () => {
 
 describe('focusKeyOf', () => {
   it('enters on F when something can be focused and nothing is', () => {
-    expect(focusKeyOf('f', { focused: false, available: true })).toBe(FocusKey.Enter);
+    expect(focusKeyOf('f', { open: false, available: true })).toBe(FocusKey.Enter);
   });
 
-  it('leaves on Escape while focused', () => {
-    expect(focusKeyOf('Escape', { focused: true, available: true })).toBe(FocusKey.Exit);
+  it('leaves Escape alone while a component is open, so it does not jump back to a page', () => {
+    expect(focusKeyOf('Escape', { open: true, available: true })).toBeNull();
   });
 
   it('leaves F alone while focused, so the tab is not closed by a stray key', () => {
-    expect(focusKeyOf('F', { focused: true, available: true })).toBeNull();
+    expect(focusKeyOf('F', { open: true, available: true })).toBeNull();
   });
 
   it('leaves Escape alone when not focused', () => {
-    expect(focusKeyOf('Escape', { focused: false, available: true })).toBeNull();
+    expect(focusKeyOf('Escape', { open: false, available: true })).toBeNull();
   });
 
   it('ignores F when nothing can be focused', () => {
-    expect(focusKeyOf('f', { focused: false, available: false })).toBeNull();
+    expect(focusKeyOf('f', { open: false, available: false })).toBeNull();
   });
 });
 
@@ -69,8 +69,8 @@ describe('snapshotNoticeOf', () => {
     ['mount_error', 'provider', 'Snapshot: needs a provider or context'],
     ['mount_error', 'not_exported', 'Snapshot: the component is not exported'],
     ['mount_error', 'load', 'Snapshot: its module failed to load'],
-    ['mount_error', 'other', 'Snapshot: it failed to render alone'],
-    ['mount_error', undefined, 'Snapshot: it failed to render alone'],
+    ['mount_error', 'other', 'Static copy: this component cannot run on its own'],
+    ['mount_error', undefined, 'Static copy: this component cannot run on its own'],
     ['no_adapter', undefined, 'Snapshot: the dev server has no Feega mount page'],
     ['timeout', undefined, 'Snapshot: it rendered nothing in time'],
     ['unsupported_framework', undefined, 'Snapshot: this framework cannot mount alone']
@@ -110,22 +110,43 @@ describe('the light and dark switch', () => {
   });
 });
 
-describe('the switch without a dark theme', () => {
-  const themes = [{ name: 'default', apply: { kind: 'default', target: 'html', value: '' } }, { name: 'sepia', apply: { kind: 'class', target: 'html', value: 'sepia' } }] as never[];
+describe('the applies of a scheme', () => {
+  const media = (value: string) => ({ kind: 'media', target: 'html', value });
+  const darkClass = { kind: 'class', target: 'html', value: 'dark' };
+  const sepia = { kind: 'class', target: 'html', value: 'sepia' };
+  const plain = [{ name: 'default', apply: { kind: 'default', target: 'html', value: '' } }, { name: 'sepia', apply: sepia }] as never[];
 
-  it('emulates the dark color scheme in the focus tab', () => {
-    expect(schemeApplyOf(themes, 'default', Scheme.Dark)).toEqual({ kind: 'media', target: 'html', value: 'dark' });
+  it('emulates light and puts no class for light', () => {
+    expect(schemeAppliesOf(plain, Scheme.Light)).toEqual([media('light')]);
   });
 
-  it('leaves the theme that is on when the scheme is light', () => {
-    expect(schemeApplyOf(themes, 'sepia', Scheme.Light)).toEqual({ kind: 'class', target: 'html', value: 'sepia' });
-    expect(schemeApplyOf(themes, 'default', Scheme.Light)).toEqual({ kind: 'default', target: 'html', value: '' });
+  it('emulates dark when the project has no dark theme', () => {
+    expect(schemeAppliesOf(plain, Scheme.Dark)).toEqual([media('dark')]);
   });
 
-  it('uses the project dark theme when there is one', () => {
-    const withDark = [...themes, { name: 'dark', apply: { kind: 'class', target: 'html', value: 'dark' } }] as never[];
+  it('adds the dark class of the project to the emulation', () => {
+    const withDark = [...plain, { name: 'dark', apply: darkClass }] as never[];
 
-    expect(schemeApplyOf(withDark, 'dark', Scheme.Dark)).toEqual({ kind: 'class', target: 'html', value: 'dark' });
+    expect(schemeAppliesOf(withDark, Scheme.Dark)).toEqual([media('dark'), darkClass]);
+  });
+
+  it('adds every way a dark theme applies', () => {
+    const attribute = { kind: 'attribute', target: 'html', attribute: 'data-theme', value: 'dark' };
+    const many = [...plain, { name: 'dark', apply: media('dark'), also: [darkClass, attribute] }] as never[];
+
+    expect(schemeAppliesOf(many, Scheme.Dark)).toEqual([media('dark'), darkClass, attribute]);
+  });
+
+  it('applies a chosen theme with its extra ways', () => {
+    const many = [...plain, { name: 'dark', apply: media('dark'), also: [darkClass] }] as never[];
+
+    expect(appliesOf(many, 'dark')).toEqual([media('dark'), darkClass]);
+    expect(appliesOf(many, 'sepia')).toEqual([sepia]);
+    expect(appliesOf(many, 'default')).toEqual([]);
+  });
+
+  it('lists the themes that are neither light nor dark', () => {
+    expect(extraThemesOf([...plain, { name: 'dark' }] as never[]).map((t) => t.name)).toEqual(['sepia']);
   });
 });
 

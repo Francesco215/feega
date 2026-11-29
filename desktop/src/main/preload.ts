@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { Channel, type Link, type Preferences, type ShellState } from './types';
+import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
+import type { MenuState } from './menu-layer';
 import type { NewProjectAsk } from './project-creator';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 
@@ -21,9 +23,14 @@ contextBridge.exposeInMainWorld('feega', {
   chooseApp: (id: string, app: string) => call(Channel.ChooseApp, id, app),
   retryTab: (id: string) => call(Channel.RetryTab, id),
   activate: (id: string | null) => call(Channel.Activate, id),
+  pickView: (id: string, view: string) => call(Channel.PickView, id, view),
+  dropView: (id: string, view: string) => call(Channel.DropView, id, view),
+  setEditorSetting: (key: SettingKey, value: SettingValue) => call(Channel.SetEditorSetting, key, value),
   setPreferences: (change: Partial<Preferences>) => call(Channel.SetPreferences, change),
   openLink: (link: Link) => call(Channel.OpenLink, link),
   overlay: (open: boolean) => call(Channel.Overlay, open),
+  menu: (state: MenuState) => call(Channel.Menu, state),
+  openSettings: () => ipcRenderer.send(Channel.OpenSettings),
   checkUpdates: () => call(Channel.CheckUpdates),
   installUpdate: () => call(Channel.InstallUpdate),
   quit: () => call(Channel.Quit),

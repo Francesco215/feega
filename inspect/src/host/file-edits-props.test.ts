@@ -33,14 +33,29 @@ describe('apply props to the usage', () => {
     expect(readFileSync(join(root, 'src/Home.tsx'), 'utf8')).toBe(HOME);
   });
 
-  it('plans without writing and reports what needs asking', async () => {
+  it('plans a refusal for a bound expression without writing', async () => {
     const root = app();
     writeFileSync(join(root, 'src/Home.tsx'), HOME.replace('title="Old"', 'title={post.title}'));
 
     const plan = await fileEdits(root).propsPlan(ask);
 
-    expect(plan.ok && plan.cautions).toEqual([expect.stringContaining('title')]);
+    expect(!plan.ok && plan.reason).toContain('post.title');
     expect(readFileSync(join(root, 'src/Home.tsx'), 'utf8')).toContain('post.title');
+  });
+
+  it('writes a bound constant in its own file and undoes both', async () => {
+    const root = app();
+    writeFileSync(join(root, 'src/Home.tsx'), HOME.replace('title="Old"', 'title={label}').replace("import Card from './Card';", "import Card from './Card';\nimport { label } from './copy';"));
+    writeFileSync(join(root, 'src/copy.ts'), "export const label = 'Old';\n");
+    const edits = fileEdits(root);
+
+    const out = await edits.applyProps({ ...ask, usage: 'src/Home.tsx:5:3' });
+
+    expect(out.ok).toBe(true);
+    expect(readFileSync(join(root, 'src/copy.ts'), 'utf8')).toBe("export const label = 'New';\n");
+    expect(edits.history()[0]).toMatchObject({ files: ['src/copy.ts'] });
+    await edits.undo();
+    expect(readFileSync(join(root, 'src/copy.ts'), 'utf8')).toBe("export const label = 'Old';\n");
   });
 
   it('names the props it could not write', async () => {

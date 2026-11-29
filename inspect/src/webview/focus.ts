@@ -8,13 +8,12 @@ export enum View {
 
 export type FocusUsage = { at: Source; which: { index: number; count: number } };
 
-export type Focus = { name: string; source: Source; index: number; usage: FocusUsage | null };
+export type Focus = { name: string; source: Source; index: number; usage: FocusUsage | null; alone?: true };
 
 type Row = Omit<LayerNode, 'tag' | 'display' | 'direction' | 'position' | 'children'>;
 
 export enum FocusKey {
-  Enter = 'enter',
-  Exit = 'exit'
+  Enter = 'enter'
 }
 
 export enum SnapshotReason {
@@ -25,7 +24,7 @@ export enum SnapshotReason {
   UnsupportedFramework = 'unsupported_framework'
 }
 
-const MOUNT_ERROR_DEFAULT = 'Snapshot: it failed to render alone';
+const MOUNT_ERROR_DEFAULT = 'Static copy: this component cannot run on its own';
 
 const MOUNT_ERROR_NOTICE: Record<string, string> = {
   provider: 'Snapshot: needs a provider or context',
@@ -44,7 +43,6 @@ const NOTICE: Record<SnapshotReason, (detail?: string) => string> = {
 export const snapshotNoticeOf = (reason: string | null | undefined, detail?: string): string | null => NOTICE[reason as SnapshotReason]?.(detail) ?? null;
 
 const FOCUS_LETTER = 'f';
-const ESCAPE = 'escape';
 
 const nameOfFile = (file: string) => file.split('/').pop()!.replace(/\.[^.]+$/, '');
 
@@ -57,12 +55,8 @@ export function rowFocus(node: Row): Focus | null {
   return { name: node.name, source: node.source, index: node.instance, usage: null };
 }
 
-export function focusKeyOf(key: string, state: { focused: boolean; available: boolean }): FocusKey | null {
-  const pressed = key.toLowerCase();
-  if (state.focused) {
-    return pressed === ESCAPE ? FocusKey.Exit : null;
-  }
-  return pressed === FOCUS_LETTER && state.available ? FocusKey.Enter : null;
+export function focusKeyOf(key: string, state: { open: boolean; available: boolean }): FocusKey | null {
+  return !state.open && key.toLowerCase() === FOCUS_LETTER && state.available ? FocusKey.Enter : null;
 }
 
 export enum Scheme {
@@ -76,15 +70,31 @@ export const themeOfScheme = (themes: Theme[], scheme: Scheme): string | null =>
 
 export const schemeOf = (themes: Theme[], active: string): Scheme => (DARK_THEME.test(active) && themes.some((theme) => theme.name === active) ? Scheme.Dark : Scheme.Light);
 
-const MEDIA_DARK: Apply = { kind: ThemeKind.Media, target: 'html', value: 'dark' };
-
-export const schemeApplyOf = (themes: Theme[], active: string, scheme: Scheme): Apply | null => {
-  const dark = themeOfScheme(themes, Scheme.Dark);
-  if (scheme === Scheme.Dark && dark === null) {
-    return MEDIA_DARK;
-  }
-  return themes.find((theme) => theme.name === (scheme === Scheme.Dark && dark ? dark : active))?.apply ?? null;
+const SCHEME_MEDIA: Record<Scheme, Apply> = {
+  [Scheme.Light]: { kind: ThemeKind.Media, target: 'html', value: Scheme.Light },
+  [Scheme.Dark]: { kind: ThemeKind.Media, target: 'html', value: Scheme.Dark }
 };
+
+const isDarkTheme = (theme: Theme) => DARK_THEME.test(theme.name);
+
+const waysOf = (theme: Theme): Apply[] => [theme.apply, ...(theme.also ?? [])];
+
+export const allWaysOf = (themes: Theme[]): Apply[] => themes.flatMap(waysOf);
+
+export const schemeAppliesOf = (themes: Theme[], scheme: Scheme): Apply[] => {
+  if (scheme === Scheme.Light) {
+    return [SCHEME_MEDIA[Scheme.Light]];
+  }
+  const classes = themes.filter(isDarkTheme).flatMap(waysOf).filter((apply) => apply.kind !== ThemeKind.Media);
+  return [SCHEME_MEDIA[Scheme.Dark], ...classes];
+};
+
+export const appliesOf = (themes: Theme[], name: string): Apply[] => {
+  const found = themes.find((theme) => theme.name === name);
+  return found && found.apply.kind !== ThemeKind.Default ? waysOf(found) : [];
+};
+
+export const extraThemesOf = (themes: Theme[]): Theme[] => themes.filter((theme) => theme.name !== DEFAULT_THEME && !isDarkTheme(theme));
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;

@@ -94,9 +94,9 @@ function emulate(doc, scheme) {
   }
 }
 
-function schemeOfActive(active) {
-  return active?.kind === KIND_MEDIA ? active.value : null;
-}
+const isMedia = (apply) => apply.kind === KIND_MEDIA;
+
+const schemeOfActives = (actives) => actives.find(isMedia)?.value ?? null;
 
 function setEmulation(doc, scheme) {
   const win = doc.defaultView;
@@ -125,57 +125,56 @@ function restore(root, saved) {
 }
 
 function put(root, active) {
-  if (active?.kind === KIND_CLASS) {
+  if (active.kind === KIND_CLASS) {
     root.classList.add(active.value);
   }
-  if (active?.kind === KIND_ATTRIBUTE) {
+  if (active.kind === KIND_ATTRIBUTE) {
     root.setAttribute(active.attribute, active.value);
   }
 }
 
 const holds = (root, active) => {
-  if (active?.kind === KIND_CLASS) {
+  if (active.kind === KIND_CLASS) {
     return root.classList.contains(active.value);
   }
-  return active?.kind === KIND_ATTRIBUTE ? root.getAttribute(active.attribute) === active.value : true;
+  return active.kind === KIND_ATTRIBUTE ? root.getAttribute(active.attribute) === active.value : true;
 };
+
+const watched = (actives) => [...new Set(actives.filter((apply) => !isMedia(apply)).map((apply) => (apply.kind === KIND_CLASS ? 'class' : apply.attribute)))];
 
 function guard(doc, state) {
   state.observer?.disconnect();
   state.observer = null;
-  if (!state.active || state.active.kind === KIND_MEDIA) {
+  const attributeFilter = watched(state.actives);
+  if (!attributeFilter.length) {
     return;
   }
   const win = doc.defaultView;
-  state.observer = new win.MutationObserver(() => !holds(doc.documentElement, state.active) && put(doc.documentElement, state.active));
-  state.observer.observe(doc.documentElement, { attributes: true, attributeFilter: [state.active.kind === KIND_CLASS ? 'class' : state.active.attribute] });
+  state.observer = new win.MutationObserver(() => state.actives.filter((apply) => !holds(doc.documentElement, apply)).forEach((apply) => put(doc.documentElement, apply)));
+  state.observer.observe(doc.documentElement, { attributes: true, attributeFilter });
 }
 
 export function applyTheme(doc, request) {
   const root = doc.documentElement;
   watchScheme(doc.defaultView);
-  const state = states.get(doc) ?? { saved: null, active: null, observer: null };
+  const state = states.get(doc) ?? { saved: null, actives: [], observer: null };
   states.set(doc, state);
   state.observer?.disconnect();
   if (state.saved) {
     restore(root, state.saved);
   }
   state.saved = snapshot(root, request.themes);
-  const active = request.active && request.active.kind !== 'default' ? request.active : null;
-  state.active = active;
-  put(root, active);
-  setEmulation(doc, schemeOfActive(active));
+  state.actives = [request.active, ...(request.also ?? [])].filter((apply) => apply && apply.kind !== 'default');
+  state.actives.forEach((apply) => put(root, apply));
+  setEmulation(doc, schemeOfActives(state.actives));
   guard(doc, state);
 }
 
 export function keepTheme(doc) {
   const state = states.get(doc);
-  if (!state?.active) {
-    return;
-  }
-  if (state.active.kind === KIND_MEDIA) {
-    emulate(doc, schemeOfActive(state.active));
+  if (state?.actives.some(isMedia)) {
+    emulate(doc, schemeOfActives(state.actives));
   }
 }
 
-export const themeNow = (doc) => states.get(doc)?.active ?? null;
+export const themeNow = (doc) => states.get(doc)?.actives[0] ?? null;

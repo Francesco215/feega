@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_READY, CAPTURED, FOCUSED, TRACKED, TREE_RESULT } from '../messages';
+import { BRIDGE_READY, CAPTURED, FOCUSED, LINKS, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
 import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -12,6 +12,34 @@ function pageWindow() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('messages from other frames', () => {
+  const dispatchFrom = (source: unknown, data: unknown) => (window as unknown as EventTarget).dispatchEvent(Object.assign(new Event('message'), { data, origin: ORIGIN, source }));
+
+  it('are ignored: a canvas frame cannot move the editor', () => {
+    pageWindow();
+    const mine = { postMessage: () => undefined };
+    const moved: string[] = [];
+    pageBridge(() => ({ src: `${ORIGIN}/`, contentWindow: mine }) as unknown as HTMLIFrameElement, { moved: (path: string) => moved.push(path) } as never);
+
+    dispatchFrom({}, { type: 'feega:location', path: '/other' });
+    dispatchFrom(mine, { type: 'feega:location', path: '/mine' });
+
+    expect(moved).toEqual(['/mine']);
+  });
+});
+
+describe('links of the page reach the view', () => {
+  it('as the paths the bridge found', () => {
+    const post = pageWindow();
+    const linked: string[][] = [];
+    pageBridge(() => null, { links: (paths: string[]) => linked.push(paths) } as never);
+
+    post({ type: LINKS, paths: ['/blog/a', '/blog/b'] });
+
+    expect(linked).toEqual([['/blog/a', '/blog/b']]);
+  });
+});
 
 describe('tracked rects reach the view', () => {
   it('a rect that disappears is reported, so the outline cannot stay behind', () => {
@@ -184,5 +212,17 @@ describe('capturing the tab the user is looking at', () => {
 
     expect(await png).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe('a text edit that ends without a change', () => {
+  it('reaches the view, so the click overlay comes back', () => {
+    const post = pageWindow();
+    const ended = vi.fn();
+    pageBridge(() => null, { textEnded: ended } as never);
+
+    post({ type: TEXT_CANCEL });
+
+    expect(ended).toHaveBeenCalledOnce();
   });
 });

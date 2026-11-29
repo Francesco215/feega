@@ -1,7 +1,7 @@
 import type { PropControl, Variant } from './prop-controls';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_DONE, TEXT_EDIT, TEXT_RESTORE, TRACK, TRACKED, LEAVE, FORCE, THEME, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, LINKS, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, TEXT_RESTORE, TRACK, TRACKED, LEAVE, FORCE, THEME, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -29,11 +29,13 @@ export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;
   moved: (path: string) => void;
+  links: (paths: string[]) => void;
   scrolled: () => void;
   tree: (tree: LayerNode[]) => void;
   palette: (palette: Palette) => void;
   settled: (source: string, unapplied: string[]) => void;
   text: (source: string, text: string, was: string) => void;
+  textEnded: () => void;
   tracked: (slot: string, rect: Pick['rect'] | null) => void;
   focused: (count: number, mode: FocusMode, reason?: string, detail?: string, dark?: boolean) => void;
   zoomed: (zoom: number) => void;
@@ -54,6 +56,10 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
+      return;
+    }
+    const mine = frame()?.contentWindow;
+    if (mine && event.source && event.source !== mine) {
       return;
     }
     const data = event.data;
@@ -92,6 +98,10 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       on.moved(data.path);
       return;
     }
+    if (data?.type === LINKS) {
+      on.links(data.paths ?? []);
+      return;
+    }
     if (data?.type === PREVIEW_SETTLED) {
       on.settled(data.source, data.unapplied);
       return;
@@ -102,6 +112,10 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     }
     if (data?.type === TEXT_DONE) {
       on.text(data.source, data.text, data.was);
+      return;
+    }
+    if (data?.type === TEXT_CANCEL) {
+      on.textEnded();
       return;
     }
     if (data?.type === CAPTURED) {
@@ -151,13 +165,13 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     clearAll: () => send({ type: PREVIEW_CLEAR_ALL }),
     settle: (source: Source, state?: ElementState) => send({ type: PREVIEW_SETTLE, source: sourceText(source), state }),
     force: (source: Source | null, state: ElementState) => send({ type: FORCE, source: source ? sourceText(source) : '', state }),
-    theme: (themes: Apply[], active: Apply | null) => send({ type: THEME, themes, active }),
+    theme: (themes: Apply[], active: Apply[]) => send({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
     tree: () => send({ type: TREE }),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
     mode: (mode: Mode) => send({ type: MODE, mode }),
     reveal: (source: Source, index = 0) => send({ type: REVEAL, source: sourceText(source), index }),
-    focus: (source: Source | null, shown = true, index?: number) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index }, Target.Page),
+    focus: (source: Source | null, shown = true, index?: number, alone?: boolean) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index, alone }, Target.Page),
     canvas: (scheme: string | null, transparent: boolean) => send({ type: FOCUS_CANVAS, scheme, transparent }, Target.Page),
     zoom: (request: ZoomRequest) => send({ type: FOCUS_ZOOM, ...request }, Target.Page),
     mountProps: (props: Record<string, unknown>, variants: Variant[] | null) => send({ type: MOUNT_PROPS, props, variants }, Target.Focus),

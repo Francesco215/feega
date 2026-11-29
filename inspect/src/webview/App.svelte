@@ -11,19 +11,19 @@
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
   import { untrack } from 'svelte';
-  import { MOVES, Shortcut, isMac, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
+  import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { fromHost, inVscode, toHost } from './host';
+  import { desktopShell, fromHost, hostKind, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
   import BreakpointBar from './BreakpointBar.svelte';
-  import ThemeBar from './ThemeBar.svelte';
+  import SchemeToggle from './SchemeToggle.svelte';
   import { DEFAULT as DEFAULT_THEME_ENTRY, DEFAULT_THEME, type Theme } from '@feega/live-edit/themes';
-  import { activeApply, stillThere, themeBadge, writtenTheme } from './theme-pick';
+  import { stillThere, themeBadge, writtenTheme } from './theme-pick';
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
@@ -39,25 +39,45 @@
   import DockTab from './DockTab.svelte';
   import { dockedEdge, isDocked, slideAway, tabBox, type Docked } from './dock';
   import FeegaMenu from './FeegaMenu.svelte';
+  import PluginBrowser from './PluginBrowser.svelte';
+  import AddRow from './AddRow.svelte';
+  import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
   import SharePanel from './SharePanel.svelte';
   import LayersTree from './LayersTree.svelte';
-  import FocusTabs from './FocusTabs.svelte';
+  import FocusControls from './FocusControls.svelte';
+  import TabBar from './TabBar.svelte';
+  import { Chrome, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, shellTabsOf, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
   import { readAskOf, withUsage, type Mounted } from './usage-values';
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, schemeApplyOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { hasSourceInfo } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
+  import DeviceChrome from './DeviceChrome.svelte';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
-  import { Tab } from './tabs';
+  import { CanvasKind, LeftTab, Tab } from './tabs';
+  import PagesList from './PagesList.svelte';
+  import PagesCanvas from './PagesCanvas.svelte';
+  import { sessionSnaps } from './canvas-session';
+  import { forgetPages } from './canvas-stale';
+  import ComponentsCanvas from './ComponentsCanvas.svelte';
+  import { ExampleProps } from './component-props.svelte';
+  import ComponentsList from './ComponentsList.svelte';
+  import type { FilesChange } from './files-change';
+  import { componentFocus, keyOfComponent, keyOfFocus } from './components';
+  import { Listing, withExamples } from './components-load';
+  import type { ComponentRow } from '../host/component-list';
+  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+  import { addExample, linkedRoutes, pageRows, seenRoutes, withErrorPage } from './pages';
+  import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -76,14 +96,18 @@
   import { applyMessage, heldOf, muteMessage, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryPanel from './LibraryPanel.svelte';
-  import NewPage from './NewPage.svelte';
+  import ComponentParams from './ComponentParams.svelte';
+  import PageAddress from './PageAddress.svelte';
+  import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
   import { agentContexts, commentContext, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
+  import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
   import { answerAsk } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
+  import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
   import { pinIdOf, pinSlot, pinsOf, sourceOfComment, threadsOf } from './comments';
@@ -97,15 +121,17 @@
   import { modeOfKey } from './modes';
   import { browseHistory } from './history';
   import { DEFAULT_ANCHOR, anchorBox, isAnchor, nearestAnchor, nextAnchor, type Anchor } from './anchors';
-  import { PRESETS, SIZES, Size, Snap, fitOf, sizeForKey, snapped } from './sizes';
+  import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeForKey, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
   import { Where } from '@feega/plugin-api/manifest';
   import type { Place as PluginPlace } from '@feega/plugin-api/protocol';
   import PluginSections from './PluginSections.svelte';
+  import { toggled } from './section-folds';
   import PluginOverlay from './PluginOverlay.svelte';
   import { createPlugins } from './plugins.svelte';
   import { selectionOf, sourceOfText } from './plugin-editor';
-  import { addMenuItems, contextMenuItems, parseItemId, pluginDrop } from './plugin-menus';
+  import { addMenuItems, contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
+  import PluginPopover from './PluginPopover.svelte';
 
   const SETTLE_MS = 1200;
   const BAR_DEFAULT_PX = 300;
@@ -129,6 +155,11 @@
   let serverReason = $state('');
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
+  let everBridged = $state(false);
+  let pageLoaded = $state(false);
+  let loadTick = $state(0);
+  let graceOver = $state(false);
+  let phase = $state<string | null>(null);
   let mode = $state(Mode.Design);
   let editing = $state(false);
   let textPending: string | null = null;
@@ -209,6 +240,21 @@
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(Tab.Properties);
+  let leftTab = $state<string>(LeftTab.Layers);
+  let project = $state('');
+  let pagesOpen = $state(false);
+  let componentsOpen = $state(false);
+  let canvasShown = $state<CanvasKind | null>(null);
+  let projectRoutes = $state<PageRoute[]>([]);
+  let projectComponents = $state<ComponentRow[]>([]);
+  let componentsListing = $state(Listing.Loading);
+  let filesChanged = $state<FilesChange | null>(null);
+  let seen = $state<string[]>([]);
+  let linked = $state<string[]>([]);
+  let manual = $state<Record<string, string[]>>({});
+  const listedPages = $derived(pageRows(projectRoutes, { seen, linked, manual }, route));
+  const pages = $derived(withErrorPage(listedPages, route));
+  const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -237,6 +283,8 @@
   let scope = $state(Scope.Element);
   const classInfo = $derived(classOfKey(classesState.view, classesState.targetKey));
   const classTarget = $derived(classInfo ? editTarget(classInfo) : null);
+  let componentFolders = $state<string[]>([]);
+  let pageFolders = $state<string[]>([]);
   let layersOpen = $state<Record<string, boolean>>({ '(html):0:0': true, '(page):0:0': true });
   const layerDrag = $state<{ source: Source | null; name: string; component: boolean; parentFile: string | null; hint: { id: string; place: AddPlace } | null }>({ source: null, name: '', component: false, parentFile: null, hint: null });
 
@@ -290,6 +338,7 @@
   let docked = $state<Docked | null>(null);
   let bar = $state({ w: 0, h: 0 });
   let toolbarH = $state(0);
+  let rowH = $state(0);
   let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
@@ -304,9 +353,19 @@
     toHost({ kind: ToHost.OnboardingDone, outcome });
   }
 
+  const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver }));
+  $effect(() => {
+    loadTick;
+    graceOver = false;
+    const timer = setTimeout(() => (graceOver = true), BRIDGE_GRACE_MS);
+    return () => clearTimeout(timer);
+  });
+
   const history = browseHistory();
   let savedPrefs = false;
   const fit = $derived(fitOf(size, custom, stage));
+  const deviceFrame = $derived(frameOf(size));
+  const pageBox = $derived(pageBoxOf(deviceFrame, fit));
   const target = $derived(writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width));
   $effect(() => {
@@ -318,7 +377,7 @@
       }
     });
   });
-  const area = $derived({ x: leftPx, y: toolbarH + (focus ? tabsH : 0), w: stage.w, h: stage.h });
+  const area = $derived({ x: leftPx, y: rowH + toolbarH, w: stage.w, h: stage.h });
   const barAt = $derived(moving ? { x: moving.x, y: moving.y } : anchorBox(anchor, area, bar));
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
@@ -329,6 +388,8 @@
         showToast('Page reloaded · scroll and selection kept');
       }
       bridged = true;
+      everBridged = true;
+      phase = null;
       if (injected) {
         bridge.preview(injected.source, injected.css, injected.inner, injected.state);
       }
@@ -336,14 +397,18 @@
       server = ServerState.Running;
       restarting = false;
       visited(path);
-      untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index)));
+      untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
     },
     focusReady: () => untrack(() => viewing === View.Focus && syncView()),
     moved: (path) => (visited(path), bridge.tree()),
+    links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
       mount = { controls: controlsOf(status.controls, status.props), values: status.props, touched: mount?.touched ?? [], dynamic: mount?.dynamic ?? [] };
+      untrack(() => focus && (componentProps.controls[keyOfFocus(focus)] = status.controls));
+      mountSeed = status.props;
+      untrack(showChosenProps);
       sendProps();
       askUsageProps();
     },
@@ -390,6 +455,7 @@
       refresh();
       bridge.tree();
     },
+    textEnded: () => (editing = false),
     text: (source, text, was) => {
       editing = false;
       textPending = source;
@@ -540,6 +606,7 @@
     route = path;
     address = path;
     history.visited(path);
+    seen = seenRoutes(seen, path);
     navTick++;
     savePrefs();
   }
@@ -548,6 +615,7 @@
     if (!url || !frame) {
       return;
     }
+    pageLoaded = false;
     frame.src = new URL(route, url).toString();
   }
 
@@ -562,12 +630,50 @@
     bridge.preview(injected.source, css, injected.inner, injected.state);
   }
 
+  function openCanvas(kind: CanvasKind) {
+    toHost({ kind: kind === CanvasKind.Pages ? ToHost.Routes : ToHost.Components });
+    pagesOpen ||= kind === CanvasKind.Pages;
+    componentsOpen ||= kind === CanvasKind.Components;
+    canvasShown = kind;
+  }
+
+  function closeCanvas(kind: CanvasKind) {
+    pagesOpen &&= kind !== CanvasKind.Pages;
+    componentsOpen &&= kind !== CanvasKind.Components;
+    canvasShown = canvasShown === kind ? null : canvasShown;
+  }
+
+  function openComponent(row: ComponentRow) {
+    enterFocus(componentFocus(row));
+  }
+
+  function typedExample(pattern: string, path: string) {
+    manual = addExample(manual, pattern, path);
+    savePrefs();
+  }
+
+  function openFromCanvas(target: { route: string; size: Size }) {
+    showView(ViewKind.Editor);
+    pickSize(target.size);
+    go(target.route);
+  }
+
+  function openFromComponentsCanvas(row: ComponentRow) {
+    openComponent(row);
+  }
+
+  function openPage(path: string) {
+    exitFocus();
+    go(path);
+  }
+
   function go(path: string | null) {
     if (path === null || !url) {
       return;
     }
     bridge.leave();
     bridged = false;
+    pageLoaded = false;
     server = ServerState.Reloading;
     frame!.src = new URL(path, url).toString();
   }
@@ -614,8 +720,7 @@
 
   function showTheme() {
     const plain = $state.snapshot(themes);
-    const emulating = viewing === View.Focus && userScheme !== null;
-    bridge.theme(plain.map((t) => t.apply), emulating ? schemeApplyOf(plain, themeName, userScheme!) : activeApply(plain, themeName));
+    bridge.theme(allWaysOf(plain), userScheme === null ? appliesOf(plain, themeName) : schemeAppliesOf(plain, userScheme));
     bridge.canvas(userScheme, transparentCanvas);
   }
 
@@ -624,7 +729,8 @@
   let transparentCanvas = $state(false);
   let zoomNow = $state(REAL_SIZE);
   const darkThemeName = $derived(themeOfScheme(themes, Scheme.Dark));
-  const shownScheme = $derived(userScheme ?? (darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
+  const extraChosen = $derived(extraThemesOf(themes).some((theme) => theme.name === themeName));
+  const shownScheme = $derived(userScheme ?? (extraChosen ? null : darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
 
   function switchScheme(next: Scheme) {
     userScheme = next;
@@ -650,6 +756,11 @@
     bridge.scroll(e.deltaX / fit.scale, e.deltaY / fit.scale);
   }
 
+  function chooseExtra(name: string) {
+    userScheme = null;
+    chooseTheme(name);
+  }
+
   function chooseTheme(name: string) {
     themeName = name;
     showTheme();
@@ -672,8 +783,25 @@
     }
   }
 
+  let sectionsClosed = $state<string[]>([]);
+  const toggleSection = (key: string) => ((sectionsClosed = toggled(sectionsClosed, key)), savePrefs());
+
+  let mountSeed: Record<string, unknown> = {};
+
+  function showChosenProps() {
+    const row = focus && projectComponents.find((candidate) => keyOfComponent(candidate) === keyOfFocus(focus!));
+    if (row && mount) {
+      mount = { ...mount, values: componentProps.focusValuesOf(row, mountSeed) };
+      sendProps();
+    }
+  }
+
+  const focusRow = $derived(focus ? projectComponents.find((candidate) => keyOfComponent(candidate) === keyOfFocus(focus!)) : undefined);
+
+  const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
+
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, layers: layerFlags.saved() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -681,7 +809,7 @@
       return;
     }
     savedPrefs = true;
-    size = PRESETS.includes(prefs.size as Size) || prefs.size === Size.Custom ? (prefs.size as Size) : Size.Full;
+    size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
     route = prefs.route ?? route;
@@ -690,6 +818,11 @@
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
     leftClosed = prefs.leftClosed ?? leftClosed;
+    manual = prefs.examples ?? manual;
+    sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
+    componentProps.load(prefs.components);
+    componentFolders = prefs.componentFolders ?? componentFolders;
+    pageFolders = prefs.pageFolders ?? pageFolders;
     for (const [r, flags] of Object.entries((prefs.layers ?? {}) as SavedLayers)) {
       flags.hidden.forEach((k) => layerFlags.toggle('hidden', r, k));
       flags.locked.forEach((k) => layerFlags.toggle('locked', r, k));
@@ -705,7 +838,7 @@
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = new URL(route, m.url).toString()), (url = m.url), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
+    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = new URL(route, m.url).toString()), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Settings]: (m) => {
       settings = m.values;
@@ -716,6 +849,7 @@
       }
     },
     [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
@@ -775,6 +909,10 @@
     [ToView.Share]: (m) => (share = m),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
+    [ToView.Routes]: (m) => (projectRoutes = m.routes),
+    [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done)),
+    [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
+    [ToView.FilesChanged]: (m) => (canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (filesChanged = { files: m.files })),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => (onboarding = m.state),
     [ToView.Support]: (m) => (support = m.done),
@@ -785,6 +923,8 @@
     [ToView.AiPolicy]: aiHeard,
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
+    [ToView.Git]: gitHeard,
+    [ToView.GitResult]: gitHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((tab = Tab.Ai), (barClosed = false)),
@@ -807,6 +947,7 @@
 
   fromHost((m) => (handlers[m.kind] as (m: ViewMessage) => void)(m));
   toHost({ kind: ToHost.Ready });
+  toHost({ kind: ToHost.Routes });
 
   function setMode(next: Mode) {
     mode = next;
@@ -1055,6 +1196,7 @@
   }
 
   let addMenu = $state<{ x: number; y: number } | null>(null);
+  let pluginsOpen = $state(false);
   let libraryOpen = $state(false);
   let libraryItems = $state<LibraryEntry[]>([]);
 
@@ -1068,7 +1210,17 @@
     toHost({ kind: ToHost.LibraryInsert, id, at: sourceText(target), place });
   }
 
+  let pluginPopover = $state<{ plugin: string; popover: string; title: string; x: number; y: number } | null>(null);
+
+  function openPopover(id: string) {
+    const opens = popoverOf(plugins.addMenu, id);
+    if (opens && addMenu) {
+      pluginPopover = { ...opens, x: addMenu.x, y: addMenu.y };
+    }
+  }
+
   function pickAdd(id: string) {
+    openPopover(id);
     if (runPluginItem(id, picked?.source ?? null)) {
       return;
     }
@@ -1244,7 +1396,6 @@
   }
   let viewing = $state(View.Page);
   let reopening = false;
-  let tabsH = $state(0);
 
   function syncView() {
     bridge.mode(mode);
@@ -1267,7 +1418,7 @@
     }
     viewing = next;
     bridge.useFocus(next === View.Focus);
-    bridge.focus(focus.source, next === View.Focus, focus.index);
+    bridge.focus(focus.source, next === View.Focus, focus.index, focus.alone);
     syncView();
   }
 
@@ -1277,6 +1428,7 @@
     }
     reportPropsChanged();
     focusReported = false;
+    canvasShown = null;
     focus = next;
     viewing = View.Focus;
     reopening = false;
@@ -1284,11 +1436,10 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    userScheme = null;
     pageDark = false;
     transparentCanvas = false;
     bridge.useFocus(true);
-    bridge.focus(next.source, true, next.index);
+    bridge.focus(next.source, true, next.index, next.alone);
     bridge.zoom({ mode: 'set', value: REAL_SIZE });
   }
 
@@ -1303,7 +1454,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    userScheme = null;
     pageDark = false;
     transparentCanvas = false;
     viewing = View.Page;
@@ -1313,6 +1463,42 @@
       syncView();
     }
   }
+
+  const CANVAS_RELEASED = false;
+
+  const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
+  const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
+  const bare = $derived(chromeOf(shown) === Chrome.Bare);
+  const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, pages: pagesOpen, components: componentsOpen }, shown));
+
+  const SHOW_VIEW: Record<ViewKind, () => void> = {
+    [ViewKind.Editor]: () => ((canvasShown = null), showTab(View.Page)),
+    [ViewKind.PagesCanvas]: () => (canvasShown = CanvasKind.Pages),
+    [ViewKind.ComponentsCanvas]: () => (canvasShown = CanvasKind.Components),
+    [ViewKind.Focus]: () => ((canvasShown = null), showTab(View.Focus))
+  };
+
+  const CLOSE_VIEW: Record<ViewKind, () => void> = {
+    [ViewKind.Editor]: () => undefined,
+    [ViewKind.PagesCanvas]: () => closeCanvas(CanvasKind.Pages),
+    [ViewKind.ComponentsCanvas]: () => closeCanvas(CanvasKind.Components),
+    [ViewKind.Focus]: exitFocus
+  };
+
+  const showView = (kind: ViewKind) => SHOW_VIEW[kind]();
+  const closeView = (kind: ViewKind) => CLOSE_VIEW[kind]();
+
+  const viewsAt = presentationOf(hostKind);
+
+  $effect(() => {
+    if (viewsAt !== Presentation.ShellTabs) {
+      return;
+    }
+    desktopShell?.views({ tabs: shellTabsOf(viewTabs).map(({ id, title, closable }) => ({ id, title, closable })), active: shown });
+  });
+
+  desktopShell?.onShow((id) => showView(id as ViewKind));
+  desktopShell?.onClose((id) => closeView(id as ViewKind));
 
   function detach() {
     if (picked?.component) {
@@ -1440,6 +1626,14 @@
     }
   }
 
+  function deleteRow(source: Source, instance: number) {
+    if (several || (picked && sourceText(picked.source) === sourceText(source) && picked.instanceIndex === instance)) {
+      restructure(StructureOp.Delete);
+      return;
+    }
+    toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: sourceText(source), instance });
+  }
+
   function pickFont(font: FontChoice) {
     if (!picked) {
       return;
@@ -1496,13 +1690,17 @@
   }
 
   const COMMENT_KEY = 'c';
+  const HISTORY_LETTERS = new Set(['z', 'y']);
 
   function onKey(e: KeyboardEvent) {
+    if (canvasShown) {
+      return;
+    }
     const cmd = e.metaKey || e.ctrlKey;
-    const focusKey = cmd || typing(e) || editing ? null : focusKeyOf(e.key, { focused: viewing === View.Focus, available: Boolean(picked?.component) && mode === Mode.Design && !several });
+    const focusKey = cmd || typing(e) || editing ? null : focusKeyOf(e.key, { open: focus !== null, available: Boolean(picked?.component) && mode === Mode.Design && !several });
     if (focusKey) {
       e.preventDefault();
-      focusKey === FocusKey.Exit ? exitFocus() : picked && enterFocus(focusOf(picked));
+      picked && enterFocus(focusOf(picked));
       return;
     }
     if (runShortcut(e, shortcutOf(e, isMac))) {
@@ -1514,7 +1712,8 @@
       return;
     }
     const shortcuts: Record<string, () => void> = {
-      z: () => toHost({ kind: e.shiftKey ? ToHost.Redo : ToHost.Undo }),
+      z: () => toHost({ kind: isRedo(e, isMac) ? ToHost.Redo : ToHost.Undo }),
+      y: () => isRedo(e, isMac) && toHost({ kind: ToHost.Redo }),
       '\\': () => (e.shiftKey ? ((leftClosed = !leftClosed), savePrefs()) : toggleBar()),
       '|': () => ((leftClosed = !leftClosed), savePrefs()),
       h: () => e.shiftKey && picked && toggleFlag('hidden', picked.source),
@@ -1523,20 +1722,21 @@
       ']': () => go(history.forward()),
       r: () => go(route)
     };
-    if (cmd && shortcuts[e.key.toLowerCase()] && !(e.key.toLowerCase() === 'z' && typing(e))) {
+    const letter = letterOf(e);
+    if (cmd && shortcuts[letter] && !(letter === 'z' && typing(e))) {
       e.preventDefault();
-      shortcuts[e.key.toLowerCase()]();
+      shortcuts[letter]();
       return;
     }
     if (cmd || typing(e)) {
       return;
     }
-    if (cloudOn && e.key.toLowerCase() === COMMENT_KEY && picked && mode === Mode.Design && !editing) {
+    if (cloudOn && letter === COMMENT_KEY && picked && mode === Mode.Design && !editing) {
       e.preventDefault();
       startComment();
       return;
     }
-    const next = modeOfKey(e.key);
+    const next = modeOfKey(letter);
     if (next) {
       setMode(next);
       return;
@@ -1555,44 +1755,63 @@
 
 <svelte:window onkeydown={onKey} />
 
-<main bind:clientWidth={viewW} style={`grid-template-columns: ${leftPx}px minmax(0, 1fr) ${barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing}>
+{#if viewsAt === Presentation.TopRow}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
+<main bind:clientWidth={viewW} style={`--row: ${rowH}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <aside class="left" class:closed={leftClosed}>
     {#if libraryOpen}
       <LibraryPanel items={libraryItems} canInsert={!!picked} oninsert={(id) => picked && insertLibrary(id, picked.source, AddPlace.After)} onclose={() => (libraryOpen = false)} />
     {:else}
-    <header class="left-head">Layers<button type="button" class="add" title="Add an element (/)" aria-label="Add" data-testid="add-button" disabled={!picked} onclick={(e) => openAddMenu(e.clientX, e.clientY)}>+ Add</button></header>
+    <Tabs.Root bind:value={leftTab} onValueChange={(value) => value === LeftTab.Pages ? toHost({ kind: ToHost.Routes }) : value === LeftTab.Components && toHost({ kind: ToHost.Components })}>
+    <Tabs.List class="tab-list left-head">
+      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab">Pages</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value={LeftTab.Layers}>
+    <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} />
     <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
-      <LayersTree nodes={layers} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} />
+      <LayersTree nodes={layers} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
     </div>
+    </Tabs.Content>
+    <Tabs.Content value={LeftTab.Pages}>
+      <PagesList rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Pages) : undefined} />
+    </Tabs.Content>
+    <Tabs.Content value={LeftTab.Components}>
+      <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+    </Tabs.Content>
+    </Tabs.Root>
     {/if}
     {#if !leftClosed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
     <header class="toolbar" bind:clientHeight={toolbarH}>
-      <FeegaMenu commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} rows={plugins.rows} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} values={settings} {facts} {account} {support} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+      <FeegaMenu onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
       <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
       <button type="button" class="icon" title="Forward (⌘])" disabled={!canForward} onclick={() => go(history.forward())}><ArrowRight size={15} /></button>
       <button type="button" class="icon" title="Reload (⌘R)" onclick={() => go(route)}><RotateCw size={14} /></button>
-      <NewPage items={libraryItems} onopen={() => toHost({ kind: ToHost.LibraryList })} oncreate={(route, item) => toHost({ kind: ToHost.NewPage, route, item })} />
+      {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
       <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
         <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={(action) => (action === ServerAction.ReloadPage ? go(route) : toHost({ kind: ToHost.Server, action }))} />
-        <input bind:value={address} aria-label="Route" data-testid="address" spellcheck="false" />
+        {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
       </form>
       <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
       {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
-      {#if themes.length > 1}<ThemeBar {themes} choice={themeName} onchoose={chooseTheme} />{/if}
+      <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
       {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
       <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: new URL(route, url).toString() })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
       <button type="button" class="icon" class:on={!barClosed} title="Properties (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </header>
-    {#if focus}<FocusTabs name={focus.name} active={viewing} notice={snapshotNotice} scheme={shownScheme} onscheme={switchScheme} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} onselect={showTab} onclose={exitFocus} bind:height={tabsH} />{/if}
+    {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
+    {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
 
     <div class="backdrop" role="presentation" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onpointermove={resizeFrame} onpointerup={endDrag}>
-      <div class="frame" class:framed={size !== Size.Full} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px`}>
-        {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" style={`width:${fit.width}px;height:${fit.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
-        {#if restarting}<div class="restarting" data-testid="restarting" role="status"><span class="server-dot-inline amber"></span>Restarting dev server…</div>{/if}
+      <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
+        <div class="screen">
+        <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
+        {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = true), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
+        {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
         {#if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}></div>{/if}
@@ -1614,6 +1833,10 @@
           {/each}
           </div>
         {/if}
+        </div>
+        {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
+        </div>
+        {#if restarting}<div class="restarting" data-testid="restarting" role="status"><span class="server-dot-inline amber"></span>Restarting dev server…</div>{/if}
         {#if size !== Size.Full}
           <span class="handle left" role="separator" aria-label="Resize" title="Drag to resize, Shift for 10px, double-click for Full" onpointerdown={(e) => startDrag(e, -1)} ondblclick={() => pickSize(Size.Full)}></span>
           <span class="handle right" role="separator" aria-label="Resize" title="Drag to resize, Shift for 10px, double-click for Full" onpointerdown={(e) => startDrag(e, 1)} ondblclick={() => pickSize(Size.Full)}></span>
@@ -1624,6 +1847,7 @@
       {#if !url}
         <div class="server-card" data-testid="server-card" data-state={server}>
           <p class="server-label"><span class="server-dot-inline {serverLook(server).dot}"></span>{serverLook(server).label}</p>
+          {#if phase}<p class="server-phase">{phase}</p>{/if}
           {#if serverReason}<pre class="server-reason">{serverReason}</pre>{/if}
           <div class="server-actions">
             {#each actionsOf(server, false) as action (action)}
@@ -1644,7 +1868,13 @@
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
         </div>
       {/if}
+      {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (pluginsOpen = false)} />{/if}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
+      {#if pluginPopover}
+        {@const open = pluginPopover}
+        {@const tree = plugins.ui(open.plugin, open.popover)}
+        {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
+      {/if}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={addMenuItems(picked && picked.instances > 1 ? [...ADD_ITEMS, ADD_LOOP_ITEM, LIBRARY_ITEM] : [...ADD_ITEMS, LIBRARY_ITEM], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
       {#if skillHint}
         <div class="notice skillhint" data-testid="skill-hint">
@@ -1670,6 +1900,7 @@
         <ModeSwitch {mode} onmode={setMode} />
         <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={14} /></button>
         <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={14} /></button>
+        {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
       </div>
 
       {#if docked}<DockTab edge={docked.edge} box={tabBox(docked, area)} onrestore={undock} />{/if}
@@ -1705,7 +1936,7 @@
       </Tabs.List>
       <Tabs.Content value={Tab.Properties}>
         {#if mount && viewing === View.Focus && mount.controls.length}
-          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} />
+          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} />
         {/if}
         {#if several}
           <div class="what" data-testid="multi-selection">
@@ -1740,16 +1971,16 @@
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} />{/if}
           <Properties pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
-          <ClassesSection pick={picked} {changes} onselect={select} />
-          <Attributes pick={picked} {palette} />
-          <PluginSections {plugins} {palette} />
-          <Interactions pick={picked} {changes} />
+          <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
+          <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
+          <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
+          <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
-          <p class="empty">{bridged ? 'Click an element to edit it. Double-click text to rewrite it.' : 'The page has no Feega source map: element picking needs the feega-source-map plugin.'}</p>
+          <p class="empty">{emptyText(previewState)}</p>
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
-        <ChangesList {changes} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} />
+        <ChangesList {changes} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
       </Tabs.Content>
       {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}
         <Tabs.Content value={`plugin:${panel.plugin}/${panel.entry.id}`}>
@@ -1775,12 +2006,30 @@
     --float-gap: 16px;
     --top-row: 40px;
     display: grid;
-    height: 100vh;
+    height: calc(100vh - var(--row, 0px));
     overflow: hidden;
     transition: grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  main.bare {
+    --top-row: 0px;
+  }
+
+  main.bare .left,
+  main.bare .right {
+    visibility: hidden;
+  }
+
+  main.bare .toolbar {
+    display: none;
+  }
+
+  main.bare .backdrop {
+    visibility: hidden;
+  }
+
   .view {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -1913,10 +2162,29 @@
     box-shadow: 0 0 0 1px var(--ui-divider), 0 8px 24px rgb(0 0 0 / 0.18);
   }
 
+  .frame.device {
+    border-radius: var(--screen-radius);
+    background: #111;
+    box-shadow: 0 0 0 var(--bezel) #111, 0 0 0 calc(var(--bezel) + 1px) #3a3a3c, 0 12px 32px rgb(0 0 0 / 0.3);
+  }
+
   iframe {
     display: block;
     border: 0;
     transform-origin: 0 0;
+  }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+  }
+
+  .frame.device .screen {
+    clip-path: inset(0 round var(--screen-radius));
+  }
+
+  .page {
+    position: absolute;
   }
 
   .plugin-action {
@@ -1976,22 +2244,6 @@
     outline: 2px solid var(--ui-accent);
   }
 
-  .add {
-    margin-left: auto;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  .add:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
 
   .drop-line {
     position: absolute;
@@ -2214,7 +2466,8 @@
     color: #ff9f0a;
   }
 
-  .right :global(.tab-list) {
+  .right :global(.tab-list),
+  .left :global(.tab-list) {
     display: flex;
     align-items: center;
     gap: 2px;
@@ -2224,7 +2477,8 @@
     border-bottom: 1px solid var(--ui-divider);
   }
 
-  .right :global(.tab) {
+  .right :global(.tab),
+  .left :global(.tab) {
     height: 26px;
     padding: 0 10px;
     border: 0;
@@ -2236,7 +2490,8 @@
     cursor: pointer;
   }
 
-  .right :global(.tab[data-state='active']) {
+  .right :global(.tab[data-state='active']),
+  .left :global(.tab[data-state='active']) {
     background: var(--ui-input);
     color: var(--ui-text);
   }
@@ -2326,18 +2581,6 @@
     border: 0;
   }
 
-  .left-head {
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
-    height: var(--top-row);
-    padding: 0 12px;
-    border-bottom: 1px solid var(--ui-divider);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    font-weight: 600;
-  }
-
   .edge-right {
     position: absolute;
     top: 0;
@@ -2423,6 +2666,37 @@
     word-break: break-word;
   }
 
+  .loading {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--ui-panel);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
+    pointer-events: none;
+  }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--ui-divider);
+    border-top-color: var(--ui-text-2);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .server-phase {
+    margin: 0;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
+  }
   .restarting {
     position: absolute;
     inset: 0;

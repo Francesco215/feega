@@ -13,9 +13,9 @@ const LAZY = /import\(\s*['"]([^'"]+)['"]\s*\)/g;
 const NOT_A_USE = /\.(test|spec|stories)\.[jt]sx?$|(^|\/)__tests__\//;
 const EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js', '.svelte', '.vue', '.astro', '.mjs'];
 const KNOWN_EXTENSION = /\.(tsx|jsx|ts|js|svelte|vue|astro|mjs)$/;
-type Alias = { prefix: string; target: string; exact: boolean };
+export type Alias = { prefix: string; target: string; exact: boolean };
 
-const ALIASES: Alias[] = [
+export const ALIASES: Alias[] = [
   { prefix: '$lib/', target: 'src/lib/', exact: false },
   { prefix: '@/', target: 'src/', exact: false },
   { prefix: '~/', target: 'src/', exact: false }
@@ -172,7 +172,7 @@ function exportedNames(clause: string): string[] | null {
   return braces.split(',').map((part) => part.trim().split(/\s+as\s+/).pop()!).filter(Boolean);
 }
 
-function componentNames(file: string, text: string): Set<string> | null {
+export function componentNames(file: string, text: string): Set<string> | null {
   if (SINGLE_COMPONENT_FILE.test(file)) {
     return new Set([DEFAULT_NAME]);
   }

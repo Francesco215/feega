@@ -63,6 +63,18 @@ describe('readThemes', () => {
     expect(used.variant).toBe('dark');
   });
 
+  it('keeps the dark class of the stylesheet next to the inferred tailwind media dark', () => {
+    const tailwind = { packageJson: '{"dependencies":{"tailwindcss":"^4"}}', sources: ['<div class="dark:bg-black">'], sheets: ['.dark { --a: 2 }'] };
+    const dark = themeOf(project(tailwind), 'dark');
+    expect(dark.apply.kind).toBe(ThemeKind.Media);
+    expect(dark.also).toEqual([{ kind: ThemeKind.Class, target: 'html', value: 'dark' }]);
+    expect(names(project(tailwind))).toEqual([DEFAULT_THEME, 'dark']);
+  });
+
+  it('has no extra applies when one source names the theme', () => {
+    expect(themeOf(project({ sheets: ['.dark { --a: 2 }'] }), 'dark').also).toBeUndefined();
+  });
+
   it('reads class and attribute themes from css selectors', () => {
     const sheet = ':root { --a: 1 }\n.dark { --a: 2 }\n[data-theme="forest"] .card { color: green }\n.theme-sand, .other { color: tan }';
     const all = readThemes(project({ sheets: [sheet] }));
