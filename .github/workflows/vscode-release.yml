@@ -156,7 +156,10 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" inspect/feega.vsix --title "Feega ${GITHUB_REF_NAME#*-v}" --notes-file inspect/CHANGELOG.md || gh release upload "$GITHUB_REF_NAME" inspect/feega.vsix --clobber
+        run: |
+          V="${GITHUB_REF_NAME#*-v}"
+          awk -v head="## $V" '$0 == head { on = 1; next } /^## / { on = 0 } on' inspect/CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" inspect/feega.vsix --title "Feega $V" --notes-file notes.md || gh release upload "$GITHUB_REF_NAME" inspect/feega.vsix --clobber
       - name: Refresh the landing version
         env:
           GH_TOKEN: ${{ github.token }}

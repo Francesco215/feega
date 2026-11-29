@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+Feega reopens where you left off: tabs, page or component, left panel, theme and width. The editor shows what's new after an update and says when a newer npx version is out. The desktop app gets a marketplace with every plugin and component, each free component viewable live.
+
+## 0.4.0
+
+A Pages tab lists your routes, with real examples of dynamic routes from your source and generators, a custom slug row and your 404 page. Components open alone at full width, with variants, long, empty or missing props, and sample values from a dice button. A light and dark toggle, a phone frame preview, a text tag picker and an Add row in Layers. Plugins open in a searchable dialog with their own icons and credits; Phosphor icons join the set. Shortcuts work on any keyboard layout and Ctrl+Y redoes on Windows and Linux. Fixed dynamic pages built with entries() or getStaticPaths() listing their real slugs, and the desktop account menu flickering.
+
 ## 0.3.0
 
 The Feega desktop app: signed for macOS, with a first-run tour, new projects from templates, automatic updates with an in-app notice, and builds for Windows and Linux. Notifications when a chat agent finishes or asks for permission. Edits to nested CSS rules in plain stylesheets are written to the source. A ShaderGradient community plugin. Typography controls get full-width rows. Fixed `npx feega` attaching to its own editor port.
