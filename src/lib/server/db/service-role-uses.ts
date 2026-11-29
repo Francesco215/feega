@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/updates/subscribers-db.ts — dbSubscribe (rotta POST /api/v1/updates/subscribe)',
+    why: "The editor asks for an email after the first edit with no sign-in, so there is no user and no JWT, and update_subscribers grants nothing to anon/authenticated. It upserts one zod-validated, lowercased email and reads nothing.",
+    tables: ['update_subscribers']
+  },
+  {
     path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
     why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel), mai IP, utente, percorsi o contenuto; non legge nulla.",
     tables: ['usage_events']

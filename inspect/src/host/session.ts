@@ -69,6 +69,7 @@ import { listRoutes, listedFiles } from './project-routes';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
+import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
@@ -489,6 +490,26 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await platform.notify(`Signed in as ${outcome.account.user.email}`);
   }
 
+  async function showNotices() {
+    if (!platform.notices) {
+      return;
+    }
+
+    const notices = await noticesFor(platform.notices, platform.version, Date.now());
+    await post({ kind: ToView.Notices, notices, updateHow: platform.notices.updateHow ?? null });
+  }
+
+  async function emailAnswered(email: string | null) {
+    if (!platform.notices) {
+      return;
+    }
+
+    await answerEmail(platform.notices.store);
+    if (email) {
+      await platform.notices.subscribe?.(email).catch((error) => platform.log(`Feega: email not saved: ${error}`));
+    }
+  }
+
   async function showOnboarding() {
     const state = await platform.onboarding.read();
     if (state === Onboarding.Pending) {
@@ -876,10 +897,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   };
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
-    [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
     [ToHost.Undo]: undo,
+    [ToHost.EmailAnswer]: (m) => emailAnswered(m.email),
     [ToHost.Open]: (m) => platform.openSource(root, m.at),
     [ToHost.Picked]: (m) => (picks.get(m.id)?.(m.pick), picks.delete(m.id)),
     [ToHost.Restart]: () => startServer(),
