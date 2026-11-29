@@ -1,0 +1,25 @@
+{
+  "id": "retro-taskbar",
+  "name": "Retro taskbar",
+  "description": "A desktop taskbar with a start-style launcher menu, open window buttons, a tray and a clock, pinned to the bottom.",
+  "category": "app",
+  "tags": [
+    "retro",
+    "taskbar",
+    "start menu",
+    "desktop",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-taskbar-light.webp"
+}

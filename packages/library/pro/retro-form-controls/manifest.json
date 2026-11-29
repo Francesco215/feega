@@ -1,0 +1,32 @@
+{
+  "id": "retro-form-controls",
+  "name": "Retro form controls",
+  "description": "A preferences window with bevelled buttons in every state, text field, select, spinner, checkboxes, radios and a volume slider.",
+  "category": "component",
+  "tags": [
+    "retro",
+    "form",
+    "controls",
+    "desktop",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-form-controls-light.webp"
+}

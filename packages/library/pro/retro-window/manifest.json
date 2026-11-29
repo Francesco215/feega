@@ -1,0 +1,32 @@
+{
+  "id": "retro-window",
+  "name": "Retro window",
+  "description": "A bevelled desktop window with a gradient title bar, window controls, a file well with a selected icon and dialog buttons.",
+  "category": "component",
+  "tags": [
+    "retro",
+    "window",
+    "desktop",
+    "pixel",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-window-light.webp"
+}

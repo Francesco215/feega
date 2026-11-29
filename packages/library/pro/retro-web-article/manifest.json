@@ -1,0 +1,32 @@
+{
+  "id": "retro-web-article",
+  "name": "Retro web article",
+  "description": "A guestbook-era blog post on parchment: double gold border, dated kicker, serif title, dotted rule and a red drop cap.",
+  "category": "section",
+  "tags": [
+    "retro",
+    "article",
+    "blog",
+    "web 1.0",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-web-article-light.webp"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "retro-alert-dialog",
+  "name": "Retro alert dialog",
+  "description": "A small warning dialog over a dithered, dimmed desktop: icon, question, message and three bevelled buttons.",
+  "category": "component",
+  "tags": [
+    "retro",
+    "dialog",
+    "alert",
+    "modal",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-alert-dialog-light.webp"
+}

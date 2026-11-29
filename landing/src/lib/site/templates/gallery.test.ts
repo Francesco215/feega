@@ -17,7 +17,8 @@ describe('the gallery collection filter', () => {
   });
 
   it('never offers an empty collection', () => {
-    const chips = chipsOf(render(Gallery, { props: { templates: TEMPLATES } }).body);
+    const onlyFeega = TEMPLATES.filter((t) => t.collection === 'feega');
+    const chips = chipsOf(render(Gallery, { props: { templates: onlyFeega } }).body);
     expect(chips).toContain('Feega');
     expect(chips).not.toContain('retro desktop');
   });

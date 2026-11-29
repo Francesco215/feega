@@ -1,0 +1,32 @@
+{
+  "id": "retro-tabs-progress-status",
+  "name": "Retro tabs and progress",
+  "description": "A copy dialog with raised tabs, a segmented progress bar, a file log and a sunken status bar.",
+  "category": "component",
+  "tags": [
+    "retro",
+    "tabs",
+    "progress",
+    "status bar",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-tabs-progress-status-light.webp"
+}
