@@ -6,7 +6,7 @@ import type { HostMessage, Source } from '../messages';
 import { SettingKey, settingsWith } from '../settings';
 import { Column, openTarget, revealColumn } from './open-source';
 import { accountToken, type Account, type AccountStore } from './account';
-import { cloudApi } from './cloud-api';
+import { CLOUD_BASE, cloudApi } from './cloud-api';
 import { IMAGE_EXTENSIONS } from './image-copy';
 import { nodeGit } from './node-git';
 import { catalogFile } from './library';
@@ -18,6 +18,7 @@ import { WATCHED, relativeOf, type Watch } from './file-watch';
 import { AlertKind, type AlertPort } from './ai/agent-alert';
 import type { Platform } from './platform';
 import { HintSurface, nodeHintFs } from './skill-hint';
+import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
 import { automated, Device, editorOf, globalStateFirstEdit, globalStateInstallStore, installOf, optedOut, type UsageHost } from './usage';
 
 const BEFORE_SCHEME = 'feega-before';
@@ -171,6 +172,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     proFiles: (id, framework) => cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) }).libraryPro(id, framework),
     account,
     onboarding: deviceOnboardingStore(globalStateOnboardingStore(context.globalState)),
+    notices: { store: globalStateNoticeStore(context.globalState), entries: changelogFile(join(dirname(host.launcher), 'changelog.json')), subscribe: subscribeAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE) },
     support: globalStateSupportStore(context.globalState),
     localBridge: publishLocal,
     adapterDir: join(context.globalStorageUri.fsPath, 'adapters'),
