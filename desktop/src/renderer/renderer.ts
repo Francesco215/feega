@@ -1,5 +1,6 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
-import { MARKETPLACE_PLUGINS, pluginPageUrl, type MarketplacePlugin } from '../main/marketplace';
+import libraryItems from 'feega:library-items';
+import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
 import { PIXELS, pixelSvg } from './pixel';
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
@@ -395,25 +396,34 @@ const dashboardView = (state: ShellState): View => ({
     )
 });
 
-const marketCard = (plugin: MarketplacePlugin) =>
+const SHELVES: Record<Shelf, { items: readonly MarketItem[]; lead: string }> = {
+  [Shelf.Plugins]: { items: MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.' },
+  [Shelf.Components]: { items: componentItems(libraryItems), lead: 'sections, components and app screens. add them from the library panel inside a project.' }
+};
+
+let shelf = Shelf.Plugins;
+
+const marketCard = (item: MarketItem) =>
   el(
     'button',
-    { class: 'market-card', on: run(() => bridge.openUrl(pluginPageUrl(plugin.id))) },
-    el('div', { class: 'market-art', html: plugin.icon }),
-    el('div', { class: 'market-meta' }, el('div', {}, el('div', { class: 'name', text: plugin.name }), el('div', { class: 'hint', text: plugin.author })), el('span', { class: 'market-price', text: plugin.tier }))
+    { class: 'market-card', on: run(() => bridge.openUrl(item.url)) },
+    el('div', { class: 'market-art', html: item.art }),
+    el('div', { class: 'market-meta' }, el('div', {}, el('div', { class: 'name', text: item.name }), el('div', { class: 'hint', text: item.byline })), el('span', { class: 'market-price', text: item.tier }))
   );
 
-const marketplaceView: View = {
-  key: 'marketplace',
+const shelfTab = (one: Shelf) => el('button', { class: one === shelf ? 'on' : '', text: one, on: () => ((shelf = one), lastState && render(lastState)) });
+
+const marketplaceView = (): View => ({
+  key: `marketplace-${shelf}`,
   build: () =>
     el(
       'div',
       { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: 'plugins that add tools to the editor. install them from the plugins panel inside a project.' }))),
-      el('div', { class: 'market-tabs' }, el('span', { class: 'on', text: 'plugins' })),
-      el('div', { class: 'market-grid' }, ...MARKETPLACE_PLUGINS.map(marketCard))
+      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: SHELVES[shelf].lead }))),
+      el('div', { class: 'market-tabs' }, ...Object.values(Shelf).map(shelfTab)),
+      el('div', { class: 'market-grid' }, ...SHELVES[shelf].items.map(marketCard))
     )
-};
+});
 
 const STEP_TEXT: Record<Step, string> = {
   [Step.Files]: 'writing the project',
@@ -599,7 +609,7 @@ const viewOf = (state: ShellState): View => {
     return checkingView;
   }
   if (route === Route.Marketplace) {
-    return marketplaceView;
+    return marketplaceView();
   }
   return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
 };
