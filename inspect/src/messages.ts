@@ -1,4 +1,5 @@
 import type { SupportItem } from './support';
+import type { Notices } from './host/whats-new';
 import type { PageRoute } from './host/page-route';
 import type { ComponentRow } from './host/component-list';
 import type { ComponentExample } from './host/component-examples';
@@ -263,7 +264,8 @@ export enum ToHost {
   GitPullPush = 'git-pull-push',
   GitIdentity = 'git-identity',
   GitFix = 'git-fix',
-  GitOpen = 'git-open'
+  GitOpen = 'git-open',
+  EmailAnswer = 'email-answer'
 }
 
 export enum WebviewUsage {
@@ -393,7 +395,8 @@ export enum ToView {
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
-  FilesChanged = 'files-changed'
+  FilesChanged = 'files-changed',
+  Notices = 'notices'
 }
 
 export enum ShareState {
@@ -530,7 +533,8 @@ export type HostMessage =
   | { kind: ToHost.GitIdentity; name: string; email: string }
   | { kind: ToHost.GitFix; agent: AcpId }
   | { kind: ToHost.GitOpen; open: boolean }
-  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null };
+  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null }
+  | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
 
@@ -561,6 +565,7 @@ export type ViewMessage =
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
   | { kind: ToView.FilesChanged; files: string[] }
+  | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }

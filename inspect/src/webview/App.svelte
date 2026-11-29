@@ -36,6 +36,8 @@
   import { editingLabel, editTarget } from './class-view';
   import ModeSwitch from './ModeSwitch.svelte';
   import CloseButton from './CloseButton.svelte';
+  import NoticesStack from './Notices.svelte';
+  import type { Notices } from '../host/whats-new';
   import DockTab from './DockTab.svelte';
   import { dockedEdge, isDocked, slideAway, tabBox, type Docked } from './dock';
   import FeegaMenu from './FeegaMenu.svelte';
@@ -196,6 +198,12 @@
   const writtenState = $derived(elementState === ElementState.Default ? undefined : elementState);
   const TOAST_MS = 2500;
   let noSourceDismissed = $state(false);
+  const answerEmail = (email: string | null) => {
+    toHost({ kind: ToHost.EmailAnswer, email });
+    notices = notices && { ...notices, notices: { ...notices.notices, askEmail: false } };
+    emailDue = email !== null;
+  };
+
   let toast = $state<string | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   function showToast(text: string) {
@@ -276,6 +284,8 @@
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
+  let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
+  let emailDue = $state(false);
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
   let changes = $state<ChangeRow[]>([]);
@@ -883,6 +893,7 @@
       }
       held = null;
       problem = null;
+      emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
       saved = m.saved ?? null;
       warning = m.note ?? '';
       injected = null;
@@ -935,6 +946,7 @@
     [ToView.AiChat]: aiHeard,
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)) }).then(toHost),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
+    [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
     [ToView.IconPreview]: (m) => iconDrawn(m.name, m.svg),
     [ToView.ImageSaved]: (m) => (imageSaved.url = m.url),
@@ -1925,6 +1937,7 @@
           <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
         </div>
       {/if}
+      {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
       {#if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
       <div class="float" class:moving class:docked={!!docked} inert={!!docked} style:--away={docked ? slideAway(docked.edge) : 'none'} bind:clientWidth={bar.w} bind:clientHeight={bar.h} style={`left:${barAt.x}px;top:${barAt.y}px`} data-anchor={anchor}>
         <button type="button" class="grip" title="Drag to move (arrow keys)" aria-label="Move the bar" onpointerdown={grabBar} onpointermove={dragBar} onpointerup={dropBar} onkeydown={onHandleKey}>

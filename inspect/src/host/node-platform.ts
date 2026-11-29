@@ -18,6 +18,8 @@ import { openTarget } from './open-source';
 import { Stored, type Platform, type Transport } from './platform';
 import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
+import { changelogFile, fileNoticeStore, npmLatest, subscribeAt, type NoticeHost } from './whats-new';
+import { CLOUD_BASE } from './cloud-api';
 import { Device, Editor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
 
 const FEEGA_DIR = '.feega';
@@ -62,6 +64,18 @@ const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(ho
 const stateDirFor = (root: string, env: NodeJS.ProcessEnv) => {
   const key = createHash('sha256').update(root).digest('hex').slice(0, STATE_KEY_LENGTH);
   return join(cacheRoot(env), key);
+};
+
+const DESKTOP_ENV = 'ELECTRON_RUN_AS_NODE';
+const NPX_UPDATE_HOW = 'Run npx feega@latest';
+
+const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
+  const base = { store: fileNoticeStore(), entries: changelogFile(join(dirname(launcher), 'changelog.json')), subscribe: subscribeAt(CLOUD_BASE) };
+  if (env[DESKTOP_ENV]) {
+    return base;
+  }
+
+  return { ...base, fetchLatest: npmLatest(), updateHow: NPX_UPDATE_HOW };
 };
 
 export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = fileOnboardingStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
@@ -164,6 +178,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     share,
     plugins,
     onboarding,
+    notices: nodeNotices(launcher, env),
     support,
     skillHint: nodeSkillHint(HintSurface.Terminal),
     localBridge: publishLocal,
