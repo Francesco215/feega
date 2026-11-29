@@ -32,9 +32,10 @@ describe('marketplace', () => {
   });
 
   it('keeps the components of the chosen collection', () => {
-    const retro = { ...manifests[0], id: 'retro-window', collection: Collection.RetroDesktop };
-    expect(componentItems([...manifests, retro], Collection.RetroDesktop).map((item) => item.id)).toEqual(['retro-window']);
-    expect(componentItems([...manifests, retro], Collection.Feega)).toHaveLength(manifests.length);
+    const ofCollection = (collection: Collection) => manifests.filter((manifest) => manifest.collection === collection).map((manifest) => manifest.id).sort();
+    expect(componentItems(manifests, Collection.RetroDesktop).map((item) => item.id).sort()).toEqual(ofCollection(Collection.RetroDesktop));
+    expect(componentItems(manifests, Collection.Feega).map((item) => item.id).sort()).toEqual(ofCollection(Collection.Feega));
+    expect(ofCollection(Collection.RetroDesktop).length).toBeGreaterThan(0);
   });
 
   it('refuses other site pages', () => {

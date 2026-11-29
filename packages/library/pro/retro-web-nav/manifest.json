@@ -1,0 +1,32 @@
+{
+  "id": "retro-web-nav",
+  "name": "Retro web nav",
+  "description": "A homepage-era navigation bar: serif underlined links, pipe separators, a highlighted current page and an updated stamp.",
+  "category": "section",
+  "tags": [
+    "retro",
+    "navbar",
+    "web 1.0",
+    "links",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-web-nav-light.webp"
+}

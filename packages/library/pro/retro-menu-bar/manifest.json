@@ -1,0 +1,32 @@
+{
+  "id": "retro-menu-bar",
+  "name": "Retro menu bar",
+  "description": "A text editor window with a menu bar, an open File menu with shortcuts, hover, disabled, check and submenu entries.",
+  "category": "component",
+  "tags": [
+    "retro",
+    "menu",
+    "menubar",
+    "desktop",
+    "y2k"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Fragment Mono",
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "retro-desktop",
+  "preview": "https://www.feega.app/templates-shots/retro-menu-bar-light.webp"
+}
