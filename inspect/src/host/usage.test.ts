@@ -450,3 +450,10 @@ describe('usageSession delivery', () => {
     expect(sent.flat().map((e) => e.event)).toEqual(['opened', 'session_start', 'preview_ready', 'session_end']);
   });
 });
+
+describe('internal installs', () => {
+  it('FEEGA_INTERNAL=1 keeps a team machine out of the telemetry', () => {
+    expect(nodeUsageEnabled({ FEEGA_INTERNAL: '1' }, { [SettingKey.Telemetry]: true } as never)).toBe(false);
+    expect(nodeUsageEnabled({}, { [SettingKey.Telemetry]: true } as never)).toBe(true);
+  });
+});
