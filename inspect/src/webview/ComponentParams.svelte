@@ -11,19 +11,28 @@
   let { row, props }: Props = $props();
 
   let editing = $state(false);
+  let menuOpen = $state(false);
 
   const variants = $derived(props.variantsFor(row));
   const chosen = $derived(props.chosenOf(row));
   const custom = $derived(props.labelOf(row) === 'Custom');
   const isOn = (id: string | null) => !custom && (id ?? undefined) === chosen;
-  const pick = (id: string | null) => (id === null ? props.reset(row) : props.choose(row, id));
+  function pick(id: string | null) {
+    if (id === null) {
+      props.reset(row);
+    } else {
+      props.choose(row, id);
+    }
+    menuOpen = false;
+    editing = false;
+  }
   const headed = (index: number) => GROUP_HEADING[variants[index].group] !== null && variants[index].group !== variants[index - 1]?.group;
 </script>
 
 <div class="params" data-testid="component-params">
   <span class="name" data-testid="params-name">{row.name}</span>
   <span class="sep">·</span>
-  <Popover.Root onOpenChange={(open) => !open && (editing = false)}>
+  <Popover.Root bind:open={menuOpen} onOpenChange={(open) => !open && (editing = false)}>
     <Popover.Trigger class="chip" data-testid="variant-chip">{props.labelOf(row)}<ChevronDown size={12} /></Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="dropdown-menu params-pop" align="start" sideOffset={8}>
