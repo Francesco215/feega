@@ -93,6 +93,7 @@ html[data-platform='linux'] #bar {
 }
 
 .home,
+.market,
 .add {
   display: grid;
   flex: none;
@@ -104,12 +105,26 @@ html[data-platform='linux'] #bar {
 }
 
 .home:hover,
+.market:hover,
 .add:hover {
   background: var(--sx-hover);
   color: #fff;
 }
 
-.home.on {
+.market {
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  box-shadow: inset 0 0 0 1px var(--sx-pill);
+}
+
+.market svg {
+  width: 15px;
+  height: 15px;
+}
+
+.home.on,
+.market.on {
   background: var(--sx-pill);
 }
 
@@ -1366,4 +1381,104 @@ pre {
 .menu-layer body {
   display: block;
   background: transparent;
+}
+
+.market-lead {
+  max-width: 420px;
+  margin-top: 10px;
+  color: var(--sx-ink-3);
+}
+
+.market-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 18px;
+}
+
+.market-tabs button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--sx-ink-3);
+}
+
+.market-tabs .on {
+  background: var(--sx-pill);
+  color: #fff;
+}
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 22px 18px;
+}
+
+.market-card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.market-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--sx-pill);
+  transition: transform 0.2s ease;
+}
+
+.market-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.market-card:hover .market-art {
+  transform: scale(1.015);
+}
+
+.market-meta {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.market-meta .name {
+  color: #fff;
+}
+
+.market-meta .hint {
+  color: var(--sx-ink-3);
+}
+
+.market-price {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--sx-pill);
+  color: #fff;
+}
+
+.market-live {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.market-card:hover .market-live,
+.market-live:focus-visible {
+  opacity: 1;
 }

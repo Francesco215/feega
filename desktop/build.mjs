@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { access, cp, mkdir } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -12,12 +12,27 @@ if (process.env.FEEGA_REUSE_CLI !== '1' || !(await exists(CLI))) {
   execFileSync('npm', ['run', 'build'], { cwd: here('../npx'), stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
+const LIBRARY_DIRS = [here('../packages/library/items'), here('../packages/library/pro')];
+
+const manifestsOf = async (dir) => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => JSON.parse(await readFile(`${dir}/${entry.name}/manifest.json`, 'utf8'))));
+};
+
+const libraryItems = {
+  name: 'library-items',
+  setup(plugin) {
+    plugin.onResolve({ filter: /^feega:library-items$/ }, (args) => ({ path: args.path, namespace: 'library-items' }));
+    plugin.onLoad({ filter: /.*/, namespace: 'library-items' }, async () => ({ contents: JSON.stringify((await Promise.all(LIBRARY_DIRS.map(manifestsOf))).flat()), loader: 'json' }));
+  }
+};
+
 const node = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['electron', 'electron-updater'], define: { __FEEGA_VERSION__: JSON.stringify('desktop') } };
 
 await build({ ...node, entryPoints: [here('src/main/main.ts')], outfile: here('dist/main.cjs') });
 await build({ ...node, entryPoints: [here('src/main/preload.ts')], outfile: here('dist/preload.cjs') });
 await build({ ...node, entryPoints: [here('src/main/view-preload.ts')], outfile: here('dist/view-preload.cjs') });
-await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', entryPoints: [here('src/renderer/renderer.ts')], outfile: here('dist/renderer/renderer.js') });
+await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', entryPoints: [here('src/renderer/renderer.ts')], outfile: here('dist/renderer/renderer.js'), plugins: [libraryItems] });
 
 await mkdir(here('dist/renderer'), { recursive: true });
 const STATIC = ['index.html', 'style.css', 'tokens.css', 'fonts.css', 'pixel-band.png', 'fonts'];
