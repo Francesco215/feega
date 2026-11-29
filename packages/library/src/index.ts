@@ -9,6 +9,26 @@ export const CATEGORIES = ['section', 'component', 'app'] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
 export const TIERS = ['free', 'pro'] as const;
 
+export enum Collection {
+	Feega = 'feega',
+	RetroDesktop = 'retro-desktop'
+}
+
+export interface CollectionInfo {
+	label: string;
+	order: number;
+}
+
+export const COLLECTIONS: Readonly<Record<Collection, CollectionInfo>> = {
+	[Collection.Feega]: { label: 'Feega', order: 0 },
+	[Collection.RetroDesktop]: { label: 'Retro desktop', order: 1 }
+};
+
+export function collectionsOf(items: readonly { collection: Collection }[]): Collection[] {
+	const present = new Set(items.map((item) => item.collection));
+	return [...present].sort((a, b) => COLLECTIONS[a].order - COLLECTIONS[b].order);
+}
+
 export const GOOGLE_FONTS = ['Inter Tight', 'Fragment Mono'] as const;
 
 export type GoogleFont = (typeof GOOGLE_FONTS)[number];
@@ -31,6 +51,7 @@ export interface LibraryItem {
 	dependencies: string[];
 	fonts: FontNeed[];
 	tier: Tier;
+	collection: Collection;
 	preview?: string;
 }
 
@@ -71,6 +92,8 @@ export function parseManifest(raw: unknown): LibraryItem {
 		isStringList(m.dependencies) &&
 		isFontList(m.fonts) &&
 		TIERS.includes(m.tier as Tier) &&
+		typeof m.collection === 'string' &&
+		m.collection in COLLECTIONS &&
 		(m.preview === undefined || typeof m.preview === 'string');
 	if (!valid) {
 		throw new Error(`Invalid library manifest: ${JSON.stringify(raw)}`);

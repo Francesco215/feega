@@ -41,6 +41,7 @@ function manifest(item, C) {
     dependencies: [],
     fonts,
     tier: tierOf(item),
+    collection: item.collection ?? old.collection ?? 'feega',
     ...(item.preview ? { preview: item.preview } : {})
   };
   writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
