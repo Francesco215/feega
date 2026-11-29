@@ -1,3 +1,5 @@
+import type { Collection } from '../../../../../packages/library/src/collections';
+
 export enum Category {
   Section = 'section',
   Component = 'component',
@@ -32,6 +34,7 @@ export type Template = {
   readonly tags: readonly string[];
   readonly fonts: readonly FontNeed[];
   readonly tier: Tier;
+  readonly collection: Collection;
 };
 
 export type CodeFile = { readonly name: string; readonly code: string };

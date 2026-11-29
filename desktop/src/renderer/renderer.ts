@@ -1,5 +1,6 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
 import libraryItems from 'feega:library-items';
+import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
 import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
 import { PIXELS, pixelSvg } from './pixel';
@@ -396,12 +397,15 @@ const dashboardView = (state: ShellState): View => ({
     )
 });
 
-const SHELVES: Record<Shelf, { items: readonly MarketItem[]; lead: string }> = {
-  [Shelf.Plugins]: { items: MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.' },
-  [Shelf.Components]: { items: componentItems(libraryItems), lead: 'sections, components and app screens. add them from the library panel inside a project.' }
-};
-
 let shelf = Shelf.Plugins;
+let collection: CollectionChoice = ANY_COLLECTION;
+
+const COLLECTION_CHOICES = collectionChoices(libraryItems);
+
+const SHELVES: Record<Shelf, { items: () => readonly MarketItem[]; lead: string; chips: readonly { id: CollectionChoice; label: string }[] }> = {
+  [Shelf.Plugins]: { items: () => MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.', chips: [] },
+  [Shelf.Components]: { items: () => componentItems(libraryItems, collection), lead: 'sections, components and app screens. add them from the library panel inside a project.', chips: COLLECTION_CHOICES }
+};
 
 const liveButton = (url: string) => {
   const button = el('button', { class: 'market-live', text: 'see live', on: run(() => bridge.openUrl(url)) });
@@ -419,15 +423,19 @@ const marketCard = (item: MarketItem) =>
 
 const shelfTab = (one: Shelf) => el('button', { class: one === shelf ? 'on' : '', text: one, on: () => ((shelf = one), lastState && render(lastState)) });
 
+const collectionChip = (one: { id: CollectionChoice; label: string }) =>
+  el('button', { class: one.id === collection ? 'on' : '', text: one.label.toLowerCase(), on: () => ((collection = one.id), lastState && render(lastState)) });
+
 const marketplaceView = (): View => ({
-  key: `marketplace-${shelf}`,
+  key: `marketplace-${shelf}-${collection}`,
   build: () =>
     el(
       'div',
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: SHELVES[shelf].lead }))),
       el('div', { class: 'market-tabs' }, ...Object.values(Shelf).map(shelfTab)),
-      el('div', { class: 'market-grid' }, ...SHELVES[shelf].items.map(marketCard))
+      el('div', { class: 'market-tabs market-collections' }, ...SHELVES[shelf].chips.map(collectionChip)),
+      el('div', { class: 'market-grid' }, ...SHELVES[shelf].items().map(marketCard))
     )
 });
 

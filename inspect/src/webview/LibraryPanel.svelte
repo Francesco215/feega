@@ -1,5 +1,6 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
+  import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
   import type { LibraryEntry } from '../messages';
   import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, framedPage, scaleFor, visible } from './library';
 
@@ -12,10 +13,12 @@
 
   let tab = $state(LibraryTab.Sections);
   let query = $state('');
+  let collection = $state<CollectionChoice>(ANY_COLLECTION);
   let theme = $state(LibraryTheme.Light);
   let cardWidth = $state(0);
 
-  const shown = $derived(visible(items, tab, query));
+  const shown = $derived(visible(items, tab, query, collection));
+  const collections = $derived(collectionChoices(items));
   const scale = $derived(scaleFor(cardWidth));
 
   function drag(e: DragEvent, item: LibraryEntry) {
@@ -44,6 +47,12 @@
   <div class="tabs" role="tablist">
     {#each TABS as t (t.id)}
       <button type="button" role="tab" class:on={!query.trim() && tab === t.id} aria-selected={!query.trim() && tab === t.id} data-testid={`library-tab-${t.id}`} onclick={() => ((tab = t.id), (query = ''))}>{t.label}</button>
+    {/each}
+  </div>
+
+  <div class="tabs" role="group" aria-label="Collection">
+    {#each collections as c (c.id)}
+      <button type="button" class:on={collection === c.id} aria-pressed={collection === c.id} data-testid={`library-collection-${c.id}`} onclick={() => (collection = c.id)}>{c.label}</button>
     {/each}
   </div>
 

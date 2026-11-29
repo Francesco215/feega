@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AddPlace } from '@feega/live-edit/add-node';
 import type { Catalog, CatalogItem } from '../../../packages/library/src/catalog';
+import { Collection } from '../../../packages/library/src/collections';
 import { OnboardingOutcome, OnboardingStep, ToHost, type HostMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
@@ -22,6 +23,7 @@ const item = (id: string, tier: 'free' | 'pro'): CatalogItem => ({
   dependencies: [],
   fonts: [],
   tier,
+  collection: Collection.Feega,
   component: tier === 'free' ? 'FreeItem' : 'ProItem',
   files: { svelte: tier === 'free' ? [{ name: 'FreeItem.svelte', text: '<section></section>\n' }] : [], react: [], vue: [], astro: [] },
   page: '<html></html>'

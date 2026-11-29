@@ -1,3 +1,4 @@
+import { inCollection, type Collection, type CollectionChoice } from '../../../packages/library/src/collections';
 import { pixelSvg } from '../../../packages/pixel-icons/src/pixel';
 import { COPY, SOURCES, labelsOf, pixelIconOf } from '../../../packages/plugin-registry/src/registry';
 
@@ -11,7 +12,7 @@ export enum Shelf {
 
 export type MarketItem = { id: string; name: string; byline: string; tier: string; labels: string[]; art: string; url: string; live?: string };
 
-export type LibraryManifest = { id: string; name: string; category: string; tier: string };
+export type LibraryManifest = { id: string; name: string; category: string; tier: string; collection: Collection };
 
 export const pluginPageUrl = (id: string): string => `${SITE_URL}/plugins/${id}`;
 
@@ -42,8 +43,8 @@ export const MARKETPLACE_PLUGINS: readonly MarketItem[] = SOURCES.map((source) =
 
 const byName = (a: LibraryManifest, b: LibraryManifest) => a.name.localeCompare(b.name);
 
-export const componentItems = (manifests: readonly LibraryManifest[]): MarketItem[] =>
-  [...manifests].sort(byName).map((manifest) => ({
+export const componentItems = (manifests: readonly LibraryManifest[], collection: CollectionChoice): MarketItem[] =>
+  manifests.filter((manifest) => inCollection(manifest, collection)).sort(byName).map((manifest) => ({
     id: manifest.id,
     name: manifest.name,
     byline: manifest.category,

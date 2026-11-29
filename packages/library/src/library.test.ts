@@ -5,6 +5,12 @@ import { compile } from 'svelte/compiler';
 import ts from 'typescript';
 import {
 	CATEGORIES,
+	COLLECTIONS,
+	Collection,
+	ANY_COLLECTION,
+	collectionChoices,
+	collectionsOf,
+	inCollection,
 	GOOGLE_FONTS,
 	ITEMS_DIR,
 	PRO_DIR,
@@ -34,7 +40,8 @@ const VALID_MANIFEST = {
 	frameworks: ['svelte', 'react', 'vue', 'astro'],
 	dependencies: [],
 	fonts: [{ family: 'Inter Tight', weights: [400] }],
-	tier: 'free'
+	tier: 'free',
+	collection: 'feega'
 };
 const FONT_FAMILIES = /--feega-font(?:-[a-z]+)?:\s*([^;]+);/g;
 const FAMILY_NAME = /"([^"]+)"/g;
@@ -101,6 +108,9 @@ describe('library items', () => {
 		expect(() => parseManifest({})).toThrow();
 		expect(() => parseManifest({ ...VALID_MANIFEST, category: 'nope' })).toThrow();
 		expect(() => parseManifest({ ...VALID_MANIFEST, tier: 'paid' })).toThrow();
+		expect(() => parseManifest({ ...VALID_MANIFEST, collection: undefined })).toThrow();
+		expect(() => parseManifest({ ...VALID_MANIFEST, collection: 'nope' })).toThrow();
+		expect(parseManifest({ ...VALID_MANIFEST, collection: 'retro-desktop' }).collection).toBe('retro-desktop');
 		expect(parseManifest({ ...VALID_MANIFEST, tier: 'pro' }).tier).toBe('pro');
 		expect(parseManifest({ ...VALID_MANIFEST, preview: 'https://example.com/x.png' }).preview).toBe('https://example.com/x.png');
 		expect(() => parseManifest({ ...VALID_MANIFEST, preview: 3 })).toThrow();
@@ -114,6 +124,38 @@ describe('library items', () => {
 		expect(COLOR_LITERAL.test(withoutPalette('ascii-pride', '--ascii-c1:#E40303;'))).toBe(false);
 		expect(COLOR_LITERAL.test(withoutPalette('ascii-pride', '--ascii-c1:#E40303;color:#fff'))).toBe(true);
 		expect(COLOR_LITERAL.test(withoutPalette('card', '--ascii-c1:#E40303;'))).toBe(true);
+	});
+
+	it('gives every manifest a known collection', () => {
+		for (const item of items) {
+			expect(Object.keys(COLLECTIONS), item.id).toContain(item.collection);
+		}
+	});
+
+	it('lists only the collections that have items, in table order', () => {
+		const item = parseManifest(VALID_MANIFEST);
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(collectionsOf([retro, item, item])).toEqual([Collection.Feega, Collection.RetroDesktop]);
+		expect(collectionsOf([item])).toEqual([Collection.Feega]);
+		expect(COLLECTIONS[Collection.RetroDesktop].label).toBe('Retro desktop');
+	});
+
+	it('offers any collection, then the collections that have items', () => {
+		const item = parseManifest(VALID_MANIFEST);
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(collectionChoices([item, retro])).toEqual([
+			{ id: ANY_COLLECTION, label: 'All' },
+			{ id: Collection.Feega, label: 'Feega' },
+			{ id: Collection.RetroDesktop, label: 'Retro desktop' }
+		]);
+		expect(collectionChoices([item]).map((c) => c.id)).toEqual([ANY_COLLECTION, Collection.Feega]);
+	});
+
+	it('keeps an item in its collection or in any', () => {
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(inCollection(retro, ANY_COLLECTION)).toBe(true);
+		expect(inCollection(retro, Collection.RetroDesktop)).toBe(true);
+		expect(inCollection(retro, Collection.Feega)).toBe(false);
 	});
 
 	it('covers every category', () => {

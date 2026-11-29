@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PRO_DIR, loadItems } from '../../../packages/library/src/index';
+import { ANY_COLLECTION, Collection, PRO_DIR, loadItems } from '../../../packages/library/src/index';
 import { SOURCES } from '../../../packages/plugin-registry/src/registry';
 import { onboardingUrlAllowed } from './onboarding-links';
 import { MARKETPLACE_PLUGINS, componentItems } from './marketplace';
 
-const components = componentItems([...loadItems(), ...loadItems(PRO_DIR)]);
+const manifests = [...loadItems(), ...loadItems(PRO_DIR)];
+const components = componentItems(manifests, ANY_COLLECTION);
 
 describe('marketplace', () => {
   it('lists every plugin in the registry', () => {
@@ -28,6 +29,12 @@ describe('marketplace', () => {
     for (const item of components.filter((one) => one.live)) {
       expect(onboardingUrlAllowed(item.live as string)).toBe(true);
     }
+  });
+
+  it('keeps the components of the chosen collection', () => {
+    const retro = { ...manifests[0], id: 'retro-window', collection: Collection.RetroDesktop };
+    expect(componentItems([...manifests, retro], Collection.RetroDesktop).map((item) => item.id)).toEqual(['retro-window']);
+    expect(componentItems([...manifests, retro], Collection.Feega)).toHaveLength(manifests.length);
   });
 
   it('refuses other site pages', () => {

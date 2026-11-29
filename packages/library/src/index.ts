@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COLLECTIONS, Collection } from './collections';
+
+export * from './collections';
 
 export const FRAMEWORKS = ['html', 'svelte', 'react', 'vue', 'astro'] as const;
 export const REQUIRED_FRAMEWORKS = ['svelte', 'react', 'vue', 'astro'] as const;
@@ -31,6 +34,7 @@ export interface LibraryItem {
 	dependencies: string[];
 	fonts: FontNeed[];
 	tier: Tier;
+	collection: Collection;
 	preview?: string;
 }
 
@@ -71,6 +75,8 @@ export function parseManifest(raw: unknown): LibraryItem {
 		isStringList(m.dependencies) &&
 		isFontList(m.fonts) &&
 		TIERS.includes(m.tier as Tier) &&
+		typeof m.collection === 'string' &&
+		m.collection in COLLECTIONS &&
 		(m.preview === undefined || typeof m.preview === 'string');
 	if (!valid) {
 		throw new Error(`Invalid library manifest: ${JSON.stringify(raw)}`);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { COLLECTIONS } from '../../../../../packages/library/src/collections';
   import { lower } from '$lib/site/lower';
   import { AUTHOR } from '$lib/site/alternatives';
   import { CalloutTone } from '$lib/site/alternatives/alternative';
@@ -48,7 +49,7 @@
     <a href={categoryPath(template.category)}>{lower(CATEGORY_COPY[template.category].label)}</a>
   </p>
   <h1>{lower(template.name)}</h1>
-  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · {isPro ? 'Included in Feega Cloud' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
+  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · <span data-collection={template.collection}>{COLLECTIONS[template.collection].label}</span> · {isPro ? 'Included in Feega Cloud' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
   <p class="intro lede">{template.description}</p>
   <p class="meta-row">
     {#each template.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
