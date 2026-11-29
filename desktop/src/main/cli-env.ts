@@ -4,7 +4,7 @@ import { editorSettingsPath } from './editor-settings';
 
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const ON = '1';
-const CACHE_DIR = 'cache';
+const CACHE_DIR = 'editor-data';
 
 export type EnvOptions = { editorPort: number; cloud: boolean };
 

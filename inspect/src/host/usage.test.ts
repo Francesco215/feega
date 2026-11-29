@@ -421,3 +421,39 @@ describe('usageSession lifecycle', () => {
     expect(t.sent[0]).toHaveLength(5);
   });
 });
+
+describe('usageSession delivery', () => {
+  it('a batch the network dropped is sent again with the next flush', async () => {
+    const sent: UsageEvent[][] = [];
+    let offline = true;
+    let tick: () => void = () => undefined;
+    const session = usageSession({
+      identity: () => identity,
+      enabled: () => true,
+      send: async (events) => {
+        if (offline) {
+          throw new Error('offline');
+        }
+        sent.push(events);
+      },
+      now: () => 0,
+      every: (_ms, run) => ((tick = run), () => undefined),
+      newId: () => '7d9e1c40-2b6a-4f43-8a2e-5c1b9d0e4f77'
+    });
+    session.begin();
+    session.previewReady();
+    tick();
+    await Promise.resolve();
+    offline = false;
+    await session.end();
+
+    expect(sent.flat().map((e) => e.event)).toEqual(['opened', 'session_start', 'preview_ready', 'session_end']);
+  });
+});
+
+describe('internal installs', () => {
+  it('FEEGA_INTERNAL=1 keeps a team machine out of the telemetry', () => {
+    expect(nodeUsageEnabled({ FEEGA_INTERNAL: '1' }, { [SettingKey.Telemetry]: true } as never)).toBe(false);
+    expect(nodeUsageEnabled({}, { [SettingKey.Telemetry]: true } as never)).toBe(true);
+  });
+});

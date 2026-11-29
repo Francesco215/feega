@@ -1,18 +1,19 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { type LastSession } from './last-session';
 import { type Preferences } from './types';
 
 const MAX_RECENTS = 12;
 
 export type Recent = { dir: string; at: number };
 
-export type Settings = { recents: Recent[]; skipped: boolean; openDirs: string[]; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; onboarded: boolean };
+export type Settings = LastSession & { recents: Recent[]; skipped: boolean; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; onboarded: boolean };
 
 export const AUTO_PORT = 0;
 
-const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch: false, automaticUpdates: true, cloud: false };
+const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch: true, automaticUpdates: true, cloud: false };
 
-const EMPTY: Settings = { recents: [], skipped: false, openDirs: [], preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, onboarded: false };
+const EMPTY: Settings = { recents: [], skipped: false, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, onboarded: false };
 
 export const inviteWanted = (settings: Settings, email: string | null): boolean => settings.createdProject && !settings.inviteDismissed && email === null;
 
@@ -48,7 +49,7 @@ export function settingsStore(userData: string) {
     finishOnboarding: () => save({ ...current, onboarded: true }),
     replayOnboarding: () => save({ ...current, onboarded: false }),
     dismissInvite: () => save({ ...current, inviteDismissed: true }),
-    remember: (openDirs: string[]) => save({ ...current, openDirs }),
+    remember: (openDirs: string[], activeDir: string | null) => save({ ...current, openDirs, activeDir }),
     prefer: (change: Partial<Preferences>) => save({ ...current, preferences: { ...current.preferences, ...change } })
   };
 }

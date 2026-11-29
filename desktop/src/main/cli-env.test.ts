@@ -13,7 +13,11 @@ describe('cliEnv', () => {
   });
 
   it('gives AI adapters a writable cache under the app data', () => {
-    expect(cliEnv(base, options, '/data').XDG_CACHE_HOME).toBe(join('/data', 'cache'));
+    expect(cliEnv(base, options, '/data').XDG_CACHE_HOME).toBe(join('/data', 'editor-data'));
+  });
+
+  it('keeps editor state out of the folder Chromium clears as its own Cache', () => {
+    expect(cliEnv(base, options, '/data').XDG_CACHE_HOME?.toLowerCase()).not.toBe(join('/data', 'cache'));
   });
 
   it('turns Cloud on only when the setting is on', () => {

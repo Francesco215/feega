@@ -1,8 +1,10 @@
 import type { SupportItem } from './support';
+import type { Notices } from './host/whats-new';
 import type { PageRoute } from './host/page-route';
 import type { ComponentRow } from './host/component-list';
 import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
+import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ConfigView, ModeView } from './host/ai/agent-session';
 import type { Alert } from './host/ai/agent-alert';
@@ -262,7 +264,8 @@ export enum ToHost {
   GitPullPush = 'git-pull-push',
   GitIdentity = 'git-identity',
   GitFix = 'git-fix',
-  GitOpen = 'git-open'
+  GitOpen = 'git-open',
+  EmailAnswer = 'email-answer'
 }
 
 export enum WebviewUsage {
@@ -320,7 +323,7 @@ export type GitView = { state: GitState; branch: string | null; upstream: string
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }> };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -392,7 +395,8 @@ export enum ToView {
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
-  FilesChanged = 'files-changed'
+  FilesChanged = 'files-changed',
+  Notices = 'notices'
 }
 
 export enum ShareState {
@@ -529,7 +533,8 @@ export type HostMessage =
   | { kind: ToHost.GitIdentity; name: string; email: string }
   | { kind: ToHost.GitFix; agent: AcpId }
   | { kind: ToHost.GitOpen; open: boolean }
-  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null };
+  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null }
+  | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
 
@@ -560,6 +565,7 @@ export type ViewMessage =
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
   | { kind: ToView.FilesChanged; files: string[] }
+  | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }

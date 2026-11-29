@@ -196,10 +196,26 @@ describe.each(PRO_IDS)('the pro item %s', (PRO_ID) => {
 });
 
 describe('the preview document', () => {
-  it('is noindex, themed from the hash and loads the item markup and tokens', async () => {
+  it('stays out of search and points shares at the template page', async () => {
     const template = templateById('hero-centered')!;
     const html = previewDocument(template, await previewParts(template), TOKENS_CSS);
     expect(html).toContain('name="robots" content="noindex"');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).toContain('<meta property="og:url" content="https://www.feega.app/templates/hero-centered" />');
+    expect(html).toContain(`<meta name="description" content="${templateMeta(template).description}" />`);
+    expect(html).toContain('<meta property="og:image" content="https://www.feega.app/templates-shots/hero-centered-dark.webp" />');
+  });
+
+  it('shows a link back to the template page only when opened on its own', async () => {
+    const template = templateById('hero-centered')!;
+    const html = previewDocument(template, await previewParts(template), TOKENS_CSS);
+    expect(html).toContain('href="https://www.feega.app/templates/hero-centered?utm_source=live-preview"');
+    expect(html).toContain('window.top === window');
+  });
+
+  it('is themed from the hash and loads the item markup and tokens', async () => {
+    const template = templateById('hero-centered')!;
+    const html = previewDocument(template, await previewParts(template), TOKENS_CSS);
     expect(html).toContain("location.hash === '#light'");
     expect(html).toContain('--feega-accent');
     expect(html).toContain('fl-hero-centered');

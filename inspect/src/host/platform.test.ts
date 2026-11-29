@@ -134,14 +134,25 @@ describe('the node platform on disk', () => {
     expect(make().stored(Stored.History)).toBeUndefined();
   });
 
-  it('starts with the full preview width but keeps the panel widths', async () => {
+  it('reopens with the last preview width and panel widths', async () => {
     const root = mkdtempSync(join(tmpdir(), 'feega-prefs-'));
     const cache = mkdtempSync(join(tmpdir(), 'feega-cache-'));
     const make = () => nodePlatform({ root, launcher: '', version: '', transport: { send: () => undefined, receive: () => undefined }, print: () => undefined, launch: async () => false, env: { XDG_CACHE_HOME: cache } });
 
     await make().store(Stored.Prefs, { size: 'phone', custom: 700, barClosed: false, barWidth: 320 });
 
-    expect(make().stored(Stored.Prefs)).toEqual({ size: 'full', custom: null, barClosed: false, barWidth: 320 });
+    expect(make().stored(Stored.Prefs)).toEqual({ size: 'phone', custom: 700, barClosed: false, barWidth: 320 });
+  });
+
+  it('keeps the state file readable when prefs are saved in quick succession', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'feega-race-'));
+    const cache = mkdtempSync(join(tmpdir(), 'feega-cache-'));
+    const make = () => nodePlatform({ root, launcher: '', version: '', transport: { send: () => undefined, receive: () => undefined }, print: () => undefined, launch: async () => false, env: { XDG_CACHE_HOME: cache } });
+    const running = make();
+
+    await Promise.all(Array.from({ length: 20 }, (_, i) => running.store(Stored.Prefs, { route: '/a'.padEnd(40 - i, 'x') })));
+
+    expect(make().stored(Stored.Prefs)).toEqual({ route: '/a'.padEnd(21, 'x') });
   });
 
   it('serves the library catalog that ships next to the launcher', async () => {

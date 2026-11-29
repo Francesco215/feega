@@ -69,6 +69,7 @@ describe('product events in the session', () => {
 
     expect(t.sent.map((e) => e.event)).toContain('edit_reverted');
     expect(t.sent.filter((e) => e.event === 'edit').map((e) => e.source)).toEqual(['manual', 'revert']);
+    expect(t.sent.filter((e) => e.event === 'edit').map((e) => e.prop_category)).toEqual(['color', 'other']);
     expect(t.sent.at(-1)).toMatchObject({ diff_count: 1 });
   });
 

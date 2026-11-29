@@ -14,11 +14,24 @@ import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { cloudApiOf, relayUrlOf } from './cloud';
+import { Device, Editor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { StartCause } from '../../inspect/src/host/dev-server';
+import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 
 declare const FEEGA_VERSION: string;
+
+async function noProject() {
+  const usage = usageSession({
+    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: Editor.Npx, os: process.platform, arch: process.arch, device: Device.Cli }),
+    enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
+  });
+  usage.begin();
+  usage.track(UsageKind.NoProject, { error_class: StartCause.NoPackage });
+  await usage.end();
+}
 
 const KEEP_RUNNING = -1;
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
@@ -71,6 +84,7 @@ async function main(): Promise<number> {
 
   const root = args.url ? args.dir : await chosenApp(args.dir, args.dir, tree, askApp);
   if (!root) {
+    await noProject();
     say(`feega: no web app (package.json) in ${args.dir}`);
     return 1;
   }

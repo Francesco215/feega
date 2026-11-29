@@ -32,6 +32,7 @@ export enum Stored {
 }
 
 import type { Watch } from './file-watch';
+import type { NoticeHost } from './whats-new';
 
 export type ChosenImage = { name: string; bytes: Uint8Array };
 
@@ -71,6 +72,7 @@ export type Platform = Transport & {
   cloud?: CommentsCloud;
   share?: SharePort;
   onboarding: OnboardingStore;
+  notices?: NoticeHost;
   support?: SupportStore;
   plugins?: PluginsHost;
   skillHint?: SkillHintHost;

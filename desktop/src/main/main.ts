@@ -1,6 +1,7 @@
 import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
+import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
 import { SCHEME, acceptDeepLink, linkOfArgv } from './deep-link';
@@ -15,6 +16,7 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
+import { reopenPlan } from './last-session';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
@@ -137,7 +139,7 @@ app.whenReady().then(() => {
   });
   const tabs = tabHost(window, publish, pids, {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
-    opened: (dirs) => settings.remember(dirs),
+    opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => alerts.closed(id)
   });
   const focusWindow = () => {
@@ -298,9 +300,15 @@ app.whenReady().then(() => {
 
   const reopenLast = () => {
     const wanted = settings.get().preferences.reopenOnLaunch && (account.email() !== null || settings.get().skipped);
-    for (const dir of wanted ? settings.get().openDirs : []) {
+    if (!wanted) {
+      return;
+    }
+
+    const plan = reopenPlan(settings.get(), existsSync);
+    for (const dir of plan.dirs) {
       void tabs.open(dir);
     }
+    tabs.activate(plan.active && tabs.idOf(plan.active));
   };
   window.webContents.once('did-finish-load', () => {
     void readLoginPath({ platform: process.platform, env: process.env, run: runShell })

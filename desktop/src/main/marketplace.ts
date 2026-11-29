@@ -1,0 +1,57 @@
+import { pixelSvg } from '../../../packages/pixel-icons/src/pixel';
+import { COPY, SOURCES, labelsOf, pixelIconOf } from '../../../packages/plugin-registry/src/registry';
+
+const SITE_URL = 'https://www.feega.app';
+const ICON_CELL = 10;
+
+export enum Shelf {
+  Plugins = 'plugins',
+  Components = 'components'
+}
+
+export type MarketItem = { id: string; name: string; byline: string; tier: string; labels: string[]; art: string; url: string; live?: string };
+
+export type LibraryManifest = { id: string; name: string; category: string; tier: string };
+
+export const pluginPageUrl = (id: string): string => `${SITE_URL}/plugins/${id}`;
+
+export const componentPageUrl = (id: string): string => `${SITE_URL}/templates/${id}`;
+
+export const componentLiveUrl = (id: string): string => `${SITE_URL}/templates/preview/${id}.html`;
+
+export const componentShotUrl = (id: string): string => `${SITE_URL}/templates-shots/${id}-dark.webp`;
+
+const iconOf = (id: string): string => {
+  const icon = pixelIconOf(COPY[id]?.icon);
+  return icon ? pixelSvg(icon, ICON_CELL) : '<svg aria-hidden="true"></svg>';
+};
+
+const PRO_TIER = 'pro';
+
+const proShotUrl = (id: string): string => `${SITE_URL}/templates-shots/${id}.webp`;
+
+export const MARKETPLACE_PLUGINS: readonly MarketItem[] = SOURCES.map((source) => ({
+  id: source.id,
+  name: source.name,
+  byline: source.author,
+  tier: source.tier,
+  labels: labelsOf(source),
+  art: iconOf(source.id),
+  url: pluginPageUrl(source.id)
+}));
+
+const byName = (a: LibraryManifest, b: LibraryManifest) => a.name.localeCompare(b.name);
+
+export const componentItems = (manifests: readonly LibraryManifest[]): MarketItem[] =>
+  [...manifests].sort(byName).map((manifest) => ({
+    id: manifest.id,
+    name: manifest.name,
+    byline: manifest.category,
+    tier: manifest.tier,
+    labels: [],
+    art: `<img alt="" loading="lazy" src="${manifest.tier === PRO_TIER ? proShotUrl(manifest.id) : componentShotUrl(manifest.id)}">`,
+    url: componentPageUrl(manifest.id),
+    live: manifest.tier === PRO_TIER ? undefined : componentLiveUrl(manifest.id)
+  }));
+
+export const pageAllowed = (url: string): boolean => url.startsWith(`${SITE_URL}/plugins/`) || url.startsWith(`${SITE_URL}/templates/`);

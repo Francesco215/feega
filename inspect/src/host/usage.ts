@@ -13,6 +13,7 @@ const FLUSH_INTERVAL_MS = 3 * 60 * 1000;
 const RESUME_AFTER_MS = 30 * 60 * 1000;
 const SEND_TIMEOUT_MS = 5000;
 const FLUSH_AT = 40;
+const MAX_BATCH = 50;
 const DIFF_SOURCE_REVERT = 'revert';
 const GLOBAL_KEY = 'feegaInspect.installId';
 const INSTALL_FILE = join('.config', 'feega', 'install.json');
@@ -41,6 +42,9 @@ export enum UsageKind {
   PluginInstalled = 'plugin_installed',
   SupportAction = 'support_action',
   ProjectDetected = 'project_detected',
+  NoProject = 'no_project',
+  FrameworkUnsupported = 'framework_unsupported',
+  DevServerFailed = 'dev_server_failed',
   EditorOpened = 'editor_opened',
   ElementSelected = 'element_selected',
   EditReverted = 'edit_reverted',
@@ -256,7 +260,7 @@ const AUTOMATION_MARKERS: [string, (value: string) => boolean][] = [
 
 export const automated = (env: NodeJS.ProcessEnv): boolean => AUTOMATION_MARKERS.some(([name, marks]) => marks(env[name] ?? ''));
 
-export const optedOut = (env: NodeJS.ProcessEnv): boolean => env.FEEGA_TELEMETRY === '0' || env.DO_NOT_TRACK === '1';
+export const optedOut = (env: NodeJS.ProcessEnv): boolean => env.FEEGA_TELEMETRY === '0' || env.DO_NOT_TRACK === '1' || env.FEEGA_INTERNAL === '1';
 
 export const nodeUsageEnabled = (env: NodeJS.ProcessEnv, settings: Settings): boolean => !optedOut(env) && !automated(env) && settings[SettingKey.Telemetry] !== false;
 
@@ -312,7 +316,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     try {
       await send(batch);
     } catch {
-      return;
+      queue = [...batch, ...queue].slice(0, MAX_BATCH);
     }
   }
 
@@ -377,7 +381,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     }
   }
 
-  function track(kind: UsageKind, extra: UsageDims = {}) {
+  function track(kind: UsageKind, extra: UsageDims & { framework?: string } = {}) {
     if (state === 'running' && enabled()) {
       queued(event(kind, extra));
     }

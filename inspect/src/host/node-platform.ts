@@ -1,7 +1,7 @@
 import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -18,6 +18,8 @@ import { openTarget } from './open-source';
 import { Stored, type Platform, type Transport } from './platform';
 import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
+import { changelogFile, fileNoticeStore, npmLatest, subscribeAt, type NoticeHost } from './whats-new';
+import { CLOUD_BASE } from './cloud-api';
 import { Device, Editor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
 
 const FEEGA_DIR = '.feega';
@@ -29,7 +31,6 @@ const STATE_KEY_LENGTH = 16;
 const OPENERS: Partial<Record<NodeJS.Platform, string[]>> = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
 const LINUX_OPENER = ['xdg-open'];
 const SESSION_ONLY = new Set<string>([Stored.History]);
-const FULL_WIDTH = 'full';
 
 export type Launch = (command: string, args: string[]) => Promise<boolean>;
 
@@ -58,16 +59,23 @@ const modifiedAt = (path: string): number => {
   }
 };
 
-const freshLaunch = (state: Record<string, unknown>): Record<string, unknown> => {
-  const prefs = state[Stored.Prefs];
-  return prefs && typeof prefs === 'object' ? { ...state, [Stored.Prefs]: { ...prefs, size: FULL_WIDTH, custom: null } } : state;
-};
-
 const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), CACHE_DIR);
 
 const stateDirFor = (root: string, env: NodeJS.ProcessEnv) => {
   const key = createHash('sha256').update(root).digest('hex').slice(0, STATE_KEY_LENGTH);
   return join(cacheRoot(env), key);
+};
+
+const DESKTOP_ENV = 'ELECTRON_RUN_AS_NODE';
+const NPX_UPDATE_HOW = 'Run npx feega@latest';
+
+const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
+  const base = { store: fileNoticeStore(), entries: changelogFile(join(dirname(launcher), 'changelog.json')), subscribe: subscribeAt(CLOUD_BASE) };
+  if (env[DESKTOP_ENV]) {
+    return base;
+  }
+
+  return { ...base, fetchLatest: npmLatest(), updateHow: NPX_UPDATE_HOW };
 };
 
 export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = fileOnboardingStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
@@ -85,12 +93,20 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     }
     return settings;
   };
-  const state = freshLaunch(readJson(statePath));
+  const state = readJson(statePath);
   const session = new Map<string, unknown>();
 
-  const save = async (path: string, value: object) => {
-    mkdirSync(dirname(path), { recursive: true });
-    await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
+  let saving: Promise<unknown> = Promise.resolve();
+
+  const save = (path: string, value: object) => {
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    const write = async () => {
+      mkdirSync(dirname(path), { recursive: true });
+      await writeFile(`${path}.tmp`, text);
+      await rename(`${path}.tmp`, path);
+    };
+    saving = saving.then(write, write);
+    return saving;
   };
 
   async function edit(path: string, line = 0, col = 0) {
@@ -162,6 +178,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     share,
     plugins,
     onboarding,
+    notices: nodeNotices(launcher, env),
     support,
     skillHint: nodeSkillHint(HintSurface.Terminal),
     localBridge: publishLocal,
