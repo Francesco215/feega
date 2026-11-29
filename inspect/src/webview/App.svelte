@@ -66,6 +66,7 @@
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
   import { CanvasKind, LeftTab, Tab } from './tabs';
+  import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
   import { sessionSnaps } from './canvas-session';
@@ -744,6 +745,7 @@
 
   function switchScheme(next: Scheme) {
     userScheme = next;
+    savePrefs();
     const name = themeOfScheme(themes, next);
     if (darkThemeName && name) {
       chooseTheme(name);
@@ -773,6 +775,7 @@
 
   function chooseTheme(name: string) {
     themeName = name;
+    savePrefs();
     showTheme();
     refresh();
   }
@@ -811,7 +814,7 @@
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -832,6 +835,7 @@
     sectionsClosed = prefs.sectionsClosed ?? sectionsClosed;
     componentProps.load(prefs.components);
     componentFolders = prefs.componentFolders ?? componentFolders;
+    reopen(lastSessionOf(prefs.session));
     pageFolders = prefs.pageFolders ?? pageFolders;
     for (const [r, flags] of Object.entries((prefs.layers ?? {}) as SavedLayers)) {
       flags.hidden.forEach((k) => layerFlags.toggle('hidden', r, k));
@@ -1409,6 +1413,32 @@
   let viewing = $state(View.Page);
   let reopening = false;
 
+  function lastSession(): LastSession {
+    return { leftTab: leftTab as LeftTab, scheme: userScheme, theme: themeName, component: focus && viewing === View.Focus ? { name: focus.name, file: focus.source.file } : null };
+  }
+
+  const TAB_LIST: Record<LeftTab, (() => void) | null> = {
+    [LeftTab.Layers]: null,
+    [LeftTab.Pages]: () => toHost({ kind: ToHost.Routes }),
+    [LeftTab.Components]: () => toHost({ kind: ToHost.Components })
+  };
+
+  const listTab = (tab: string) => TAB_LIST[tab as LeftTab]?.();
+
+  function reopen(session: LastSession) {
+    leftTab = session.leftTab;
+    listTab(leftTab);
+    userScheme = session.scheme;
+    themeName = session.theme ?? themeName;
+    if (!session.component) {
+      return;
+    }
+
+    focus = componentFocus(session.component);
+    viewing = View.Focus;
+    bridge.useFocus(true);
+  }
+
   function syncView() {
     bridge.mode(mode);
     showTheme();
@@ -1429,6 +1459,7 @@
       return;
     }
     viewing = next;
+    savePrefs();
     bridge.useFocus(next === View.Focus);
     bridge.focus(focus.source, next === View.Focus, focus.index, focus.alone);
     syncView();
@@ -1453,6 +1484,7 @@
     bridge.useFocus(true);
     bridge.focus(next.source, true, next.index, next.alone);
     bridge.zoom({ mode: 'set', value: REAL_SIZE });
+    savePrefs();
   }
 
   function exitFocus() {
@@ -1471,6 +1503,7 @@
     viewing = View.Page;
     bridge.useFocus(false);
     bridge.focus(null);
+    savePrefs();
     if (wasFocused) {
       syncView();
     }
@@ -1773,7 +1806,7 @@
     {#if libraryOpen}
       <LibraryPanel items={libraryItems} canInsert={!!picked} oninsert={(id) => picked && insertLibrary(id, picked.source, AddPlace.After)} onclose={() => (libraryOpen = false)} />
     {:else}
-    <Tabs.Root bind:value={leftTab} onValueChange={(value) => value === LeftTab.Pages ? toHost({ kind: ToHost.Routes }) : value === LeftTab.Components && toHost({ kind: ToHost.Components })}>
+    <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
       <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab">Pages</Tabs.Trigger>

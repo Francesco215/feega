@@ -1,7 +1,7 @@
 import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -31,7 +31,6 @@ const STATE_KEY_LENGTH = 16;
 const OPENERS: Partial<Record<NodeJS.Platform, string[]>> = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
 const LINUX_OPENER = ['xdg-open'];
 const SESSION_ONLY = new Set<string>([Stored.History]);
-const FULL_WIDTH = 'full';
 
 export type Launch = (command: string, args: string[]) => Promise<boolean>;
 
@@ -58,11 +57,6 @@ const modifiedAt = (path: string): number => {
   } catch {
     return 0;
   }
-};
-
-const freshLaunch = (state: Record<string, unknown>): Record<string, unknown> => {
-  const prefs = state[Stored.Prefs];
-  return prefs && typeof prefs === 'object' ? { ...state, [Stored.Prefs]: { ...prefs, size: FULL_WIDTH, custom: null } } : state;
 };
 
 const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), CACHE_DIR);
@@ -99,12 +93,20 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     }
     return settings;
   };
-  const state = freshLaunch(readJson(statePath));
+  const state = readJson(statePath);
   const session = new Map<string, unknown>();
 
-  const save = async (path: string, value: object) => {
-    mkdirSync(dirname(path), { recursive: true });
-    await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
+  let saving: Promise<unknown> = Promise.resolve();
+
+  const save = (path: string, value: object) => {
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    const write = async () => {
+      mkdirSync(dirname(path), { recursive: true });
+      await writeFile(`${path}.tmp`, text);
+      await rename(`${path}.tmp`, path);
+    };
+    saving = saving.then(write, write);
+    return saving;
   };
 
   async function edit(path: string, line = 0, col = 0) {

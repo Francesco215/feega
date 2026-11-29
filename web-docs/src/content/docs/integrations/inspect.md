@@ -162,6 +162,12 @@ Open in editor uses `code -g` when VS Code is on the PATH, else `$VISUAL`/`$EDIT
 `file:line:col`. Settings live in `.feega/settings.json` in the app folder (one shared file in the desktop app). Ctrl+C stops the
 editor and the dev server.
 
+### Where you left off
+
+Reopening the same project, in VS Code, `npx feega` or the desktop app, brings back the last
+page, the open component with its props, the Layers/Pages/Components tab, the theme, the preview
+width and the panel sizes. It is stored on your machine only. The undo history starts empty.
+
 `npx feega plugin add|remove|list|dev` manages third-party plugins; see
 [Write a plugin](/integrations/write-a-plugin/).
 

@@ -18,7 +18,7 @@ const NO_APP = 'no web app (package.json) found in this folder';
 
 type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; pick: ((app: string | null) => void) | null };
 
-export type HostConfig = { options: () => CliOptions; opened: (dirs: string[]) => void; closed: (id: string) => void };
+export type HostConfig = { options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void };
 
 export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFile, config: HostConfig) {
   const tabs = new Map<string, Tab>();
@@ -58,7 +58,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const remember = () => {
     if (!quitting) {
-      config.opened([...tabs.values()].map((t) => t.info.dir));
+      config.opened([...tabs.values()].map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
     }
   };
 
@@ -69,13 +69,13 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
     tabs.delete(id);
     config.closed(id);
-    remember();
     tab.pick?.(null);
     window.contentView.removeChildView(tab.view);
     tab.view.webContents.close();
     if (active === id) {
       active = [...tabs.keys()].at(-1) ?? null;
     }
+    remember();
     layout();
     changed();
     await tab.stop();
@@ -98,9 +98,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     view.setBackgroundColor(OPAQUE_BACKGROUND);
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', apps: [], views: [], view: ViewKind.Editor };
     tabs.set(id, { info, view, stop: async () => undefined, pick: null });
-    remember();
     window.contentView.addChildView(view);
     active = id;
+    remember();
     layout();
     changed();
 
@@ -142,12 +142,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const activate = (id: string | null) => {
     active = id !== null && tabs.has(id) ? id : null;
+    remember();
     layout();
     changed();
   };
 
   return {
     list: () => [...tabs.values()].map((t) => t.info),
+    idOf: (dir: string) => [...tabs.values()].find((t) => t.info.dir === dir)?.info.id ?? null,
     active: () => active,
     activate,
     tabOf,
