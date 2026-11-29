@@ -7,6 +7,7 @@
   import { desktopNav } from './library-menu';
   import { eventAttrs } from './analytics/attrs';
   import { navAttrs } from './analytics/nav';
+  import { closeOnLink } from '../../../../packages/site-theme/menu.mjs';
 
   const isCurrent = (href: string) => {
     if (href === DOCS_URL || href === STORY_URL) {
@@ -38,7 +39,7 @@
   <div class="sx-mobile">
     <a class="sx-round" href={GITHUB_URL} aria-label="Feega on GitHub" {...eventAttrs('github_click', { place: 'header_mobile' })}>{@html GITHUB_ICON}</a>
 
-    <details class="sx-menu">
+    <details class="sx-menu" use:closeOnLink>
       <summary class="sx-round" aria-label="Menu">
         <svg class="sx-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16" /></svg>
         <svg class="sx-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
