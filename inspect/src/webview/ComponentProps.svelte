@@ -1,7 +1,7 @@
 <script lang="ts">
   import SectionHead from './SectionHead.svelte';
   import { builtInKey, isOpen } from './section-folds';
-  import { EDITORS, INVALID, editorFor, Input, type PropControl, type PropValue, type Variants } from './prop-controls';
+  import { INVALID, editorFor, Input, type PropControl, type PropValue, type Variants } from './prop-controls';
 
   type Apply = { ready: boolean; usage: boolean; skipped: string[] };
   type Props = { controls: PropControl[]; values: Record<string, unknown>; grid: boolean; variants: Variants; dynamic: string[]; apply: Apply; onchange: (name: string, value: PropValue | undefined) => void; ongrid: (on: boolean) => void; onapply: () => void; closed: string[]; ontoggle: (key: string) => void };
@@ -19,7 +19,7 @@
   const note = $derived(variants.dropped.length ? `Showing ${shown} of ${variants.total} combinations. Left out: ${variants.dropped.join(', ')}.` : `${shown} combinations.`);
 
   function commit(control: PropControl, raw: string) {
-    const value = EDITORS[control.kind].read(raw, control);
+    const value = editorFor(control, values[control.name]).read(raw, control);
     invalid[control.name] = value === INVALID;
     if (value !== INVALID) {
       onchange(control.name, value);

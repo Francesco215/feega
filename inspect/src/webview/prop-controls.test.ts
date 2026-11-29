@@ -140,6 +140,14 @@ describe('JSX props', () => {
     expect(editor.readonly).toBe(true);
   });
 
+  it('edits sample children text as text, not [object Object]', () => {
+    const control: PropControl = { name: 'children', kind: ControlKind.Children };
+    const editor = editorFor(control, { $text: 'Text' });
+
+    expect(editor.show({ $text: 'Text' }, control)).toBe('Text');
+    expect(editor.read('Hello', control)).toEqual({ $text: 'Hello' });
+  });
+
   it('keeps the editor of the control when the value is plain', () => {
     expect(editorFor({ name: 'label', kind: ControlKind.Text }, 'x')).toBe(EDITORS[ControlKind.Text]);
   });

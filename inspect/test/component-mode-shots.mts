@@ -22,6 +22,15 @@ await page.locator(`[data-testid="component-row"][data-name="${COMPONENT}"]`).cl
 await page.locator('[data-testid="variant-chip"]').waitFor();
 await page.waitForTimeout(3000);
 
+const children = page.locator('[data-testid="component-props"] [data-field="children"]');
+await children.waitFor();
+await shot('children-prop');
+assert.equal(await children.inputValue(), 'Text', 'sample children read as their text');
+await children.fill('Hello');
+await children.press('Enter');
+await page.waitForTimeout(1500);
+await shot('children-edited');
+
 await page.locator('[data-testid="variant-chip"]').click();
 await page.locator('[data-testid="variant-item"]').nth(1).click();
 await page.waitForTimeout(500);
