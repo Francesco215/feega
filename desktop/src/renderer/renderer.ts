@@ -1,4 +1,5 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
+import { MARKETPLACE_PLUGINS, pluginPageUrl, type MarketplacePlugin } from '../main/marketplace';
 import { platformRow } from '../main/platform';
 import { PIXELS, pixelSvg } from './pixel';
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
@@ -60,6 +61,7 @@ const MARK = [0, 90, 180, 270].map((turn) => `<path d="${MARK_LOBE}" transform="
 const MARK_FILL = '#ff5100';
 const MARK_SIZE = 16;
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11"/></svg>';
+const BAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
 const CROSS = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l6 6M7 1L1 7"/></svg>';
 
 const MINUTE_MS = 60_000;
@@ -105,7 +107,8 @@ const explain = (tab: TabInfo) => {
 enum Route {
   Home = 'home',
   Settings = 'settings',
-  NewProject = 'new-project'
+  NewProject = 'new-project',
+  Marketplace = 'marketplace'
 }
 
 const PORT_MIN = 1024;
@@ -138,6 +141,11 @@ const viewChip = (tab: TabInfo, view: ViewInfo, active: boolean, fresh: boolean)
 };
 
 const tabChips = (tab: TabInfo, active: boolean, known: Set<string>) => [tabChip(tab, active, !known.has(tab.id)), ...tab.views.filter((view) => view.id !== ViewKind.Editor).map((view) => viewChip(tab, view, active, !known.has(`${tab.id}/${view.id}`)))];
+
+const goMarketplace = () => {
+  showRoute(Route.Marketplace);
+  void bridge.activate(null);
+};
 
 const goHome = () => {
   showRoute(Route.Home);
@@ -314,9 +322,11 @@ const settingsView = (state: ShellState): View => ({
 const renderBar = (state: ShellState) => {
   const known = rendered;
   rendered = new Set(state.tabs.flatMap((t) => [t.id, ...t.views.map((v) => `${t.id}/${v.id}`)]));
-  const home = el('button', { class: `home${state.active === null ? ' on' : ''}`, html: mark(), title: 'projects', on: goHome });
+  const atMarket = route === Route.Marketplace && state.active === null;
+  const home = el('button', { class: `home${state.active === null && !atMarket ? ' on' : ''}`, html: mark(), title: 'projects', on: goHome });
+  const market = el('button', { class: `market${atMarket ? ' on' : ''}`, html: BAG, title: 'marketplace', on: goMarketplace });
   const add = el('button', { class: 'add', html: PLUS, title: 'new project or open folder', on: run(() => bridge.activate(null)) });
-  bar.replaceChildren(home, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
+  bar.replaceChildren(home, market, ...state.tabs.flatMap((tab) => tabChips(tab, tab.id === state.active, known)), add, el('span', { class: 'grow' }), ...invitePill(state), ...updatePill(state), accountChip(state));
   renderNotice(state.update);
 };
 
@@ -384,6 +394,26 @@ const dashboardView = (state: ShellState): View => ({
       el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(state.recents.length === 0), openCard(state.recents.length === 0)), ...state.recents.map(recentCard))
     )
 });
+
+const marketCard = (plugin: MarketplacePlugin) =>
+  el(
+    'button',
+    { class: 'market-card', on: run(() => bridge.openUrl(pluginPageUrl(plugin.id))) },
+    el('div', { class: 'market-art', html: plugin.icon }),
+    el('div', { class: 'market-meta' }, el('div', {}, el('div', { class: 'name', text: plugin.name }), el('div', { class: 'hint', text: plugin.author })), el('span', { class: 'market-price', text: plugin.tier }))
+  );
+
+const marketplaceView: View = {
+  key: 'marketplace',
+  build: () =>
+    el(
+      'div',
+      { class: 'dash' },
+      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: 'plugins that add tools to the editor. install them from the plugins panel inside a project.' }))),
+      el('div', { class: 'market-tabs' }, el('span', { class: 'on', text: 'plugins' })),
+      el('div', { class: 'market-grid' }, ...MARKETPLACE_PLUGINS.map(marketCard))
+    )
+};
 
 const STEP_TEXT: Record<Step, string> = {
   [Step.Files]: 'writing the project',
@@ -567,6 +597,9 @@ const viewOf = (state: ShellState): View => {
   }
   if (state.node.status === NodeStatus.Checking && state.tabs.length === 0) {
     return checkingView;
+  }
+  if (route === Route.Marketplace) {
+    return marketplaceView;
   }
   return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
 };
