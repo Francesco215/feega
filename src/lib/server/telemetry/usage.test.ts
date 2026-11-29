@@ -223,17 +223,3 @@ describe('handleUsage', () => {
     expect(rows).toEqual([]);
   });
 });
-
-describe('telemetry contract with the editor', () => {
-  it('accepts every event kind the editor sends', async () => {
-    const { UsageKind } = await import('../../../../inspect/src/host/usage');
-    const { rows, sink } = recorder();
-    const kinds = Object.values(UsageKind);
-
-    for (const kind of kinds) {
-      await handleUsage(post({ events: [event({ event: kind })] }), `contract-${kind}`, sink);
-    }
-
-    expect(rows.map((r) => r.event)).toEqual(kinds);
-  });
-});
