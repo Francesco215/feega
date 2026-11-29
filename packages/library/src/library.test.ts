@@ -8,6 +8,7 @@ import {
 	COLLECTIONS,
 	Collection,
 	ANY_COLLECTION,
+	collectionChoices,
 	collectionsOf,
 	inCollection,
 	GOOGLE_FONTS,
@@ -137,6 +138,17 @@ describe('library items', () => {
 		expect(collectionsOf([retro, item, item])).toEqual([Collection.Feega, Collection.RetroDesktop]);
 		expect(collectionsOf([item])).toEqual([Collection.Feega]);
 		expect(COLLECTIONS[Collection.RetroDesktop].label).toBe('Retro desktop');
+	});
+
+	it('offers any collection, then the collections that have items', () => {
+		const item = parseManifest(VALID_MANIFEST);
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(collectionChoices([item, retro])).toEqual([
+			{ id: ANY_COLLECTION, label: 'All' },
+			{ id: Collection.Feega, label: 'Feega' },
+			{ id: Collection.RetroDesktop, label: 'Retro desktop' }
+		]);
+		expect(collectionChoices([item]).map((c) => c.id)).toEqual([ANY_COLLECTION, Collection.Feega]);
 	});
 
 	it('keeps an item in its collection or in any', () => {

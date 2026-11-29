@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ANY_COLLECTION, COLLECTIONS, collectionsOf, inCollection, type CollectionChoice } from '../../../../../packages/library/src/collections';
+  import { ANY_COLLECTION, collectionChoices, inCollection, type CollectionChoice } from '../../../../../packages/library/src/collections';
   import { lower } from '../lower';
   import { CATEGORY_COPY } from './copy';
   import { categoryPath } from './paths';
@@ -17,7 +17,7 @@
   let theme = $state<Theme>(Theme.Dark);
 
   const categories = Object.values(Category);
-  const collections = $derived(collectionsOf(templates));
+  const collections = $derived(collectionChoices(templates));
 
   const tags = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -45,9 +45,8 @@
     </div>
   {/if}
   <div class="chips" role="group" aria-label="Collection">
-    <button type="button" aria-pressed={collection === ANY_COLLECTION} onclick={() => (collection = ANY_COLLECTION)}>{lower('All')}</button>
-    {#each collections as c (c)}
-      <button type="button" aria-pressed={collection === c} onclick={() => (collection = c)}>{lower(COLLECTIONS[c].label)}</button>
+    {#each collections as c (c.id)}
+      <button type="button" aria-pressed={collection === c.id} onclick={() => (collection = c.id)}>{lower(c.label)}</button>
     {/each}
   </div>
   {#if tags.length > 0}

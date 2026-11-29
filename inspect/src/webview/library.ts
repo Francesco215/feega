@@ -1,4 +1,4 @@
-import { ANY_COLLECTION, COLLECTIONS, collectionsOf, inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
+import { inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
 import type { LibraryEntry } from '../messages';
 
 export const LIBRARY_DRAG_TYPE = 'application/x-feega-library';
@@ -33,11 +33,6 @@ export function visible(items: LibraryEntry[], tab: LibraryTab, query: string, c
   }
   return chosen.filter((item) => item.category === tab);
 }
-
-export const collectionTabs = (items: LibraryEntry[]): { id: CollectionChoice; label: string }[] => [
-  { id: ANY_COLLECTION, label: 'All' },
-  ...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label }))
-];
 
 export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page.replace('<html>', `<html data-theme="${theme}">`);
 

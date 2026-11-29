@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryEntry } from '../messages';
 import { ANY_COLLECTION, Collection } from '../../../packages/library/src/collections';
-import { LibraryTab, LibraryTheme, collectionTabs, framedPage, scaleFor, visible } from './library';
+import { LibraryTab, LibraryTheme, framedPage, scaleFor, visible } from './library';
 
 const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: 'free', collection, page: '<!doctype html><html><head></head><body></body></html>' });
 
@@ -29,17 +29,6 @@ describe('visible', () => {
 
   it('ignores surrounding spaces in the query', () => {
     expect(visible(ITEMS, LibraryTab.Sections, '  pricing ', ANY_COLLECTION).map((i) => i.id)).toEqual(['pricing']);
-  });
-});
-
-describe('collectionTabs', () => {
-  it('offers any collection, then the collections that have items', () => {
-    expect(collectionTabs(ITEMS)).toEqual([
-      { id: ANY_COLLECTION, label: 'All' },
-      { id: Collection.Feega, label: 'Feega' },
-      { id: Collection.RetroDesktop, label: 'Retro desktop' }
-    ]);
-    expect(collectionTabs(ITEMS.slice(0, 1)).map((t) => t.id)).toEqual([ANY_COLLECTION, Collection.Feega]);
   });
 });
 

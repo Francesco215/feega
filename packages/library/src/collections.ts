@@ -25,3 +25,8 @@ export type CollectionChoice = Collection | typeof ANY_COLLECTION;
 export function inCollection(item: { collection: Collection }, choice: CollectionChoice): boolean {
 	return choice === ANY_COLLECTION || item.collection === choice;
 }
+
+export const collectionChoices = (items: readonly { collection: Collection }[]): { id: CollectionChoice; label: string }[] => [
+	{ id: ANY_COLLECTION, label: 'All' },
+	...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label }))
+];

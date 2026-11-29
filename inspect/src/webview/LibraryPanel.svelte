@@ -1,8 +1,8 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
-  import { ANY_COLLECTION, type CollectionChoice } from '../../../packages/library/src/collections';
+  import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
   import type { LibraryEntry } from '../messages';
-  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, collectionTabs, framedPage, scaleFor, visible } from './library';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, framedPage, scaleFor, visible } from './library';
 
   type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onclose: () => void };
 
@@ -18,7 +18,7 @@
   let cardWidth = $state(0);
 
   const shown = $derived(visible(items, tab, query, collection));
-  const collections = $derived(collectionTabs(items));
+  const collections = $derived(collectionChoices(items));
   const scale = $derived(scaleFor(cardWidth));
 
   function drag(e: DragEvent, item: LibraryEntry) {
