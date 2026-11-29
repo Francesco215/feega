@@ -44,7 +44,7 @@ import { MCP_COMMAND } from '../webview/onboarding-slides';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
-import { breakpointOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
+import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf } from './edit-kind';
 import { selectionSync } from './selection-sync';
 import { wiringOf } from './wiring';
@@ -251,7 +251,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       ...linesOf(out.touched ?? []),
       file_ext: fileExtOf(out.path),
       target: ask ? targetOf(ask, styling) : STRUCTURE_TARGETS[editKind],
-      prop_category: ask ? propCategoryOf(ask.prop, ask.css) : undefined,
+      prop_category: ask ? propCategoryOf(ask.prop, ask.css) : editCategoryOf(replay === Replay.History ? EditKind.Other : editKind),
       breakpoint: breakpointOf(ask?.breakpoint),
       state: stateOf(ask?.state),
       source: replay === Replay.History ? 'revert' : 'manual',
@@ -264,7 +264,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (id !== null) {
       aiWrites.add(id);
     }
-    usage?.edit(EditKind.Other, { ...linesOf(out.touched ?? []), file_ext: fileExtOf(out.path), source: 'ai', agent: aiAgent });
+    usage?.edit(EditKind.Other, { ...linesOf(out.touched ?? []), file_ext: fileExtOf(out.path), prop_category: editCategoryOf(EditKind.Other), source: 'ai', agent: aiAgent });
   }
 
   function reverted() {
