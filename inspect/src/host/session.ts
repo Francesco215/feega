@@ -19,7 +19,7 @@ import { mcpIcon, searchIcons } from './icon-search';
 import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
-import { Attach, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { shownFor, watchServer } from './server-watch';
@@ -44,7 +44,7 @@ import { MCP_COMMAND } from '../webview/onboarding-slides';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
-import { breakpointOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
+import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf } from './edit-kind';
 import { selectionSync } from './selection-sync';
 import { wiringOf } from './wiring';
@@ -126,6 +126,21 @@ export type Session = ReturnType<typeof inspectSession>;
 export const appOf = (platform: Platform, workspace: string, root: string) => (root === workspace ? (platform.stored<string>(Stored.App) ?? null) : relative(workspace, root));
 
 export const memoOf = (platform: Platform): Memo => ({ get: (key) => platform.stored(key as Stored), update: (key, value) => platform.store(key as Stored, value).then(() => undefined) });
+
+const START_FAILURES: Record<StartCause, UsageKind> = {
+  [StartCause.NoPackage]: UsageKind.NoProject,
+  [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
+  [StartCause.InstallFailed]: UsageKind.DevServerFailed,
+  [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
+  [StartCause.MissingDeps]: UsageKind.DevServerFailed,
+  [StartCause.PortInUse]: UsageKind.DevServerFailed,
+  [StartCause.MissingModule]: UsageKind.DevServerFailed,
+  [StartCause.Syntax]: UsageKind.DevServerFailed,
+  [StartCause.Exited]: UsageKind.DevServerFailed,
+  [StartCause.Timeout]: UsageKind.DevServerFailed,
+  [StartCause.Unreachable]: UsageKind.DevServerFailed,
+  [StartCause.AttachDeclined]: UsageKind.DevServerFailed
+};
 
 export function inspectSession(platform: Platform, workspace: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
   let running: Running | null = null;
@@ -237,7 +252,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       ...linesOf(out.touched ?? []),
       file_ext: fileExtOf(out.path),
       target: ask ? targetOf(ask, styling) : STRUCTURE_TARGETS[editKind],
-      prop_category: ask ? propCategoryOf(ask.prop, ask.css) : undefined,
+      prop_category: ask ? propCategoryOf(ask.prop, ask.css) : editCategoryOf(replay === Replay.History ? EditKind.Other : editKind),
       breakpoint: breakpointOf(ask?.breakpoint),
       state: stateOf(ask?.state),
       source: replay === Replay.History ? 'revert' : 'manual',
@@ -250,7 +265,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (id !== null) {
       aiWrites.add(id);
     }
-    usage?.edit(EditKind.Other, { ...linesOf(out.touched ?? []), file_ext: fileExtOf(out.path), source: 'ai', agent: aiAgent });
+    usage?.edit(EditKind.Other, { ...linesOf(out.touched ?? []), file_ext: fileExtOf(out.path), prop_category: editCategoryOf(EditKind.Other), source: 'ai', agent: aiAgent });
   }
 
   function reverted() {
@@ -786,6 +801,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
         return startServer(attach);
       }
       phases.finish();
+      startFailed(started);
       post({ kind: ToView.Server, state: ServerState.Stopped, reason: started.refused });
       return started;
     }
@@ -826,6 +842,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (starts !== mine) {
       return started;
     }
+    if ('refused' in started) {
+      startFailed(started);
+    }
     if ('refused' in started && started.attachRefused) {
       refuse(started.refused);
       return (await platform.warn(started.refused, START_WITH_FEEGA)) ? startServer(Attach.Never) : started;
@@ -837,6 +856,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     adopt(started, () => starts === mine);
     await showApp();
     return started;
+  }
+
+  function startFailed(refused: Refused) {
+    if (!refused.cause) {
+      return;
+    }
+    usage?.track(START_FAILURES[refused.cause], { error_class: refused.cause, ...(refused.framework ? { framework: refused.framework } : {}) });
   }
 
   function refuse(reason: string): Refused {

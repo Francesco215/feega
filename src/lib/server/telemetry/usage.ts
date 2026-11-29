@@ -14,7 +14,7 @@ const BAD_REQUEST = 400;
 const PAYLOAD_TOO_LARGE = 413;
 const TOO_MANY_REQUESTS = 429;
 
-export const PRODUCT_EVENTS = ['project_detected', 'editor_opened', 'element_selected', 'edit_reverted', 'breakpoint_switch', 'state_switch', 'copy_for_agent', 'focus_opened', 'focus_props_changed', 'focus_variants_shown', 'ai_agent_chosen', 'ai_session_started', 'ai_chat_created', 'ai_message_sent', 'ai_first_response', 'ai_tool_call', 'ai_permission', 'ai_cancel', 'ai_config_changed', 'ai_session_error', 'ai_session_ended', 'sign_in_prompted', 'share_action', 'cloud_action', 'mcp_tool_call', 'error_host', 'error_webview'] as const;
+export const PRODUCT_EVENTS = ['project_detected', 'no_project', 'framework_unsupported', 'dev_server_failed', 'editor_opened', 'element_selected', 'edit_reverted', 'breakpoint_switch', 'state_switch', 'copy_for_agent', 'focus_opened', 'focus_props_changed', 'focus_variants_shown', 'ai_agent_chosen', 'ai_session_started', 'ai_chat_created', 'ai_message_sent', 'ai_first_response', 'ai_tool_call', 'ai_permission', 'ai_cancel', 'ai_config_changed', 'ai_session_error', 'ai_session_ended', 'sign_in_prompted', 'share_action', 'cloud_action', 'mcp_tool_call', 'error_host', 'error_webview'] as const;
 const EVENTS = ['install', 'opened', 'session_start', 'preview_ready', 'first_edit', 'edit', 'session_end', 'sign_in', 'sign_out', 'session_resume', 'onboarding_started', 'onboarding_step', 'onboarding_finished', 'onboarding_skipped', 'setup_applied', 'setup_failed', 'skill_hint_shown', 'skill_installed', 'library_insert', 'plugin_installed', 'support_action', ...PRODUCT_EVENTS] as const;
 const FRAMEWORKS = ['sveltekit', 'nuxt', 'astro', 'react-router', 'next', 'gatsby', 'angular', 'cra', 'vite', 'generic'] as const;
 const EDIT_KINDS = ['text', 'style', 'image', 'attribute', 'structure', 'template', 'other'] as const;
@@ -25,7 +25,7 @@ const TIERS = ['free', 'pro'] as const;
 const STYLINGS = ['tailwind', 'css_modules', 'scss', 'styled_components', 'plain_css', 'inline', 'other'] as const;
 const IMPACTS = ['local', 'shared', 'global'] as const;
 const TARGETS = ['tailwind_class', 'scoped_css', 'inline_style', 'text', 'markup', 'library_insert', 'detach'] as const;
-const PROP_CATEGORIES = ['spacing', 'typography', 'color', 'layout', 'size', 'border', 'effect', 'text_content'] as const;
+const PROP_CATEGORIES = ['spacing', 'typography', 'color', 'layout', 'size', 'border', 'effect', 'text_content', 'class', 'structure', 'library', 'image', 'attribute', 'other'] as const;
 const FILE_EXTS = ['tsx', 'jsx', 'ts', 'js', 'vue', 'svelte', 'astro', 'html', 'css', 'scss', 'sass', 'less', 'md', 'mdx', 'other'] as const;
 const BREAKPOINTS = ['base', 'sm', 'md', 'lg', 'xl', '2xl', 'custom'] as const;
 const STATES = ['default', 'hover', 'focus', 'active', 'disabled', 'dark', 'other'] as const;

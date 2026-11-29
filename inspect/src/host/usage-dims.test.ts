@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { ElementState } from '@feega/live-edit/element-state';
 import { Styling } from '../messages';
-import { breakpointOf, fileExtOf, identifierOf, webviewDimsOf, linesOf, propCategoryOf, stateOf, targetOf } from './usage-dims';
+import { EditKind } from './usage';
+import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, webviewDimsOf, linesOf, propCategoryOf, stateOf, targetOf } from './usage-dims';
 
 describe('propCategoryOf', () => {
   it.each([
@@ -24,8 +25,23 @@ describe('propCategoryOf', () => {
     expect(propCategoryOf(prop, css)).toBe(expected);
   });
 
-  it('is undefined when nothing tells the category', () => {
-    expect(propCategoryOf(LiveProp.Class, undefined)).toBeUndefined();
+  it('is class for a class edit and other only when nothing tells the category', () => {
+    expect(propCategoryOf(LiveProp.Class, undefined)).toBe('class');
+    expect(propCategoryOf(LiveProp.Class, { 'will-change': 'auto' })).toBe('other');
+  });
+});
+
+describe('editCategoryOf', () => {
+  it.each([
+    [EditKind.Structure, 'structure'],
+    [EditKind.Template, 'library'],
+    [EditKind.Image, 'image'],
+    [EditKind.Attribute, 'attribute'],
+    [EditKind.Text, 'text_content'],
+    [EditKind.Style, 'other'],
+    [EditKind.Other, 'other']
+  ])('%s is %s', (kind, expected) => {
+    expect(editCategoryOf(kind)).toBe(expected);
   });
 });
 

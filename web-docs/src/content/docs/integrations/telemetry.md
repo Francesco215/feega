@@ -33,6 +33,7 @@ The server adds country, region and city from the request. It does not store the
 | `opened` (the editor panel opened), `session_start`, `session_resume`, `session_end` | A session starts, resumes after 30 minutes away, ends. | `session_end`: `duration_ms`, `edit_count`, `diff_count`, `lines_added`, `lines_removed`, `files_count` |
 | `project_detected` | A project is recognised. | `framework`, `styling` |
 | `preview_ready` | The preview loaded. | |
+| `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`), `framework` |
 | `element_selected` | An element was selected. | |
 | `edit` | A change was written to your source. | `edit_kind`, `target`, `prop_category`, `file_ext`, `lines_added`, `lines_removed`, `files_count`, `breakpoint`, `state`, `source`, `agent`, `impact` |
 | `first_edit` | The first change on this machine. | |
@@ -81,8 +82,8 @@ All values are fixed lists or short identifiers, never free text.
 | `agent`, `library_item`, `tool`, `error_class`, `action` | A short identifier of letters, digits and `_ . : -`. A path or a sentence is rejected by the server. |
 | `lines_added`, `lines_removed`, `files_count`, `diff_count`, `message_count`, `tool_count`, `prop_count` | Numbers only. |
 
-Events are batched, sent every few minutes and when the session ends. A failed send is dropped
-silently and never slows the editor.
+Events are batched, sent every few minutes and when the session ends. A failed send is retried with
+the next batch and never slows the editor.
 
 ## What is never collected
 
@@ -92,7 +93,7 @@ Code, class names, property values, text, file names and paths (only the extensi
 
 - **Extension:** set `feegaInspect.telemetry` to off in Settings. It is also off whenever VS Code
   telemetry is off (`telemetry.telemetryLevel` set to `off`).
-- **`npx feega`:** set `FEEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` in the environment. The
+- **`npx feega`:** set `FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1` or `FEEGA_INTERNAL=1` in the environment. The
   `feegaInspect.telemetry` entry in `.feega/settings.json` works too.
 
 Turning it off takes effect immediately and discards anything not yet sent.

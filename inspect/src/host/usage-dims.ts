@@ -1,7 +1,7 @@
 import type { FileChange } from '@feega/live-edit/files';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { ElementState } from '@feega/live-edit/element-state';
-import type { UsageDims } from './usage';
+import { EditKind, type UsageDims } from './usage';
 import { Styling, type EditAsk, type WebviewUsageDims } from '../messages';
 
 const OTHER = 'other';
@@ -20,8 +20,21 @@ const CATEGORY_OF_PROP: Partial<Record<LiveProp, string>> = {
   [LiveProp.Padding]: 'spacing',
   [LiveProp.Margin]: 'spacing',
   [LiveProp.Gap]: 'spacing',
-  [LiveProp.Radius]: 'border'
+  [LiveProp.Radius]: 'border',
+  [LiveProp.Class]: 'class'
 };
+
+const CATEGORY_OF_EDIT: Record<EditKind, string> = {
+  [EditKind.Structure]: 'structure',
+  [EditKind.Template]: 'library',
+  [EditKind.Image]: 'image',
+  [EditKind.Attribute]: 'attribute',
+  [EditKind.Text]: 'text_content',
+  [EditKind.Style]: OTHER,
+  [EditKind.Other]: OTHER
+};
+
+export const editCategoryOf = (kind: EditKind): string => CATEGORY_OF_EDIT[kind];
 
 const CATEGORY_OF_CSS: [RegExp, string][] = [
   [/^(margin|padding|gap|row-gap|column-gap)/, 'spacing'],
@@ -33,14 +46,13 @@ const CATEGORY_OF_CSS: [RegExp, string][] = [
   [/^(display|flex|grid|position|align|justify|overflow|z-index|top|left|right|bottom|order|place)/, 'layout']
 ];
 
-export function propCategoryOf(prop: LiveProp, css: Record<string, string> | undefined): string | undefined {
-  const known = CATEGORY_OF_PROP[prop];
-  if (known) {
-    return known;
-  }
+export function propCategoryOf(prop: LiveProp, css: Record<string, string> | undefined): string {
   const property = Object.keys(css ?? {})[0];
+  if (property) {
+    return CATEGORY_OF_CSS.find(([pattern]) => pattern.test(property))?.[1] ?? OTHER;
+  }
 
-  return CATEGORY_OF_CSS.find(([pattern]) => property && pattern.test(property))?.[1];
+  return CATEGORY_OF_PROP[prop] ?? OTHER;
 }
 
 export function targetOf(ask: Pick<EditAsk, 'prop'>, styling: Styling): string {

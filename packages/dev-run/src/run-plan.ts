@@ -37,7 +37,7 @@ export type Listen = { host: string; port: number };
 
 export type RunPlan = { ok: true; framework: Framework; manager: Manager; appDir: string; installDir: string; install: string[]; dev: string[]; env: Record<string, string>; node: NodeLine; port: number; defaultPort: number };
 
-export type PlanRefused = { ok: false; refusal: PlanRefusal; reason: string; apps: string[] };
+export type PlanRefused = { ok: false; refusal: PlanRefusal; reason: string; apps: string[]; framework?: Framework };
 
 export type Planned = RunPlan | PlanRefused;
 
@@ -162,7 +162,7 @@ function appsOf(facts: RepoFacts, manifests: Map<string, Manifest>): string[] {
     .sort();
 }
 
-const refused = (refusal: PlanRefusal, reason: string, apps: string[]): PlanRefused => ({ ok: false, refusal, reason, apps });
+const refused = (refusal: PlanRefusal, reason: string, apps: string[], framework?: Framework): PlanRefused => ({ ok: false, refusal, reason, apps, ...(framework ? { framework } : {}) });
 
 function isWorkspace(facts: RepoFacts, root: Manifest | undefined): boolean {
   return Boolean(root?.workspaces) || WORKSPACE_MARKERS.some((m) => facts.files.includes(m));
@@ -232,7 +232,7 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen):
   const row = FRAMEWORKS[framework];
   const script = scriptOf(manifest, framework);
   if (!script) {
-    return refused(PlanRefusal.NoScript, `${appDir || 'the repository root'} has no ${row.scripts.join(' or ')} script in package.json`, apps);
+    return refused(PlanRefusal.NoScript, `${appDir || 'the repository root'} has no ${row.scripts.join(' or ')} script in package.json`, apps, framework);
   }
 
   const installDir = workspace && root ? '' : appDir;
