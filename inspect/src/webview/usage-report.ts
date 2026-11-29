@@ -1,15 +1,49 @@
 import { ToHost, WebviewUsage, type HostMessage } from '../messages';
 import { SIZES, type Size } from './sizes';
 
-const FALLBACK_CLASS = 'Error';
-const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const BREAKPOINT_FLOORS: [number, string][] = [[1536, '2xl'], [1280, 'xl'], [1024, 'lg'], [768, 'md'], [640, 'sm']];
+const NON_ERROR = 'NonError';
+const SCRIPT_ERROR = 'ScriptError';
+const UNNAMED = 'Error';
+const ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 
-export const errorClassOf = (reason: unknown): string => {
-  const name = reason instanceof Error ? reason.name : '';
+enum Origin {
+  Network = 'network',
+  Bridge = 'bridge',
+  Mount = 'mount',
+  Props = 'props',
+  Other = 'other'
+}
 
-  return ERROR_CLASS.test(name) ? name : FALLBACK_CLASS;
+const ORIGINS: [Origin, RegExp][] = [
+  [Origin.Network, /fetch|network|load failed|websocket|ERR_/i],
+  [Origin.Bridge, /postMessage|contentWindow|cross-origin|blocked a frame|could not be cloned/i],
+  [Origin.Mount, /mount|hydrat|render/i],
+  [Origin.Props, /\bprops?\b/i]
+];
+
+type Named = { name?: unknown; message?: unknown };
+
+const nameOf = (reason: unknown): string => {
+  if (reason === undefined || reason === null) {
+    return SCRIPT_ERROR;
+  }
+  if (typeof reason !== 'object') {
+    return NON_ERROR;
+  }
+  const name = (reason as Named).name;
+
+  return typeof name === 'string' && ERROR_NAME.test(name) ? name : UNNAMED;
 };
+
+const originOf = (reason: unknown): Origin => {
+  const message = typeof reason === 'object' && reason !== null ? String((reason as Named).message ?? '') : '';
+
+  return ORIGINS.find(([, pattern]) => pattern.test(message))?.[0] ?? Origin.Other;
+};
+
+export const errorClassOf = (reason: unknown): string => `${nameOf(reason)}.${originOf(reason)}`;
+
+const BREAKPOINT_FLOORS: [number, string][] = [[1536, '2xl'], [1280, 'xl'], [1024, 'lg'], [768, 'md'], [640, 'sm']];
 
 export const breakpointOfSize = (size: Size): string => {
   const width = SIZES[size].width;

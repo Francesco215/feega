@@ -4,13 +4,23 @@ import { Size } from './sizes';
 import { breakpointOfSize, errorClassOf, watchErrors } from './usage-report';
 
 describe('errorClassOf', () => {
-  it('is the error name and never its message', () => {
-    expect(errorClassOf(new TypeError('cannot read /Users/me/secret'))).toBe('TypeError');
+  it('is the error name and a coarse origin, never its message', () => {
+    expect(errorClassOf(new TypeError('cannot read /Users/me/secret'))).toBe('TypeError.other');
   });
 
-  it('falls back for anything that is not a plain error name', () => {
-    expect(errorClassOf('boom /Users/me')).toBe('Error');
-    expect(errorClassOf(undefined)).toBe('Error');
+  it.each([
+    [new TypeError('Failed to fetch'), 'TypeError.network'],
+    [new DOMException('Blocked a frame with origin', 'SecurityError'), 'SecurityError.bridge'],
+    [new Error('postMessage could not be cloned'), 'Error.bridge'],
+    [new Error('hydration failed while mounting the component'), 'Error.mount'],
+    [new Error('invalid props for Button'), 'Error.props']
+  ])('%s is %s', (reason, expected) => {
+    expect(errorClassOf(reason)).toBe(expected);
+  });
+
+  it('tells a thrown non-error and a cross-origin script error apart', () => {
+    expect(errorClassOf('boom /Users/me')).toBe('NonError.other');
+    expect(errorClassOf(undefined)).toBe('ScriptError.other');
   });
 });
 
@@ -37,8 +47,8 @@ describe('watchErrors', () => {
     listeners.unhandledrejection({ reason: new SyntaxError('y') });
 
     expect(sent).toEqual([
-      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'RangeError', area: 'webview' } },
-      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'SyntaxError', area: 'webview' } }
+      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'RangeError.other', area: 'webview' } },
+      { kind: ToHost.Usage, event: WebviewUsage.ErrorWebview, dims: { error_class: 'SyntaxError.other', area: 'webview' } }
     ]);
   });
 });
