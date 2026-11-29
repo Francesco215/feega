@@ -21,6 +21,15 @@ describe('marketplace', () => {
     }
   });
 
+  it('shows free components live and keeps pro ones closed', () => {
+    for (const item of components) {
+      expect(Boolean(item.live)).toBe(item.tier === 'free');
+    }
+    for (const item of components.filter((one) => one.live)) {
+      expect(onboardingUrlAllowed(item.live as string)).toBe(true);
+    }
+  });
+
   it('refuses other site pages', () => {
     expect(onboardingUrlAllowed('https://www.feega.app/pricing')).toBe(false);
     expect(onboardingUrlAllowed('https://www.feega.app.evil.example/plugins/x')).toBe(false);

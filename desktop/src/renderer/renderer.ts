@@ -403,11 +403,17 @@ const SHELVES: Record<Shelf, { items: readonly MarketItem[]; lead: string }> = {
 
 let shelf = Shelf.Plugins;
 
+const liveButton = (url: string) => {
+  const button = el('button', { class: 'market-live', text: 'see live', on: run(() => bridge.openUrl(url)) });
+  button.addEventListener('click', (event) => event.stopPropagation());
+  return button;
+};
+
 const marketCard = (item: MarketItem) =>
   el(
-    'button',
+    'div',
     { class: 'market-card', on: run(() => bridge.openUrl(item.url)) },
-    el('div', { class: 'market-art', html: item.art }),
+    el('div', { class: 'market-art', html: item.art }, ...(item.live ? [liveButton(item.live)] : [])),
     el('div', { class: 'market-meta' }, el('div', {}, el('div', { class: 'name', text: item.name }), el('div', { class: 'hint', text: item.byline })), el('span', { class: 'market-price', text: item.tier }))
   );
 

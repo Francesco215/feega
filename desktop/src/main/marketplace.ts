@@ -9,13 +9,15 @@ export enum Shelf {
   Components = 'components'
 }
 
-export type MarketItem = { id: string; name: string; byline: string; tier: string; labels: string[]; art: string; url: string };
+export type MarketItem = { id: string; name: string; byline: string; tier: string; labels: string[]; art: string; url: string; live?: string };
 
 export type LibraryManifest = { id: string; name: string; category: string; tier: string };
 
 export const pluginPageUrl = (id: string): string => `${SITE_URL}/plugins/${id}`;
 
 export const componentPageUrl = (id: string): string => `${SITE_URL}/templates/${id}`;
+
+export const componentLiveUrl = (id: string): string => `${SITE_URL}/templates/preview/${id}.html`;
 
 export const componentShotUrl = (id: string): string => `${SITE_URL}/templates-shots/${id}-dark.webp`;
 
@@ -48,7 +50,8 @@ export const componentItems = (manifests: readonly LibraryManifest[]): MarketIte
     tier: manifest.tier,
     labels: [],
     art: `<img alt="" loading="lazy" src="${manifest.tier === PRO_TIER ? proShotUrl(manifest.id) : componentShotUrl(manifest.id)}">`,
-    url: componentPageUrl(manifest.id)
+    url: componentPageUrl(manifest.id),
+    live: manifest.tier === PRO_TIER ? undefined : componentLiveUrl(manifest.id)
   }));
 
 export const pageAllowed = (url: string): boolean => url.startsWith(`${SITE_URL}/plugins/`) || url.startsWith(`${SITE_URL}/templates/`);

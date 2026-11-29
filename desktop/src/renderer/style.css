@@ -1413,6 +1413,7 @@ pre {
 }
 
 .market-card {
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1420,6 +1421,7 @@ pre {
 }
 
 .market-art {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
@@ -1462,4 +1464,21 @@ pre {
   border-radius: 8px;
   background: var(--sx-pill);
   color: #fff;
+}
+
+.market-live {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.market-card:hover .market-live,
+.market-live:focus-visible {
+  opacity: 1;
 }
