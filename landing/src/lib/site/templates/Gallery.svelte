@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ANY_COLLECTION, COLLECTIONS, collectionsOf, inCollection, type CollectionChoice } from '../../../../../packages/library/src/collections';
   import { lower } from '../lower';
   import { CATEGORY_COPY } from './copy';
   import { categoryPath } from './paths';
@@ -12,9 +13,11 @@
 
   let category = $state<string>(ALL);
   let tag = $state<string>(ALL);
+  let collection = $state<CollectionChoice>(ANY_COLLECTION);
   let theme = $state<Theme>(Theme.Dark);
 
   const categories = Object.values(Category);
+  const collections = $derived(collectionsOf(templates));
 
   const tags = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -27,7 +30,7 @@
     return [...counts.entries()].filter(([, n]) => n >= MIN_TAG_USES).map(([name]) => name).sort();
   });
 
-  const shown = (t: Template) => (category === ALL || t.category === category) && (tag === ALL || t.tags.includes(tag));
+  const shown = (t: Template) => (category === ALL || t.category === category) && (tag === ALL || t.tags.includes(tag)) && inCollection(t, collection);
 
   const visible = $derived(templates.filter(shown).length);
 </script>
@@ -41,6 +44,12 @@
       {/each}
     </div>
   {/if}
+  <div class="chips" role="group" aria-label="Collection">
+    <button type="button" aria-pressed={collection === ANY_COLLECTION} onclick={() => (collection = ANY_COLLECTION)}>{lower('All')}</button>
+    {#each collections as c (c)}
+      <button type="button" aria-pressed={collection === c} onclick={() => (collection = c)}>{lower(COLLECTIONS[c].label)}</button>
+    {/each}
+  </div>
   {#if tags.length > 0}
     <div class="chips tags" role="group" aria-label="Tags">
       <button type="button" aria-pressed={tag === ALL} onclick={() => (tag = ALL)}>{lower('Any tag')}</button>

@@ -1,3 +1,4 @@
+import type { Collection } from '../../../../../packages/library/src/collections';
 import { Category, Tier, type Template } from './template';
 
 type Manifest = {
@@ -8,6 +9,7 @@ type Manifest = {
   tags: string[];
   fonts: { family: string; weights: number[] }[];
   tier: Tier;
+  collection: Collection;
 };
 
 const MANIFESTS = import.meta.glob<Manifest>(['../../../../../packages/library/items/*/manifest.json', '../../../../../packages/library/pro/*/manifest.json'], { eager: true, import: 'default' });
@@ -18,7 +20,7 @@ const byCategoryThenName = (a: Template, b: Template) =>
   CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.name.localeCompare(b.name);
 
 export const TEMPLATES: readonly Template[] = Object.values(MANIFESTS)
-  .map((m) => ({ id: m.id, name: m.name, description: m.description, category: m.category, tags: m.tags, fonts: m.fonts, tier: m.tier }))
+  .map((m) => ({ id: m.id, name: m.name, description: m.description, category: m.category, tags: m.tags, fonts: m.fonts, tier: m.tier, collection: m.collection }))
   .sort(byCategoryThenName);
 
 export const PREVIEWABLE: readonly Template[] = TEMPLATES.filter((t) => t.tier === Tier.Free);

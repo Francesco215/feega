@@ -20,6 +20,11 @@ describe('the template page', () => {
     expect(body).toContain('tpl-code');
   });
 
+  it('names the collection the item belongs to', async () => {
+    const { body } = await pageOf('hero-centered');
+    expect(body).toContain('data-collection="feega"');
+  });
+
   it.each(PRO_IDS)('shows the pro item %s as a looping video, with no code and no live frame', async (PRO_ID) => {
     const PRO_SOURCE_MARK = `fl-${PRO_ID}`;
     const { data, body } = await pageOf(PRO_ID);
