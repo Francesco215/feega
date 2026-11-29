@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COLLECTIONS, Collection } from './collections';
+
+export * from './collections';
 
 export const FRAMEWORKS = ['html', 'svelte', 'react', 'vue', 'astro'] as const;
 export const REQUIRED_FRAMEWORKS = ['svelte', 'react', 'vue', 'astro'] as const;
@@ -8,26 +11,6 @@ export const CATEGORIES = ['section', 'component', 'app'] as const;
 
 export type Framework = (typeof FRAMEWORKS)[number];
 export const TIERS = ['free', 'pro'] as const;
-
-export enum Collection {
-	Feega = 'feega',
-	RetroDesktop = 'retro-desktop'
-}
-
-export interface CollectionInfo {
-	label: string;
-	order: number;
-}
-
-export const COLLECTIONS: Readonly<Record<Collection, CollectionInfo>> = {
-	[Collection.Feega]: { label: 'Feega', order: 0 },
-	[Collection.RetroDesktop]: { label: 'Retro desktop', order: 1 }
-};
-
-export function collectionsOf(items: readonly { collection: Collection }[]): Collection[] {
-	const present = new Set(items.map((item) => item.collection));
-	return [...present].sort((a, b) => COLLECTIONS[a].order - COLLECTIONS[b].order);
-}
 
 export const GOOGLE_FONTS = ['Inter Tight', 'Fragment Mono'] as const;
 
