@@ -13,6 +13,7 @@ const FLUSH_INTERVAL_MS = 3 * 60 * 1000;
 const RESUME_AFTER_MS = 30 * 60 * 1000;
 const SEND_TIMEOUT_MS = 5000;
 const FLUSH_AT = 40;
+const MAX_BATCH = 50;
 const DIFF_SOURCE_REVERT = 'revert';
 const GLOBAL_KEY = 'feegaInspect.installId';
 const INSTALL_FILE = join('.config', 'feega', 'install.json');
@@ -312,7 +313,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     try {
       await send(batch);
     } catch {
-      return;
+      queue = [...batch, ...queue].slice(0, MAX_BATCH);
     }
   }
 
