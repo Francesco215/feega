@@ -46,8 +46,8 @@ export function routeRuntime({ base, enabled, files, shown, fetcher = fetch }: D
   const overlay = (routes: PageRoute[]) => (enabled() ? routes.map(withEntries) : routes);
 
   async function entriesOf(origin: string, file: string): Promise<Params[]> {
-    const url = `${origin}${ENTRIES_PATH}?${new URLSearchParams({ file })}`;
-    const reply = await fetcher(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const url = new URL(`${ENTRIES_PATH}?${new URLSearchParams({ file })}`, origin);
+    const reply = await fetcher(url.href, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const body = reply.ok ? ((await reply.json()) as { entries?: Params[] }) : null;
 
     return body?.entries ?? [];

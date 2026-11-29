@@ -71,6 +71,7 @@ svg {
 #bar {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 4px;
   padding: 0 14px 0 88px;
   -webkit-app-region: drag;
@@ -94,6 +95,7 @@ html[data-platform='linux'] #bar {
 .home,
 .add {
   display: grid;
+  flex: none;
   place-items: center;
   width: 34px;
   height: 34px;
@@ -123,6 +125,7 @@ html[data-platform='linux'] #bar {
   height: 34px;
   padding: 0 14px 0 5px;
   border-radius: 999px;
+  flex-shrink: 0;
   color: var(--sx-ink-2);
   text-transform: none;
 }
@@ -934,6 +937,7 @@ pre {
   color: var(--sx-ink-2);
 }
 .invite .text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
