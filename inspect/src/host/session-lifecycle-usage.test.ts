@@ -84,7 +84,7 @@ function setup(files: Record<string, string> = SVELTEKIT, extra: Record<string, 
     await session.stop();
     return sent.map((e) => e.event).filter((e) => !LIFECYCLE_NOISE.includes(e));
   };
-  return { sent, stored, send, events, root };
+  return { sent, stored, send, events, root, session };
 }
 
 describe('onboarding in the usage stream', () => {
@@ -171,5 +171,33 @@ describe('skill hint in the usage stream', () => {
     await t.send({ kind: ToHost.Ready });
 
     expect(await t.events()).not.toContain('skill_installed');
+  });
+});
+
+describe('why a session never reaches the preview', () => {
+  const failure = (t: ReturnType<typeof setup>) => t.sent.filter((e) => ['no_project', 'framework_unsupported', 'dev_server_failed'].includes(e.event)).map((e) => ({ event: e.event, error_class: e.error_class, framework: e.framework }));
+
+  it('reports no_project where no app is found', async () => {
+    const t = setup({ 'README.md': 'hi' });
+    await t.session.start();
+    await t.session.stop();
+
+    expect(failure(t)).toEqual([{ event: 'no_project', error_class: 'no_package', framework: undefined }]);
+  });
+
+  it('reports framework_unsupported with the framework when no dev script runs it', async () => {
+    const t = setup({ 'package.json': JSON.stringify({ dependencies: { '@sveltejs/kit': '2' } }) });
+    await t.session.start();
+    await t.session.stop();
+
+    expect(failure(t)).toEqual([{ event: 'framework_unsupported', error_class: 'no_script', framework: 'sveltekit' }]);
+  });
+
+  it('reports dev_server_failed with a coarse class when the port is taken', async () => {
+    const t = setup({ 'package.json': JSON.stringify({ scripts: { dev: 'node -e "console.error(\'EADDRINUSE\');process.exit(1)"' } }) }, { settings: () => ({ 'feegaInspect.devCommand': '' }), launcher: mkdtempSync(join(tmpdir(), 'feega-launcher-')) });
+    await t.session.start();
+    await t.session.stop();
+
+    expect(failure(t)).toEqual([{ event: 'dev_server_failed', error_class: 'port_in_use', framework: 'generic' }]);
   });
 });

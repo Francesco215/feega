@@ -133,7 +133,7 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
 
     const out = await session.attachUrl(target);
 
-    expect(out).toEqual({ refused: NO_ATTACH_MESSAGE, attachRefused: true });
+    expect(out).toMatchObject({ refused: NO_ATTACH_MESSAGE, attachRefused: true, cause: 'attach_declined' });
     expect(warn).toHaveBeenCalledWith(NO_ATTACH_MESSAGE, 'Start with Feega');
     expect(sent).toContainEqual(expect.objectContaining({ kind: ToView.Server, state: ServerState.Stopped, reason: NO_ATTACH_MESSAGE }));
     expect(sent.some((m) => m.kind === ToView.App)).toBe(false);

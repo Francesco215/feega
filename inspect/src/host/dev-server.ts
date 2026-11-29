@@ -4,10 +4,10 @@ import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, PlanRefusal, planFile, runPlan, textsWanted, type Planned, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, PlanRefusal, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
-import { failureOf, localUrlOf, type Failed } from './dev-output';
+import { Failure, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
@@ -173,7 +173,37 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
   return spawn(bin, args, { cwd: appRoot, env: { ...env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
 }
 
-export type Refused = { refused: string; apps?: string[]; failed?: Failed; attachRefused?: true };
+export enum StartCause {
+  NoPackage = 'no_package',
+  NoScript = 'no_script',
+  InstallFailed = 'install_failed',
+  InstallCancelled = 'install_cancelled',
+  MissingDeps = 'missing_deps',
+  PortInUse = 'port_in_use',
+  MissingModule = 'missing_module',
+  Syntax = 'syntax',
+  Exited = 'exited',
+  Timeout = 'timeout',
+  Unreachable = 'unreachable',
+  AttachDeclined = 'attach_declined'
+}
+
+export type Refused = { refused: string; apps?: string[]; failed?: Failed; attachRefused?: true; cause?: StartCause; framework?: Framework };
+
+const PLAN_CAUSES: Record<PlanRefusal, StartCause | undefined> = {
+  [PlanRefusal.NoPackage]: StartCause.NoPackage,
+  [PlanRefusal.NoScript]: StartCause.NoScript,
+  [PlanRefusal.ChooseApp]: undefined
+};
+
+const FAILURE_CAUSES: Record<Failure, StartCause> = {
+  [Failure.MissingDeps]: StartCause.MissingDeps,
+  [Failure.PortInUse]: StartCause.PortInUse,
+  [Failure.MissingModule]: StartCause.MissingModule,
+  [Failure.Syntax]: StartCause.Syntax
+};
+
+const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework });
 
 const spawnedPids = new Set<number>();
 
@@ -223,15 +253,15 @@ async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherS
 
 export async function attachDev(root: string, launcherSource: string, url: string, asked: string | null): Promise<Running | Refused> {
   if ((await pageOf(url)) === null) {
-    return { refused: `nothing answers on ${url}` };
+    return { refused: `nothing answers on ${url}`, cause: StartCause.Unreachable };
   }
   const planned: Planned = runPlan(await factsOf(root), asked, { host: HOST, port: await freePort() });
   if (!planned.ok) {
-    return { refused: planned.reason };
+    return planRefused(planned);
   }
   const declined = attachRefusal(planned.framework);
   if (declined) {
-    return { refused: declined, attachRefused: true };
+    return { refused: declined, attachRefused: true, cause: StartCause.AttachDeclined, framework: planned.framework };
   }
   return attachedTo(url, planned, join(root, planned.appDir), launcherSource);
 }
@@ -255,7 +285,7 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
   const planned: Planned = runPlan(await factsOf(root), asked, { host: HOST, port: await freePort() });
   time.mark('plan');
   if (!planned.ok) {
-    return { refused: planned.reason, apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
+    return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
   }
 
   const appRoot = join(root, planned.appDir);
@@ -281,10 +311,10 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
       }
     });
     if (deps === DepsOutcome.Cancelled) {
-      return { refused: 'install cancelled' };
+      return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: planned.framework };
     }
     if (deps === DepsOutcome.Failed) {
-      return { refused: installed.failed?.line ?? 'the install failed', failed: installed.failed ?? undefined };
+      return { refused: installed.failed?.line ?? 'the install failed', failed: installed.failed ?? undefined, cause: StartCause.InstallFailed, framework: planned.framework };
     }
   }
   time.mark('deps');
@@ -309,7 +339,11 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
   time.mark('ready');
   if (typeof ready !== 'string') {
     stopGroup(child);
-    return ready ? { refused: `${ready.message}: ${ready.line}`, failed: ready } : { refused: child.exitCode !== null ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}` };
+    const exited = child.exitCode !== null;
+    if (ready) {
+      return { refused: `${ready.message}: ${ready.line}`, failed: ready, cause: FAILURE_CAUSES[ready.failure], framework: planned.framework };
+    }
+    return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   hooks.log(`feega: started the dev server on ${ready}\n`);
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);

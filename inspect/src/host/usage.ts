@@ -42,6 +42,9 @@ export enum UsageKind {
   PluginInstalled = 'plugin_installed',
   SupportAction = 'support_action',
   ProjectDetected = 'project_detected',
+  NoProject = 'no_project',
+  FrameworkUnsupported = 'framework_unsupported',
+  DevServerFailed = 'dev_server_failed',
   EditorOpened = 'editor_opened',
   ElementSelected = 'element_selected',
   EditReverted = 'edit_reverted',
@@ -378,7 +381,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
     }
   }
 
-  function track(kind: UsageKind, extra: UsageDims = {}) {
+  function track(kind: UsageKind, extra: UsageDims & { framework?: string } = {}) {
     if (state === 'running' && enabled()) {
       queued(event(kind, extra));
     }
