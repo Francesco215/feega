@@ -82,3 +82,16 @@ describe('onboarding', () => {
     expect(settingsStore(dir).get().onboarded).toBe(true);
   });
 });
+
+describe('the last session', () => {
+  it('reopens projects on launch by default', () => {
+    expect(settingsStore(fresh()).get().preferences.reopenOnLaunch).toBe(true);
+  });
+
+  it('remembers the open folders and the active one', () => {
+    const dir = fresh();
+    settingsStore(dir).remember(['/a', '/b'], '/b');
+
+    expect(settingsStore(dir).get()).toMatchObject({ openDirs: ['/a', '/b'], activeDir: '/b' });
+  });
+});

@@ -55,7 +55,7 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 | Setting | Meaning |
 |---|---|
 | Editor port | Auto, or a custom port for the first editor. More tabs take the next free one. |
-| Open last projects on launch | Reopen the folders that were open when you quit. |
+| Open last projects on launch | On by default. Reopens the folders that were open when you quit, in the same order, with the same tab active. A folder that no longer exists is skipped. |
 | Feega Cloud (beta) | Off by default. Also in the Feega menu. Applies to editors opened after you change it. |
 | Onboarding | **Show again** replays the welcome tour. |
 
