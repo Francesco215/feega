@@ -17,3 +17,11 @@ export function collectionsOf(items: readonly { collection: Collection }[]): Col
 	const present = new Set(items.map((item) => item.collection));
 	return [...present].sort((a, b) => COLLECTIONS[a].order - COLLECTIONS[b].order);
 }
+
+export const ANY_COLLECTION = 'all';
+
+export type CollectionChoice = Collection | typeof ANY_COLLECTION;
+
+export function inCollection(item: { collection: Collection }, choice: CollectionChoice): boolean {
+	return choice === ANY_COLLECTION || item.collection === choice;
+}

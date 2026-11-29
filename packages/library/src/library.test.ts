@@ -7,7 +7,9 @@ import {
 	CATEGORIES,
 	COLLECTIONS,
 	Collection,
+	ANY_COLLECTION,
 	collectionsOf,
+	inCollection,
 	GOOGLE_FONTS,
 	ITEMS_DIR,
 	PRO_DIR,
@@ -135,6 +137,13 @@ describe('library items', () => {
 		expect(collectionsOf([retro, item, item])).toEqual([Collection.Feega, Collection.RetroDesktop]);
 		expect(collectionsOf([item])).toEqual([Collection.Feega]);
 		expect(COLLECTIONS[Collection.RetroDesktop].label).toBe('Retro desktop');
+	});
+
+	it('keeps an item in its collection or in any', () => {
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(inCollection(retro, ANY_COLLECTION)).toBe(true);
+		expect(inCollection(retro, Collection.RetroDesktop)).toBe(true);
+		expect(inCollection(retro, Collection.Feega)).toBe(false);
 	});
 
 	it('covers every category', () => {

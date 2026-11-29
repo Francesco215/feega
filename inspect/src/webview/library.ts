@@ -1,3 +1,4 @@
+import { ANY_COLLECTION, COLLECTIONS, collectionsOf, inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
 import type { LibraryEntry } from '../messages';
 
 export const LIBRARY_DRAG_TYPE = 'application/x-feega-library';
@@ -24,13 +25,19 @@ export const TABS: { id: LibraryTab; label: string }[] = [
 
 const haystack = (item: LibraryEntry) => `${item.name} ${item.description} ${item.tags.join(' ')}`.toLowerCase();
 
-export function visible(items: LibraryEntry[], tab: LibraryTab, query: string): LibraryEntry[] {
+export function visible(items: LibraryEntry[], tab: LibraryTab, query: string, collection: CollectionChoice): LibraryEntry[] {
   const needle = query.trim().toLowerCase();
+  const chosen = items.filter((item) => inCollection(item, collection));
   if (needle) {
-    return items.filter((item) => haystack(item).includes(needle));
+    return chosen.filter((item) => haystack(item).includes(needle));
   }
-  return items.filter((item) => item.category === tab);
+  return chosen.filter((item) => item.category === tab);
 }
+
+export const collectionTabs = (items: LibraryEntry[]): { id: CollectionChoice; label: string }[] => [
+  { id: ANY_COLLECTION, label: 'All' },
+  ...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label }))
+];
 
 export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page.replace('<html>', `<html data-theme="${theme}">`);
 
