@@ -1482,3 +1482,11 @@ pre {
 .market-live:focus-visible {
   opacity: 1;
 }
+
+.market-collections {
+  margin-top: -10px;
+}
+
+.market-collections:empty {
+  display: none;
+}
