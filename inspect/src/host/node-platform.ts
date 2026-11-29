@@ -2,7 +2,7 @@ import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdtemp, rename, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { ToView } from '../messages';
@@ -102,8 +102,9 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     const text = `${JSON.stringify(value, null, 2)}\n`;
     const write = async () => {
       mkdirSync(dirname(path), { recursive: true });
-      await writeFile(`${path}.tmp`, text);
-      await rename(`${path}.tmp`, path);
+      const staged = `${path}.${process.pid}.${randomUUID()}.tmp`;
+      await writeFile(staged, text);
+      await rename(staged, path);
     };
     saving = saving.then(write, write);
     return saving;
