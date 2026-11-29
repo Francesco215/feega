@@ -7,11 +7,15 @@ sidebar:
 
 The Library holds sections, components and app screens. Free items are bundled with the extension: no network, no sign-in. Pro items need a Feega Cloud plan.
 
+## Collections
+
+A collection is a set of items that share one style. Every item belongs to one. The filter lists only collections that have items.
+
 ## Insert an item
 
 1. Select an element in the preview.
 2. Open **+ Add** in the Layers header and choose **Library**.
-3. Search, or pick Sections, Components or App. Switch the thumbnails between Light and Dark.
+3. Search, or pick Sections, Components or App. Narrow to one collection, or keep All. Switch the thumbnails between Light and Dark.
 4. Click **Insert** to place the item after the selection, or drag it onto the preview and drop where the line shows.
 
 The inserted item becomes the selection. One insert is one undo step.
