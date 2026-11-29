@@ -196,11 +196,12 @@ describe.each(PRO_IDS)('the pro item %s', (PRO_ID) => {
 });
 
 describe('the preview document', () => {
-  it('points search engines and shares at the template page', async () => {
+  it('stays out of search and points shares at the template page', async () => {
     const template = templateById('hero-centered')!;
     const html = previewDocument(template, await previewParts(template), TOKENS_CSS);
-    expect(html).not.toContain('noindex');
-    expect(html).toContain('<link rel="canonical" href="https://www.feega.app/templates/hero-centered" />');
+    expect(html).toContain('name="robots" content="noindex"');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).toContain('<meta property="og:url" content="https://www.feega.app/templates/hero-centered" />');
     expect(html).toContain(`<meta name="description" content="${templateMeta(template).description}" />`);
     expect(html).toContain('<meta property="og:image" content="https://www.feega.app/templates-shots/hero-centered-dark.webp" />');
   });

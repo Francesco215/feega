@@ -53,7 +53,7 @@ export function previewDocument(template: Template, parts: { markup: string; css
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${attr(template.name)} live preview | Feega</title>
-<link rel="canonical" href="${page}" />
+<meta name="robots" content="noindex" />
 <meta name="description" content="${attr(meta.description)}" />
 <meta property="og:title" content="${attr(meta.title)}" />
 <meta property="og:description" content="${attr(meta.description)}" />
