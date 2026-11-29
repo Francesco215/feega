@@ -1362,14 +1362,8 @@ pre {
   display: none;
 }
 
-.snapshot {
-  position: fixed;
-  top: 44px;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 10;
-  width: 100%;
-  height: calc(100% - 44px);
-  background: #121212;
+.menu-layer,
+.menu-layer body {
+  display: block;
+  background: transparent;
 }

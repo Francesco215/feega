@@ -1,6 +1,3 @@
-export type OverlayState = { menuOpen: boolean; settings: boolean; onboarding: boolean };
+export type OverlayState = { settings: boolean; onboarding: boolean };
 
-export function overlayPlan({ menuOpen, settings, onboarding }: OverlayState) {
-  const fullPage = settings || onboarding;
-  return { hideEditor: menuOpen || fullPage, snapshot: menuOpen && !fullPage };
-}
+export const editorHidden = ({ settings, onboarding }: OverlayState) => settings || onboarding;
