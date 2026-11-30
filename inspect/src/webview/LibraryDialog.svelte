@@ -351,7 +351,7 @@
   .grid {
     display: grid;
     flex: 1;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
     gap: var(--ui-space-8) var(--ui-space-6);
     min-height: 0;
     margin: 0;
