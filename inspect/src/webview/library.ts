@@ -1,4 +1,4 @@
-import { proPreviewUrl } from '../../../packages/library/src/live-preview';
+import { fittedHeight, proPreviewUrl, type PreviewSize } from '../../../packages/library/src/live-preview';
 import { ANY_COLLECTION, collectionChoices, inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
 import type { LibraryEntry } from '../messages';
 
@@ -59,10 +59,15 @@ export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page
 
 const PRO_TIER = 'pro';
 
-export type LiveFrame = { src: string } | { srcdoc: string };
+export type LiveFrame = ({ src: string } | { srcdoc: string }) & { sandbox: string };
+
+const REPORTS_ITS_SIZE = 'allow-scripts';
+const MEASURED_FROM_OUTSIDE = 'allow-same-origin';
 
 export const liveFrame = (item: LibraryEntry, theme: LibraryTheme): LiveFrame =>
-  item.tier === PRO_TIER ? { src: `${proPreviewUrl(item.id)}#${theme}` } : { srcdoc: framedPage(item, theme) };
+  item.tier === PRO_TIER ? { src: `${proPreviewUrl(item.id)}#${theme}`, sandbox: REPORTS_ITS_SIZE } : { srcdoc: framedPage(item, theme), sandbox: MEASURED_FROM_OUTSIDE };
+
+export const cardHeight = (size: PreviewSize | undefined, scale: number) => fittedHeight(size?.height ?? PAGE_HEIGHT_PX, PAGE_HEIGHT_PX) * scale;
 
 export const scaleFor = (cardWidth: number) => cardWidth / PAGE_WIDTH_PX;
 
