@@ -1,4 +1,5 @@
 import { inCollection, type Collection, type CollectionChoice } from '../../../packages/library/src/collections';
+import { proPreviewUrl } from '../../../packages/library/src/live-preview';
 import { pixelSvg } from '../../../packages/pixel-icons/src/pixel';
 import { COPY, SOURCES, labelsOf, pixelIconOf } from '../../../packages/plugin-registry/src/registry';
 
@@ -52,7 +53,9 @@ export const componentItems = (manifests: readonly LibraryManifest[], collection
     labels: [],
     art: `<img alt="" loading="lazy" src="${manifest.tier === PRO_TIER ? proShotUrl(manifest.id) : componentShotUrl(manifest.id)}">`,
     url: componentPageUrl(manifest.id),
-    live: manifest.tier === PRO_TIER ? undefined : componentLiveUrl(manifest.id)
+    live: manifest.tier === PRO_TIER ? proPreviewUrl(manifest.id) : componentLiveUrl(manifest.id)
   }));
 
-export const pageAllowed = (url: string): boolean => url.startsWith(`${SITE_URL}/plugins/`) || url.startsWith(`${SITE_URL}/templates/`);
+const PRO_PREVIEW = /^https:\/\/oh\.feega\.app\/api\/v1\/library\/pro\/[a-z0-9-]+\/preview$/;
+
+export const pageAllowed = (url: string): boolean => url.startsWith(`${SITE_URL}/plugins/`) || url.startsWith(`${SITE_URL}/templates/`) || PRO_PREVIEW.test(url);

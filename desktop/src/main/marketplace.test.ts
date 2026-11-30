@@ -16,13 +16,13 @@ describe('marketplace', () => {
     expect(components.length).toBe(loadItems().length + loadItems(PRO_DIR).length + loadPages().length);
   });
 
-  it('lists composed pages labelled as pages, live only when free', () => {
+  it('lists composed pages labelled as pages', () => {
     const landing = components.find((item) => item.id === 'landing')!;
     const glitch = components.find((item) => item.id === 'glitch-landing')!;
     expect(landing.byline).toBe(PAGE_CATEGORY);
     expect(landing.live).toBeDefined();
     expect(glitch.tier).toBe('pro');
-    expect(glitch.live).toBeUndefined();
+    expect(glitch.live).toBe('https://oh.feega.app/api/v1/library/pro/glitch-landing/preview');
     expect(componentItems(manifests, Collection.Glitch).map((item) => item.id)).toContain('glitch-landing');
     expect(componentItems(manifests, Collection.Feega).map((item) => item.id)).toContain('landing');
   });
@@ -33,11 +33,12 @@ describe('marketplace', () => {
     }
   });
 
-  it('shows free components live and keeps pro ones closed', () => {
+  it('shows every component live, pro ones from the public preview', () => {
     for (const item of components) {
-      expect(Boolean(item.live)).toBe(item.tier === 'free');
+      expect(item.live).toBeDefined();
+      expect(item.live?.includes('/library/pro/')).toBe(item.tier === 'pro');
     }
-    for (const item of components.filter((one) => one.live)) {
+    for (const item of components) {
       expect(onboardingUrlAllowed(item.live as string)).toBe(true);
     }
   });

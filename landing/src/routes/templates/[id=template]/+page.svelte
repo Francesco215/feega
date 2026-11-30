@@ -9,7 +9,7 @@
   import { DOWNLOAD_PATH } from '$lib/site/links';
   import CodeTabs from '$lib/site/templates/CodeTabs.svelte';
   import PreviewFrame from '$lib/site/templates/PreviewFrame.svelte';
-  import ProPreview from '$lib/site/templates/ProPreview.svelte';
+  import { proPreviewUrl } from '../../../../../packages/library/src/live-preview';
   import TemplateCard from '$lib/site/templates/TemplateCard.svelte';
   import TemplatesLayout from '$lib/site/templates/TemplatesLayout.svelte';
   import { CATEGORY_COPY } from '$lib/site/templates/copy';
@@ -17,7 +17,7 @@
   import { templateJsonLd } from '$lib/site/templates/jsonld';
   import { templateMeta } from '$lib/site/templates/meta';
   import { TEMPLATES_HEADING } from '$lib/site/templates';
-  import { CATEGORY_SLUGS, TEMPLATES_PATH, TOKENS_PATH, categoryPath, templatePath } from '$lib/site/templates/paths';
+  import { CATEGORY_SLUGS, TEMPLATES_PATH, TOKENS_PATH, categoryPath, previewPath, proPosterPath, templatePath } from '$lib/site/templates/paths';
   import { fontsLinkTag } from '$lib/site/templates/preview';
   import { Framework, Theme, Tier } from '$lib/site/templates/template';
 
@@ -57,16 +57,16 @@
   </p>
 
   {#if isPro}
-    <ProPreview {template} />
+    <PreviewFrame {template} src={proPreviewUrl(template.id)} poster={proPosterPath(template.id)} />
   {:else}
-    <PreviewFrame {template} />
+    <PreviewFrame {template} src={previewPath(template.id)} />
   {/if}
 
   <section hidden={isPage}>
     <h2>{lower('Code')}</h2>
     {#if isPro}
       <div class="pro-note">
-        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Cloud', text: 'This template is part of the Pro library in Feega Cloud. The video above shows it running; the code is available to Cloud teams.' }} />
+        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Cloud', text: 'This template is part of the Pro library in Feega Cloud. The preview above runs it live; the code is available to Cloud teams.' }} />
       </div>
     {:else}
       <CodeTabs id={template.id} code={data.code} initial={Framework.Svelte} />

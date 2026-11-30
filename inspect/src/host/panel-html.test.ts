@@ -22,6 +22,10 @@ describe('panel content security policy', () => {
     expect(directive('img-src')).toBe("img-src 'self' data:");
   });
 
+  it('frames the pro previews and local apps, nothing else', () => {
+    expect(directive('frame-src')).toBe("frame-src 'self' http://localhost:* http://127.0.0.1:* https://oh.feega.app");
+  });
+
   it('only runs the panel script', () => {
     expect(directive('script-src')).toBe("script-src 'nonce-abc'");
   });

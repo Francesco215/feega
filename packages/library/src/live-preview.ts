@@ -8,3 +8,7 @@ addEventListener('hashchange', apply);
 new ResizeObserver(report).observe(document.documentElement);
 addEventListener('load', report);
 `;
+
+const PREVIEW_ORIGIN = 'https://oh.feega.app';
+
+export const proPreviewUrl = (id: string) => `${PREVIEW_ORIGIN}/api/v1/library/pro/${id}/preview`;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryEntry } from '../messages';
 import { ANY_COLLECTION, Collection } from '../../../packages/library/src/collections';
-import { collectionOptions, LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
+import { collectionOptions, LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, liveFrame, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
 
 const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: id === 'pricing' ? 'pro' : 'free', collection, page: '<!doctype html><html><head></head><body></body></html>', parts: category === 'page' ? ['Navbar', 'Footer'] : [] });
 
@@ -92,5 +92,18 @@ describe('viewports', () => {
 describe('templateUrl', () => {
   it('points at the template page on the site', () => {
     expect(templateUrl('pricing')).toBe('https://www.feega.app/templates/pricing');
+  });
+});
+
+describe('liveFrame', () => {
+  const [free, pro] = [ITEMS[0], ITEMS[1]];
+
+  it('renders a free item from its own page', () => {
+    expect(liveFrame(free, LibraryTheme.Dark)).toEqual({ srcdoc: framedPage(free, LibraryTheme.Dark) });
+  });
+
+  it('renders a pro item live from the public preview, in the chosen theme', () => {
+    expect(liveFrame(pro, LibraryTheme.Light)).toEqual({ src: 'https://oh.feega.app/api/v1/library/pro/pricing/preview#light' });
+    expect(liveFrame(pro, LibraryTheme.Dark)).toEqual({ src: 'https://oh.feega.app/api/v1/library/pro/pricing/preview#dark' });
   });
 });

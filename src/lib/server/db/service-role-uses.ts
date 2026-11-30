@@ -54,8 +54,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['profiles']
   },
   {
-    path: 'src/lib/server/library/storage-store.ts — storageStore (route /api/v1/library/pro/[id])',
-    why: "The Pro template source lives in the private bucket `library-pro`, which grants nothing to anon/authenticated: only the server reads it, and only after the route resolved the caller's org and the org's Cloud subscription was confirmed. The path read is <id>/latest.json or <id>/<version>/<framework>/<file>, where id is validated against a slug pattern and framework against a fixed list, never a free path from the caller. Read-only; it writes nothing and touches no table.",
+    path: 'src/lib/server/library/storage-store.ts — storageStore (routes /api/v1/library/pro/[id] and /api/v1/library/pro/[id]/preview)',
+    why: "The Pro template source lives in the private bucket `library-pro`, which grants nothing to anon/authenticated: only the server reads it, and only after the route resolved the caller's org and the org's Cloud subscription was confirmed. The path read is <id>/latest.json or <id>/<version>/<framework>/<file>, where id is validated against a slug pattern and framework against a fixed list, never a free path from the caller. The preview route reads, for anyone, only the html variant (index.html and style.css) of an id listed in the public pro manifests: the rendered item that the live preview shows, never a framework source. Read-only; it writes nothing and touches no table.",
     tables: ['storage.objects']
   },
   {

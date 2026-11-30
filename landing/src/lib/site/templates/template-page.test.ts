@@ -25,13 +25,18 @@ describe('the template page', () => {
     expect(body).toContain('data-collection="feega"');
   });
 
-  it.each(PRO_IDS)('shows the pro item %s as a looping video, with no code and no live frame', async (PRO_ID) => {
+  it('opens a free preview full screen', async () => {
+    const { body } = await pageOf('hero-centered');
+    expect(body).toContain('href="/templates/preview/hero-centered.html"');
+  });
+
+  it.each(PRO_IDS)('shows the pro item %s live from the public preview over its poster, with no code', async (PRO_ID) => {
     const PRO_SOURCE_MARK = `fl-${PRO_ID}`;
     const { data, body } = await pageOf(PRO_ID);
-    expect(body).not.toContain('<iframe');
+    expect(body).toContain(`src="https://oh.feega.app/api/v1/library/pro/${PRO_ID}/preview#dark"`);
+    expect(body).toContain(`href="https://oh.feega.app/api/v1/library/pro/${PRO_ID}/preview"`);
+    expect(body).toContain(`/templates-shots/${PRO_ID}.webp`);
     expect(body).not.toContain('tpl-code');
-    expect(body).toContain('<video');
-    expect(body).toContain('loop');
     expect(body).toContain(CLOUD);
     expect(body).not.toContain(PRO_SOURCE_MARK);
     expect(JSON.stringify(data)).not.toContain(PRO_SOURCE_MARK);

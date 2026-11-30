@@ -161,6 +161,12 @@
   margin-bottom: var(--sx-s3);
 }
 
+.tpl .tpl-tools .full {
+  align-self: center;
+  color: var(--sx-ink-2);
+  font-size: 14px;
+}
+
 .tpl .stage {
   position: relative;
   transition: height 400ms cubic-bezier(0.16, 1, 0.3, 1);

@@ -1,3 +1,4 @@
+import { proPreviewUrl } from '../../../packages/library/src/live-preview';
 import { ANY_COLLECTION, collectionChoices, inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
 import type { LibraryEntry } from '../messages';
 
@@ -55,6 +56,13 @@ export const visible = (items: LibraryEntry[], filter: LibraryFilter) => items.f
 export const collectionOptions = (items: LibraryEntry[], filter: LibraryFilter) => collectionChoices(items, visible(items, { ...filter, collection: ANY_COLLECTION }));
 
 export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page.replace('<html>', `<html data-theme="${theme}">`);
+
+const PRO_TIER = 'pro';
+
+export type LiveFrame = { src: string } | { srcdoc: string };
+
+export const liveFrame = (item: LibraryEntry, theme: LibraryTheme): LiveFrame =>
+  item.tier === PRO_TIER ? { src: `${proPreviewUrl(item.id)}#${theme}` } : { srcdoc: framedPage(item, theme) };
 
 export const scaleFor = (cardWidth: number) => cardWidth / PAGE_WIDTH_PX;
 

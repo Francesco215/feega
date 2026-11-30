@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { previewPath } from './paths';
   import { HEIGHT_MESSAGE } from './preview';
   import { Theme, type Template } from './template';
   import { THEMES } from './themes';
 
-  let { template }: { template: Template } = $props();
+  let { template, src, poster }: { template: Template; src: string; poster?: string } = $props();
 
   const FIRST_HEIGHT = 520;
 
@@ -87,12 +86,13 @@
         </button>
       {/each}
     </div>
+    <a class="full" href={src} target="_blank" rel="noopener">open full screen</a>
   </div>
-  <div class="stage" bind:clientWidth={boxWidth} style="height:{height * scale}px">
+  <div class="stage" bind:clientWidth={boxWidth} style="height:{height * scale}px;{poster ? `background:center / cover no-repeat url(${poster})` : ''}">
     <iframe
       bind:this={frame}
       title="{template.name} live preview"
-      src="{previewPath(template.id)}#{theme}"
+      src="{src}#{theme}"
       sandbox="allow-scripts"
       loading="lazy"
       style="width:{viewport}px;height:{height}px;transform:translateX({offset}px) scale({scale})"
