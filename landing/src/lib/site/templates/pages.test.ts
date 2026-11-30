@@ -39,11 +39,10 @@ describe('composed pages on the site', () => {
     expect(templateById('landing')!.collection).toBe(Collection.Feega);
   });
 
-  it('lists its parts on its page, each linking to the part page', async () => {
+  it('shows a free page live like any template, with no parts list and no code', async () => {
     const body = await pageOf('landing');
-    for (const part of templateById('landing')!.parts) {
-      expect(body).toContain(`href="${templatePath(part)}"`);
-    }
+    expect(body).toContain('<iframe');
+    expect(body).not.toContain('data-parts');
   });
 
   it('previews a free page as its parts stacked, in order', async () => {

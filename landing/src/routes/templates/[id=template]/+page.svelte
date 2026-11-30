@@ -15,7 +15,6 @@
   import { CATEGORY_COPY } from '$lib/site/templates/copy';
   import { relatedTo, sizesText } from '$lib/site/templates/guide';
   import { templateJsonLd } from '$lib/site/templates/jsonld';
-  import { templateById } from '$lib/site/templates/library';
   import { templateMeta } from '$lib/site/templates/meta';
   import { TEMPLATES_HEADING } from '$lib/site/templates';
   import { CATEGORY_SLUGS, TEMPLATES_PATH, TOKENS_PATH, categoryPath, templatePath } from '$lib/site/templates/paths';
@@ -29,7 +28,6 @@
   const related = $derived(relatedTo(template));
   const isPro = $derived(template.tier === Tier.Pro);
   const isPage = $derived(template.parts.length > 0);
-  const partsOf = $derived(template.parts.map((id: string) => templateById(id)!));
   const fontTag = $derived(fontsLinkTag(template.fonts));
   const tokenTable = $derived({
     heading: 'Tokens this template reads',
@@ -62,18 +60,6 @@
     <ProPreview {template} />
   {:else}
     <PreviewFrame {template} />
-  {/if}
-
-  {#if isPage}
-    <section>
-      <h2>{lower('Parts')}</h2>
-      <div class="body"><p>This page stacks {partsOf.length} library items, in this order. Each one has its own page with its code.</p></div>
-      <ol class="parts" data-parts>
-        {#each partsOf as part (part.id)}
-          <li><a href={templatePath(part.id)}>{part.name}</a>{#if part.tier === Tier.Pro} <span class="tag">pro</span>{/if}</li>
-        {/each}
-      </ol>
-    </section>
   {/if}
 
   <section hidden={isPage}>
