@@ -89,7 +89,7 @@
   }
 
   .credit {
-    margin: 0;
+    margin: auto 0 0;
     font-family: var(--sx-mono);
     font-size: 13px;
     opacity: 0.5;

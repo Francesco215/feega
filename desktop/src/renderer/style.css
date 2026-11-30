@@ -1415,6 +1415,7 @@ pre {
 .market-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--space-10) var(--space-6);
 }
 
@@ -1454,7 +1455,19 @@ pre {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  margin-top: auto;
   padding: 0 var(--space-2);
+}
+
+.market-meta > div {
+  min-width: 0;
+}
+
+.market-meta .name,
+.market-meta .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .market-meta .name {
