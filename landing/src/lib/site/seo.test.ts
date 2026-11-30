@@ -191,7 +191,7 @@ describe('social preview', () => {
   });
 
   it('every page carries the toolfolio.com verification', () => {
-    expect(LAYOUT).toContain('<meta name="toolfolio-verify" content="qh2Rig8KEJjGMsXDszsaQ7F7vs0alLES" />');
+    expect(LAYOUT).toContain('<meta name="toolfolio-verify" content="mEU-mRjL86Y9jvxtfTc-HjIKkyjXxNRg" />');
   });
 
   it('the alt text describes the image, not a code diff it does not show', () => {
