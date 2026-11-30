@@ -5,6 +5,12 @@
   --surface: var(--app);
   --danger: #ff453a;
   --bar: 52px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
   --band-h: clamp(140px, 24vh, 260px);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --sans: 'BDO Grotesk', system-ui, sans-serif;
@@ -1385,14 +1391,14 @@ pre {
 
 .market-lead {
   max-width: 420px;
-  margin-top: 10px;
+  margin-top: var(--space-3);
   color: var(--sx-ink-3);
 }
 
 .market-tabs {
   display: flex;
-  gap: 6px;
-  margin: 8px 0 18px;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 var(--space-8);
 }
 
 .market-tabs button {
@@ -1409,14 +1415,14 @@ pre {
 .market-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 22px 18px;
+  gap: var(--space-10) var(--space-6);
 }
 
 .market-card {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-4);
   text-align: left;
 }
 
@@ -1447,7 +1453,8 @@ pre {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
 }
 
 .market-meta .name {
@@ -1484,13 +1491,13 @@ pre {
 }
 
 .market-collections {
-  margin: 0 0 24px;
+  margin: 0 0 var(--space-8);
 }
 
 .market-detail {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-8);
 }
 
 .detail-back {
@@ -1505,7 +1512,7 @@ pre {
 .detail-head {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: var(--space-6);
 }
 
 .detail-head > div:nth-child(2),
@@ -1526,7 +1533,7 @@ pre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .detail-use .hint {
@@ -1536,14 +1543,14 @@ pre {
 .detail-preview {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .detail-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-4) var(--space-6);
 }
 
 .detail-tools .chips {

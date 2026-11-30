@@ -19,7 +19,11 @@
   --ui-radius-md: 6px;
   --ui-radius-full: 9999px;
   --ui-space-2: 8px;
+  --ui-space-3: 12px;
   --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-8: 32px;
   --ui-row: 32px;
   --ui-hit: 24px;
   --ui-header-h: 40px;

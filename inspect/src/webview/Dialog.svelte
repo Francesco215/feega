@@ -78,8 +78,8 @@
     box-shadow: 0 24px 64px rgb(0 0 0 / 0.4);
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-3, 12px);
-    padding: var(--ui-space-3, 12px) 24px 24px;
+    gap: var(--ui-space-6);
+    padding: var(--ui-space-6);
     overflow-y: auto;
     background: var(--ui-panel);
     color: var(--ui-text);
@@ -89,6 +89,7 @@
   .box.large {
     width: min(1240px, 100% - 96px);
     height: min(880px, 100% - 64px);
+    padding: var(--ui-space-6) var(--ui-space-8) var(--ui-space-8);
     overflow: hidden;
   }
 
@@ -100,6 +101,7 @@
     .box.large {
       width: 100%;
       height: 100%;
+      padding: var(--ui-space-4);
     }
   }
 </style>
