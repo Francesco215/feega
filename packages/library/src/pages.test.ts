@@ -43,6 +43,17 @@ describe('composed pages', () => {
 		expect(glitch.parts).toEqual(['glitch-hero', 'glitch-logos', 'glitch-features', 'glitch-steps', 'glitch-pricing', 'glitch-cta', 'glitch-footer']);
 	});
 
+	it('composes the retro desktop and the retro web from the retro parts', () => {
+		const pages = ['retro-desktop', 'retro-web'].map((id) => catalog.items.find((item) => item.id === id)!);
+
+		expect(pages.map((page) => [page.category, page.tier, page.collection])).toEqual([
+			[PAGE_CATEGORY, 'pro', 'retro-desktop'],
+			[PAGE_CATEGORY, 'pro', 'retro-desktop']
+		]);
+		expect(pages[0].parts[0]).toBe('retro-desktop-scene');
+		expect(pages[1].parts).toEqual(['retro-web-nav', 'retro-web-hero', 'retro-web-article']);
+	});
+
 	it('gives plain items no parts', () => {
 		expect(catalog.items.find((item) => item.id === 'pricing')!.parts).toEqual([]);
 	});

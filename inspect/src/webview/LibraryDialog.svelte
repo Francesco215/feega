@@ -4,10 +4,11 @@
   import Sun from '@lucide/svelte/icons/sun';
   import X from '@lucide/svelte/icons/x';
   import { ANY_COLLECTION, type CollectionChoice } from '../../../packages/library/src/collections';
+  import { measured, previewSize, type PreviewSize } from '../../../packages/library/src/live-preview';
   import type { LibraryEntry } from '../messages';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, collectionOptions, liveFrame, scaleFor, templateUrl, visible } from './library';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, cardHeight, collectionOptions, liveFrame, scaleFor, templateUrl, visible } from './library';
 
   type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onlink: (url: string) => void; onclose: () => void };
 
@@ -32,6 +33,10 @@
   let width = $state(PAGE_WIDTH_PX);
   let stageWidth = $state(0);
   let stageHeight = $state(0);
+  let sizes = $state<Record<string, PreviewSize>>({});
+
+  const DETAIL_KEY = 'detail';
+  const frames = new Map<HTMLIFrameElement, string>();
 
   const shown = $derived(visible(items, { kind, query, collection, tier }));
   const collections = $derived(collectionOptions(items, { kind, query, collection, tier }));
@@ -52,6 +57,41 @@
       return;
     }
     onclose();
+  }
+
+  function sized(frame: HTMLIFrameElement, key: string) {
+    frames.set(frame, key);
+    const measure = () => {
+      const doc = frame.contentDocument;
+      if (!doc?.body) {
+        return;
+      }
+      const size = measured(doc);
+      doc.documentElement.style.background = size.background;
+      sizes[key] = size;
+    };
+    frame.addEventListener('load', measure);
+
+    return {
+      update: (next: string) => frames.set(frame, next),
+      destroy: () => {
+        frames.delete(frame);
+        frame.removeEventListener('load', measure);
+      }
+    };
+  }
+
+  function onMessage(event: MessageEvent) {
+    const size = previewSize(event.data);
+    if (!size) {
+      return;
+    }
+
+    for (const [frame, key] of frames) {
+      if (frame.contentWindow === event.source) {
+        sizes[key] = size;
+      }
+    }
   }
 
   function show(id: string) {
@@ -76,6 +116,9 @@
     {/each}
   </div>
 {/snippet}
+
+<svelte:window onmessage={onMessage} />
+
 
 <Dialog label="Library" testid="library" size={DialogSize.Large} onescape={back} {onclose}>
   <header>
@@ -105,7 +148,7 @@
       </div>
       {#if open.description}<p class="description">{open.description}</p>{/if}
       <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
-        <iframe title={open.name} sandbox="allow-scripts" {...liveFrame(open, theme)} data-testid="library-live" style={`left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
+        <iframe title={open.name} {...liveFrame(open, theme)} use:sized={DETAIL_KEY} data-testid="library-live" style={`background:${sizes[DETAIL_KEY]?.background ?? ''};left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
       </div>
     </div>
   {:else}
@@ -141,8 +184,8 @@
     <ul class="grid">
       {#each shown as item (item.id)}
         <li class="card" data-testid="library-item" data-id={item.id} data-locked={item.tier === PRO_TIER} draggable={item.category !== PAGE_CATEGORY} ondragstart={(e) => drag(e, item)}>
-          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`height:${PAGE_HEIGHT_PX * scale}px`} onclick={() => show(item.id)}>
-            <iframe title={item.name} sandbox={item.tier === PRO_TIER ? 'allow-scripts' : ''} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
+          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`height:${cardHeight(sizes[item.id], scale)}px;background:${sizes[item.id]?.background ?? ''}`} onclick={() => show(item.id)}>
+            <iframe title={item.name} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} use:sized={item.id} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
           </button>
           <div class="meta">
             <span class="name" title={item.description}>{item.name}</span>

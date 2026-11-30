@@ -1,6 +1,7 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
+import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
 import { libraryListings } from '../../../packages/library/src/page-model';
 import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
@@ -487,13 +488,30 @@ const PREVIEW_HEIGHT = 560;
 
 const fitFrame = (box: HTMLElement, frame: HTMLIFrameElement) => {
   const width = DEVICE_WIDTH[device];
+  let content = 0;
   const fit = () => {
     const scale = Math.min(1, box.clientWidth / width);
+    const height = content > 0 ? fittedHeight(content * scale, PREVIEW_HEIGHT) : PREVIEW_HEIGHT;
+    box.style.height = `${height}px`;
     frame.style.width = `${width}px`;
     frame.style.height = `${PREVIEW_HEIGHT / scale}px`;
     frame.style.transform = `scale(${scale})`;
     frame.style.left = `${Math.max(0, (box.clientWidth - width * scale) / 2)}px`;
   };
+  const sized = (event: MessageEvent) => {
+    if (!frame.isConnected) {
+      window.removeEventListener('message', sized);
+      return;
+    }
+    const size = previewSize(event.data);
+    if (event.source !== frame.contentWindow || !size) {
+      return;
+    }
+    content = size.height;
+    box.style.background = size.background;
+    fit();
+  };
+  window.addEventListener('message', sized);
   new ResizeObserver(fit).observe(box);
 };
 
