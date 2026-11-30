@@ -26,7 +26,8 @@ const item = (id: string, tier: 'free' | 'pro'): CatalogItem => ({
   collection: Collection.Feega,
   component: tier === 'free' ? 'FreeItem' : 'ProItem',
   files: { svelte: tier === 'free' ? [{ name: 'FreeItem.svelte', text: '<section></section>\n' }] : [], react: [], vue: [], astro: [] },
-  page: '<html></html>'
+  page: '<html></html>',
+  parts: []
 });
 
 const CATALOG: Catalog = { tokens: ':root{}\n', items: [item('free-item', 'free'), item('pro-item', 'pro')] };

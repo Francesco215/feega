@@ -2,10 +2,16 @@ import { AddPlace, lineCol } from '@feega/live-edit/add-node';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import { Layout, layoutOf, libraryInsert, type InsertItem } from '@feega/live-edit/library-insert';
 import type { Catalog } from '../../../packages/library/src/catalog';
+import { insertAskOf } from './library';
+import type { ProItem, ProRefusal } from './pro-insert';
 
-export type NewPageAsk = { route: string; item: string | null; catalog: Catalog | null };
+export type ProParts = (item: InsertItem) => Promise<ProItem>;
 
-export type NewPageOut = { ok: true; route: string; changes: FileChange[] } | { ok: false; reason: string };
+export type NewPageAsk = { route: string; item: string | null; catalog: Catalog | null; pro: ProParts };
+
+type Refused = { ok: false; reason: string; refusal?: ProRefusal | null };
+
+export type NewPageOut = { ok: true; route: string; changes: FileChange[] } | Refused;
 
 type Shape = { file: (read: ReadFile, route: string) => Promise<string | null>; body: (title: string, inner: string) => string };
 
@@ -57,22 +63,45 @@ const titleOf = (route: string) => {
   return last.charAt(0).toUpperCase() + last.slice(1).replace(/-/g, ' ');
 };
 
-async function filled(read: ReadFile, file: string, text: string, catalog: Catalog, id: string): Promise<{ ok: true; changes: FileChange[] } | { ok: false; reason: string }> {
-  const found = catalog.items.find((item) => item.id === id && item.tier === 'free');
-  if (!found) {
-    return { ok: false, reason: `no free library item ${id}` };
+const partsOf = (catalog: Catalog, id: string): string[] => {
+  const parts = catalog.items.find((item) => item.id === id)?.parts ?? [];
+  return parts.length ? parts : [id];
+};
+
+async function ready(catalog: Catalog, id: string, pro: ProParts): Promise<ProItem> {
+  const ask = insertAskOf(catalog, id);
+  if (!ask.ok) {
+    return { ok: false, reason: ask.reason, refusal: null };
   }
-  const item: InsertItem = { id: found.id, component: found.component, fonts: found.fonts, files: found.files };
-  const staged: ReadFile = async (path) => (path === file ? text : read(path));
-  const at = { file, ...lineCol(text, text.indexOf(MAIN_OPEN)) };
-  const out = await libraryInsert(staged, at, AddPlace.Child, item, catalog.tokens);
-  if (!out.ok) {
-    return out;
-  }
-  return { ok: true, changes: out.changes.map((change) => (change.path === file ? { ...change, before: '' } : change)) };
+  return ask.pro ? pro(ask.item) : { ok: true, item: ask.item };
 }
 
-export async function newPage(read: ReadFile, { route: typed, item, catalog }: NewPageAsk): Promise<NewPageOut> {
+async function filled(read: ReadFile, file: string, text: string, catalog: Catalog, id: string, pro: ProParts): Promise<{ ok: true; changes: FileChange[] } | Refused> {
+  const written = new Map<string, FileChange>([[file, { path: file, before: '', after: text }]]);
+  const staged: ReadFile = async (path) => written.get(path)?.after ?? read(path);
+
+  for (const part of partsOf(catalog, id)) {
+    const item = await ready(catalog, part, pro);
+    if (!item.ok) {
+      return item;
+    }
+
+    const page = written.get(file)!.after;
+    const at = { file, ...lineCol(page, page.indexOf(MAIN_OPEN)) };
+    const out = await libraryInsert(staged, at, AddPlace.Child, item.item, catalog.tokens);
+    if (!out.ok) {
+      return out;
+    }
+
+    for (const change of out.changes) {
+      written.set(change.path, { ...change, before: written.get(change.path)?.before ?? change.before });
+    }
+  }
+
+  return { ok: true, changes: [...written.values()] };
+}
+
+export async function newPage(read: ReadFile, { route: typed, item, catalog, pro }: NewPageAsk): Promise<NewPageOut> {
   const route = routeOf(typed);
   if (!route || DYNAMIC.test(typed) || route.split('/').some((part) => !part || part.startsWith('_'))) {
     return { ok: false, reason: 'type a route name, like about or blog/first' };
@@ -100,6 +129,6 @@ export async function newPage(read: ReadFile, { route: typed, item, catalog }: N
     return { ok: false, reason: 'the library is not available' };
   }
 
-  const page = await filled(read, file, shape.body(title, '    '), catalog, item);
+  const page = await filled(read, file, shape.body(title, '    '), catalog, item, pro);
   return page.ok ? { ok: true, route: `/${route}`, changes: page.changes } : page;
 }

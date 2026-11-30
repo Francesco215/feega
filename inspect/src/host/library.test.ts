@@ -16,7 +16,8 @@ const item = (id: string, tier: 'free' | 'pro'): CatalogItem => ({
   collection: Collection.Feega,
   component: id[0].toUpperCase() + id.slice(1),
   files: { svelte: [{ name: 'A.svelte', text: 's' }], react: [], vue: [], astro: [] },
-  page: '<html></html>'
+  page: '<html></html>',
+  parts: []
 });
 
 const catalog: Catalog = { tokens: ':root{}', items: [item('pricing', 'free'), item('studio', 'pro')] };
@@ -24,9 +25,17 @@ const catalog: Catalog = { tokens: ':root{}', items: [item('pricing', 'free'), i
 describe('entriesOf', () => {
   it('lists what the panel shows and none of the file contents', () => {
     expect(entriesOf(catalog)).toEqual([
-      { id: 'pricing', name: 'PRICING', description: 'pricing item', category: 'section', tags: ['t'], tier: 'free', collection: 'feega', page: '<html></html>' },
-      { id: 'studio', name: 'STUDIO', description: 'studio item', category: 'section', tags: ['t'], tier: 'pro', collection: 'feega', page: '<html></html>' }
+      { id: 'pricing', name: 'PRICING', description: 'pricing item', category: 'section', tags: ['t'], tier: 'free', collection: 'feega', page: '<html></html>', parts: [] },
+      { id: 'studio', name: 'STUDIO', description: 'studio item', category: 'section', tags: ['t'], tier: 'pro', collection: 'feega', page: '<html></html>', parts: [] }
     ]);
+  });
+});
+
+describe('entriesOf a composed page', () => {
+  it('names the parts in order', () => {
+    const page = { ...item('home', 'free'), category: 'page' as const, parts: ['studio', 'pricing'] };
+
+    expect(entriesOf({ ...catalog, items: [...catalog.items, page] }).at(-1)?.parts).toEqual(['STUDIO', 'PRICING']);
   });
 });
 

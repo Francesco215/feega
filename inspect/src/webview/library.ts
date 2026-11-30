@@ -9,7 +9,8 @@ export const PAGE_HEIGHT_PX = 800;
 export enum LibraryTab {
   Sections = 'section',
   Components = 'component',
-  App = 'app'
+  App = 'app',
+  Pages = 'page'
 }
 
 export enum LibraryTheme {
@@ -20,7 +21,8 @@ export enum LibraryTheme {
 export const TABS: { id: LibraryTab; label: string }[] = [
   { id: LibraryTab.Sections, label: 'Sections' },
   { id: LibraryTab.Components, label: 'Components' },
-  { id: LibraryTab.App, label: 'App' }
+  { id: LibraryTab.App, label: 'App' },
+  { id: LibraryTab.Pages, label: 'Pages' }
 ];
 
 const haystack = (item: LibraryEntry) => `${item.name} ${item.description} ${item.tags.join(' ')}`.toLowerCase();

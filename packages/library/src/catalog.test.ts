@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildCatalog } from './catalog';
-import { PRO_DIR, loadItems } from './index';
+import { PAGE_CATEGORY, PRO_DIR, loadItems, loadPages } from './index';
 
 const catalog = buildCatalog();
 
 describe('buildCatalog', () => {
 	it('holds every item with its files for the four frameworks', () => {
-		expect(catalog.items).toHaveLength(loadItems().length + loadItems(PRO_DIR).length);
-		for (const item of catalog.items.filter((entry) => entry.tier === 'free')) {
+		expect(catalog.items).toHaveLength(loadItems().length + loadItems(PRO_DIR).length + loadPages().length);
+		for (const item of catalog.items.filter((entry) => entry.tier === 'free' && entry.category !== PAGE_CATEGORY)) {
 			for (const framework of ['svelte', 'react', 'vue', 'astro'] as const) {
 				expect(item.files[framework].length, `${item.id} ${framework}`).toBeGreaterThan(0);
 				expect(item.files[framework].every((file) => file.text.length > 0)).toBe(true);
@@ -34,7 +34,7 @@ describe('buildCatalog', () => {
 	});
 
 	it('lists pro items as metadata and a preview image, with none of their source', () => {
-		const pro = catalog.items.filter((item) => item.tier === 'pro');
+		const pro = catalog.items.filter((item) => item.tier === 'pro' && item.category !== PAGE_CATEGORY);
 		expect(pro.length).toBeGreaterThan(0);
 		for (const item of pro) {
 			for (const framework of ['svelte', 'react', 'vue', 'astro'] as const) {

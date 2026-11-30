@@ -165,7 +165,7 @@ export type PluginAsk = { call: PluginCall.Project } | { call: PluginCall.Source
 
 export type PluginResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
-export type LibraryEntry = { id: string; name: string; description: string; category: string; tags: string[]; tier: string; collection: Collection; page: string };
+export type LibraryEntry = { id: string; name: string; description: string; category: string; tags: string[]; tier: string; collection: Collection; page: string; parts: string[] };
 
 export enum Mode {
   Design = 'design',

@@ -41,6 +41,7 @@ export interface LibraryItem {
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ITEMS_DIR = join(PACKAGE_DIR, 'items');
 export const PRO_DIR = join(PACKAGE_DIR, 'pro');
+export const PAGES_DIR = join(PACKAGE_DIR, 'pages');
 export const PREVIEW_FILE = 'preview.webp';
 export const TOKENS_FILE = join(PACKAGE_DIR, 'tokens.css');
 
@@ -84,10 +85,45 @@ export function parseManifest(raw: unknown): LibraryItem {
 	return m as LibraryItem;
 }
 
-export function loadItems(itemsDir: string = ITEMS_DIR): LibraryItem[] {
-	return readdirSync(itemsDir, { withFileTypes: true })
+export const PAGE_CATEGORY = 'page';
+
+export interface PageManifest {
+	id: string;
+	name: string;
+	description: string;
+	tags: string[];
+	collection: Collection;
+	parts: string[];
+}
+
+export function parsePage(raw: unknown): PageManifest {
+	const m = raw as Partial<Record<keyof PageManifest, unknown>>;
+	const valid =
+		typeof m?.id === 'string' &&
+		typeof m.name === 'string' &&
+		typeof m.description === 'string' &&
+		isStringList(m.tags) &&
+		typeof m.collection === 'string' &&
+		m.collection in COLLECTIONS &&
+		isStringList(m.parts) &&
+		m.parts.length > 0;
+	if (!valid) {
+		throw new Error(`Invalid library page: ${JSON.stringify(raw)}`);
+	}
+	return m as PageManifest;
+}
+
+const manifestsIn = (dir: string): unknown[] =>
+	readdirSync(dir, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
-		.map((entry) => JSON.parse(readFileSync(join(itemsDir, entry.name, 'manifest.json'), 'utf8')))
+		.map((entry) => JSON.parse(readFileSync(join(dir, entry.name, 'manifest.json'), 'utf8')));
+
+export function loadPages(pagesDir: string = PAGES_DIR): PageManifest[] {
+	return manifestsIn(pagesDir).map(parsePage).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function loadItems(itemsDir: string = ITEMS_DIR): LibraryItem[] {
+	return manifestsIn(itemsDir)
 		.map(parseManifest)
 		.sort((a, b) => a.id.localeCompare(b.id));
 }

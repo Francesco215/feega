@@ -1,11 +1,11 @@
 ---
 title: Add a page
-description: Create a page from the editor, blank or from a library section.
+description: Create a page from the editor, blank, from a library section or from a library page.
 sidebar:
   order: 12
 ---
 
-The plus button next to the route field creates a page. Type a route such as `about` or `blog/first`, pick **Blank** or a free library section, and press **Create page**. Feega writes the file, shows the page and lists it in Changes. Undo removes it.
+The plus button next to the route field creates a page. Type a route such as `about` or `blog/first`, pick **Blank**, a free library section or a library page, and press **Create page**. Feega writes the file, shows the page and lists it in Changes. Undo removes it.
 
 | Framework | File created |
 |---|---|
@@ -17,3 +17,5 @@ The plus button next to the route field creates a page. Type a route such as `ab
 React Router, Vite single-page apps and Vue single-page apps declare routes in a router config. Feega does not edit it yet and says so.
 
 A route that already exists, an empty name and dynamic segments like `[id]` are refused. Names are lowercased and spaces become dashes.
+
+A library page writes every one of its parts as its own component file and renders them in order. See [Library](/getting-started/library/#pages).

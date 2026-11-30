@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { buildCatalog } from '../../../packages/library/src/catalog';
 import { SettingKey } from '../settings';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
@@ -28,10 +29,11 @@ function setup(files: string[]) {
     log: () => undefined,
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
-    watchFiles: () => ({ dispose: () => undefined })
+    watchFiles: () => ({ dispose: () => undefined }),
+    library: async () => buildCatalog()
   } as unknown as Platform;
   inspectSession(platform, root);
-  return { sent, send: (m: HostMessage) => deliver(m) };
+  return { root, sent, send: (m: HostMessage) => deliver(m) };
 }
 
 const routesSent = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Routes) as Extract<ViewMessage, { kind: ToView.Routes }>[];
@@ -54,5 +56,17 @@ describe('pages of the project', () => {
     await send({ kind: ToHost.NewPage, route: 'about', item: null });
 
     expect(routesSent(sent).at(-1)?.routes.map((r) => r.route)).toEqual(['/', '/about']);
+  });
+
+  it('writes a composed library page as one file per part and a route that renders them', async () => {
+    const { root, sent, send } = setup(['src/pages/index.astro']);
+
+    await send({ kind: ToHost.NewPage, route: 'home', item: 'landing' });
+
+    expect(existsSync(join(root, 'src/components/feega/Navbar.astro'))).toBe(true);
+    expect(existsSync(join(root, 'src/components/feega/Footer.astro'))).toBe(true);
+    const page = readFileSync(join(root, 'src/pages/home.astro'), 'utf8');
+    expect(page.indexOf('<Navbar />')).toBeLessThan(page.indexOf('<Footer />'));
+    expect(routesSent(sent).at(-1)?.routes.map((r) => r.route)).toEqual(['/', '/home']);
   });
 });
