@@ -6,6 +6,7 @@ export const LIBRARY_DRAG_TYPE = 'application/x-feega-library';
 
 export const PAGE_WIDTH_PX = 1280;
 export const PAGE_HEIGHT_PX = 800;
+export const PREVIEW_RATIO = `${PAGE_WIDTH_PX} / ${PAGE_HEIGHT_PX}`;
 
 export enum LibraryTab {
   Sections = 'section',
@@ -67,7 +68,10 @@ const MEASURED_FROM_OUTSIDE = 'allow-same-origin';
 export const liveFrame = (item: LibraryEntry, theme: LibraryTheme): LiveFrame =>
   item.tier === PRO_TIER ? { src: `${proPreviewUrl(item.id)}#${theme}`, sandbox: REPORTS_ITS_SIZE } : { srcdoc: framedPage(item, theme), sandbox: MEASURED_FROM_OUTSIDE };
 
-export const cardHeight = (size: PreviewSize | undefined, scale: number) => fittedHeight(size?.height ?? PAGE_HEIGHT_PX, PAGE_HEIGHT_PX) * scale;
+export function gridFrame(size: PreviewSize | undefined) {
+  const height = fittedHeight(size?.height ?? PAGE_HEIGHT_PX, PAGE_HEIGHT_PX);
+  return { height, top: (PAGE_HEIGHT_PX - height) / 2 };
+}
 
 export const scaleFor = (cardWidth: number) => cardWidth / PAGE_WIDTH_PX;
 

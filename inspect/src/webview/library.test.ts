@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryEntry } from '../messages';
 import { ANY_COLLECTION, Collection } from '../../../packages/library/src/collections';
-import { cardHeight, collectionOptions, LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, liveFrame, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
+import { gridFrame, collectionOptions, LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, liveFrame, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
 
 const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: id === 'pricing' ? 'pro' : 'free', collection, page: '<!doctype html><html><head></head><body></body></html>', parts: category === 'page' ? ['Navbar', 'Footer'] : [] });
 
@@ -95,14 +95,17 @@ describe('templateUrl', () => {
   });
 });
 
-describe('cardHeight', () => {
-  it('fits the card to a short item and caps a tall one at a page', () => {
-    expect(cardHeight({ height: 300, background: '' }, 0.5)).toBe(150);
-    expect(cardHeight({ height: 3000, background: '' }, 0.5)).toBe(400);
+describe('gridFrame', () => {
+  it('centres a short item in the fixed preview area', () => {
+    expect(gridFrame({ height: 300, background: '' })).toEqual({ height: 300, top: 250 });
   });
 
-  it('shows a full page until the item reports its size', () => {
-    expect(cardHeight(undefined, 0.5)).toBe(400);
+  it('clips a tall item to the preview area from the top', () => {
+    expect(gridFrame({ height: 3000, background: '' })).toEqual({ height: 800, top: 0 });
+  });
+
+  it('fills the preview area until the item reports its size', () => {
+    expect(gridFrame(undefined)).toEqual({ height: 800, top: 0 });
   });
 });
 

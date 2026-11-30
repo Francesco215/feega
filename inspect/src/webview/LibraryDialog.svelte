@@ -8,7 +8,7 @@
   import type { LibraryEntry } from '../messages';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, cardHeight, collectionOptions, liveFrame, scaleFor, templateUrl, visible } from './library';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_WIDTH_PX, PREVIEW_RATIO, TABS, TIERS, Tier, VIEWPORTS, gridFrame, collectionOptions, liveFrame, scaleFor, templateUrl, visible } from './library';
 
   type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onlink: (url: string) => void; onclose: () => void };
 
@@ -183,9 +183,10 @@
 
     <ul class="grid">
       {#each shown as item (item.id)}
+        {@const box = gridFrame(sizes[item.id])}
         <li class="card" data-testid="library-item" data-id={item.id} data-locked={item.tier === PRO_TIER} draggable={item.category !== PAGE_CATEGORY} ondragstart={(e) => drag(e, item)}>
-          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`height:${cardHeight(sizes[item.id], scale)}px;background:${sizes[item.id]?.background ?? ''}`} onclick={() => show(item.id)}>
-            <iframe title={item.name} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} use:sized={item.id} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
+          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`aspect-ratio:${PREVIEW_RATIO};background:${sizes[item.id]?.background ?? ''}`} onclick={() => show(item.id)}>
+            <iframe title={item.name} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} use:sized={item.id} style={`top:${box.top * scale}px;width:${PAGE_WIDTH_PX}px;height:${box.height}px;transform:scale(${scale})`}></iframe>
           </button>
           <div class="meta">
             <span class="name" title={item.description}>{item.name}</span>
@@ -363,8 +364,14 @@
 
   .card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--ui-space-3);
     min-width: 0;
+  }
+
+  .card .meta {
+    flex-wrap: nowrap;
+    height: 28px;
   }
 
   .thumb {

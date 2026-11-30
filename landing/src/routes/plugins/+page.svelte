@@ -56,6 +56,7 @@
 
   .grid {
     display: grid;
+    grid-auto-rows: 1fr;
     gap: 16px;
   }
 
