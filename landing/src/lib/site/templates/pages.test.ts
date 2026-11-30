@@ -53,11 +53,10 @@ describe('composed pages on the site', () => {
     expect(html.indexOf('fl-navbar')).toBeLessThan(html.indexOf('fl-footer'));
   });
 
-  it('keeps a pro page closed: no live preview, a looping video instead', async () => {
+  it('shows a pro page live from the public preview, never from the static site', async () => {
     expect(PREVIEWABLE.map((t) => t.id)).not.toContain('glitch-landing');
     const body = await pageOf('glitch-landing');
-    expect(body).not.toContain('<iframe');
-    expect(body).toContain('<video');
+    expect(body).toContain('src="https://oh.feega.app/api/v1/library/pro/glitch-landing/preview#dark"');
   });
 
   it('has its shots and, when pro, its poster and video', () => {

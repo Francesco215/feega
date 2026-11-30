@@ -7,7 +7,7 @@
   import type { LibraryEntry } from '../messages';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, collectionOptions, framedPage, scaleFor, templateUrl, visible } from './library';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, collectionOptions, liveFrame, scaleFor, templateUrl, visible } from './library';
 
   type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onlink: (url: string) => void; onclose: () => void };
 
@@ -105,7 +105,7 @@
       </div>
       {#if open.description}<p class="description">{open.description}</p>{/if}
       <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
-        <iframe title={open.name} sandbox="allow-scripts" srcdoc={framedPage(open, theme)} data-testid="library-live" style={`left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
+        <iframe title={open.name} sandbox="allow-scripts" {...liveFrame(open, theme)} data-testid="library-live" style={`left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
       </div>
     </div>
   {:else}
@@ -142,7 +142,7 @@
       {#each shown as item (item.id)}
         <li class="card" data-testid="library-item" data-id={item.id} data-locked={item.tier === PRO_TIER} draggable={item.category !== PAGE_CATEGORY} ondragstart={(e) => drag(e, item)}>
           <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`height:${PAGE_HEIGHT_PX * scale}px`} onclick={() => show(item.id)}>
-            <iframe title={item.name} sandbox="" loading="lazy" tabindex="-1" srcdoc={framedPage(item, theme)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
+            <iframe title={item.name} sandbox={item.tier === PRO_TIER ? 'allow-scripts' : ''} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
           </button>
           <div class="meta">
             <span class="name" title={item.description}>{item.name}</span>

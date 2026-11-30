@@ -3,6 +3,7 @@ export type PanelAssets = { script: string; style: string; cspSource: string; no
 export type PanelTheme = { bodyClass: string; variables: Record<string, string> };
 
 const LOCAL_FRAMES = 'http://localhost:* http://127.0.0.1:*';
+const PRO_PREVIEWS = 'https://oh.feega.app';
 const LOCAL_SOCKETS = 'ws://localhost:* ws://127.0.0.1:*';
 
 const themeStyle = (theme?: PanelTheme) =>
@@ -11,7 +12,7 @@ const themeStyle = (theme?: PanelTheme) =>
 export function panelHtml({ script, style, cspSource, nonce, theme }: PanelAssets): string {
   const csp = [
     `default-src 'none'`,
-    `frame-src 'self' ${LOCAL_FRAMES}`,
+    `frame-src 'self' ${LOCAL_FRAMES} ${PRO_PREVIEWS}`,
     `connect-src 'self' ${LOCAL_SOCKETS}`,
     `script-src 'nonce-${nonce}'`,
     `worker-src blob:`,
