@@ -3,7 +3,8 @@ import type { Collection } from '../../../../../packages/library/src/collections
 export enum Category {
   Section = 'section',
   Component = 'component',
-  App = 'app'
+  App = 'app',
+  Page = 'page'
 }
 
 export enum Framework {
@@ -35,6 +36,7 @@ export type Template = {
   readonly fonts: readonly FontNeed[];
   readonly tier: Tier;
   readonly collection: Collection;
+  readonly parts: readonly string[];
 };
 
 export type CodeFile = { readonly name: string; readonly code: string };

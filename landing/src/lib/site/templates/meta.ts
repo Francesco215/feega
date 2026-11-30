@@ -12,7 +12,8 @@ const firstFitting = (candidates: readonly string[], limit: number): string => c
 const NOUN: Readonly<Record<Category, string>> = {
   [Category.Section]: 'section',
   [Category.Component]: 'component',
-  [Category.App]: 'app UI'
+  [Category.App]: 'app UI',
+  [Category.Page]: 'page'
 };
 
 const KIND: Readonly<Record<Tier, (noun: string) => string>> = {

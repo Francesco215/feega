@@ -1,3 +1,4 @@
+import { templateById } from './library';
 import tokensCss from '../../../../../packages/library/tokens.css?raw';
 import { Framework, Tier, type CodeFile, type FrameworkCode, type Template } from './template';
 
@@ -28,9 +29,18 @@ export async function codeOf(template: Template): Promise<FrameworkCode> {
 
 const NO_PARTS = { markup: '', css: '' };
 
+async function stackOf(ids: readonly string[]): Promise<{ markup: string; css: string }> {
+  const parts = await Promise.all(ids.map((id) => previewParts(templateById(id)!)));
+
+  return { markup: parts.map((p) => p.markup).join('\n'), css: parts.map((p) => p.css).join('\n') };
+}
+
 export async function previewParts(template: Template): Promise<{ markup: string; css: string }> {
   if (template.tier === Tier.Pro) {
     return NO_PARTS;
+  }
+  if (template.parts.length > 0) {
+    return stackOf(template.parts);
   }
   const [markup, css] = await Promise.all(['index.html', 'style.css'].map((name) => FILES[`${PREFIX}${template.id}/html/${name}`]()));
 

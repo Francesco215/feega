@@ -13,6 +13,7 @@ if (process.env.FEEGA_REUSE_CLI !== '1' || !(await exists(CLI))) {
 }
 
 const LIBRARY_DIRS = [here('../packages/library/items'), here('../packages/library/pro')];
+const PAGES_DIR = here('../packages/library/pages');
 
 const manifestsOf = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -23,7 +24,7 @@ const libraryItems = {
   name: 'library-items',
   setup(plugin) {
     plugin.onResolve({ filter: /^feega:library-items$/ }, (args) => ({ path: args.path, namespace: 'library-items' }));
-    plugin.onLoad({ filter: /.*/, namespace: 'library-items' }, async () => ({ contents: JSON.stringify((await Promise.all(LIBRARY_DIRS.map(manifestsOf))).flat()), loader: 'json' }));
+    plugin.onLoad({ filter: /.*/, namespace: 'library-items' }, async () => ({ contents: JSON.stringify({ items: (await Promise.all(LIBRARY_DIRS.map(manifestsOf))).flat(), pages: await manifestsOf(PAGES_DIR) }), loader: 'json' }));
   }
 };
 

@@ -1,6 +1,7 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
-import libraryItems from 'feega:library-items';
+import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
+import { libraryListings } from '../../../packages/library/src/page-model';
 import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
 import { PIXELS, pixelSvg } from './pixel';
@@ -400,11 +401,13 @@ const dashboardView = (state: ShellState): View => ({
 let shelf = Shelf.Plugins;
 let collection: CollectionChoice = ANY_COLLECTION;
 
-const COLLECTION_CHOICES = collectionChoices(libraryItems);
+const LISTINGS = libraryListings(library.items, library.pages);
+
+const COLLECTION_CHOICES = collectionChoices(LISTINGS);
 
 const SHELVES: Record<Shelf, { items: () => readonly MarketItem[]; lead: string; chips: readonly { id: CollectionChoice; label: string }[] }> = {
   [Shelf.Plugins]: { items: () => MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.', chips: [] },
-  [Shelf.Components]: { items: () => componentItems(libraryItems, collection), lead: 'sections, components and app screens. add them from the library panel inside a project.', chips: COLLECTION_CHOICES }
+  [Shelf.Components]: { items: () => componentItems(LISTINGS, collection), lead: 'pages, sections, components and app screens. add them from the library panel inside a project.', chips: COLLECTION_CHOICES }
 };
 
 const liveButton = (url: string) => {

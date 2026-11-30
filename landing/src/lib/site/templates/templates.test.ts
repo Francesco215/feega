@@ -18,7 +18,7 @@ import { Category, Framework, Theme, Tier } from './template';
 
 const STATIC = resolve(import.meta.dirname, '../../../../static');
 const LIBRARY = resolve(import.meta.dirname, '../../../../../packages/library');
-const LIBRARY_SIZE = ['items', 'pro'].flatMap((dir) => readdirSync(resolve(LIBRARY, dir))).length;
+const LIBRARY_SIZE = ['items', 'pro', 'pages'].flatMap((dir) => readdirSync(resolve(LIBRARY, dir))).length;
 const PRO_IDS = readdirSync(resolve(LIBRARY, 'pro'));
 const CATEGORY_WORDS = { min: 150, max: 300 };
 const FRAMEWORK_WORDS = { min: 400, max: 700 };
@@ -53,7 +53,7 @@ describe('the template library on the landing', () => {
   });
 
   it('every free item carries code in all five frameworks, and no pro item carries any', async () => {
-    for (const template of TEMPLATES) {
+    for (const template of TEMPLATES.filter((t) => t.category !== Category.Page)) {
       const code = await codeOf(template);
       for (const framework of Object.values(Framework)) {
         expect(code[framework].length > 0).toBe(template.tier === Tier.Free);
@@ -145,7 +145,7 @@ describe('what each item page says', () => {
     expect(tokens[0]).toMatchObject({ token: '--feega-fg', uses: 2 });
   });
 
-  it.each(TEMPLATES.filter((t) => t.tier === Tier.Free).map((t) => t.id))('%s has facts of its own and six related templates', async (id) => {
+  it.each(TEMPLATES.filter((t) => t.tier === Tier.Free && t.category !== Category.Page).map((t) => t.id))('%s has facts of its own and six related templates', async (id) => {
     const template = templateById(id)!;
     const [parts, code] = await Promise.all([previewParts(template), codeOf(template)]);
     const facts = factsOf(template, parts, code);
@@ -173,7 +173,7 @@ describe.each(PRO_IDS)('the pro item %s', (PRO_ID) => {
 
   it('has no live preview page, so its html never ships', () => {
     expect(PREVIEWABLE.map((t) => t.id)).not.toContain(PRO_ID);
-    expect(PREVIEWABLE).toHaveLength(TEMPLATES.length - PRO_IDS.length);
+    expect(PREVIEWABLE).toHaveLength(TEMPLATES.filter((t) => t.tier === Tier.Free).length);
   });
 
   it('has no source to read, not even for the facts', async () => {

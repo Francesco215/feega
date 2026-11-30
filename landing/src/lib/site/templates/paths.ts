@@ -7,7 +7,8 @@ export const FRAMEWORK_QUERY = 'framework';
 export const CATEGORY_SLUGS: Readonly<Record<Category, string>> = {
   [Category.Section]: 'sections',
   [Category.Component]: 'components',
-  [Category.App]: 'app'
+  [Category.App]: 'app',
+  [Category.Page]: 'pages'
 };
 
 export const HUB_FRAMEWORKS: readonly HubFramework[] = [Framework.Svelte, Framework.React, Framework.Vue, Framework.Astro];
