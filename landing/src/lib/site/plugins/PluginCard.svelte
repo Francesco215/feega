@@ -67,13 +67,10 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    overflow: hidden;
-    font-size: 28px;
-    line-height: 1;
+    font-size: 22px;
+    line-height: 1.1;
     letter-spacing: -0.04em;
     font-weight: 400;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .summary {
