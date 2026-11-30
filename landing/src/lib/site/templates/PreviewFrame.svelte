@@ -2,6 +2,7 @@
   import { previewPath } from './paths';
   import { HEIGHT_MESSAGE } from './preview';
   import { Theme, type Template } from './template';
+  import { THEMES } from './themes';
 
   let { template }: { template: Template } = $props();
 
@@ -11,11 +12,6 @@
     { width: 375, label: 'Mobile', icon: '<rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" />' },
     { width: 768, label: 'Tablet', icon: '<rect x="4" y="3" width="16" height="18" rx="2" /><path d="M11 18h2" />' },
     { width: 1280, label: 'Desktop', icon: '<rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" />' }
-  ] as const;
-
-  const THEMES = [
-    { value: Theme.Light, label: 'Light', icon: '<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />' },
-    { value: Theme.Dark, label: 'Dark', icon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />' }
   ] as const;
 
   let viewport = $state<number>(1280);

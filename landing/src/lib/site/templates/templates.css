@@ -51,6 +51,23 @@
   padding: 0;
 }
 
+.tpl .choice {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0 var(--sx-s4);
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-fs-small);
+  cursor: pointer;
+}
+
+.tpl .choice option {
+  color: #000;
+}
+
 .tpl .chips.tags button {
   min-height: 32px;
   padding: 0 var(--sx-s3);

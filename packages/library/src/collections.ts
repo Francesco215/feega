@@ -28,7 +28,13 @@ export function inCollection(item: { collection: Collection }, choice: Collectio
 	return choice === ANY_COLLECTION || item.collection === choice;
 }
 
-export const collectionChoices = (items: readonly { collection: Collection }[]): { id: CollectionChoice; label: string }[] => [
-	{ id: ANY_COLLECTION, label: 'All' },
-	...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label }))
+export interface CollectionOption {
+	id: CollectionChoice;
+	label: string;
+	count: number;
+}
+
+export const collectionChoices = (items: readonly { collection: Collection }[]): CollectionOption[] => [
+	{ id: ANY_COLLECTION, label: 'All', count: items.length },
+	...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label, count: items.filter((item) => item.collection === id).length }))
 ];

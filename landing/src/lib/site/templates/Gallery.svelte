@@ -4,6 +4,7 @@
   import { CATEGORY_COPY } from './copy';
   import { categoryPath } from './paths';
   import TemplateCard from './TemplateCard.svelte';
+  import { THEMES } from './themes';
   import { Category, Filters, Theme, type Framework, type Template } from './template';
 
   let { templates, filters = Filters.Full, framework }: { templates: readonly Template[]; filters?: Filters; framework?: Framework } = $props();
@@ -44,11 +45,11 @@
       {/each}
     </div>
   {/if}
-  <div class="chips" role="group" aria-label="Collection">
+  <select class="choice" bind:value={collection} aria-label="Collection">
     {#each collections as c (c.id)}
-      <button type="button" aria-pressed={collection === c.id} onclick={() => (collection = c.id)}>{lower(c.label)}</button>
+      <option value={c.id}>{lower(c.label)} ({c.count})</option>
     {/each}
-  </div>
+  </select>
   {#if tags.length > 0}
     <div class="chips tags" role="group" aria-label="Tags">
       <button type="button" aria-pressed={tag === ALL} onclick={() => (tag = ALL)}>{lower('Any tag')}</button>
@@ -57,9 +58,12 @@
       {/each}
     </div>
   {/if}
-  <div class="chips theme" role="group" aria-label="Thumbnail theme">
-    <button type="button" aria-pressed={theme === Theme.Light} onclick={() => (theme = Theme.Light)}>{lower('Light')}</button>
-    <button type="button" aria-pressed={theme === Theme.Dark} onclick={() => (theme = Theme.Dark)}>{lower('Dark')}</button>
+  <div class="chips icons theme" role="group" aria-label="Thumbnail theme">
+    {#each THEMES as option (option.value)}
+      <button type="button" aria-pressed={theme === option.value} aria-label={option.label} title={option.label} onclick={() => (theme = option.value)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html option.icon}</svg>
+      </button>
+    {/each}
   </div>
 </div>
 

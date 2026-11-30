@@ -1484,9 +1484,5 @@ pre {
 }
 
 .market-collections {
-  margin-top: -10px;
-}
-
-.market-collections:empty {
-  display: none;
+  margin: 0 0 24px;
 }
