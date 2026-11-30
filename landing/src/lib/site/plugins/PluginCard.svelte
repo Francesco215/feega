@@ -68,7 +68,7 @@
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    font-size: 28px;
+    font-size: 22px;
     line-height: 1;
     letter-spacing: -0.04em;
     font-weight: 400;
