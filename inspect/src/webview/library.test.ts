@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryEntry } from '../messages';
 import { ANY_COLLECTION, Collection } from '../../../packages/library/src/collections';
-import { LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
+import { collectionOptions, LibraryTab, LibraryTheme, TABS, TIERS, Tier, framedPage, scaleFor, templateUrl, VIEWPORTS, visible, type LibraryFilter } from './library';
 
 const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: id === 'pricing' ? 'pro' : 'free', collection, page: '<!doctype html><html><head></head><body></body></html>', parts: category === 'page' ? ['Navbar', 'Footer'] : [] });
 
@@ -34,6 +34,18 @@ describe('visible', () => {
 
   it('ignores surrounding spaces in the query', () => {
     expect(visible(ITEMS, { kind: LibraryTab.Sections, query: '  pricing ', collection: ANY_COLLECTION, tier: Tier.All }).map((i) => i.id)).toEqual(['pricing']);
+  });
+});
+
+describe('collectionOptions', () => {
+  it('counts each collection among the items the other filters keep', () => {
+    const counts = collectionOptions(ITEMS, { kind: LibraryTab.Components, query: '', collection: Collection.RetroDesktop, tier: Tier.All }).map((o) => [o.id, o.count]);
+    expect(counts).toEqual([[ANY_COLLECTION, 2], [Collection.Feega, 1], [Collection.RetroDesktop, 1]]);
+  });
+
+  it('keeps offering a collection the other filters empty', () => {
+    const counts = collectionOptions(ITEMS, { kind: LibraryTab.Pages, query: '', collection: ANY_COLLECTION, tier: Tier.All }).map((o) => [o.id, o.count]);
+    expect(counts).toEqual([[ANY_COLLECTION, 1], [Collection.Feega, 1], [Collection.RetroDesktop, 0]]);
   });
 });
 
