@@ -13,6 +13,7 @@ const source = vi.hoisted(() => ({
   errors: vi.fn(),
   frameworks: vi.fn(),
   surfaces: vi.fn(),
+  bySurface: vi.fn(),
   diffs: vi.fn(),
   editDims: vi.fn()
 }));
@@ -47,6 +48,12 @@ beforeEach(() => {
   source.errors.mockReset().mockResolvedValue([]);
   source.frameworks.mockReset().mockResolvedValue([{ framework: 'next', styling: 'tailwind', installs: 6 }]);
   source.surfaces.mockReset().mockResolvedValue([]);
+  source.bySurface.mockReset().mockResolvedValue([
+    { editor: 'vscode', installs: 7, active_7d: 3 },
+    { editor: 'cursor', installs: 1, active_7d: 1 },
+    { editor: 'npx', installs: 60, active_7d: 20 },
+    { editor: 'desktop', installs: 11, active_7d: 5 }
+  ]);
   source.diffs.mockReset().mockResolvedValue([{ day: '2026-11-24', diffs: 40, manual: 30, ai: 10, reverted: 4, lines_added: 90, lines_removed: 30 }]);
   source.editDims.mockReset().mockResolvedValue([{ dim: 'prop_category', value: 'spacing', diffs: 12 }, { dim: 'prop_category', value: 'color', diffs: 30 }, { dim: 'target', value: 'text', diffs: 5 }]);
 });
@@ -128,5 +135,15 @@ describe('admin stats page', () => {
 
     expect(isRedirect(error)).toBe(true);
     expect((error as { location: string }).location).toBe('/login');
+  });
+
+  it('groups installs and active users into extension, npx and desktop app', async () => {
+    const data = await run({ email: 'boss@feega.app' });
+
+    expect(data.bySurface).toEqual([
+      { surface: 'Desktop app', installs: 11, active_7d: 5 },
+      { surface: 'VS Code extension', installs: 8, active_7d: 4 },
+      { surface: 'npx feega', installs: 60, active_7d: 20 }
+    ]);
   });
 });

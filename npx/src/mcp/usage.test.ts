@@ -22,6 +22,14 @@ describe('mcpUsage', () => {
     expect(JSON.stringify(t.sent)).not.toContain('nonexistent-project');
   });
 
+  it('reports the desktop app when the desktop engine runs it', async () => {
+    const t = setup({ FEEGA_SURFACE: 'desktop' });
+    t.usage.called('feega_edit');
+    await t.usage.end();
+
+    expect(t.sent.flat()[0]).toMatchObject({ editor: 'desktop' });
+  });
+
   it('sends nothing when the user opted out', async () => {
     const t = setup({ DO_NOT_TRACK: '1' });
     t.usage.called('feega_edit');

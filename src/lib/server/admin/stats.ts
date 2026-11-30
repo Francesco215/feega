@@ -10,6 +10,7 @@ export type AgentRow = { agent: string; sessions: number; messages: number; tool
 export type ErrorRow = { event: string; error_class: string; area: string; events: number; installs: number };
 export type FrameworkRow = { framework: string; styling: string; installs: number };
 export type SurfaceRow = { editor: string; os: string; ext_version: string; installs: number };
+export type EditorUseRow = { editor: string; installs: number; active_7d: number };
 export type DiffRaw = { day: string; diffs: number; manual: number; ai: number; reverted: number; lines_added: number; lines_removed: number };
 export type EditDimRow = { dim: string; value: string; diffs: number };
 
@@ -25,11 +26,26 @@ export type StatsSource = {
   errors: () => Promise<ErrorRow[]>;
   frameworks: () => Promise<FrameworkRow[]>;
   surfaces: () => Promise<SurfaceRow[]>;
+  bySurface: () => Promise<EditorUseRow[]>;
   diffs: () => Promise<DiffRaw[]>;
   editDims: () => Promise<EditDimRow[]>;
 };
 
 const PERCENT = 100;
+
+const EXTENSION = 'VS Code extension';
+
+const SURFACES: Record<string, string> = {
+  desktop: 'Desktop app',
+  vscode: EXTENSION,
+  cursor: EXTENSION,
+  windsurf: EXTENSION,
+  vscodium: EXTENSION,
+  other: EXTENSION,
+  npx: 'npx feega'
+};
+
+const SURFACE_ORDER = [...new Set(Object.values(SURFACES))];
 const EDIT_DIMS = ['prop_category', 'target', 'file_ext', 'breakpoint', 'state'] as const;
 
 const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
@@ -41,6 +57,13 @@ async function block<T>(name: string, load: () => Promise<T>): Promise<T | null>
     console.error(`admin stats: ${name} failed`, error);
     return null;
   }
+}
+
+function surfaceTotals(rows: EditorUseRow[]) {
+  return SURFACE_ORDER.map((surface) => {
+    const own = rows.filter((row) => SURFACES[row.editor] === surface);
+    return { surface, installs: own.reduce((sum, row) => sum + row.installs, 0), active_7d: own.reduce((sum, row) => sum + row.active_7d, 0) };
+  });
 }
 
 function rankedDims(rows: EditDimRow[]) {
@@ -56,7 +79,7 @@ function rankedDims(rows: EditDimRow[]) {
 }
 
 export async function loadStats(source: StatsSource) {
-  const [weekly, retention, signups, funnel, active, onboarding, features, agents, errors, frameworks, surfaces, diffs, editDims] = await Promise.all([
+  const [weekly, retention, signups, funnel, active, onboarding, features, agents, errors, frameworks, surfaces, bySurface, diffs, editDims] = await Promise.all([
     block('weekly', source.weekly),
     block('retention', source.retention),
     block('signups', source.signups),
@@ -68,6 +91,7 @@ export async function loadStats(source: StatsSource) {
     block('errors', source.errors),
     block('frameworks', source.frameworks),
     block('surfaces', source.surfaces),
+    block('bySurface', source.bySurface),
     block('diffs', source.diffs),
     block('editDims', source.editDims)
   ]);
@@ -92,6 +116,7 @@ export async function loadStats(source: StatsSource) {
     errors,
     frameworks,
     surfaces,
+    bySurface: bySurface ? surfaceTotals(bySurface) : null,
     diffs: diffs?.map((row) => ({ ...row, revertRate: percent(row.reverted, row.diffs), aiShare: percent(row.ai, row.diffs) })) ?? null,
     editDims: editDims ? rankedDims(editDims) : null
   };

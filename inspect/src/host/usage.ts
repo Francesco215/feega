@@ -134,8 +134,13 @@ export enum Editor {
   Windsurf = 'windsurf',
   VsCodium = 'vscodium',
   Other = 'other',
-  Npx = 'npx'
+  Npx = 'npx',
+  Desktop = 'desktop'
 }
+
+export const SURFACE_ENV = 'FEEGA_SURFACE';
+
+export const terminalEditor = (env: NodeJS.ProcessEnv) => (env[SURFACE_ENV] === Editor.Desktop ? Editor.Desktop : Editor.Npx);
 
 export enum Device {
   Desktop = 'desktop',

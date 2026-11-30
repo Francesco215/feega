@@ -66,6 +66,13 @@ describe('handleUsage', () => {
     expect(Object.keys(rows[0])).not.toContain('ip');
   });
 
+  it('accepts events from the desktop app', async () => {
+    const { rows, sink } = recorder();
+    await handleUsage(post({ events: [event({ editor: 'desktop' })] }), freshClient(), sink);
+
+    expect(rows[0]).toMatchObject({ editor: 'desktop' });
+  });
+
   it.each([
     ['unknown event', { events: [event({ event: 'keystroke' })] }],
     ['unknown editor', { events: [event({ editor: 'emacs' })] }],

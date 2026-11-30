@@ -14,7 +14,7 @@ import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { cloudApiOf, relayUrlOf } from './cloud';
-import { Device, Editor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Device, terminalEditor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { StartCause } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -25,7 +25,7 @@ declare const FEEGA_VERSION: string;
 
 async function noProject() {
   const usage = usageSession({
-    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: Editor.Npx, os: process.platform, arch: process.arch, device: Device.Cli }),
+    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli }),
     enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
   });
   usage.begin();

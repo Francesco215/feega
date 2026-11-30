@@ -41,6 +41,21 @@
   {@render failed()}
   {/if}
 
+  <h2>By surface, last 30 days</h2>
+  {#if data.bySurface}
+  <div class="scroll"><table>
+    <thead><tr><th>Surface</th><th>Installs</th><th>Active, last 7 days</th></tr></thead>
+    <tbody>
+      {#each data.bySurface as row (row.surface)}
+        <tr><td>{row.surface}</td><td>{row.installs}</td><td>{row.active_7d}</td></tr>
+      {/each}
+    </tbody>
+  </table></div>
+  <p>Desktop app events before 30/11/2026 count as npx feega.</p>
+  {:else}
+  {@render failed()}
+  {/if}
+
   <h2>Weekly active installs by editor</h2>
   {#if data.weekly}
   <div class="scroll"><table>
