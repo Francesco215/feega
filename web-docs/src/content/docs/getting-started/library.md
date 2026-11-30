@@ -15,8 +15,9 @@ A collection is a set of items that share one style. Every item belongs to one. 
 
 1. Select an element in the preview.
 2. Open **+ Add** in the Layers header and choose **Library**.
-3. Search, or pick Sections, Components, App or Pages. Narrow to one collection, or keep All. Switch the thumbnails between Light and Dark.
-4. Click **Insert** to place the item after the selection, or drag it onto the preview and drop where the line shows.
+3. The Library opens as a large dialog. Search, or filter by **Kind** (Sections, Components, App, Pages), **Collection**, **Plan** (All, Free, Pro) and **Preview** (Light or Dark).
+4. Click a card to open its live preview: switch Desktop, Tablet or Mobile, type a width, toggle Light and Dark, or **Open full screen** in the browser.
+5. Click **Insert** to place the item after the selection. Esc goes back to the grid, then closes the dialog.
 
 The inserted item becomes the selection. One insert is one undo step.
 
@@ -40,7 +41,7 @@ If a different file already has the item's name, the new one is suffixed (`Prici
 
 ## Pages
 
-A page in the Library is a set of items in order, like Landing: navbar, hero, features, pricing, testimonials, FAQ, call to action and footer. The Pages tab lists each page with its parts.
+A page in the Library is a set of items in order, like Landing: navbar, hero, features, pricing, testimonials, FAQ, call to action and footer. Pages lists each page; click one to see it live.
 
 To use one, create a page from the Pages list and pick it in **Start from**. Feega writes the route, then inserts every part as its own component file, exactly as **Insert** does, and renders them in order. A part whose file is already in the project is reused. A page with a Pro part is Pro: its Pro parts are fetched with your Feega account.
 
