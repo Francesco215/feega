@@ -80,12 +80,20 @@
 
 .tpl .tpl-bar .row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--sx-s2);
 }
 
+.tpl .tpl-bar .row .choice {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  text-overflow: ellipsis;
+}
+
 .tpl .tpl-bar .row .theme {
+  flex: none;
+  flex-wrap: nowrap;
   margin-left: auto;
 }
 
