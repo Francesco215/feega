@@ -5,6 +5,7 @@ import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ToView } from '../messages';
 import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings';
 import { pluginsRoot } from '@feega/plugin-store/registry';
@@ -31,6 +32,10 @@ const STATE_KEY_LENGTH = 16;
 const OPENERS: Partial<Record<NodeJS.Platform, string[]>> = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
 const LINUX_OPENER = ['xdg-open'];
 const SESSION_ONLY = new Set<string>([Stored.History]);
+const VSCODE_CLIS = ['code', '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'];
+const NO_DIFF_EDITOR = 'VS Code was not found: opened the file instead of the diff';
+
+type Step = [command: string, args: string[]];
 
 export type Launch = (command: string, args: string[]) => Promise<boolean>;
 
@@ -110,29 +115,47 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     return saving;
   };
 
-  async function edit(path: string, line = 0, col = 0) {
-    if (await launch('code', ['-g', `${path}:${line + 1}:${col + 1}`])) {
-      return;
+  const opener = (target: string): Step => {
+    const [command, ...args] = OPENERS[process.platform] ?? LINUX_OPENER;
+    return [command, [...args, target]];
+  };
+
+  const firstLaunched = async (steps: Step[]) => {
+    for (const [command, args] of steps) {
+      if (await launch(command, args)) {
+        return true;
+      }
     }
+    return false;
+  };
+
+  const userEditor = (path: string): Step[] => {
     const editor = env.VISUAL || env.EDITOR;
-    if (editor && (await launch(editor, [path]))) {
-      return;
-    }
-    print(`${path}:${line + 1}:${col + 1}`);
+    return editor ? [[editor, [path]]] : [];
+  };
+
+  async function edit(path: string, line = 0, col = 0) {
+    const spot = `${path}:${line + 1}:${col + 1}`;
+    const url = `vscode://file${pathToFileURL(path).pathname}:${line + 1}:${col + 1}`;
+    const steps: Step[] = [...VSCODE_CLIS.map((cli): Step => [cli, ['-g', spot]]), ...userEditor(path), opener(url), opener(path)];
+    print(spot);
+    await firstLaunched(steps);
   }
 
   async function showDiff(path: string, before: string) {
     const left = join(await mkdtemp(join(tmpdir(), 'feega-before-')), basename(path));
     await writeFile(left, before);
-    if (await launch('code', ['--diff', left, path])) {
+    if (await firstLaunched(VSCODE_CLIS.map((cli): Step => [cli, ['--diff', left, path]]))) {
       return;
     }
     print(`before: ${left}\nnow:    ${path}`);
+    await transport.send({ kind: ToView.Status, text: NO_DIFF_EDITOR });
+    await edit(path);
   }
 
   const openExternal = (url: string) => {
-    const [command, ...args] = OPENERS[process.platform] ?? LINUX_OPENER;
-    return launch(command, [...args, url]);
+    const [command, args] = opener(url);
+    return launch(command, args);
   };
 
   return {

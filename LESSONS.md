@@ -1449,3 +1449,8 @@ non solo con la build.
 
 - **Signal:** a Layers subtree renders empty (chevron open, no children) once a parent holds two rows with the same source that are not folded into a count.
 - **Move:** the `#each` in `LayersTree.svelte` keys by source and instance; a key by source alone throws `each_key_duplicate` and Svelte drops the block.
+
+## `code` missing from PATH on a Mac with VS Code
+
+- **Signal:** an editor action does nothing outside the extension; the host printed the path to a stdout nobody reads.
+- **Move:** the `code` shell command is opt-in; launch steps fall through to the CLI inside `Visual Studio Code.app`, then the `vscode://file` URL, then the OS opener.

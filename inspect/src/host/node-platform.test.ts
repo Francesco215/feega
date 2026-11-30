@@ -57,3 +57,28 @@ describe('nodePlatform saves', () => {
     await expect(Promise.all(writes)).resolves.toBeDefined();
   });
 });
+
+describe('nodePlatform opening the editor without the code command', () => {
+  const calls: string[][] = [];
+  const sent: unknown[] = [];
+  const launch = async (command: string, args: string[]) => (calls.push([command, ...args]), !command.endsWith('code'));
+  const root = mkdtempSync(join(tmpdir(), 'feega-np-'));
+  const platform = nodePlatform({ root, launcher: join(root, 'x.js'), version: '0', transport: { send: async (m: unknown) => void sent.push(m), receive: () => undefined } as unknown as Transport, print: () => undefined, launch, env: {} });
+
+  it('opens VS Code at the line through its URL', async () => {
+    calls.length = 0;
+    await platform.openSource(root, { file: 'src/App.tsx', line: 4, col: 2 });
+
+    expect(calls.flat()).toContain(`vscode://file${join(root, 'src/App.tsx')}:4:2`);
+  });
+
+  it('opens the file and says why when the diff cannot open', async () => {
+    calls.length = 0;
+    sent.length = 0;
+    const file = join(root, 'a.css');
+    await platform.showDiff(file, 'before');
+
+    expect(calls.flat().some((arg) => arg.startsWith('vscode://file'))).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+});
