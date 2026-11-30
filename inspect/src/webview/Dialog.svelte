@@ -86,15 +86,20 @@
     font-size: var(--ui-text-sm);
   }
 
-  .box.full {
-    width: 100%;
-    height: 100%;
+  .box.large {
+    width: min(1240px, 100% - 96px);
+    height: min(880px, 100% - 64px);
     overflow: hidden;
   }
 
   @media (max-width: 600px) {
     .scrim {
       padding: 8px;
+    }
+
+    .box.large {
+      width: 100%;
+      height: 100%;
     }
   }
 </style>
