@@ -166,11 +166,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--ui-space-2, 8px);
+    gap: var(--ui-space-2);
   }
 
   header {
     flex-wrap: nowrap;
+    gap: var(--ui-space-3);
   }
 
   h2 {
@@ -216,7 +217,15 @@
   }
 
   .filters {
-    gap: var(--ui-space-3, 12px) 20px;
+    gap: var(--ui-space-4) var(--ui-space-6);
+  }
+
+  .filter {
+    gap: var(--ui-space-3);
+  }
+
+  .controls {
+    gap: var(--ui-space-4);
   }
 
   .label,
@@ -282,7 +291,7 @@
   .width {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--ui-space-2);
   }
 
   .width input {
@@ -300,10 +309,10 @@
     display: grid;
     flex: 1;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-    gap: 20px 16px;
+    gap: var(--ui-space-8) var(--ui-space-6);
     min-height: 0;
     margin: 0;
-    padding: 0;
+    padding: 2px;
     overflow-y: auto;
     list-style: none;
     align-content: start;
@@ -311,7 +320,7 @@
 
   .card {
     display: grid;
-    gap: 8px;
+    gap: var(--ui-space-3);
     min-width: 0;
   }
 
@@ -394,7 +403,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--ui-space-3, 12px);
+    gap: var(--ui-space-5);
     min-height: 0;
   }
 
