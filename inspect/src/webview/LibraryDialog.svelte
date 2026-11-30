@@ -70,7 +70,7 @@
   </div>
 {/snippet}
 
-<Dialog label="Library" testid="library" size={DialogSize.Full} onescape={back} {onclose}>
+<Dialog label="Library" testid="library" size={DialogSize.Large} onescape={back} {onclose}>
   <header>
     {#if open}
       <button type="button" class="icon" aria-label="Back to the Library" data-testid="library-back" onclick={() => (openId = null)}><ArrowLeft size={15} /></button>
