@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { pageFonts, pagePartsOf, pageTier } from './page-model';
 import { FRAMEWORKS, ITEMS_DIR, PAGE_CATEGORY, PREVIEW_FILE, TOKENS_FILE, componentName, itemFiles, loadItems, loadPages, type Category, type FontNeed, type Framework, type LibraryItem, type PageManifest } from './index';
 
 export const CATALOG_FRAMEWORKS = ['svelte', 'react', 'vue', 'astro'] as const;
@@ -47,34 +48,15 @@ const composedPreview = (parts: CatalogItem[]): string => {
 	return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head><body>${bodies}</body></html>`;
 };
 
-const mergedFonts = (parts: CatalogItem[]): FontNeed[] => {
-	const weights = new Map<FontNeed['family'], Set<number>>();
-	for (const font of parts.flatMap((part) => part.fonts)) {
-		weights.set(font.family, new Set([...(weights.get(font.family) ?? []), ...font.weights]));
-	}
-	return [...weights].map(([family, set]) => ({ family, weights: [...set].sort((a, b) => a - b) }));
-};
-
-function partOf(page: PageManifest, items: CatalogItem[], id: string): CatalogItem {
-	const found = items.find((item) => item.id === id);
-	if (!found) {
-		throw new Error(`Library page ${page.id}: no part ${id}`);
-	}
-	if (found.category === PAGE_CATEGORY) {
-		throw new Error(`Library page ${page.id}: part ${id} is a page`);
-	}
-	return found;
-}
-
 export function composedPage(page: PageManifest, items: CatalogItem[]): CatalogItem {
-	const parts = page.parts.map((id) => partOf(page, items, id));
+	const parts = pagePartsOf(page, items);
 	return {
 		...page,
 		category: PAGE_CATEGORY,
 		frameworks: [...FRAMEWORKS],
 		dependencies: [],
-		fonts: mergedFonts(parts),
-		tier: parts.some((part) => part.tier === 'pro') ? 'pro' : 'free',
+		fonts: pageFonts(parts) as FontNeed[],
+		tier: pageTier(parts) as CatalogItem['tier'],
 		component: componentName(page.id),
 		files: noFiles(),
 		page: composedPreview(parts)

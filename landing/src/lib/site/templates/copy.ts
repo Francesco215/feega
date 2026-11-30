@@ -15,6 +15,24 @@ export type CategoryCopy = {
 const countOf = (category: Category) => TEMPLATES.filter((t) => t.category === category).length;
 
 export const CATEGORY_COPY: Readonly<Record<Category, CategoryCopy>> = {
+  [Category.Page]: {
+    label: 'Pages',
+    noun: 'page',
+    title: 'Website page templates built from sections | Feega',
+    description: `${countOf(Category.Page)} full website pages composed from library sections, in Svelte, React, Vue, Astro and HTML, with light and dark themes.`,
+    heading: 'Website page templates',
+    lead: `${countOf(Category.Page)} whole pages, each an ordered stack of library sections.`,
+    paragraphs: [
+      'A page is an ordered stack of sections from this library: a navbar, a hero, the blocks that explain and prove, pricing, a call to action and a footer. Instead of assembling a landing page one section at a time, you insert the whole stack at once and then edit, reorder or remove the parts.',
+      'Every part of a page is an item you can also open on its own. The page lists them in order and links to each one, so you can read the code of a single section, swap it for another variant of the same type, or keep only the parts you need.',
+      'Pages follow the collection of their sections. The Feega landing uses the plain Feega sections and reads the shared --feega-* tokens, so changing the accent colour or font restyles the whole page in light and dark. The Glitch landing is built from the Glitch collection and is part of Feega Cloud, because its sections are.',
+      'A page is free when all its parts are free, and included in Feega Cloud when any part is. Free pages have a live preview that stacks the real sections, while Cloud pages show a recorded preview.'
+    ],
+    faq: [
+      { q: 'Can I change the sections of a page?', a: 'Yes. A page is only an ordered list of sections. Once inserted, each section is your own code to edit, move or delete.' },
+      { q: 'Why is a page in Feega Cloud?', a: 'A page is included in Feega Cloud when at least one of its sections is. The free sections inside it stay free on their own.' }
+    ]
+  },
   [Category.Section]: {
     label: 'Sections',
     noun: 'section',

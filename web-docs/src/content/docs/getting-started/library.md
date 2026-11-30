@@ -45,6 +45,8 @@ A page in the Library is a set of items in order, like Landing: navbar, hero, fe
 
 To use one, create a page from the Pages list and pick it in **Start from**. Feega writes the route, then inserts every part as its own component file, exactly as **Insert** does, and renders them in order. A part whose file is already in the project is reused. A page with a Pro part is Pro: its Pro parts are fetched with your Feega account.
 
+Pages are also listed at [feega.app/templates](https://www.feega.app/templates/pages) and in the desktop app's marketplace, with a live preview of the whole page when free.
+
 ## Pro items
 
 Items marked **Included in Feega Cloud** are Pro templates. Their code is not bundled: **Insert** fetches it for your framework with your Feega account, then writes it exactly like a free item.

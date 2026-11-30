@@ -27,6 +27,7 @@
   const meta = $derived(templateMeta(template));
   const related = $derived(relatedTo(template));
   const isPro = $derived(template.tier === Tier.Pro);
+  const isPage = $derived(template.parts.length > 0);
   const fontTag = $derived(fontsLinkTag(template.fonts));
   const tokenTable = $derived({
     heading: 'Tokens this template reads',
@@ -61,7 +62,7 @@
     <PreviewFrame {template} />
   {/if}
 
-  <section>
+  <section hidden={isPage}>
     <h2>{lower('Code')}</h2>
     {#if isPro}
       <div class="pro-note">

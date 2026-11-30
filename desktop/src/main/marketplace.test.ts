@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_COLLECTION, Collection, PRO_DIR, loadItems } from '../../../packages/library/src/index';
+import { ANY_COLLECTION, Collection, PAGE_CATEGORY, PRO_DIR, libraryListings, loadItems, loadPages } from '../../../packages/library/src/index';
 import { SOURCES } from '../../../packages/plugin-registry/src/registry';
 import { onboardingUrlAllowed } from './onboarding-links';
 import { MARKETPLACE_PLUGINS, componentItems } from './marketplace';
 
-const manifests = [...loadItems(), ...loadItems(PRO_DIR)];
+const manifests = libraryListings([...loadItems(), ...loadItems(PRO_DIR)], loadPages());
 const components = componentItems(manifests, ANY_COLLECTION);
 
 describe('marketplace', () => {
@@ -13,7 +13,18 @@ describe('marketplace', () => {
   });
 
   it('lists every library component, free and pro', () => {
-    expect(components.length).toBe(loadItems().length + loadItems(PRO_DIR).length);
+    expect(components.length).toBe(loadItems().length + loadItems(PRO_DIR).length + loadPages().length);
+  });
+
+  it('lists composed pages labelled as pages, live only when free', () => {
+    const landing = components.find((item) => item.id === 'landing')!;
+    const glitch = components.find((item) => item.id === 'glitch-landing')!;
+    expect(landing.byline).toBe(PAGE_CATEGORY);
+    expect(landing.live).toBeDefined();
+    expect(glitch.tier).toBe('pro');
+    expect(glitch.live).toBeUndefined();
+    expect(componentItems(manifests, Collection.Glitch).map((item) => item.id)).toContain('glitch-landing');
+    expect(componentItems(manifests, Collection.Feega).map((item) => item.id)).toContain('landing');
   });
 
   it('opens every plugin and component page on the site', () => {

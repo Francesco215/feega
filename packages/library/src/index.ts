@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { COLLECTIONS, Collection } from './collections';
 
 export * from './collections';
+export * from './page-model';
 
 export const FRAMEWORKS = ['html', 'svelte', 'react', 'vue', 'astro'] as const;
 export const REQUIRED_FRAMEWORKS = ['svelte', 'react', 'vue', 'astro'] as const;
@@ -84,8 +85,6 @@ export function parseManifest(raw: unknown): LibraryItem {
 	}
 	return m as LibraryItem;
 }
-
-export const PAGE_CATEGORY = 'page';
 
 export interface PageManifest {
 	id: string;
