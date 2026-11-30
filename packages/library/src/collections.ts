@@ -1,6 +1,7 @@
 export enum Collection {
 	Feega = 'feega',
-	RetroDesktop = 'retro-desktop'
+	RetroDesktop = 'retro-desktop',
+	Glitch = 'glitch'
 }
 
 export interface CollectionInfo {
@@ -10,7 +11,8 @@ export interface CollectionInfo {
 
 export const COLLECTIONS: Readonly<Record<Collection, CollectionInfo>> = {
 	[Collection.Feega]: { label: 'Feega', order: 0 },
-	[Collection.RetroDesktop]: { label: 'Retro desktop', order: 1 }
+	[Collection.RetroDesktop]: { label: 'Retro desktop', order: 1 },
+	[Collection.Glitch]: { label: 'Glitch', order: 2 }
 };
 
 export function collectionsOf(items: readonly { collection: Collection }[]): Collection[] {
