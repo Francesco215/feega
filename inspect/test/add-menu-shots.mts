@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { openPanel } from './harness.mts';
 
 const APP = process.env.INSPECT_APP_ROOT!;
-const SHOTS = join(homedir(), 'Documents/feega-videos/shots/2026-11-30-add-menu');
+const SHOTS = join(homedir(), 'Documents/feega-videos/shots/2026-11-30-add-menu-2');
 mkdirSync(SHOTS, { recursive: true });
 
 const check = (label: string, ok: boolean) => {
@@ -18,8 +18,20 @@ const panel = await openPanel(APP);
 const { page } = panel;
 await page.waitForTimeout(2500);
 
-const row = page.locator('[data-testid=add-row]');
+const row = page.locator('[data-testid=add-bar]');
 await row.screenshot({ path: join(SHOTS, '01-toolbar-nothing-selected.png') });
+const fits = async () => row.evaluate((bar) => [...bar.querySelectorAll('button')].every((b) => b.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 0.5));
+check('Add bar fits at the default width', await fits());
+const edge = page.getByRole('separator', { name: 'Resize Layers' });
+await edge.evaluate((el) => {
+  el.setPointerCapture = () => undefined;
+  [['pointerdown', 260], ['pointermove', 0], ['pointerup', 0]].forEach(([type, x]) => el.dispatchEvent(new PointerEvent(type as string, { bubbles: true, clientX: x as number, pointerId: 1 })));
+});
+await page.waitForTimeout(400);
+await row.screenshot({ path: join(SHOTS, '01b-toolbar-min-width.png') });
+check('Add bar fits at the minimum width', await fits());
+await edge.dblclick();
+await page.waitForTimeout(400);
 check('Library is enabled with nothing selected', await page.locator('[data-testid=library-button]').isEnabled());
 
 await page.locator('[data-testid=library-button]').click();
