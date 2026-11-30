@@ -1,0 +1,33 @@
+{
+  "id": "glitch-footer",
+  "name": "Glitch footer",
+  "description": "A one-line dark footer: wordmark, muted links and the year, over a hairline rule.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "footer",
+    "y2k",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-footer-light.webp"
+}

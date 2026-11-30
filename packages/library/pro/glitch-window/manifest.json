@@ -1,0 +1,34 @@
+{
+  "id": "glitch-window",
+  "name": "Glitch window",
+  "description": "A dark window with a hard white border, offset shadow and square bevelled minimise, maximise and close buttons.",
+  "category": "component",
+  "tags": [
+    "glitch",
+    "window",
+    "y2k",
+    "retro",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-window-light.webp"
+}

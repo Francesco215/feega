@@ -1,0 +1,34 @@
+{
+  "id": "glitch-cta",
+  "name": "Glitch CTA",
+  "description": "A closing call to action on a seeded glitch-art band faded at both edges: big lowercase line and two bevelled buttons.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "cta",
+    "y2k",
+    "canvas",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-cta-light.webp"
+}

@@ -1,0 +1,34 @@
+{
+  "id": "glitch-features",
+  "name": "Glitch features",
+  "description": "Three dark windows with pixel window controls: a drag canvas, a data table and a deploy progress bar, each with a title and line.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "features",
+    "windows",
+    "y2k",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-features-light.webp"
+}

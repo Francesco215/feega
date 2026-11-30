@@ -1,0 +1,34 @@
+{
+  "id": "glitch-hero",
+  "name": "Glitch hero",
+  "description": "A hero on a seeded glitch-art canvas that fades to black: huge lowercase title, tag line, two bevelled buttons and an app-builder window.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "hero",
+    "y2k",
+    "canvas",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-hero-light.webp"
+}
