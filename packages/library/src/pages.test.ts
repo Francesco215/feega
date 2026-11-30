@@ -34,6 +34,15 @@ describe('composed pages', () => {
 		expect(landing.page.indexOf('fl-navbar')).toBeLessThan(landing.page.indexOf('fl-footer'));
 	});
 
+	it('composes the glitch landing from the glitch parts', () => {
+		const glitch = catalog.items.find((item) => item.id === 'glitch-landing')!;
+
+		expect(glitch.category).toBe(PAGE_CATEGORY);
+		expect(glitch.tier).toBe('pro');
+		expect(glitch.collection).toBe('glitch');
+		expect(glitch.parts).toEqual(['glitch-hero', 'glitch-logos', 'glitch-features', 'glitch-steps', 'glitch-pricing', 'glitch-cta', 'glitch-footer']);
+	});
+
 	it('gives plain items no parts', () => {
 		expect(catalog.items.find((item) => item.id === 'pricing')!.parts).toEqual([]);
 	});
