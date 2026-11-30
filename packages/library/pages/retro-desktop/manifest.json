@@ -1,0 +1,18 @@
+{
+  "id": "retro-desktop",
+  "name": "Retro desktop",
+  "description": "A full retro desktop page: teal desktop scene with overlapping windows, a file copy dialog with tabs and progress, and a settings form.",
+  "tags": [
+    "retro",
+    "desktop",
+    "page",
+    "y2k",
+    "windows"
+  ],
+  "collection": "retro-desktop",
+  "parts": [
+    "retro-desktop-scene",
+    "retro-tabs-progress-status",
+    "retro-form-controls"
+  ]
+}
