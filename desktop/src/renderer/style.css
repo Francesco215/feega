@@ -1486,3 +1486,133 @@ pre {
 .market-collections {
   margin: 0 0 24px;
 }
+
+.market-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.detail-back {
+  align-self: flex-start;
+  color: var(--sx-ink-3);
+}
+
+.detail-back:hover {
+  color: #fff;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.detail-head > div:nth-child(2),
+.market-detail:not(.plugin) .detail-head > div:first-child {
+  flex: 1;
+}
+
+.detail-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--sx-pill);
+}
+
+.detail-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.detail-use .hint {
+  color: var(--sx-ink-3);
+}
+
+.detail-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.detail-tools .chips {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sx-pill);
+}
+
+.detail-tools .chips button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--sx-ink-3);
+}
+
+.detail-tools .chips button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.detail-tools .chips .on {
+  background: #fff;
+  color: #111;
+}
+
+.detail-tools .hint {
+  color: var(--sx-ink-3);
+}
+
+.detail-link {
+  margin-left: auto;
+  color: var(--sx-ink-3);
+  text-decoration: underline;
+}
+
+.detail-frame {
+  position: relative;
+  height: 560px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--sx-pill);
+}
+
+.detail-frame iframe {
+  position: absolute;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+}
+
+.detail-shot {
+  aspect-ratio: 16 / 9;
+}
+
+.detail-does h2 {
+  margin-bottom: 8px;
+  color: #fff;
+}
+
+.detail-does p {
+  color: var(--sx-ink-3);
+}
+
+.detail-icon svg {
+  width: 40px;
+  height: 40px;
+}

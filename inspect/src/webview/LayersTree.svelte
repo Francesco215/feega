@@ -116,7 +116,7 @@
   }
 </script>
 
-{#each nodes as node (key(node))}
+{#each nodes as node (`${key(node)}#${node.instance}`)}
   {@const id = key(node)}
   <div
     class="row tree-row"
