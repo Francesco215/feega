@@ -1,0 +1,103 @@
+.fr {
+  --ui-accent: #0a84ff;
+  --ui-panel: #181818;
+  --ui-text: #cccccc;
+  --ui-text-2: color-mix(in srgb, var(--ui-text) 60%, transparent);
+  --ui-divider: #2b2b2b;
+  --ui-input: color-mix(in srgb, var(--ui-text) 9%, var(--ui-panel));
+  --ui-add: #3fb950;
+  --ui-del: #f85149;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 232px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--ui-divider);
+  border-radius: 10px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+.fr * {
+  box-sizing: border-box;
+}
+
+.fr ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fr .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.fr .muted {
+  color: var(--ui-text-2);
+}
+
+.fr .on {
+  background: var(--ui-accent);
+  color: #fff;
+}
+
+.fr .field {
+  background: var(--ui-input);
+}
+
+.fr .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fr .end {
+  text-align: right;
+}
+
+.fr .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.fr .seg {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.fr .opt {
+  padding: 5px 0;
+  border-radius: 4px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fr .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
