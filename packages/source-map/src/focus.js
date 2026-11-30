@@ -442,7 +442,7 @@ export function focusTab(win, { install, prepare, report }) {
       showZoom(Math.min(Math.max(next, MIN_ZOOM), MAX_ZOOM));
     },
     canvas(next) {
-      chosen = next.scheme ?? chosen;
+      chosen = next.scheme ?? null;
       transparent = Boolean(next.transparent);
       paintCanvas();
     },

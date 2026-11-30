@@ -14,6 +14,10 @@ describe('the last session', () => {
     expect(lastSessionOf(saved)).toEqual(saved);
   });
 
+  it('brings back Device as the chosen scheme', () => {
+    expect(lastSessionOf({ leftTab: LeftTab.Layers, scheme: 'device', theme: null, component: null }).scheme).toBe(Scheme.Device);
+  });
+
   it('drops a field it does not recognise', () => {
     expect(lastSessionOf({ leftTab: 'chat', scheme: 'sepia', theme: 4, component: { name: 'Button' } })).toEqual(lastSessionOf(undefined));
   });
