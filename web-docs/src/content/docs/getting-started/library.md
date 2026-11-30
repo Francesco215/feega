@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-The Library holds sections, components and app screens. Free items are bundled with the extension: no network, no sign-in. Pro items need a Feega Cloud plan.
+The Library holds sections, components, app screens and pages. Free items are bundled with the extension: no network, no sign-in. Pro items need a Feega Cloud plan.
 
 ## Collections
 
@@ -15,7 +15,7 @@ A collection is a set of items that share one style. Every item belongs to one. 
 
 1. Select an element in the preview.
 2. Open **+ Add** in the Layers header and choose **Library**.
-3. Search, or pick Sections, Components or App. Narrow to one collection, or keep All. Switch the thumbnails between Light and Dark.
+3. Search, or pick Sections, Components, App or Pages. Narrow to one collection, or keep All. Switch the thumbnails between Light and Dark.
 4. Click **Insert** to place the item after the selection, or drag it onto the preview and drop where the line shows.
 
 The inserted item becomes the selection. One insert is one undo step.
@@ -37,6 +37,12 @@ The inserted item becomes the selection. One insert is one undo step.
 - The import and the usage at the drop point.
 
 If a different file already has the item's name, the new one is suffixed (`Pricing2`). Inserting the same item again reuses the file. On Next.js, stateful items get `"use client"`.
+
+## Pages
+
+A page in the Library is a set of items in order, like Landing: navbar, hero, features, pricing, testimonials, FAQ, call to action and footer. The Pages tab lists each page with its parts.
+
+To use one, create a page from the Pages list and pick it in **Start from**. Feega writes the route, then inserts every part as its own component file, exactly as **Insert** does, and renders them in order. A part whose file is already in the project is reused. A page with a Pro part is Pro: its Pro parts are fetched with your Feega account.
 
 ## Pro items
 

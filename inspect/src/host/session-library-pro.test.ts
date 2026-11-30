@@ -30,7 +30,8 @@ const PRO_ITEM: CatalogItem = {
   collection: Collection.Feega,
   component: 'HoverReveal',
   files: { svelte: [], react: [], vue: [], astro: [] },
-  page: '<html></html>'
+  page: '<html></html>',
+  parts: []
 };
 
 const CATALOG: Catalog = { tokens: ':root{}\n', items: [PRO_ITEM] };

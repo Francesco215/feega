@@ -23,7 +23,7 @@ describe('new page on disk', () => {
   it('writes the route file and library files as one history step, and undo removes them', async () => {
     const root = kit();
     const edits = fileEdits(root);
-    const made = await newPage(reader(root), { route: 'pricing', item: 'pricing', catalog: buildCatalog() });
+    const made = await newPage(reader(root), { route: 'pricing', item: 'pricing', catalog: buildCatalog(), pro: async () => ({ ok: false, reason: 'no pro', refusal: null }) });
     if (!made.ok) {
       throw new Error(made.reason);
     }

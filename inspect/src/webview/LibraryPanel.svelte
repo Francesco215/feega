@@ -9,6 +9,8 @@
   let { items, canInsert, oninsert, onclose }: Props = $props();
 
   const PRO_TIER = 'pro';
+  const PAGE_CATEGORY = 'page';
+  const PAGE_HINT = 'Use it from New page';
   const INCLUDED_IN_CLOUD = 'Included in Feega Cloud';
 
   let tab = $state(LibraryTab.Sections);
@@ -59,7 +61,8 @@
   <ul class="grid">
     {#each shown as item (item.id)}
       {@const locked = item.tier === PRO_TIER}
-      <li class="card" data-testid="library-item" data-id={item.id} data-locked={locked} draggable="true" ondragstart={(e) => drag(e, item)}>
+      {@const composed = item.category === PAGE_CATEGORY}
+      <li class="card" data-testid="library-item" data-id={item.id} data-locked={locked} draggable={!composed} ondragstart={(e) => drag(e, item)}>
         <div class="thumb" bind:clientWidth={cardWidth} style={`height:${PAGE_HEIGHT_PX * scale}px`}>
           <iframe title={item.name} sandbox="" loading="lazy" tabindex="-1" srcdoc={framedPage(item, theme)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
         </div>
@@ -68,8 +71,17 @@
           {#if locked}
             <span class="lock" data-testid="library-locked">{INCLUDED_IN_CLOUD}</span>
           {/if}
-          <button type="button" class="insert" data-testid="library-insert" disabled={!canInsert} title={canInsert ? 'Insert after the selection' : 'Select an element first'} onclick={() => oninsert(item.id)}>Insert</button>
+          {#if composed}
+            <span class="hint">{PAGE_HINT}</span>
+          {:else}
+            <button type="button" class="insert" data-testid="library-insert" disabled={!canInsert} title={canInsert ? 'Insert after the selection' : 'Select an element first'} onclick={() => oninsert(item.id)}>Insert</button>
+          {/if}
         </div>
+        {#if composed}
+          <ol class="parts" data-testid="library-parts">
+            {#each item.parts as part, i (i)}<li>{part}</li>{/each}
+          </ol>
+        {/if}
       </li>
     {:else}
       <li class="empty">Nothing matches</li>
@@ -256,6 +268,19 @@
   .lock {
     margin-left: auto;
     color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .hint {
+    margin-left: auto;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .parts {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
   }
 

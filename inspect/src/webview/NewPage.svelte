@@ -4,6 +4,7 @@
   type Props = { items: LibraryEntry[]; oncreate: (route: string, item: string | null) => void; ondone: () => void };
 
   const SECTION = 'section';
+  const PAGE = 'page';
   const FREE = 'free';
   const BLANK = '';
 
@@ -13,6 +14,7 @@
   let item = $state(BLANK);
 
   const sections = $derived(items.filter((entry) => entry.category === SECTION && entry.tier === FREE));
+  const pages = $derived(items.filter((entry) => entry.category === PAGE));
 
   function create(event: Event) {
     event.preventDefault();
@@ -36,7 +38,14 @@
     <span>Start from</span>
     <select bind:value={item} data-testid="new-page-template">
       <option value={BLANK}>Blank</option>
-      {#each sections as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
+      {#if pages.length}
+        <optgroup label="Pages">
+          {#each pages as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
+        </optgroup>
+      {/if}
+      <optgroup label="Sections">
+        {#each sections as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
+      </optgroup>
     </select>
   </label>
   <button type="submit" class="create" data-testid="new-page-create">Create page</button>

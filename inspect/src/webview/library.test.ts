@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryEntry } from '../messages';
 import { ANY_COLLECTION, Collection } from '../../../packages/library/src/collections';
-import { LibraryTab, LibraryTheme, framedPage, scaleFor, visible } from './library';
+import { LibraryTab, LibraryTheme, TABS, framedPage, scaleFor, visible } from './library';
 
-const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: 'free', collection, page: '<!doctype html><html><head></head><body></body></html>' });
+const entry = (id: string, category: string, tags: string[] = [], description = '', collection = Collection.Feega): LibraryEntry => ({ id, name: id.replace('-', ' '), description, category, tags, tier: 'free', collection, page: '<!doctype html><html><head></head><body></body></html>', parts: category === 'page' ? ['Navbar', 'Footer'] : [] });
 
-const ITEMS = [entry('hero-split', 'section', ['hero']), entry('pricing', 'section', ['plans'], 'Three tiers'), entry('badge-set', 'component', ['label']), entry('settings-page', 'app', ['form']), entry('window', 'component', ['label'], '', Collection.RetroDesktop)];
+const ITEMS = [entry('hero-split', 'section', ['hero']), entry('pricing', 'section', ['plans'], 'Three tiers'), entry('badge-set', 'component', ['label']), entry('settings-page', 'app', ['form']), entry('window', 'component', ['label'], '', Collection.RetroDesktop), entry('landing', 'page', ['marketing'])];
 
 describe('visible', () => {
   it('keeps the items of the tab', () => {
     expect(visible(ITEMS, LibraryTab.Sections, '', ANY_COLLECTION).map((i) => i.id)).toEqual(['hero-split', 'pricing']);
     expect(visible(ITEMS, LibraryTab.Components, '', Collection.Feega).map((i) => i.id)).toEqual(['badge-set']);
     expect(visible(ITEMS, LibraryTab.App, '', ANY_COLLECTION).map((i) => i.id)).toEqual(['settings-page']);
+  });
+
+  it('keeps composed pages in the Pages tab', () => {
+    expect(visible(ITEMS, LibraryTab.Pages, '', ANY_COLLECTION).map((i) => i.id)).toEqual(['landing']);
+    expect(TABS.map((t) => t.label)).toContain('Pages');
   });
 
   it('searches name, tags and description across every tab', () => {

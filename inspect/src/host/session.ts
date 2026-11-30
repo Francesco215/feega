@@ -49,7 +49,7 @@ import { editKindOf } from './edit-kind';
 import { selectionSync } from './selection-sync';
 import { wiringOf } from './wiring';
 import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
-import { newPage } from './new-page';
+import { newPage, type ProParts } from './new-page';
 import { PRICING_URL, ProRefusal, SEE_PRICING, SIGN_IN, SIGN_IN_FOR_PRO, proItemFor } from './pro-insert';
 import { pluginCalls } from './plugin-calls';
 import { pluginsSession } from './plugins-session';
@@ -413,9 +413,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   async function pageCreated(m: Extract<HostMessage, { kind: ToHost.NewPage }>) {
-    const made = await newPage(reader(root), { route: m.route, item: m.item, catalog: (await platform.library?.()) ?? null });
+    const packageJson = await readFile(join(root, 'package.json'), 'utf8').catch(() => null);
+    const pro: ProParts = (item) => proItemFor(item, packageJson, platform.proFiles);
+    const made = await newPage(reader(root), { route: m.route, item: m.item, catalog: (await platform.library?.()) ?? null, pro });
     if (!made.ok) {
       await edited(made, null);
+      void proPrompted(made.refusal ?? null);
       return;
     }
     const out = await edits.page(made.route, made.changes);
