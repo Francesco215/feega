@@ -20,7 +20,7 @@ import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
 import { changelogFile, fileNoticeStore, npmLatest, subscribeAt, type NoticeHost } from './whats-new';
 import { CLOUD_BASE } from './cloud-api';
-import { Device, Editor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
+import { Device, terminalEditor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
 
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
@@ -186,7 +186,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
     agents: () => machineAgents(),
     usage: {
-      identity: () => ({ ...installOf(install), version, editor: Editor.Npx, os: process.platform, arch: process.arch, device: Device.Cli }),
+      identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), os: process.platform, arch: process.arch, device: Device.Cli }),
       enabled: () => nodeUsageEnabled(env, settingsWith((row) => currentSettings()[row.key])),
       firstEdit
     }
