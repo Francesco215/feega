@@ -1,4 +1,4 @@
-import { inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
+import { ANY_COLLECTION, collectionChoices, inCollection, type CollectionChoice } from '../../../packages/library/src/collections';
 import type { LibraryEntry } from '../messages';
 
 export const LIBRARY_DRAG_TYPE = 'application/x-feega-library';
@@ -51,6 +51,8 @@ const RULES: ((item: LibraryEntry, filter: LibraryFilter) => boolean)[] = [
 ];
 
 export const visible = (items: LibraryEntry[], filter: LibraryFilter) => items.filter((item) => RULES.every((keeps) => keeps(item, filter)));
+
+export const collectionOptions = (items: LibraryEntry[], filter: LibraryFilter) => collectionChoices(items, visible(items, { ...filter, collection: ANY_COLLECTION }));
 
 export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page.replace('<html>', `<html data-theme="${theme}">`);
 

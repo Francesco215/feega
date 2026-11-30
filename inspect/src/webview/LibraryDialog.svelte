@@ -3,11 +3,11 @@
   import Moon from '@lucide/svelte/icons/moon';
   import Sun from '@lucide/svelte/icons/sun';
   import X from '@lucide/svelte/icons/x';
-  import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
+  import { ANY_COLLECTION, type CollectionChoice } from '../../../packages/library/src/collections';
   import type { LibraryEntry } from '../messages';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, framedPage, scaleFor, templateUrl, visible } from './library';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, collectionOptions, framedPage, scaleFor, templateUrl, visible } from './library';
 
   type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onlink: (url: string) => void; onclose: () => void };
 
@@ -34,7 +34,7 @@
   let stageHeight = $state(0);
 
   const shown = $derived(visible(items, { kind, query, collection, tier }));
-  const collections = $derived(collectionChoices(items));
+  const collections = $derived(collectionOptions(items, { kind, query, collection, tier }));
   const scale = $derived(scaleFor(cardWidth));
   const open = $derived(items.find((item) => item.id === openId) ?? null);
   const fit = $derived(stageWidth ? Math.min(1, stageWidth / width) : 1);

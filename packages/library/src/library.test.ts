@@ -151,6 +151,16 @@ describe('library items', () => {
 		expect(collectionChoices([item]).map((c) => c.id)).toEqual([ANY_COLLECTION, Collection.Feega]);
 	});
 
+	it('counts each collection among the items that match the other filters', () => {
+		const item = parseManifest(VALID_MANIFEST);
+		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
+		expect(collectionChoices([item, retro, item], [retro])).toEqual([
+			{ id: ANY_COLLECTION, label: 'All', count: 1 },
+			{ id: Collection.Feega, label: 'Feega', count: 0 },
+			{ id: Collection.RetroDesktop, label: 'Retro desktop', count: 1 }
+		]);
+	});
+
 	it('keeps an item in its collection or in any', () => {
 		const retro = parseManifest({ ...VALID_MANIFEST, collection: Collection.RetroDesktop });
 		expect(inCollection(retro, ANY_COLLECTION)).toBe(true);

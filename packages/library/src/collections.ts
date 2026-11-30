@@ -34,7 +34,11 @@ export interface CollectionOption {
 	count: number;
 }
 
-export const collectionChoices = (items: readonly { collection: Collection }[]): CollectionOption[] => [
-	{ id: ANY_COLLECTION, label: 'All', count: items.length },
-	...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label, count: items.filter((item) => item.collection === id).length }))
+type Collected = { collection: Collection };
+
+const countIn = (items: readonly Collected[], id: Collection) => items.filter((item) => item.collection === id).length;
+
+export const collectionChoices = (items: readonly Collected[], matching: readonly Collected[] = items): CollectionOption[] => [
+	{ id: ANY_COLLECTION, label: 'All', count: matching.length },
+	...collectionsOf(items).map((id) => ({ id, label: COLLECTIONS[id].label, count: countIn(matching, id) }))
 ];

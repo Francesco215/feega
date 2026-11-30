@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ANY_COLLECTION, collectionChoices, inCollection, type CollectionChoice } from '../../../../../packages/library/src/collections';
+  import { ANY_COLLECTION, type CollectionChoice } from '../../../../../packages/library/src/collections';
+  import { ALL, galleryCollections, inGallery } from './gallery-filter';
   import { lower } from '../lower';
   import { CATEGORY_COPY } from './copy';
   import { categoryPath } from './paths';
@@ -9,7 +10,6 @@
 
   let { templates, filters = Filters.Full, framework }: { templates: readonly Template[]; filters?: Filters; framework?: Framework } = $props();
 
-  const ALL = 'all';
   const MIN_TAG_USES = 2;
 
   let category = $state<string>(ALL);
@@ -18,7 +18,7 @@
   let theme = $state<Theme>(Theme.Dark);
 
   const categories = Object.values(Category);
-  const collections = $derived(collectionChoices(templates));
+  const collections = $derived(galleryCollections(templates, { category, tag, collection }));
 
   const tags = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -31,7 +31,7 @@
     return [...counts.entries()].filter(([, n]) => n >= MIN_TAG_USES).map(([name]) => name).sort();
   });
 
-  const shown = (t: Template) => (category === ALL || t.category === category) && (tag === ALL || t.tags.includes(tag)) && inCollection(t, collection);
+  const shown = (t: Template) => inGallery(t, { category, tag, collection });
 
   const visible = $derived(templates.filter(shown).length);
 </script>
