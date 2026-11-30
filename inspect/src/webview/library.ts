@@ -25,17 +25,43 @@ export const TABS: { id: LibraryTab; label: string }[] = [
   { id: LibraryTab.Pages, label: 'Pages' }
 ];
 
+export enum Tier {
+  All = 'all',
+  Free = 'free',
+  Pro = 'pro'
+}
+
+export const TIERS: { id: Tier; label: string }[] = [
+  { id: Tier.All, label: 'All' },
+  { id: Tier.Free, label: 'Free' },
+  { id: Tier.Pro, label: 'Pro' }
+];
+
+export type LibraryFilter = { kind: LibraryTab; query: string; collection: CollectionChoice; tier: Tier };
+
 const haystack = (item: LibraryEntry) => `${item.name} ${item.description} ${item.tags.join(' ')}`.toLowerCase();
 
-export function visible(items: LibraryEntry[], tab: LibraryTab, query: string, collection: CollectionChoice): LibraryEntry[] {
-  const needle = query.trim().toLowerCase();
-  const chosen = items.filter((item) => inCollection(item, collection));
-  if (needle) {
-    return chosen.filter((item) => haystack(item).includes(needle));
-  }
-  return chosen.filter((item) => item.category === tab);
-}
+const needleOf = (filter: LibraryFilter) => filter.query.trim().toLowerCase();
+
+const RULES: ((item: LibraryEntry, filter: LibraryFilter) => boolean)[] = [
+  (item, filter) => needleOf(filter) !== '' || item.category === filter.kind,
+  (item, filter) => haystack(item).includes(needleOf(filter)),
+  (item, filter) => inCollection(item, filter.collection),
+  (item, filter) => filter.tier === Tier.All || item.tier === filter.tier
+];
+
+export const visible = (items: LibraryEntry[], filter: LibraryFilter) => items.filter((item) => RULES.every((keeps) => keeps(item, filter)));
 
 export const framedPage = (item: LibraryEntry, theme: LibraryTheme) => item.page.replace('<html>', `<html data-theme="${theme}">`);
 
 export const scaleFor = (cardWidth: number) => cardWidth / PAGE_WIDTH_PX;
+
+export const VIEWPORTS: { label: string; width: number }[] = [
+  { label: 'Desktop', width: PAGE_WIDTH_PX },
+  { label: 'Tablet', width: 768 },
+  { label: 'Mobile', width: 390 }
+];
+
+const TEMPLATES_URL = 'https://www.feega.app/templates/';
+
+export const templateUrl = (id: string) => `${TEMPLATES_URL}${id}`;

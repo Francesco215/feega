@@ -1,12 +1,6 @@
-<script lang="ts" module>
-  export enum DialogSize {
-    Medium = 'medium',
-    Full = 'full'
-  }
-</script>
-
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { DialogSize } from './dialog';
 
   type Props = { label: string; testid: string; size?: DialogSize; onescape: () => void; onclose: () => void; children: Snippet };
 

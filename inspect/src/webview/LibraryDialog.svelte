@@ -1,0 +1,402 @@
+<script lang="ts">
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import X from '@lucide/svelte/icons/x';
+  import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
+  import type { LibraryEntry } from '../messages';
+  import Dialog from './Dialog.svelte';
+  import { DialogSize } from './dialog';
+  import { LIBRARY_DRAG_TYPE, LibraryTab, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TABS, TIERS, Tier, VIEWPORTS, framedPage, scaleFor, templateUrl, visible } from './library';
+
+  type Props = { items: LibraryEntry[]; canInsert: boolean; oninsert: (id: string) => void; onlink: (url: string) => void; onclose: () => void };
+
+  let { items, canInsert, oninsert, onlink, onclose }: Props = $props();
+
+  const PRO_TIER = 'pro';
+  const PAGE_CATEGORY = 'page';
+  const PAGE_HINT = 'Use it from New page';
+  const MIN_WIDTH_PX = 320;
+
+  let kind = $state(LibraryTab.Sections);
+  let query = $state('');
+  let collection = $state<CollectionChoice>(ANY_COLLECTION);
+  let tier = $state(Tier.All);
+  let theme = $state(LibraryTheme.Light);
+  let cardWidth = $state(0);
+  let openId = $state<string | null>(null);
+  let width = $state(PAGE_WIDTH_PX);
+  let stageWidth = $state(0);
+  let stageHeight = $state(0);
+
+  const shown = $derived(visible(items, { kind, query, collection, tier }));
+  const collections = $derived(collectionChoices(items));
+  const scale = $derived(scaleFor(cardWidth));
+  const open = $derived(items.find((item) => item.id === openId) ?? null);
+  const fit = $derived(stageWidth ? Math.min(1, stageWidth / width) : 1);
+
+  function drag(e: DragEvent, item: LibraryEntry) {
+    e.dataTransfer?.setData(LIBRARY_DRAG_TYPE, item.id);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'copy';
+    }
+  }
+
+  function back() {
+    if (open) {
+      openId = null;
+      return;
+    }
+    onclose();
+  }
+
+  function show(id: string) {
+    openId = id;
+    width = PAGE_WIDTH_PX;
+  }
+</script>
+
+{#snippet insertButton(item: LibraryEntry)}
+  {#if item.category === PAGE_CATEGORY}
+    <span class="hint">{PAGE_HINT}</span>
+  {:else}
+    <button type="button" class="insert" data-testid="library-insert" disabled={!canInsert} title={canInsert ? 'Insert after the selection' : 'Select an element first'} onclick={() => oninsert(item.id)}>Insert</button>
+  {/if}
+{/snippet}
+
+{#snippet themes()}
+  <div class="segmented" role="group" aria-label="Preview theme">
+    {#each Object.values(LibraryTheme) as value (value)}
+      <button type="button" class:on={theme === value} aria-pressed={theme === value} data-theme-choice={value} onclick={() => (theme = value)}>{value}</button>
+    {/each}
+  </div>
+{/snippet}
+
+<Dialog label="Library" testid="library" size={DialogSize.Full} onescape={back} {onclose}>
+  <header>
+    {#if open}
+      <button type="button" class="icon" aria-label="Back to the Library" data-testid="library-back" onclick={() => (openId = null)}><ArrowLeft size={15} /></button>
+      <h2>{open.name}</h2>
+      {#if open.tier === PRO_TIER}<span class="badge pro">Pro</span>{:else}<span class="badge">Free</span>{/if}
+    {:else}
+      <h2>Library</h2>
+      <input type="search" placeholder="Search sections, components, pages" aria-label="Search the library" data-testid="library-search" spellcheck="false" bind:value={query} />
+    {/if}
+    <button type="button" class="icon close" aria-label="Close Library" data-testid="library-close" onclick={onclose}><X size={15} /></button>
+  </header>
+
+  {#if open}
+    <div class="detail" data-testid="library-detail" data-id={open.id}>
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Viewport">
+          {#each VIEWPORTS as v (v.label)}
+            <button type="button" class:on={width === v.width} aria-pressed={width === v.width} data-testid={`library-viewport-${v.label.toLowerCase()}`} onclick={() => (width = v.width)}>{v.label}</button>
+          {/each}
+        </div>
+        <label class="width">Width <input type="number" min={MIN_WIDTH_PX} max={PAGE_WIDTH_PX * 2} step="10" data-testid="library-width" bind:value={width} /> px</label>
+        {@render themes()}
+        <button type="button" class="action" data-testid="library-full" onclick={() => onlink(templateUrl(open.id))}>Open full screen</button>
+        <span class="end">{@render insertButton(open)}</span>
+      </div>
+      {#if open.description}<p class="description">{open.description}</p>{/if}
+      <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
+        <iframe title={open.name} sandbox="allow-scripts" srcdoc={framedPage(open, theme)} data-testid="library-live" style={`left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
+      </div>
+    </div>
+  {:else}
+    <div class="filters">
+      <div class="filter">
+        <span class="label">Kind</span>
+        <div class="segmented" role="tablist" aria-label="Kind">
+          {#each TABS as t (t.id)}
+            <button type="button" role="tab" class:on={!query.trim() && kind === t.id} aria-selected={!query.trim() && kind === t.id} data-testid={`library-tab-${t.id}`} onclick={() => ((kind = t.id), (query = ''))}>{t.label}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="filter">
+        <span class="label">Collection</span>
+        <div class="segmented" role="group" aria-label="Collection">
+          {#each collections as c (c.id)}
+            <button type="button" class:on={collection === c.id} aria-pressed={collection === c.id} data-testid={`library-collection-${c.id}`} onclick={() => (collection = c.id)}>{c.label}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="filter">
+        <span class="label">Plan</span>
+        <div class="segmented" role="group" aria-label="Plan">
+          {#each TIERS as t (t.id)}
+            <button type="button" class:on={tier === t.id} aria-pressed={tier === t.id} data-testid={`library-tier-${t.id}`} onclick={() => (tier = t.id)}>{t.label}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="filter">
+        <span class="label">Preview</span>
+        {@render themes()}
+      </div>
+      <span class="count">{shown.length} {shown.length === 1 ? 'item' : 'items'}</span>
+    </div>
+
+    <ul class="grid">
+      {#each shown as item (item.id)}
+        <li class="card" data-testid="library-item" data-id={item.id} data-locked={item.tier === PRO_TIER} draggable={item.category !== PAGE_CATEGORY} ondragstart={(e) => drag(e, item)}>
+          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`height:${PAGE_HEIGHT_PX * scale}px`} onclick={() => show(item.id)}>
+            <iframe title={item.name} sandbox="" loading="lazy" tabindex="-1" srcdoc={framedPage(item, theme)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scale})`}></iframe>
+          </button>
+          <div class="meta">
+            <span class="name" title={item.description}>{item.name}</span>
+            {#if item.tier === PRO_TIER}<span class="badge pro" data-testid="library-locked">Pro</span>{:else}<span class="badge">Free</span>{/if}
+            <span class="end">{@render insertButton(item)}</span>
+          </div>
+        </li>
+      {:else}
+        <li class="empty">Nothing matches these filters.</li>
+      {/each}
+    </ul>
+  {/if}
+</Dialog>
+
+<style>
+  header,
+  .controls,
+  .filters,
+  .filter,
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ui-space-2, 8px);
+  }
+
+  header {
+    flex-wrap: nowrap;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--ui-text-lg, 15px);
+    font-weight: 600;
+    text-transform: capitalize;
+  }
+
+  header input[type='search'] {
+    flex: 1;
+    min-width: 0;
+    max-width: 480px;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .icon:hover {
+    background: var(--ui-input);
+  }
+
+  .close,
+  .end {
+    margin-left: auto;
+  }
+
+  .filters {
+    gap: var(--ui-space-3, 12px) 20px;
+  }
+
+  .label,
+  .count,
+  .hint,
+  .description,
+  .width {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .description {
+    margin: 0;
+  }
+
+  .count {
+    margin-left: auto;
+  }
+
+  .segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+  }
+
+  .segmented button {
+    padding: 4px 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    text-transform: capitalize;
+    cursor: pointer;
+  }
+
+  .segmented button.on {
+    background: var(--ui-panel);
+    color: var(--ui-text);
+  }
+
+  .width {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .width input {
+    width: 64px;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .grid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 20px 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    align-content: start;
+  }
+
+  .card {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+    cursor: pointer;
+  }
+
+  .thumb:hover,
+  .thumb:focus-visible {
+    box-shadow: 0 0 0 2px var(--ui-accent);
+  }
+
+  .card iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-transform: capitalize;
+  }
+
+  .badge {
+    flex: none;
+    padding: 0 6px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .badge.pro {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+
+  .insert,
+  .action {
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .insert {
+    background: var(--ui-text);
+    color: var(--ui-panel);
+  }
+
+  .action {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .insert:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .detail {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--ui-space-3, 12px);
+    min-height: 0;
+  }
+
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+  }
+
+  .stage iframe {
+    position: absolute;
+    top: 0;
+    border: 0;
+    background: #fff;
+    transform-origin: 0 0;
+  }
+
+  .empty {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+  }
+</style>
