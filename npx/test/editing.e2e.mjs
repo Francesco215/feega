@@ -428,8 +428,7 @@ try {
   await check('Add inserts a heading after the selected element with the project styling, selects it, and one undo removes it', async () => {
     await frame.locator('h1').first().click();
     await page.waitForTimeout(800);
-    await page.keyboard.press('/');
-    await page.getByTestId('add-menu').getByRole('menuitem', { name: 'Heading' }).click();
+    await page.getByTestId('add-kind-heading').click();
     await page.waitForTimeout(SETTLE_MS);
     assert.equal(await frame.locator('main > h2').count(), 1, 'the heading is on the page');
     assert.ok(/text-2xl|font-size|fontSize/.test(diffText()), 'the heading carries minimal styling');
