@@ -158,7 +158,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
     grid-auto-rows: 1fr;
     gap: var(--ui-space-3, 12px);
   }
