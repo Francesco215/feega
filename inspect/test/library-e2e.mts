@@ -49,11 +49,17 @@ const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${KIND}-${na
 await shot('01-dialog-sections');
 check('Library lists sections', (await page.locator('[data-testid=library-item]').count()) > 5);
 
-const FILTERS = ['library-tab-component', 'library-tab-app', 'library-tab-page', 'library-collection-retro-desktop', 'library-collection-glitch', 'library-tier-pro', 'library-tier-free', 'library-collection-all', 'library-tier-all', 'library-tab-section'];
-for (const [i, id] of FILTERS.entries()) {
-  await page.locator(`[data-testid=${id}]`).click();
+const COLLECTION = 'library-collection';
+const FILTERS = ['library-tab-component', 'library-tab-app', 'library-tab-page', `${COLLECTION}:retro-desktop`, `${COLLECTION}:glitch`, 'library-tier-pro', 'library-tier-free', `${COLLECTION}:all`, 'library-tier-all', 'library-tab-section'];
+for (const [i, filter] of FILTERS.entries()) {
+  const [id, option] = filter.split(':');
+  if (option) {
+    await page.locator(`[data-testid=${id}]`).selectOption(option);
+  } else {
+    await page.locator(`[data-testid=${id}]`).click();
+  }
   await page.waitForTimeout(900);
-  await shot(`${String(i + 2).padStart(2, '0')}-${id.replace('library-', '')}`);
+  await shot(`${String(i + 2).padStart(2, '0')}-${filter.replace('library-', '').replace(':', '-')}`);
 }
 await page.locator('[data-theme-choice=dark]').click();
 await page.waitForTimeout(900);

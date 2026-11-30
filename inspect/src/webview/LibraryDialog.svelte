@@ -1,5 +1,7 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Moon from '@lucide/svelte/icons/moon';
+  import Sun from '@lucide/svelte/icons/sun';
   import X from '@lucide/svelte/icons/x';
   import { ANY_COLLECTION, collectionChoices, type CollectionChoice } from '../../../packages/library/src/collections';
   import type { LibraryEntry } from '../messages';
@@ -15,6 +17,10 @@
   const PAGE_CATEGORY = 'page';
   const PAGE_HINT = 'Use it from New page';
   const MIN_WIDTH_PX = 320;
+  const THEMES = [
+    { value: LibraryTheme.Light, label: 'Light preview', icon: Sun },
+    { value: LibraryTheme.Dark, label: 'Dark preview', icon: Moon }
+  ];
 
   let kind = $state(LibraryTab.Sections);
   let query = $state('');
@@ -64,8 +70,9 @@
 
 {#snippet themes()}
   <div class="segmented" role="group" aria-label="Preview theme">
-    {#each Object.values(LibraryTheme) as value (value)}
-      <button type="button" class:on={theme === value} aria-pressed={theme === value} data-theme-choice={value} onclick={() => (theme = value)}>{value}</button>
+    {#each THEMES as t (t.value)}
+      {@const Icon = t.icon}
+      <button type="button" class="icon" class:on={theme === t.value} aria-pressed={theme === t.value} aria-label={t.label} title={t.label} data-theme-choice={t.value} onclick={() => (theme = t.value)}><Icon size={14} /></button>
     {/each}
   </div>
 {/snippet}
@@ -113,11 +120,11 @@
       </div>
       <div class="filter">
         <span class="label">Collection</span>
-        <div class="segmented" role="group" aria-label="Collection">
+        <select class="choice" bind:value={collection} aria-label="Collection" data-testid="library-collection">
           {#each collections as c (c.id)}
-            <button type="button" class:on={collection === c.id} aria-pressed={collection === c.id} data-testid={`library-collection-${c.id}`} onclick={() => (collection = c.id)}>{c.label}</button>
+            <option value={c.id}>{c.label} ({c.count})</option>
           {/each}
-        </div>
+        </select>
       </div>
       <div class="filter">
         <span class="label">Plan</span>
@@ -127,10 +134,7 @@
           {/each}
         </div>
       </div>
-      <div class="filter">
-        <span class="label">Preview</span>
-        {@render themes()}
-      </div>
+      {@render themes()}
       <span class="count">{shown.length} {shown.length === 1 ? 'item' : 'items'}</span>
     </div>
 
@@ -251,6 +255,23 @@
     font-size: var(--ui-text-xs);
     text-transform: capitalize;
     cursor: pointer;
+  }
+
+  .segmented button.icon {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
+  }
+
+  .choice {
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
   }
 
   .segmented button.on {
