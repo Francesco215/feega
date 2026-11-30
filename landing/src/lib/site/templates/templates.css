@@ -68,11 +68,25 @@
   color: #000;
 }
 
-.tpl .chips.tags button {
-  min-height: 32px;
-  padding: 0 var(--sx-s3);
-  font-family: var(--sx-mono);
-  font-size: var(--sx-fs-mono);
+.tpl .chips.cats {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tpl .chips.cats button {
+  flex: none;
+}
+
+.tpl .tpl-bar .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sx-s2);
+}
+
+.tpl .tpl-bar .row .theme {
+  margin-left: auto;
 }
 
 .tpl .tpl-bar {
