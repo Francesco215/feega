@@ -61,19 +61,11 @@ export function focusKeyOf(key: string, state: { open: boolean; available: boole
 
 export enum Scheme {
   Light = 'light',
-  Dark = 'dark'
+  Dark = 'dark',
+  Device = 'device'
 }
 
 const DARK_THEME = /dark/i;
-
-export const themeOfScheme = (themes: Theme[], scheme: Scheme): string | null => (scheme === Scheme.Light ? DEFAULT_THEME : (themes.find((theme) => DARK_THEME.test(theme.name))?.name ?? null));
-
-export const schemeOf = (themes: Theme[], active: string): Scheme => (DARK_THEME.test(active) && themes.some((theme) => theme.name === active) ? Scheme.Dark : Scheme.Light);
-
-const SCHEME_MEDIA: Record<Scheme, Apply> = {
-  [Scheme.Light]: { kind: ThemeKind.Media, target: 'html', value: Scheme.Light },
-  [Scheme.Dark]: { kind: ThemeKind.Media, target: 'html', value: Scheme.Dark }
-};
 
 const isDarkTheme = (theme: Theme) => DARK_THEME.test(theme.name);
 
@@ -81,20 +73,41 @@ const waysOf = (theme: Theme): Apply[] => [theme.apply, ...(theme.also ?? [])];
 
 export const allWaysOf = (themes: Theme[]): Apply[] => themes.flatMap(waysOf);
 
-export const schemeAppliesOf = (themes: Theme[], scheme: Scheme): Apply[] => {
-  if (scheme === Scheme.Light) {
-    return [SCHEME_MEDIA[Scheme.Light]];
+const emulated = (scheme: Scheme): Apply => ({ kind: ThemeKind.Media, target: 'html', value: scheme });
+
+const darkThemeOf = (themes: Theme[]): string | null => themes.find(isDarkTheme)?.name ?? null;
+
+const darkWaysOf = (themes: Theme[]): Apply[] => themes.filter(isDarkTheme).flatMap(waysOf).filter((apply) => apply.kind !== ThemeKind.Media);
+
+type SchemeBehaviour = { theme: (themes: Theme[]) => string | null; applies: (themes: Theme[]) => Apply[]; canvas: Scheme | null };
+
+const SCHEMES: Record<Scheme, SchemeBehaviour> = {
+  [Scheme.Light]: { theme: () => DEFAULT_THEME, applies: () => [emulated(Scheme.Light)], canvas: Scheme.Light },
+  [Scheme.Dark]: { theme: darkThemeOf, applies: (themes) => [emulated(Scheme.Dark), ...darkWaysOf(themes)], canvas: Scheme.Dark },
+  [Scheme.Device]: { theme: () => DEFAULT_THEME, applies: () => [], canvas: null }
+};
+
+export const themeOfScheme = (themes: Theme[], scheme: Scheme): string | null => SCHEMES[scheme].theme(themes);
+
+export const schemeAppliesOf = (themes: Theme[], scheme: Scheme): Apply[] => SCHEMES[scheme].applies(themes);
+
+export const canvasSchemeOf = (scheme: Scheme | null): Scheme | null => (scheme ? SCHEMES[scheme].canvas : null);
+
+export const schemeOf = (themes: Theme[], active: string): Scheme => (DARK_THEME.test(active) && themes.some((theme) => theme.name === active) ? Scheme.Dark : Scheme.Device);
+
+export const extraThemesOf = (themes: Theme[]): Theme[] => themes.filter((theme) => theme.name !== DEFAULT_THEME && !isDarkTheme(theme));
+
+export const shownSchemeOf = (themes: Theme[], chosen: Scheme | null, active: string): Scheme | null => {
+  if (chosen) {
+    return chosen;
   }
-  const classes = themes.filter(isDarkTheme).flatMap(waysOf).filter((apply) => apply.kind !== ThemeKind.Media);
-  return [SCHEME_MEDIA[Scheme.Dark], ...classes];
+  return extraThemesOf(themes).some((theme) => theme.name === active) ? null : schemeOf(themes, active);
 };
 
 export const appliesOf = (themes: Theme[], name: string): Apply[] => {
   const found = themes.find((theme) => theme.name === name);
   return found && found.apply.kind !== ThemeKind.Default ? waysOf(found) : [];
 };
-
-export const extraThemesOf = (themes: Theme[]): Theme[] => themes.filter((theme) => theme.name !== DEFAULT_THEME && !isDarkTheme(theme));
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;

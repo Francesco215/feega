@@ -57,7 +57,7 @@
   import { readAskOf, withUsage, type Mounted } from './usage-values';
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { hasSourceInfo } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
@@ -426,8 +426,7 @@
       askUsageProps();
     },
     zoomed: (zoom) => (zoomNow = zoom),
-    focused: (count, mode, reason, detail, dark) => {
-      pageDark = dark ?? false;
+    focused: (count, mode, reason, detail) => {
       snapshotNotice = mode === FocusMode.Snapshot ? snapshotNoticeOf(reason, detail) : null;
       if (mode === FocusMode.Snapshot) {
         mount = null;
@@ -734,16 +733,15 @@
   function showTheme() {
     const plain = $state.snapshot(themes);
     bridge.theme(allWaysOf(plain), userScheme === null ? appliesOf(plain, themeName) : schemeAppliesOf(plain, userScheme));
-    bridge.canvas(userScheme, transparentCanvas);
+    bridge.canvas(canvasSchemeOf(userScheme), transparentCanvas);
   }
 
   let userScheme = $state<Scheme | null>(null);
-  let pageDark = $state(false);
   let transparentCanvas = $state(false);
   let zoomNow = $state(REAL_SIZE);
   const darkThemeName = $derived(themeOfScheme(themes, Scheme.Dark));
   const extraChosen = $derived(extraThemesOf(themes).some((theme) => theme.name === themeName));
-  const shownScheme = $derived(userScheme ?? (extraChosen ? null : darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
+  const shownScheme = $derived(shownSchemeOf(themes, userScheme, themeName));
 
   function switchScheme(next: Scheme) {
     userScheme = next;
@@ -1486,7 +1484,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    pageDark = false;
     transparentCanvas = false;
     bridge.useFocus(true);
     bridge.focus(next.source, true, next.index, next.alone);
@@ -1505,7 +1502,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    pageDark = false;
     transparentCanvas = false;
     viewing = View.Page;
     bridge.useFocus(false);

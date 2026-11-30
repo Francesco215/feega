@@ -29,13 +29,15 @@ When two sources name the same theme the framework wins over the stylesheet.
 
 ## Switch the preview
 
-Click **Light theme** (sun) or **Dark theme** (moon) in the toolbar. The preview shows it at once,
+Click **Light theme** (sun), **Dark theme** (moon) or **Match device** (monitor) in the toolbar. The preview shows it at once,
 on the page and on a component opened from the Components tab, and keeps it across reloads and
 hot updates. Other themes are in the menu beside the buttons.
 
 - Dark applies every way the project themes itself: its dark class or attribute is set on the
   `<html>` element, and `prefers-color-scheme` is emulated at the same time.
 - Light removes them and emulates `prefers-color-scheme: light`.
+- Match device forces nothing: the page follows your operating system. It is the default until
+  you pick a scheme.
 - `prefers-color-scheme` is emulated in the page's CSS and in `matchMedia`, without touching your
   operating system.
 
