@@ -120,7 +120,9 @@
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
   import { ADD_DRAG_TYPE, insertSpot, type InsertSpot } from './insert-drop';
-  import { ADD_ITEMS, ADD_LOOP_ITEM, Command, LIBRARY_ID, LIBRARY_ITEM, menuFor, pickedOf } from './structure-menu';
+  import { ADD_LOOP_ITEM, Command, menuFor, pickedOf } from './structure-menu';
+  import { moreMenu } from './add-menu';
+  import { libraryTarget } from './library-target';
   import { modeOfKey } from './modes';
   import { browseHistory } from './history';
   import { DEFAULT_ANCHOR, anchorBox, isAnchor, nearestAnchor, nextAnchor, type Anchor } from './anchors';
@@ -133,7 +135,7 @@
   import PluginOverlay from './PluginOverlay.svelte';
   import { createPlugins } from './plugins.svelte';
   import { selectionOf, sourceOfText } from './plugin-editor';
-  import { addMenuItems, contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
+  import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
   import PluginPopover from './PluginPopover.svelte';
 
   const SETTLE_MS = 1200;
@@ -1225,6 +1227,16 @@
     toHost({ kind: ToHost.LibraryInsert, id, at: sourceText(target), place });
   }
 
+  const libraryAt = $derived(libraryTarget(picked?.source ?? null, layers));
+
+  function insertPicked(id: string) {
+    if (!libraryAt) {
+      return;
+    }
+    insertLibrary(id, libraryAt.target, libraryAt.place);
+    libraryOpen = false;
+  }
+
   let pluginPopover = $state<{ plugin: string; popover: string; title: string; x: number; y: number } | null>(null);
 
   function openPopover(id: string) {
@@ -1237,10 +1249,6 @@
   function pickAdd(id: string) {
     openPopover(id);
     if (runPluginItem(id, picked?.source ?? null)) {
-      return;
-    }
-    if (id === LIBRARY_ID) {
-      openLibrary();
       return;
     }
     if (id === StructureOp.AddItem) {
@@ -1809,7 +1817,7 @@
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
     </Tabs.List>
     <Tabs.Content value={LeftTab.Layers}>
-    <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} />
+    <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
     <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
       <LayersTree nodes={layers} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
     </div>
@@ -1908,7 +1916,7 @@
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
         </div>
       {/if}
-      {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!picked} oninsert={(id) => picked && (insertLibrary(id, picked.source, AddPlace.After), (libraryOpen = false))} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (libraryOpen = false)} />{/if}
+      {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (pluginsOpen = false)} />{/if}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
       {#if pluginPopover}
@@ -1916,7 +1924,7 @@
         {@const tree = plugins.ui(open.plugin, open.popover)}
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
-      {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={addMenuItems(picked && picked.instances > 1 ? [...ADD_ITEMS, ADD_LOOP_ITEM, LIBRARY_ITEM] : [...ADD_ITEMS, LIBRARY_ITEM], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
+      {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={moreMenu(picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
       {#if skillHint}
         <div class="notice skillhint" data-testid="skill-hint">
           <span>Let your agent drive Feega: <code>{skillHint}</code></span>

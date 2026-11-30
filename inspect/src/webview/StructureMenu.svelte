@@ -102,10 +102,14 @@
 
 <div class="menu" role="menu" tabindex="-1" data-testid={`${label}-menu`} bind:this={root} bind:offsetWidth={width} bind:offsetHeight={height} style={`left:${spot.x}px;top:${spot.y}px`} onpointerdown={(e) => e.stopPropagation()}>
   {#each items as item (item.id)}
-    <button type="button" role="menuitem" data-op={item.id} aria-disabled={item.disabled ? true : undefined} title={item.disabled} class:disabled={Boolean(item.disabled)} aria-haspopup={item.items ? 'menu' : undefined} aria-expanded={item.items ? sub?.item.id === item.id : undefined} draggable={draggable && !item.still} onclick={(e) => pick(item, e.currentTarget)} onpointerenter={(e) => hover(item, e.currentTarget)} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
+    {#if item.heading}
+      <div class="heading" role="presentation">{item.label}</div>
+    {:else}
+    <button type="button" role="menuitem" data-op={item.id} aria-disabled={item.disabled ? true : undefined} title={item.disabled} class:disabled={Boolean(item.disabled)} aria-haspopup={item.items ? 'menu' : undefined} aria-expanded={item.items ? sub?.item.id === item.id : undefined} draggable={draggable} onclick={(e) => pick(item, e.currentTarget)} onpointerenter={(e) => hover(item, e.currentTarget)} ondragstart={(e) => drag(e, item)} ondragend={onclose}>
       <span>{item.label}</span>
       {#if item.items}<ChevronRight size={12} />{:else if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
     </button>
+    {/if}
   {/each}
 </div>
 
@@ -121,6 +125,19 @@
 {/if}
 
 <style>
+  .heading {
+    padding: 6px 8px 2px;
+    color: var(--ui-text-3, var(--ui-text-2));
+    font-size: var(--ui-text-xs, 11px);
+    font-weight: 500;
+  }
+
+  .heading:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--ui-divider);
+    padding-top: 8px;
+  }
+
   .menu {
     position: fixed;
     z-index: 50;
