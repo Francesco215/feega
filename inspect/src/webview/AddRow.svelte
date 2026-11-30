@@ -29,23 +29,30 @@
   const QUICK = ADD_ITEMS.filter((item) => ICONS[item.id]);
 </script>
 
-<div class="row" role="toolbar" aria-label="Add element" data-testid="add-row">
+<div class="add-bar" data-testid="add-bar">
+  <div class="row" role="toolbar" aria-label="Add element" data-testid="add-row">
+    {#each QUICK as item (item.id)}
+      {@const Icon = ICONS[item.id]}
+      <button type="button" class="add" title={`Add ${item.label}`} aria-label={`Add ${item.label}`} data-testid={`add-kind-${item.id}`} {disabled} draggable={!disabled} ondragstart={(e) => e.dataTransfer?.setData(ADD_DRAG_TYPE, item.id)} onclick={() => onadd(item.id as AddKind)}><Icon size={15} /></button>
+    {/each}
+    <button type="button" class="add" title="More elements" aria-label="More elements" data-testid="add-button" {disabled} onclick={onmore}><Ellipsis size={15} /></button>
+  </div>
   <button type="button" class="library" title="Library" aria-label="Open library" data-testid="library-button" onclick={onlibrary}><LayoutGrid size={14} /><span>Library</span></button>
-  <span class="divider" aria-hidden="true"></span>
-  {#each QUICK as item (item.id)}
-    {@const Icon = ICONS[item.id]}
-    <button type="button" class="add" title={`Add ${item.label}`} aria-label={`Add ${item.label}`} data-testid={`add-kind-${item.id}`} {disabled} draggable={!disabled} ondragstart={(e) => e.dataTransfer?.setData(ADD_DRAG_TYPE, item.id)} onclick={() => onadd(item.id as AddKind)}><Icon size={15} /></button>
-  {/each}
-  <button type="button" class="add" title="More elements" aria-label="More elements" data-testid="add-button" {disabled} onclick={onmore}><Ellipsis size={15} /></button>
 </div>
 
 <style>
-  .row {
+  .add-bar {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
     gap: 4px;
     box-sizing: border-box;
-    width: calc(100% - 16px);
-    margin: 8px;
     padding: 4px;
     border: 1px solid var(--ui-divider);
     border-radius: var(--ui-radius-lg);
@@ -53,8 +60,6 @@
   }
 
   .add {
-    flex: 1 1 0;
-    min-width: 0;
     display: grid;
     place-items: center;
     height: 28px;
@@ -63,35 +68,6 @@
     background: transparent;
     color: var(--ui-text-2);
     cursor: pointer;
-  }
-
-  .library {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 28px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
-    color: var(--ui-text);
-    font: inherit;
-    font-size: var(--ui-text-sm);
-    cursor: pointer;
-  }
-
-  .library:hover,
-  .library:focus-visible {
-    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
-  }
-
-  .divider {
-    flex: none;
-    width: 1px;
-    height: 16px;
-    align-self: center;
-    background: var(--ui-divider);
   }
 
   .add:disabled {
@@ -103,5 +79,27 @@
   .add:focus-visible {
     background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
     color: var(--ui-text);
+  }
+
+  .library {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
+  }
+
+  .library:hover,
+  .library:focus-visible {
+    background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-input));
   }
 </style>
