@@ -138,10 +138,8 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     const spot = `${path}:${line + 1}:${col + 1}`;
     const url = `vscode://file${pathToFileURL(path).pathname}:${line + 1}:${col + 1}`;
     const steps: Step[] = [...VSCODE_CLIS.map((cli): Step => [cli, ['-g', spot]]), ...userEditor(path), opener(url), opener(path)];
-    if (await firstLaunched(steps)) {
-      return;
-    }
     print(spot);
+    await firstLaunched(steps);
   }
 
   async function showDiff(path: string, before: string) {
