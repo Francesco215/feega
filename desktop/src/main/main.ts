@@ -9,6 +9,8 @@ import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
 import { onboardingUrlAllowed } from './onboarding-links';
+import { finishOnboarding } from './onboarding-done';
+import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
 import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
@@ -248,8 +250,8 @@ app.whenReady().then(() => {
     project = null;
     publish();
   });
-  ipcMain.handle(Channel.FinishOnboarding, () => {
-    settings.finishOnboarding();
+  ipcMain.handle(Channel.FinishOnboarding, async () => {
+    await finishOnboarding(settings, fileOnboardingStore());
     publish();
   });
   ipcMain.handle(Channel.ReplayOnboarding, () => {

@@ -21,13 +21,6 @@ export const SLIDES: Slide[] = [
     body: 'Click any element of your running app and edit it visually. Every change is written to your code as a diff.'
   },
   {
-    step: OnboardingStep.Agent,
-    icon: PixelIcon.Editing,
-    title: 'you design, your agent codes',
-    body: 'Same files, your styling: CSS or Tailwind. Undo anything. No AI, no tokens.',
-    more: 'Design mode picks and edits. Navigate mode lets you use your app.'
-  },
-  {
     step: OnboardingStep.LocalAgents,
     icon: PixelIcon.Cursor,
     title: 'works side by side with your agents',
