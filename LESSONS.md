@@ -1438,3 +1438,8 @@ non solo con la build.
 
 - **Signal:** `ENOENT ... rename 'x.json.tmp' -> 'x.json'` in e2e, only sometimes.
 - **Move:** a write-then-rename shared by several processes needs a temp name unique per write (pid + random), not `${path}.tmp`; an in-process queue does not serialize other processes.
+
+## Two Layers rows with the same source
+
+- **Signal:** a Layers subtree renders empty (chevron open, no children) once a parent holds two rows with the same source that are not folded into a count.
+- **Move:** the `#each` in `LayersTree.svelte` keys by source and instance; a key by source alone throws `each_key_duplicate` and Svelte drops the block.

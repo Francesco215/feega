@@ -415,9 +415,47 @@ function nodeOf(element, depth, budget) {
   };
 }
 
+const isComponentRoot = (element) => {
+  const parent = taggedParent(element);
+  return Boolean(parent) && fileOf(parent) !== fileOf(element);
+};
+
+const sourceOf = (element) => parseSource(element.getAttribute(SOURCE_ATTR));
+const precedes = (a, b) => a.line < b.line || (a.line === b.line && a.col < b.col);
+
+const sameInstance = (last, next) =>
+  isComponentRoot(last) && isComponentRoot(next) && fileOf(last) === fileOf(next) && precedes(sourceOf(last), sourceOf(next));
+
+function instanceRuns(elements) {
+  const runs = [];
+  for (const element of elements) {
+    const run = runs.at(-1);
+    if (run && sameInstance(run.at(-1), element)) {
+      run.push(element);
+      continue;
+    }
+    runs.push([element]);
+  }
+  return runs;
+}
+
+function instanceNode(roots, depth, budget) {
+  const [first] = roots;
+  const children = roots.map((root) => ({ ...nodeOf(root, depth + 1, budget), name: layerName(root), component: false }));
+  return { ...children[0], name: componentName(fileOf(first)), component: true, children };
+}
+
 function foldedOf(elements, depth, budget) {
   const nodes = [];
-  for (const element of elements) {
+  for (const run of instanceRuns(elements)) {
+    if (run.length > 1) {
+      if (budget.left <= 0) {
+        break;
+      }
+      nodes.push({ attr: null, node: instanceNode(run, depth, budget) });
+      continue;
+    }
+    const [element] = run;
     const last = nodes.at(-1);
     if (last && last.attr === element.getAttribute(SOURCE_ATTR)) {
       last.node.count++;
