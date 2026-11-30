@@ -32,4 +32,8 @@ describe('cliEnv', () => {
   it('points the editor at the settings file the desktop Settings page edits', () => {
     expect(cliEnv(base, options, '/data').FEEGA_SETTINGS_FILE).toBe(join('/data', 'editor-settings.json'));
   });
+
+  it('reports usage as the desktop app, not npx', () => {
+    expect(cliEnv(base, options, '/data').FEEGA_SURFACE).toBe('desktop');
+  });
 });

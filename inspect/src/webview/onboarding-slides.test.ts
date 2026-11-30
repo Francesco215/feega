@@ -23,3 +23,12 @@ describe('MCP_COMMAND', () => {
     expect(MCP_COMMAND).toBe('claude mcp add feega -- npx -y feega mcp');
   });
 });
+
+describe('SLIDES', () => {
+  it('non mostra più la slide "you design, your agent codes"', async () => {
+    const { SLIDES } = await import('./onboarding-slides');
+    const { OnboardingStep } = await import('../messages');
+
+    expect(SLIDES.map((slide) => slide.step)).not.toContain(OnboardingStep.Agent);
+  });
+});

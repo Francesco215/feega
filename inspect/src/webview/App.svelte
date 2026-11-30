@@ -57,7 +57,7 @@
   import { readAskOf, withUsage, type Mounted } from './usage-values';
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { hasSourceInfo } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
@@ -98,7 +98,7 @@
   import PreviewBar from './PreviewBar.svelte';
   import { applyMessage, heldOf, muteMessage, type Held } from './preview-gate';
   import { detachState } from './detach';
-  import LibraryPanel from './LibraryPanel.svelte';
+  import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
   import PageAddress from './PageAddress.svelte';
   import { pageBarOf } from './params-bar';
@@ -120,7 +120,9 @@
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
   import { ADD_DRAG_TYPE, insertSpot, type InsertSpot } from './insert-drop';
-  import { ADD_ITEMS, ADD_LOOP_ITEM, Command, LIBRARY_ID, LIBRARY_ITEM, menuFor, pickedOf } from './structure-menu';
+  import { ADD_LOOP_ITEM, Command, menuFor, pickedOf } from './structure-menu';
+  import { moreMenu } from './add-menu';
+  import { libraryTarget } from './library-target';
   import { modeOfKey } from './modes';
   import { browseHistory } from './history';
   import { DEFAULT_ANCHOR, anchorBox, isAnchor, nearestAnchor, nextAnchor, type Anchor } from './anchors';
@@ -133,7 +135,7 @@
   import PluginOverlay from './PluginOverlay.svelte';
   import { createPlugins } from './plugins.svelte';
   import { selectionOf, sourceOfText } from './plugin-editor';
-  import { addMenuItems, contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
+  import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
   import PluginPopover from './PluginPopover.svelte';
 
   const SETTLE_MS = 1200;
@@ -424,8 +426,7 @@
       askUsageProps();
     },
     zoomed: (zoom) => (zoomNow = zoom),
-    focused: (count, mode, reason, detail, dark) => {
-      pageDark = dark ?? false;
+    focused: (count, mode, reason, detail) => {
       snapshotNotice = mode === FocusMode.Snapshot ? snapshotNoticeOf(reason, detail) : null;
       if (mode === FocusMode.Snapshot) {
         mount = null;
@@ -732,16 +733,15 @@
   function showTheme() {
     const plain = $state.snapshot(themes);
     bridge.theme(allWaysOf(plain), userScheme === null ? appliesOf(plain, themeName) : schemeAppliesOf(plain, userScheme));
-    bridge.canvas(userScheme, transparentCanvas);
+    bridge.canvas(canvasSchemeOf(userScheme), transparentCanvas);
   }
 
   let userScheme = $state<Scheme | null>(null);
-  let pageDark = $state(false);
   let transparentCanvas = $state(false);
   let zoomNow = $state(REAL_SIZE);
   const darkThemeName = $derived(themeOfScheme(themes, Scheme.Dark));
   const extraChosen = $derived(extraThemesOf(themes).some((theme) => theme.name === themeName));
-  const shownScheme = $derived(userScheme ?? (extraChosen ? null : darkThemeName ? schemeOf(themes, themeName) : pageDark ? Scheme.Dark : Scheme.Light));
+  const shownScheme = $derived(shownSchemeOf(themes, userScheme, themeName));
 
   function switchScheme(next: Scheme) {
     userScheme = next;
@@ -1218,12 +1218,21 @@
 
   function openLibrary() {
     libraryOpen = true;
-    leftClosed = false;
     toHost({ kind: ToHost.LibraryList });
   }
 
   function insertLibrary(id: string, target: Source, place: AddPlace) {
     toHost({ kind: ToHost.LibraryInsert, id, at: sourceText(target), place });
+  }
+
+  const libraryAt = $derived(libraryTarget(picked?.source ?? null, layers));
+
+  function insertPicked(id: string) {
+    if (!libraryAt) {
+      return;
+    }
+    insertLibrary(id, libraryAt.target, libraryAt.place);
+    libraryOpen = false;
   }
 
   let pluginPopover = $state<{ plugin: string; popover: string; title: string; x: number; y: number } | null>(null);
@@ -1238,10 +1247,6 @@
   function pickAdd(id: string) {
     openPopover(id);
     if (runPluginItem(id, picked?.source ?? null)) {
-      return;
-    }
-    if (id === LIBRARY_ID) {
-      openLibrary();
       return;
     }
     if (id === StructureOp.AddItem) {
@@ -1479,7 +1484,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    pageDark = false;
     transparentCanvas = false;
     bridge.useFocus(true);
     bridge.focus(next.source, true, next.index, next.alone);
@@ -1498,7 +1502,6 @@
     showGrid = false;
     snapshotNotice = null;
     usageAsked = false;
-    pageDark = false;
     transparentCanvas = false;
     viewing = View.Page;
     bridge.useFocus(false);
@@ -1803,9 +1806,6 @@
 {#if viewsAt === Presentation.TopRow}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} style={`--row: ${rowH}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <aside class="left" class:closed={leftClosed}>
-    {#if libraryOpen}
-      <LibraryPanel items={libraryItems} canInsert={!!picked} oninsert={(id) => picked && insertLibrary(id, picked.source, AddPlace.After)} onclose={() => (libraryOpen = false)} />
-    {:else}
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
       <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
@@ -1813,7 +1813,7 @@
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
     </Tabs.List>
     <Tabs.Content value={LeftTab.Layers}>
-    <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} />
+    <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
     <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
       <LayersTree nodes={layers} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
     </div>
@@ -1825,7 +1825,6 @@
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     </Tabs.Root>
-    {/if}
     {#if !leftClosed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
@@ -1913,6 +1912,7 @@
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
         </div>
       {/if}
+      {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (pluginsOpen = false)} />{/if}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
       {#if pluginPopover}
@@ -1920,7 +1920,7 @@
         {@const tree = plugins.ui(open.plugin, open.popover)}
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
-      {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={addMenuItems(picked && picked.instances > 1 ? [...ADD_ITEMS, ADD_LOOP_ITEM, LIBRARY_ITEM] : [...ADD_ITEMS, LIBRARY_ITEM], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
+      {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={moreMenu(picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
       {#if skillHint}
         <div class="notice skillhint" data-testid="skill-hint">
           <span>Let your agent drive Feega: <code>{skillHint}</code></span>

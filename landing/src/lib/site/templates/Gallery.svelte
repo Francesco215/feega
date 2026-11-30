@@ -1,20 +1,24 @@
 <script lang="ts">
+  import { ANY_COLLECTION, type CollectionChoice } from '../../../../../packages/library/src/collections';
+  import { ALL, galleryCollections, inGallery } from './gallery-filter';
   import { lower } from '../lower';
   import { CATEGORY_COPY } from './copy';
   import { categoryPath } from './paths';
   import TemplateCard from './TemplateCard.svelte';
+  import { THEMES } from './themes';
   import { Category, Filters, Theme, type Framework, type Template } from './template';
 
   let { templates, filters = Filters.Full, framework }: { templates: readonly Template[]; filters?: Filters; framework?: Framework } = $props();
 
-  const ALL = 'all';
   const MIN_TAG_USES = 2;
 
   let category = $state<string>(ALL);
   let tag = $state<string>(ALL);
+  let collection = $state<CollectionChoice>(ANY_COLLECTION);
   let theme = $state<Theme>(Theme.Dark);
 
   const categories = Object.values(Category);
+  const collections = $derived(galleryCollections(templates, { category, tag, collection }));
 
   const tags = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -27,7 +31,7 @@
     return [...counts.entries()].filter(([, n]) => n >= MIN_TAG_USES).map(([name]) => name).sort();
   });
 
-  const shown = (t: Template) => (category === ALL || t.category === category) && (tag === ALL || t.tags.includes(tag));
+  const shown = (t: Template) => inGallery(t, { category, tag, collection });
 
   const visible = $derived(templates.filter(shown).length);
 </script>
@@ -41,6 +45,11 @@
       {/each}
     </div>
   {/if}
+  <select class="choice" bind:value={collection} aria-label="Collection">
+    {#each collections as c (c.id)}
+      <option value={c.id}>{lower(c.label)} ({c.count})</option>
+    {/each}
+  </select>
   {#if tags.length > 0}
     <div class="chips tags" role="group" aria-label="Tags">
       <button type="button" aria-pressed={tag === ALL} onclick={() => (tag = ALL)}>{lower('Any tag')}</button>
@@ -49,9 +58,12 @@
       {/each}
     </div>
   {/if}
-  <div class="chips theme" role="group" aria-label="Thumbnail theme">
-    <button type="button" aria-pressed={theme === Theme.Light} onclick={() => (theme = Theme.Light)}>{lower('Light')}</button>
-    <button type="button" aria-pressed={theme === Theme.Dark} onclick={() => (theme = Theme.Dark)}>{lower('Dark')}</button>
+  <div class="chips icons theme" role="group" aria-label="Thumbnail theme">
+    {#each THEMES as option (option.value)}
+      <button type="button" aria-pressed={theme === option.value} aria-label={option.label} title={option.label} onclick={() => (theme = option.value)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html option.icon}</svg>
+      </button>
+    {/each}
   </div>
 </div>
 

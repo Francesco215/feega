@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pick, Source } from '../messages';
-import { FocusKey, Scheme, focusKeyOf, focusOf, rowFocus, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor } from './focus';
+import { FocusKey, Scheme, focusKeyOf, focusOf, rowFocus, appliesOf, extraThemesOf, schemeAppliesOf, schemeOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor } from './focus';
 
 const CARD: Source = { file: 'src/components/ProductCard.tsx', line: 4, col: 5 };
 
@@ -97,12 +97,33 @@ describe('the light and dark switch', () => {
   it('switches to the dark theme of the project, and back to the default', () => {
     expect(themeOfScheme(themes, Scheme.Dark)).toBe('dark');
     expect(themeOfScheme(themes, Scheme.Light)).toBe('default');
+    expect(themeOfScheme(themes, Scheme.Device)).toBe('default');
+  });
+
+  it('shows Device when a page follows the device and nothing was chosen', () => {
+    expect(shownSchemeOf(themes, null, 'default')).toBe(Scheme.Device);
+    expect(shownSchemeOf([{ name: 'default' }] as never[], null, 'default')).toBe(Scheme.Device);
+  });
+
+  it('shows the scheme the user chose', () => {
+    expect(shownSchemeOf(themes, Scheme.Light, 'default')).toBe(Scheme.Light);
+    expect(shownSchemeOf(themes, Scheme.Device, 'default')).toBe(Scheme.Device);
+  });
+
+  it('shows no scheme while an extra theme is on', () => {
+    expect(shownSchemeOf(themes, null, 'sepia')).toBeNull();
+  });
+
+  it('lets the canvas follow the page under Device', () => {
+    expect(canvasSchemeOf(Scheme.Device)).toBeNull();
+    expect(canvasSchemeOf(Scheme.Dark)).toBe('dark');
+    expect(canvasSchemeOf(null)).toBeNull();
   });
 
   it('reads the scheme from the theme that is on', () => {
     expect(schemeOf(themes, 'dark')).toBe(Scheme.Dark);
-    expect(schemeOf(themes, 'default')).toBe(Scheme.Light);
-    expect(schemeOf(themes, 'sepia')).toBe(Scheme.Light);
+    expect(schemeOf(themes, 'default')).toBe(Scheme.Device);
+    expect(schemeOf(themes, 'sepia')).toBe(Scheme.Device);
   });
 
   it('matches names like Dark mode or night', () => {
@@ -118,6 +139,12 @@ describe('the applies of a scheme', () => {
 
   it('emulates light and puts no class for light', () => {
     expect(schemeAppliesOf(plain, Scheme.Light)).toEqual([media('light')]);
+  });
+
+  it('forces nothing under Device, so a page renders the device scheme', () => {
+    const withDark = [...plain, { name: 'dark', apply: darkClass }] as never[];
+
+    expect(schemeAppliesOf(withDark, Scheme.Device)).toEqual([]);
   });
 
   it('emulates dark when the project has no dark theme', () => {

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { AddPlace } from '@feega/live-edit/add-node';
 import type { Catalog, CatalogItem } from '../../../packages/library/src/catalog';
+import { Collection } from '../../../packages/library/src/collections';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { CloudError, CloudFailure } from './cloud-api';
 import { memoryAccountStore } from './account';
@@ -26,9 +27,11 @@ const PRO_ITEM: CatalogItem = {
   dependencies: [],
   fonts: [{ family: 'Inter Tight', weights: [400] }],
   tier: 'pro',
+  collection: Collection.Feega,
   component: 'HoverReveal',
   files: { svelte: [], react: [], vue: [], astro: [] },
-  page: '<html></html>'
+  page: '<html></html>',
+  parts: []
 };
 
 const CATALOG: Catalog = { tokens: ':root{}\n', items: [PRO_ITEM] };

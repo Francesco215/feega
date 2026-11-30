@@ -1,7 +1,11 @@
 import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
-import libraryItems from 'feega:library-items';
+import library from 'feega:library-items';
+import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
+import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
+import { libraryListings } from '../../../packages/library/src/page-model';
 import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../main/marketplace';
 import { platformRow } from '../main/platform';
+import { DETAIL_SECTIONS, DEVICE_WIDTH, Device, DetailKind, DetailSection, PreviewTheme, UseState, findItem, marketKey, previewSrc, useStateOf } from '../main/market-detail';
 import { PIXELS, pixelSvg } from './pixel';
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
 import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
@@ -396,12 +400,17 @@ const dashboardView = (state: ShellState): View => ({
     )
 });
 
-const SHELVES: Record<Shelf, { items: readonly MarketItem[]; lead: string }> = {
-  [Shelf.Plugins]: { items: MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.' },
-  [Shelf.Components]: { items: componentItems(libraryItems), lead: 'sections, components and app screens. add them from the library panel inside a project.' }
-};
-
 let shelf = Shelf.Plugins;
+let collection: CollectionChoice = ANY_COLLECTION;
+
+const LISTINGS = libraryListings(library.items, library.pages);
+
+const COLLECTION_CHOICES = collectionChoices(LISTINGS);
+
+const SHELVES: Record<Shelf, { items: () => readonly MarketItem[]; lead: string; collections: readonly CollectionOption[] }> = {
+  [Shelf.Plugins]: { items: () => MARKETPLACE_PLUGINS, lead: 'plugins that add tools to the editor. install them from the plugins panel inside a project.', collections: [] },
+  [Shelf.Components]: { items: () => componentItems(LISTINGS, collection), lead: 'pages, sections, components and app screens. add them from the library panel inside a project.', collections: COLLECTION_CHOICES }
+};
 
 const liveButton = (url: string) => {
   const button = el('button', { class: 'market-live', text: 'see live', on: run(() => bridge.openUrl(url)) });
@@ -412,24 +421,175 @@ const liveButton = (url: string) => {
 const marketCard = (item: MarketItem) =>
   el(
     'div',
-    { class: 'market-card', on: run(() => bridge.openUrl(item.url)) },
+    { class: 'market-card', on: () => openDetail(item.id) },
     el('div', { class: 'market-art', html: item.art }, ...(item.live ? [liveButton(item.live)] : [])),
     el('div', { class: 'market-meta' }, el('div', {}, el('div', { class: 'name', text: item.name }), el('div', { class: 'hint', text: item.byline })), el('span', { class: 'market-price', text: item.tier }))
   );
 
 const shelfTab = (one: Shelf) => el('button', { class: one === shelf ? 'on' : '', text: one, on: () => ((shelf = one), lastState && render(lastState)) });
 
-const marketplaceView = (): View => ({
-  key: `marketplace-${shelf}`,
-  build: () =>
+const collectionSelect = (options: readonly CollectionOption[]): HTMLElement[] => {
+  if (options.length === 0) {
+    return [];
+  }
+
+  const select = el('select', { class: 'choice market-collections', title: 'Collection' }) as HTMLSelectElement;
+  select.setAttribute('aria-label', 'Collection');
+  select.append(...options.map((one) => new Option(`${one.label.toLowerCase()} (${one.count})`, one.id, false, one.id === collection)));
+  select.addEventListener('change', () => ((collection = select.value as CollectionChoice), lastState && render(lastState)));
+  return [select];
+};
+
+const marketGrid = () =>
+  el(
+    'div',
+    { class: 'dash' },
+    el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: SHELVES[shelf].lead }))),
+    el('div', { class: 'market-tabs' }, ...Object.values(Shelf).map(shelfTab)),
+    ...collectionSelect(SHELVES[shelf].collections),
+    el('div', { class: 'market-grid' }, ...SHELVES[shelf].items().map(marketCard))
+  );
+
+let openItem: string | null = null;
+let device = Device.Desktop;
+let previewTheme = PreviewTheme.Dark;
+let useNote = '';
+
+const refresh = () => lastState && render(lastState);
+
+
+const openDetail = (id: string | null) => {
+  openItem = id;
+  useNote = '';
+  refresh();
+};
+
+const DEVICE_ICON: Record<Device, string> = {
+  [Device.Desktop]: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  [Device.Tablet]: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 18h2"/>',
+  [Device.Mobile]: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'
+};
+
+const THEME_ICON: Record<PreviewTheme, string> = {
+  [PreviewTheme.Light]: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  [PreviewTheme.Dark]: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>'
+};
+
+const iconSvg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+
+const choiceChip = (label: string, icon: string, on: boolean, pick: () => void) => {
+  const chip = el('button', { class: on ? 'on' : '', html: iconSvg(icon), title: label, on: () => (pick(), refresh()) });
+  chip.setAttribute('aria-label', label);
+  chip.setAttribute('aria-pressed', String(on));
+  return chip;
+};
+
+const PREVIEW_HEIGHT = 560;
+
+const fitFrame = (box: HTMLElement, frame: HTMLIFrameElement) => {
+  const width = DEVICE_WIDTH[device];
+  let content = 0;
+  const fit = () => {
+    const scale = Math.min(1, box.clientWidth / width);
+    const height = content > 0 ? fittedHeight(content * scale, PREVIEW_HEIGHT) : PREVIEW_HEIGHT;
+    box.style.height = `${height}px`;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${PREVIEW_HEIGHT / scale}px`;
+    frame.style.transform = `scale(${scale})`;
+    frame.style.left = `${Math.max(0, (box.clientWidth - width * scale) / 2)}px`;
+  };
+  const sized = (event: MessageEvent) => {
+    if (!frame.isConnected) {
+      window.removeEventListener('message', sized);
+      return;
+    }
+    const size = previewSize(event.data);
+    if (event.source !== frame.contentWindow || !size) {
+      return;
+    }
+    content = size.height;
+    box.style.background = size.background;
+    fit();
+  };
+  window.addEventListener('message', sized);
+  new ResizeObserver(fit).observe(box);
+};
+
+const livePreview = (live: string) => {
+  const frame = el('iframe', { title: 'live preview' }) as HTMLIFrameElement;
+  frame.src = previewSrc(live, previewTheme);
+  const box = el('div', { class: 'detail-frame' }, frame);
+  fitFrame(box, frame);
+  const devices = Object.values(Device).map((one) => choiceChip(`${one} · ${DEVICE_WIDTH[one]}px`, DEVICE_ICON[one], one === device, () => (device = one)));
+  const themes = Object.values(PreviewTheme).map((one) => choiceChip(one, THEME_ICON[one], one === previewTheme, () => (previewTheme = one)));
+  return el(
+    'div',
+    { class: 'detail-preview' },
+    el('div', { class: 'detail-tools' }, el('div', { class: 'chips' }, ...devices), el('span', { class: 'hint', text: `${DEVICE_WIDTH[device]}px` }), el('div', { class: 'chips' }, ...themes), el('button', { class: 'detail-link', text: 'open full screen', on: run(() => bridge.openUrl(previewSrc(live, previewTheme))) })),
+    box
+  );
+};
+
+const previewSection = (item: MarketItem) => (item.live ? livePreview(item.live) : el('div', { class: 'detail-shot market-art', html: item.art }));
+
+const doesSection = (item: MarketItem) => el('div', { class: 'detail-does' }, el('h2', { text: 'what it does' }), ...item.does.map((line) => el('p', { text: line })));
+
+const USE_COPY: Record<DetailKind, { label: string; next: string }> = {
+  [DetailKind.Component]: { label: 'use in a project', next: 'in the editor, open add, then library, and insert it.' },
+  [DetailKind.Page]: { label: 'use in a project', next: 'in the editor, open add, then library, and insert it.' },
+  [DetailKind.Plugin]: { label: 'install in a project', next: 'in the editor, open the plugins panel and enable it.' }
+};
+
+const NEEDS_PROJECT = 'open a project first: ';
+
+const useItem = async (item: MarketItem) => {
+  const tabs = lastState?.tabs ?? [];
+  if (useStateOf(tabs.length) === UseState.NeedsProject) {
+    useNote = NEEDS_PROJECT + USE_COPY[item.kind].next;
+    refresh();
+    return;
+  }
+
+  await bridge.pickView(tabs[0].id, ViewKind.Editor);
+};
+
+const useSection = (item: MarketItem) =>
+  el(
+    'div',
+    { class: 'detail-use' },
+    pill(USE_COPY[item.kind].label, 'primary', run(() => useItem(item))),
+    pill('open page', 'outline', run(() => bridge.openUrl(item.url))),
+    el('p', { class: 'hint', text: useNote || USE_COPY[item.kind].next })
+  );
+
+const SECTION_VIEW: Record<DetailSection, (item: MarketItem) => HTMLElement> = {
+  [DetailSection.Use]: useSection,
+  [DetailSection.Preview]: previewSection,
+  [DetailSection.Does]: doesSection
+};
+
+const detailByline = (item: MarketItem) => [item.byline, item.collection].filter(Boolean).join(' · ');
+
+const marketDetail = (item: MarketItem) =>
+  el(
+    'div',
+    { class: `dash market-detail ${item.kind}` },
+    el('button', { class: 'detail-back', text: '← marketplace', on: () => openDetail(null) }),
     el(
       'div',
-      { class: 'dash' },
-      el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'marketplace' }), el('p', { class: 'market-lead', text: SHELVES[shelf].lead }))),
-      el('div', { class: 'market-tabs' }, ...Object.values(Shelf).map(shelfTab)),
-      el('div', { class: 'market-grid' }, ...SHELVES[shelf].items.map(marketCard))
-    )
-});
+      { class: 'detail-head' },
+      ...(item.kind === DetailKind.Plugin ? [el('div', { class: 'detail-icon', html: item.art })] : []),
+      el('div', {}, el('h1', { class: 'display page-title', text: item.name.toLowerCase() }), el('p', { class: 'hint', text: detailByline(item) })),
+      el('span', { class: 'market-price', text: item.tier })
+    ),
+    el('p', { class: 'market-lead', text: item.description }),
+    ...DETAIL_SECTIONS[item.kind].map((section) => SECTION_VIEW[section](item))
+  );
+
+const marketplaceView = (): View => {
+  const item = findItem(SHELVES[shelf].items(), openItem);
+  return { key: `${marketKey(shelf, collection, item?.id ?? null)}-${device}-${previewTheme}-${useNote}`, build: () => (item ? marketDetail(item) : marketGrid()) };
+};
 
 const STEP_TEXT: Record<Step, string> = {
   [Step.Files]: 'writing the project',
@@ -650,6 +810,9 @@ const shellKeys = (event: KeyboardEvent) => {
     }
     if (route === Route.Settings) {
       showRoute(Route.Home);
+    }
+    if (route === Route.Marketplace && openItem) {
+      openDetail(null);
     }
     return;
   }

@@ -4,6 +4,7 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
 import { FeegaServer, feegaHeaders } from './feega-server';
+import { requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
 
@@ -34,18 +35,20 @@ async function serveBridge(dir: string, name: string, res: ServerResponse) {
   res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
 }
 
-function forward(target: URL, req: IncomingMessage, res: ServerResponse) {
-  const headers = { ...req.headers, host: target.host, 'accept-encoding': 'identity' };
+function forward(origins: Origins, req: IncomingMessage, res: ServerResponse) {
+  const target = origins.app;
+  const headers = { ...requestHeaders(req.headers, origins), host: target.host, 'accept-encoding': 'identity' };
   const upstream = request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers }, (reply) => {
+    const replyHeaders = responseHeaders(reply.headers, origins);
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
-      res.writeHead(reply.statusCode ?? 502, { ...reply.headers, ...feegaHeaders(FeegaServer.Proxy) });
+      res.writeHead(reply.statusCode ?? 502, { ...replyHeaders, ...feegaHeaders(FeegaServer.Proxy) });
       reply.pipe(res);
       return;
     }
     const chunks: Buffer[] = [];
     reply.on('data', (c: Buffer) => chunks.push(c));
     reply.on('end', () => {
-      const headers = { ...Object.fromEntries(Object.entries(reply.headers).filter(([k]) => !DROPPED.includes(k))), ...feegaHeaders(FeegaServer.Proxy) };
+      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...feegaHeaders(FeegaServer.Proxy) };
       res.writeHead(reply.statusCode ?? 200, headers).end(withBridge(Buffer.concat(chunks).toString('utf8')));
     });
   });
@@ -55,13 +58,14 @@ function forward(target: URL, req: IncomingMessage, res: ServerResponse) {
 
 export async function devProxy(targetUrl: string, bridgeDir: string): Promise<{ url: string; close: () => void }> {
   const target = new URL(targetUrl);
+  const origins: Origins = { app: target, preview: '' };
   const server = createServer((req, res) => {
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
       serveBridge(bridgeDir, bridgeFile, res);
       return;
     }
-    forward(target, req, res);
+    forward(origins, req, res);
   });
 
   server.on('upgrade', (req, socket, head) => {
@@ -78,5 +82,6 @@ export async function devProxy(targetUrl: string, bridgeDir: string): Promise<{ 
 
   await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   const { port } = server.address() as { port: number };
-  return { url: `http://${HOST}:${port}/`, close: () => (server.closeAllConnections(), server.close()) };
+  origins.preview = `http://${HOST}:${port}`;
+  return { url: `${origins.preview}/`, close: () => (server.closeAllConnections(), server.close()) };
 }

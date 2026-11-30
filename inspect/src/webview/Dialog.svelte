@@ -1,0 +1,107 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { DialogSize } from './dialog';
+
+  type Props = { label: string; testid: string; size?: DialogSize; onescape: () => void; onclose: () => void; children: Snippet };
+
+  let { label, testid, size = DialogSize.Medium, onescape, onclose, children }: Props = $props();
+
+  const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, textarea, [href], [tabindex]:not([tabindex="-1"])';
+
+  let box = $state<HTMLDivElement>();
+
+  $effect(() => {
+    box?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  });
+
+  function trap(e: KeyboardEvent) {
+    if (!box) {
+      return;
+    }
+
+    const all = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (!all.length) {
+      return;
+    }
+
+    const first = all[0];
+    const last = all[all.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+      return;
+    }
+    if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Tab') {
+      trap(e);
+      return;
+    }
+    if (e.key !== 'Escape') {
+      return;
+    }
+
+    e.stopPropagation();
+    onescape();
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+  <div class="box {size}" role="dialog" aria-modal="true" aria-label={label} data-testid={testid} bind:this={box}>
+    {@render children()}
+  </div>
+</div>
+
+<style>
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 32px 24px;
+    background: rgb(0 0 0 / 0.45);
+  }
+
+  .box {
+    width: min(880px, 100%);
+    max-height: 100%;
+    border: 1px solid var(--ui-border, rgb(255 255 255 / 0.08));
+    border-radius: var(--ui-radius-lg, 12px);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-6);
+    padding: var(--ui-space-6);
+    overflow-y: auto;
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
+  .box.large {
+    width: min(1240px, 100% - 96px);
+    height: min(880px, 100% - 64px);
+    padding: var(--ui-space-6) var(--ui-space-8) var(--ui-space-8);
+    overflow: hidden;
+  }
+
+  @media (max-width: 600px) {
+    .scrim {
+      padding: 8px;
+    }
+
+    .box.large {
+      width: 100%;
+      height: 100%;
+      padding: var(--ui-space-4);
+    }
+  }
+</style>

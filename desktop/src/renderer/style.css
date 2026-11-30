@@ -5,6 +5,12 @@
   --surface: var(--app);
   --danger: #ff453a;
   --bar: 52px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
   --band-h: clamp(140px, 24vh, 260px);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --sans: 'BDO Grotesk', system-ui, sans-serif;
@@ -1385,14 +1391,14 @@ pre {
 
 .market-lead {
   max-width: 420px;
-  margin-top: 10px;
+  margin-top: var(--space-3);
   color: var(--sx-ink-3);
 }
 
 .market-tabs {
   display: flex;
-  gap: 6px;
-  margin: 8px 0 18px;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 var(--space-8);
 }
 
 .market-tabs button {
@@ -1408,15 +1414,16 @@ pre {
 
 .market-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 22px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--space-10) var(--space-6);
 }
 
 .market-card {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-4);
   text-align: left;
 }
 
@@ -1447,7 +1454,20 @@ pre {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding: 0 var(--space-2);
+}
+
+.market-meta > div {
+  min-width: 0;
+}
+
+.market-meta .name,
+.market-meta .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .market-meta .name {
@@ -1481,4 +1501,138 @@ pre {
 .market-card:hover .market-live,
 .market-live:focus-visible {
   opacity: 1;
+}
+
+.market-collections {
+  margin: 0 0 var(--space-8);
+}
+
+.market-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.detail-back {
+  align-self: flex-start;
+  color: var(--sx-ink-3);
+}
+
+.detail-back:hover {
+  color: #fff;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.detail-head > div:nth-child(2),
+.market-detail:not(.plugin) .detail-head > div:first-child {
+  flex: 1;
+}
+
+.detail-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--sx-pill);
+}
+
+.detail-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.detail-use .hint {
+  color: var(--sx-ink-3);
+}
+
+.detail-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.detail-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+}
+
+.detail-tools .chips {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sx-pill);
+}
+
+.detail-tools .chips button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--sx-ink-3);
+}
+
+.detail-tools .chips button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.detail-tools .chips .on {
+  background: #fff;
+  color: #111;
+}
+
+.detail-tools .hint {
+  color: var(--sx-ink-3);
+}
+
+.detail-link {
+  margin-left: auto;
+  color: var(--sx-ink-3);
+  text-decoration: underline;
+}
+
+.detail-frame {
+  position: relative;
+  height: 560px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--sx-pill);
+}
+
+.detail-frame iframe {
+  position: absolute;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+}
+
+.detail-shot {
+  aspect-ratio: 16 / 9;
+}
+
+.detail-does h2 {
+  margin-bottom: 8px;
+  color: #fff;
+}
+
+.detail-does p {
+  color: var(--sx-ink-3);
+}
+
+.detail-icon svg {
+  width: 40px;
+  height: 40px;
 }

@@ -1,0 +1,21 @@
+{
+  "id": "landing",
+  "name": "Landing",
+  "description": "Navbar, hero, features, pricing, testimonials, FAQ, call to action and footer.",
+  "tags": [
+    "landing",
+    "marketing",
+    "page"
+  ],
+  "collection": "feega",
+  "parts": [
+    "navbar",
+    "hero-centered",
+    "features-grid",
+    "pricing",
+    "testimonials-grid",
+    "faq",
+    "cta-band",
+    "footer"
+  ]
+}

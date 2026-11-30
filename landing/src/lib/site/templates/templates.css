@@ -51,6 +51,23 @@
   padding: 0;
 }
 
+.tpl .choice {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0 var(--sx-s4);
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-fs-small);
+  cursor: pointer;
+}
+
+.tpl .choice option {
+  color: #000;
+}
+
 .tpl .chips.tags button {
   min-height: 32px;
   padding: 0 var(--sx-s3);
@@ -71,9 +88,18 @@
 
 .tpl .tpl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--sx-s7) var(--sx-s5);
   margin: var(--sx-s5) 0 var(--sx-s7);
+  grid-auto-rows: 1fr;
+}
+
+.tpl .tpl-grid .cell {
+  display: flex;
+}
+
+.tpl .tpl-grid .tpl-card {
+  flex: 1;
 }
 
 .tpl .tpl-grid .cell[hidden] {
@@ -127,6 +153,11 @@
 }
 
 .catalog .compare .tpl-card .desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--sx-ink-3);
   font-size: var(--sx-fs-small);
   line-height: 1.45;
@@ -142,6 +173,12 @@
   justify-content: space-between;
   gap: var(--sx-s3);
   margin-bottom: var(--sx-s3);
+}
+
+.tpl .tpl-tools .full {
+  align-self: center;
+  color: var(--sx-ink-2);
+  font-size: 14px;
 }
 
 .tpl .stage {

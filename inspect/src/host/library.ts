@@ -10,7 +10,10 @@ const NO_FILES: InsertItem['files'] = { svelte: [], react: [], vue: [], astro: [
 
 export type InsertAsk = { ok: true; item: InsertItem; tokens: string; pro: boolean; category: string } | { ok: false; reason: string };
 
-export const entriesOf = (catalog: Catalog): LibraryEntry[] => catalog.items.map(({ id, name, description, category, tags, tier, page }) => ({ id, name, description, category, tags, tier, page }));
+const nameOf = (catalog: Catalog, id: string) => catalog.items.find((item) => item.id === id)?.name ?? id;
+
+export const entriesOf = (catalog: Catalog): LibraryEntry[] =>
+  catalog.items.map(({ id, name, description, category, tags, tier, collection, page, parts }) => ({ id, name, description, category, tags, tier, collection, page, parts: parts.map((part) => nameOf(catalog, part)) }));
 
 export function insertAskOf(catalog: Catalog | null, id: string): InsertAsk {
   if (!catalog) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+Component collections: Feega, Retro desktop and Glitch, with a Retro desktop scene and animated glitch backgrounds. Library pages built from other library items start a new route with every section in its own file. The Library opens as a large dialog with kind, collection and plan filters, a live detail view with device sizes and light or dark, and live previews of Pro items too. The Add row gets its own Library button and a grouped menu for graphics, icons and logos. A Device option makes the preview follow the system theme. Apps behind a login keep you signed in across pages and tabs, and logging out applies everywhere. Open and Show diff in Changes open VS Code even when the `code` command isn't installed. The desktop marketplace opens components, pages and plugins in place. Fixed fragment and multi-root components showing as several rows in Layers, and onboarding showing twice after the desktop tour.
+
 ## 0.4.1
 
 Feega reopens where you left off: tabs, page or component, left panel, theme and width. The editor shows what's new after an update and says when a newer npx version is out. The desktop app gets a marketplace with every plugin and component, each free component viewable live.

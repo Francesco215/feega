@@ -1,3 +1,4 @@
+import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
 import type { PageRoute } from './host/page-route';
@@ -164,7 +165,7 @@ export type PluginAsk = { call: PluginCall.Project } | { call: PluginCall.Source
 
 export type PluginResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
-export type LibraryEntry = { id: string; name: string; description: string; category: string; tags: string[]; tier: string; page: string };
+export type LibraryEntry = { id: string; name: string; description: string; category: string; tags: string[]; tier: string; collection: Collection; page: string; parts: string[] };
 
 export enum Mode {
   Design = 'design',

@@ -8,11 +8,13 @@ import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
 const EDITOR_READY = /editor ready on (https?:\/\/\S+)/;
+const PREVIEW_OF = /preview of (https?:\/\/\S+) on (https?:\/\/\S+)/;
 const GRACE_MS = 4000;
 const TAIL_LINES = 4;
 
 export type CliEvents = {
   onUrl: (url: string) => void;
+  onPreview: (app: string, preview: string) => void;
   onLine: (line: string) => void;
   onExit: (tail: string) => void;
 };
@@ -79,6 +81,10 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
       const url = EDITOR_READY.exec(line)?.[1];
       if (url) {
         events.onUrl(url);
+      }
+      const preview = PREVIEW_OF.exec(line);
+      if (preview) {
+        events.onPreview(preview[1], preview[2]);
       }
     }
   };

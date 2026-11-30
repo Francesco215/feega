@@ -138,6 +138,16 @@ describe('focus tab', () => {
       send({ type: 'feega:focus-canvas', scheme: 'light' });
       expect(canvas(frame()!.srcdoc)).toContain(`background-color:${LIGHT}`);
     });
+
+    it('follows the page again when no scheme is forced', () => {
+      const { win, send, frame } = bridged();
+      win.document.body.setAttribute('style', 'background-color: rgb(10, 10, 10)');
+      send({ type: 'feega:focus', source: 'src/Card.tsx:5:7', index: 0 });
+      send({ type: 'feega:focus-canvas', scheme: 'light' });
+      send({ type: 'feega:focus-canvas', scheme: null });
+
+      expect(canvas(frame()!.srcdoc)).toContain(`background-color:${DARK}`);
+    });
   });
 
   it('swaps the instance when another one is asked for', () => {

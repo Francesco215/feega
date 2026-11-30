@@ -74,7 +74,7 @@ component uses runes, so it needs Svelte 5.
 ## Lucide icons
 
 Select an element, press **More elements** (**…**) at the end of the Add row and pick **Lucide
-icon**. A popover opens with a search box and a grid of icons. With nothing typed it shows common
+icons**. A popover opens with a search box and a grid of icons. With nothing typed it shows common
 icons. Type a name or a word ("arrow", "cart", "weather") to search the whole set. Click an icon to
 insert it; the popover closes.
 
@@ -104,7 +104,7 @@ the panel.
 
 ## Brand logos
 
-Select an element, press **More elements** (**…**) and pick **Brand logo**. It works like Lucide
+Select an element, press **More elements** (**…**) and pick **Brand logos**. It works like Lucide
 icons: a popover with a search box and a grid (common brands when nothing is typed). Click a logo
 to insert it.
 
@@ -128,7 +128,7 @@ LinkedIn, Slack and Microsoft, are not in the set.
 
 ## Gradient presets
 
-Select an element, press **More elements** (**…**) and pick **Gradient preset**. A popover shows a
+Select an element, press **More elements** (**…**) and pick **Gradient presets**. A popover shows a
 gallery of 36 subtle gradients. **Kind** filters it to linear, radial or conic. Click a preset to
 apply it; the popover closes. On an element that has a gradient, **Properties** shows a **Gradient**
 section with **Remove gradient**, which sets the background image back to `none`.
@@ -140,7 +140,7 @@ in Tailwind projects too. Each click is one undoable step.
 
 ## Phosphor icons
 
-Works like Lucide icons: pick **Phosphor icon** in the **More elements** menu, search, click an icon. Search matches names and Phosphor's tags
+Works like Lucide icons: pick **Phosphor icons** in the **More elements** menu, search, click an icon. Search matches names and Phosphor's tags
 ("photography" finds the camera). Options:
 
 - **Weight**: thin, light, regular, bold, fill or duotone. The grid redraws in the weight you pick.
@@ -163,7 +163,7 @@ Phosphor Icons are released under the MIT licence, Copyright Phosphor Icons.
 
 ## Heroicons
 
-Works like Lucide icons: pick **Heroicon** in the **More elements** menu, search by name, click an icon. Options:
+Works like Lucide icons: pick **Heroicons** in the **More elements** menu, search by name, click an icon. Options:
 
 - **Style**: Outline 24, Solid 24, Mini 20 or Micro 16. A few icons do not exist in Micro; they
   drop out of the grid when that style is chosen.

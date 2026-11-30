@@ -1,0 +1,34 @@
+{
+  "id": "glitch-logos",
+  "name": "Glitch logos",
+  "description": "A social-proof strip on black: one muted line and a row of placeholder wordmarks.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "logos",
+    "social proof",
+    "y2k",
+    "dark"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-logos-light.webp"
+}

@@ -4,6 +4,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### `context.route` di Playwright non intercetta i salti di un redirect
+Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
+un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la
+navigazione da un clic (pagina di consenso con link), non da un 302; il desktop usa
+`webRequest.onBeforeRequest`, che i redirect li vede.
+
 ### Spostare nel DOM un nodo che contiene un iframe lo ricarica vuoto
 Segnale: la preview motion montata altrove (dentro un nodo della tela) resta nera, la timeline
 scorre, nessun errore in console. Mossa: non riparentare il player; ancorarlo sopra il bersaglio
@@ -1438,3 +1444,13 @@ non solo con la build.
 
 - **Signal:** `ENOENT ... rename 'x.json.tmp' -> 'x.json'` in e2e, only sometimes.
 - **Move:** a write-then-rename shared by several processes needs a temp name unique per write (pid + random), not `${path}.tmp`; an in-process queue does not serialize other processes.
+
+## Two Layers rows with the same source
+
+- **Signal:** a Layers subtree renders empty (chevron open, no children) once a parent holds two rows with the same source that are not folded into a count.
+- **Move:** the `#each` in `LayersTree.svelte` keys by source and instance; a key by source alone throws `each_key_duplicate` and Svelte drops the block.
+
+## `code` missing from PATH on a Mac with VS Code
+
+- **Signal:** an editor action does nothing outside the extension; the host printed the path to a stdout nobody reads.
+- **Move:** the `code` shell command is opt-in; launch steps fall through to the CLI inside `Visual Studio Code.app`, then the `vscode://file` URL, then the OS opener.

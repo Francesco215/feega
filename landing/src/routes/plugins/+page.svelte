@@ -56,6 +56,7 @@
 
   .grid {
     display: grid;
+    grid-auto-rows: 1fr;
     gap: 16px;
   }
 
@@ -74,7 +75,13 @@
     }
 
     .grid {
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 </style>

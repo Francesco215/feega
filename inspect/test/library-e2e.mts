@@ -5,7 +5,7 @@ import { openPanel } from './harness.mts';
 
 const APP = process.env.INSPECT_APP_ROOT!;
 const KIND = process.env.INSPECT_APP_KIND as 'svelte' | 'react';
-const SHOTS = join(homedir(), 'Documents/feega-videos/library-panel');
+const SHOTS = join(homedir(), 'Documents/feega-videos/shots/2026-11-30-library-dialog');
 mkdirSync(SHOTS, { recursive: true });
 
 const TARGETS = {
@@ -40,24 +40,63 @@ const panel = await openPanel(APP);
 const { page, frame } = panel;
 
 await panel.pickAt('#title');
-await page.locator('[data-testid=add-button]').click();
-await page.locator('[data-testid=add-menu] [data-op=library]').click();
+await page.locator('[data-testid=library-button]').click();
 await page.locator('[data-testid=library]').waitFor();
 await page.locator('[data-testid=library-item]').first().waitFor();
 await page.waitForTimeout(1500);
-await page.screenshot({ path: join(SHOTS, `${KIND}-1-library-sections.png`) });
+const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${KIND}-${name}.png`) });
+await shot('01-dialog-sections');
 check('Library lists sections', (await page.locator('[data-testid=library-item]').count()) > 5);
+
+const COLLECTION = 'library-collection';
+const FILTERS = ['library-tab-component', 'library-tab-app', 'library-tab-page', `${COLLECTION}:retro-desktop`, `${COLLECTION}:glitch`, 'library-tier-pro', 'library-tier-free', `${COLLECTION}:all`, 'library-tier-all', 'library-tab-section'];
+for (const [i, filter] of FILTERS.entries()) {
+  const [id, option] = filter.split(':');
+  if (option) {
+    await page.locator(`[data-testid=${id}]`).selectOption(option);
+  } else {
+    await page.locator(`[data-testid=${id}]`).click();
+  }
+  await page.waitForTimeout(900);
+  await shot(`${String(i + 2).padStart(2, '0')}-${filter.replace('library-', '').replace(':', '-')}`);
+}
+await page.locator('[data-theme-choice=dark]').click();
+await page.waitForTimeout(900);
+await shot('12-dark-previews');
+
+await page.locator('[data-testid=library-item] [data-testid=library-open]').first().click();
+await page.locator('[data-testid=library-detail]').waitFor();
+await page.waitForTimeout(1200);
+await shot('13-detail-dark');
+await page.locator('[data-theme-choice=light]').click();
+await page.waitForTimeout(900);
+await shot('14-detail-light');
+await page.locator('[data-testid=library-viewport-tablet]').click();
+await page.waitForTimeout(900);
+await shot('15-detail-tablet');
+await page.locator('[data-testid=library-viewport-mobile]').click();
+await page.waitForTimeout(900);
+await shot('16-detail-mobile');
+await page.locator('[data-testid=library-back]').click();
+
+await page.locator('[data-testid=library-tab-page]').click();
+await page.locator('[data-testid=library-item] [data-testid=library-open]').first().click();
+await page.waitForTimeout(1500);
+await shot('17-page-detail');
+check('pages show no parts list', (await page.locator('[data-testid=library-parts]').count()) === 0);
+await page.keyboard.press('Escape');
+check('Esc goes back to the grid', (await page.locator('[data-testid=library-detail]').count()) === 0);
 
 await page.locator('[data-testid=library-search]').fill('pricing');
 const card = page.locator('[data-testid=library-item][data-id=pricing]');
 await card.waitFor();
 await page.waitForTimeout(800);
-await page.screenshot({ path: join(SHOTS, `${KIND}-2-library-search.png`) });
+await shot('18-search');
 
 await card.locator('[data-testid=library-insert]').click();
 await frame.locator('.fl-pricing').waitFor({ timeout: 30_000 });
 await page.waitForTimeout(1500);
-await page.screenshot({ path: join(SHOTS, `${KIND}-3-inserted.png`) });
+await shot('19-inserted');
 
 check('component file written', existsSync(join(APP, target.component)));
 check('tokens.css written', existsSync(join(APP, target.tokens)));

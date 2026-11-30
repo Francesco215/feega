@@ -1,0 +1,34 @@
+{
+  "id": "glitch-pricing",
+  "name": "Glitch pricing",
+  "description": "Pricing as a 90s setup dialog: gradient title bar, monthly and yearly tabs, three plan rows with pixel radios, back and next buttons.",
+  "category": "section",
+  "tags": [
+    "glitch",
+    "pricing",
+    "dialog",
+    "y2k",
+    "retro"
+  ],
+  "frameworks": [
+    "html",
+    "svelte",
+    "react",
+    "vue",
+    "astro"
+  ],
+  "dependencies": [],
+  "fonts": [
+    {
+      "family": "Inter Tight",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  ],
+  "tier": "pro",
+  "collection": "glitch",
+  "preview": "https://www.feega.app/templates-shots/glitch-pricing-light.webp"
+}

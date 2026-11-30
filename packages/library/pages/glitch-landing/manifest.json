@@ -1,0 +1,22 @@
+{
+  "id": "glitch-landing",
+  "name": "Glitch landing",
+  "description": "A full dark landing page with glitch-art canvases: hero with app window, logos, feature windows, steps, setup-dialog pricing, closing CTA and footer.",
+  "tags": [
+    "glitch",
+    "landing",
+    "page",
+    "y2k",
+    "dark"
+  ],
+  "collection": "glitch",
+  "parts": [
+    "glitch-hero",
+    "glitch-logos",
+    "glitch-features",
+    "glitch-steps",
+    "glitch-pricing",
+    "glitch-cta",
+    "glitch-footer"
+  ]
+}

@@ -14,7 +14,7 @@ import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { cloudApiOf, relayUrlOf } from './cloud';
-import { Device, Editor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Device, terminalEditor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { StartCause } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -25,7 +25,7 @@ declare const FEEGA_VERSION: string;
 
 async function noProject() {
   const usage = usageSession({
-    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: Editor.Npx, os: process.platform, arch: process.arch, device: Device.Cli }),
+    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli }),
     enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
   });
   usage.begin();
@@ -120,6 +120,7 @@ async function main(): Promise<number> {
     say(`feega: ${started.refused}`);
   } else {
     say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
+    say(`feega: preview of ${started.upstream} on ${started.url}`);
   }
   say(`feega: editor ready on ${editor.url}  (Ctrl+C to stop)`);
   const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });

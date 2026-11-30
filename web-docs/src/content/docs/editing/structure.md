@@ -20,7 +20,7 @@ Right-click an element, on the page or in Layers, for the structure menu. Right-
 
 ## Add
 
-The row of icons at the top of Layers adds Text, Heading, Button, Link, Image or Container in one click; drag an icon onto a layer to place it. The last icon, **More elements** (or `/`), opens the full menu with library and plugin items. A new element goes after the selection, or as its last child when the selection is a container.
+The row of icons at the top of Layers adds Text, Heading, Button, Link, Image or Container in one click; drag an icon onto a layer to place it. **Library**, first in the row, opens the Library even with nothing selected: an item goes after the selection, or at the end of the page's `main`. The last icon, **More elements** (or `/`), lists the plugin items in two groups, **Graphics** and **Icons & logos**. A new element goes after the selection, or as its last child when the selection is a container.
 
 To choose the place yourself:
 

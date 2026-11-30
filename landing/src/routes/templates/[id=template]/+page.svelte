@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { COLLECTIONS } from '../../../../../packages/library/src/collections';
   import { lower } from '$lib/site/lower';
   import { AUTHOR } from '$lib/site/alternatives';
   import { CalloutTone } from '$lib/site/alternatives/alternative';
@@ -8,7 +9,7 @@
   import { DOWNLOAD_PATH } from '$lib/site/links';
   import CodeTabs from '$lib/site/templates/CodeTabs.svelte';
   import PreviewFrame from '$lib/site/templates/PreviewFrame.svelte';
-  import ProPreview from '$lib/site/templates/ProPreview.svelte';
+  import { proPreviewUrl } from '../../../../../packages/library/src/live-preview';
   import TemplateCard from '$lib/site/templates/TemplateCard.svelte';
   import TemplatesLayout from '$lib/site/templates/TemplatesLayout.svelte';
   import { CATEGORY_COPY } from '$lib/site/templates/copy';
@@ -16,7 +17,7 @@
   import { templateJsonLd } from '$lib/site/templates/jsonld';
   import { templateMeta } from '$lib/site/templates/meta';
   import { TEMPLATES_HEADING } from '$lib/site/templates';
-  import { CATEGORY_SLUGS, TEMPLATES_PATH, TOKENS_PATH, categoryPath, templatePath } from '$lib/site/templates/paths';
+  import { CATEGORY_SLUGS, TEMPLATES_PATH, TOKENS_PATH, categoryPath, previewPath, proPosterPath, templatePath } from '$lib/site/templates/paths';
   import { fontsLinkTag } from '$lib/site/templates/preview';
   import { Framework, Theme, Tier } from '$lib/site/templates/template';
 
@@ -26,6 +27,7 @@
   const meta = $derived(templateMeta(template));
   const related = $derived(relatedTo(template));
   const isPro = $derived(template.tier === Tier.Pro);
+  const isPage = $derived(template.parts.length > 0);
   const fontTag = $derived(fontsLinkTag(template.fonts));
   const tokenTable = $derived({
     heading: 'Tokens this template reads',
@@ -48,23 +50,23 @@
     <a href={categoryPath(template.category)}>{lower(CATEGORY_COPY[template.category].label)}</a>
   </p>
   <h1>{lower(template.name)}</h1>
-  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · {isPro ? 'Included in Feega Cloud' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
+  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · <span data-collection={template.collection}>{COLLECTIONS[template.collection].label}</span> · {isPro ? 'Included in Feega Cloud' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
   <p class="intro lede">{template.description}</p>
   <p class="meta-row">
     {#each template.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
   </p>
 
   {#if isPro}
-    <ProPreview {template} />
+    <PreviewFrame {template} src={proPreviewUrl(template.id)} poster={proPosterPath(template.id)} />
   {:else}
-    <PreviewFrame {template} />
+    <PreviewFrame {template} src={previewPath(template.id)} />
   {/if}
 
-  <section>
+  <section hidden={isPage}>
     <h2>{lower('Code')}</h2>
     {#if isPro}
       <div class="pro-note">
-        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Cloud', text: 'This template is part of the Pro library in Feega Cloud. The video above shows it running; the code is available to Cloud teams.' }} />
+        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Cloud', text: 'This template is part of the Pro library in Feega Cloud. The preview above runs it live; the code is available to Cloud teams.' }} />
       </div>
     {:else}
       <CodeTabs id={template.id} code={data.code} initial={Framework.Svelte} />

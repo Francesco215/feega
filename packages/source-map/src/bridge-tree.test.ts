@@ -167,3 +167,29 @@ describe('layers tree position', () => {
     expect(body.position).toBe('static');
   });
 });
+
+describe('multi-root components', () => {
+  const fragment = (n: number) => `<div data-feega-src="src/App.tsx:${n}:5">a</div><h1 data-feega-src="src/App.tsx:${n + 1}:5">b</h1><p data-feega-src="src/App.tsx:${n + 2}:5">c</p>`;
+  const bodyOf = (inner: string) => treeOf(new JSDOM(`<body><div id="root" data-feega-src="index.html:1:1">${inner}</div></body>`).window.document)[0].children[0].children[0];
+
+  it('groups the roots of one fragment instance under one component row', () => {
+    const root = bodyOf(fragment(10));
+
+    expect(root.children.map((n: { name: string }) => n.name)).toEqual(['App']);
+    expect(root.children[0]).toEqual(expect.objectContaining({ component: true, source: { file: 'src/App.tsx', line: 10, col: 5 }, instance: 0 }));
+    expect(root.children[0].children.map((n: { tag: string; component: boolean }) => [n.tag, n.component])).toEqual([['div', false], ['h1', false], ['p', false]]);
+  });
+
+  it('keeps two instances of a fragment component as two rows', () => {
+    const root = bodyOf(fragment(10) + fragment(10));
+
+    expect(root.children.map((n: { name: string; instance: number }) => [n.name, n.instance])).toEqual([['App', 0], ['App', 1]]);
+    expect(root.children[1].children).toHaveLength(3);
+  });
+
+  it('leaves single-root component instances unchanged', () => {
+    const root = bodyOf(`<section data-feega-src="src/Card.svelte:1:1"></section><section data-feega-src="src/Card.svelte:1:1"></section>`);
+
+    expect(root.children).toEqual([expect.objectContaining({ name: 'Card', component: true, count: 2 })]);
+  });
+});

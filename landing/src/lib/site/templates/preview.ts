@@ -1,9 +1,10 @@
+import { HEIGHT_MESSAGE, PREVIEW_SCRIPT } from '../../../../../packages/library/src/live-preview';
 import { SITE_URL } from '../links';
 import { templateMeta } from './meta';
 import { shotPath, templatePath } from './paths';
 import { Theme, type FontNeed, type Template } from './template';
 
-export const HEIGHT_MESSAGE = 'feega-preview-height';
+export { HEIGHT_MESSAGE };
 
 const FONTS_ORIGIN = 'https://fonts.googleapis.com/css2';
 
@@ -17,15 +18,6 @@ export const fontsLinkTag = (fonts: readonly FontNeed[]): string | undefined => 
 
   return href ? `<link rel="stylesheet" href="${href}" />` : undefined;
 };
-
-const PREVIEW_SCRIPT = `
-const apply = () => { document.documentElement.dataset.theme = location.hash === '#light' ? 'light' : 'dark'; };
-const report = () => parent.postMessage({ type: '${HEIGHT_MESSAGE}', height: Math.ceil(document.documentElement.getBoundingClientRect().height) }, '*');
-apply();
-addEventListener('hashchange', apply);
-new ResizeObserver(report).observe(document.documentElement);
-addEventListener('load', report);
-`;
 
 const LIVE_SOURCE = 'live-preview';
 

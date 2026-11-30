@@ -68,7 +68,7 @@
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    font-size: 28px;
+    font-size: 22px;
     line-height: 1;
     letter-spacing: -0.04em;
     font-weight: 400;
@@ -89,7 +89,7 @@
   }
 
   .credit {
-    margin: 0;
+    margin: auto 0 0;
     font-family: var(--sx-mono);
     font-size: 13px;
     opacity: 0.5;

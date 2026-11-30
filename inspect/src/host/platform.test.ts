@@ -164,7 +164,7 @@ describe('the node platform on disk', () => {
     expect(await platform.library?.()).toEqual({ items: [], tokens: '' });
   });
 
-  it('opens a source in VS Code at its line, else prints where it is', async () => {
+  it('prints where a source is and opens it in VS Code at its line', async () => {
     const launched: string[][] = [];
     const printed: string[] = [];
     const platform = (codeOk: boolean) =>
@@ -174,7 +174,7 @@ describe('the node platform on disk', () => {
     await platform(false).openSource('/app', { file: 'src/App.svelte', line: 4, col: 2 });
 
     expect(launched[0]).toEqual(['code', '-g', `${join('/app', 'src/App.svelte')}:4:2`]);
-    expect(printed).toEqual([`${join('/app', 'src/App.svelte')}:4:2`]);
+    expect(printed).toEqual([`${join('/app', 'src/App.svelte')}:4:2`, `${join('/app', 'src/App.svelte')}:4:2`]);
   });
 });
 

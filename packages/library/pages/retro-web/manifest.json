@@ -1,0 +1,18 @@
+{
+  "id": "retro-web",
+  "name": "Retro web",
+  "description": "A hand-coded homepage from the early web: link bar nav, a welcome hero with a guestbook counter and a blog article card.",
+  "tags": [
+    "retro",
+    "web",
+    "page",
+    "y2k",
+    "homepage"
+  ],
+  "collection": "retro-desktop",
+  "parts": [
+    "retro-web-nav",
+    "retro-web-hero",
+    "retro-web-article"
+  ]
+}
