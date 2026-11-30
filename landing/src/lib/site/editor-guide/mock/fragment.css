@@ -1,5 +1,7 @@
 .fr {
   --ui-accent: #0a84ff;
+  --brand: #ff4000;
+  --brand-strong: #d93600;
   --ui-panel: #181818;
   --ui-text: #cccccc;
   --ui-text-2: color-mix(in srgb, var(--ui-text) 60%, transparent);

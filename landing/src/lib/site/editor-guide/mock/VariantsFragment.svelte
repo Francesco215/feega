@@ -38,7 +38,7 @@
   }
 
   .primary {
-    background: #2563eb;
+    background: var(--brand);
   }
 
   .ghost {

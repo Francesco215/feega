@@ -33,12 +33,12 @@
   .btn {
     padding: 4px 12px;
     border-radius: 6px;
-    background: #2563eb;
+    background: var(--brand);
     color: #fff;
   }
 
   .btn.hover {
-    background: #1d4ed8;
+    background: var(--brand-strong);
     outline: 1px solid var(--ui-accent);
     outline-offset: 2px;
   }

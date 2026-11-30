@@ -7,7 +7,7 @@
   <div class="diff mono">
     <span class="del">- rounded-md px-4</span>
     <span class="add">+ rounded-xl px-5</span>
-    <span class="add">+ hover:bg-blue-700</span>
+    <span class="add">+ hover:bg-orange-700</span>
   </div>
   <div class="actions"><span>Open</span><span>Show diff</span><span>Revert</span></div>
 </div>
