@@ -1,6 +1,7 @@
-import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
+import { session, WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import { basename, join } from 'node:path';
 import { chosenApp } from '../../../inspect/src/host/app-root';
+import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { diskTree } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
 import { type PidFile } from './pid-file';
@@ -16,7 +17,9 @@ const PAINT_TIMEOUT_MS = 250;
 const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const NO_APP = 'no web app (package.json) found in this folder';
 
-type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; pick: ((app: string | null) => void) | null };
+type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; pick: ((app: string | null) => void) | null; origins: Origins | null };
+
+const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
 export type HostConfig = { options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void };
 
@@ -55,6 +58,13 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   window.on('resize', layout);
+
+  const returnToPreview = (url: string) => [...tabs.values()].map((tab) => (tab.origins ? inPreview(url, tab.origins) : null)).find(Boolean) ?? null;
+
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*'] }, (details, done) => {
+    const redirectURL = NAVIGATIONS.has(details.resourceType) ? returnToPreview(details.url) : null;
+    done(redirectURL ? { redirectURL } : {});
+  });
 
   const remember = () => {
     if (!quitting) {
@@ -97,7 +107,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true } });
     view.setBackgroundColor(OPAQUE_BACKGROUND);
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', apps: [], views: [], view: ViewKind.Editor };
-    tabs.set(id, { info, view, stop: async () => undefined, pick: null });
+    tabs.set(id, { info, view, stop: async () => undefined, pick: null, origins: null });
     window.contentView.addChildView(view);
     active = id;
     remember();
@@ -116,6 +126,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
     const cli = await startCli(root, pids, config.options(), {
       onLine: (line) => patch(id, { message: line.replace(/^feega:\s*/, ''), log: [...(tabs.get(id)?.info.log ?? []), line].slice(-MAX_LOG_LINES) }),
+      onPreview: (app, preview) => {
+        const tab = tabs.get(id);
+        if (tab) {
+          tab.origins = { app: new URL(app), preview: new URL(preview).origin };
+        }
+      },
       onUrl: (url) => {
         patch(id, { status: TabStatus.Ready, url });
         void view.webContents.loadURL(url);

@@ -4,6 +4,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### `context.route` di Playwright non intercetta i salti di un redirect
+Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
+un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la
+navigazione da un clic (pagina di consenso con link), non da un 302; il desktop usa
+`webRequest.onBeforeRequest`, che i redirect li vede.
+
 ### Spostare nel DOM un nodo che contiene un iframe lo ricarica vuoto
 Segnale: la preview motion montata altrove (dentro un nodo della tela) resta nera, la timeline
 scorre, nessun errore in console. Mossa: non riparentare il player; ancorarlo sopra il bersaglio
