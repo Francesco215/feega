@@ -1,4 +1,5 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
+import { byId } from './root';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER, FEEGA_BUNDLE } from './api-paths';
 import { DEEP_LINK_PATH } from './deeplink';
@@ -43,7 +44,7 @@ const Phase = {
   Failed: 'failed'
 };
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = byId;
 const editor = $<HTMLIFrameElement>('editor');
 const timings: Record<string, number> = {};
 const started = performance.now();

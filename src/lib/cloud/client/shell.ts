@@ -1,4 +1,5 @@
 import { CLOUD_API } from './api-paths';
+import { byId, clickedIn, shellHost, shellRoot } from './root';
 import { pixelSvg as slideSvg } from '@feega/pixel-icons/pixel';
 import { Layout, layoutOf } from './phone';
 import { SLIDES, type Slide } from '../../../../inspect/src/webview/onboarding-slides';
@@ -58,10 +59,10 @@ const GUEST_HINT = 'public repositories only. sign in with GitHub to open privat
 const NO_OAUTH_HINT = 'GitHub sign-in is not set up on this server. public repositories still open.';
 
 const cloud = () => (window as unknown as { feegaCloud: Cloud }).feegaCloud;
-const bar = document.getElementById('bar') as HTMLElement;
-const main = document.getElementById('main') as HTMLElement;
-const project = document.getElementById('project') as HTMLElement;
-const tools = document.getElementById('project-tools') as HTMLElement;
+const bar = byId('bar');
+const main = byId('main');
+const project = byId('project');
+const tools = byId('project-tools');
 const storage = (() => {
   try {
     return window.localStorage;
@@ -371,7 +372,7 @@ const loadingView = (): View => ({
   build: () => {
     const name = shortName(opened?.repo ?? '');
     if (failed()) {
-      const log = el('details', {}, el('summary', { text: 'show log' }), el('pre', { text: document.getElementById('log')?.textContent ?? '' }));
+      const log = el('details', {}, el('summary', { text: 'show log' }), el('pre', { text: byId('log')?.textContent ?? '' }));
       const why = refused ? [el('p', { class: 'err-msg', text: refused.error })] : [];
       const grant = refused ? [pill('give access', 'primary', link(refused.installUrl))] : [];
       return el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: 'could not start' })), el('h1', { class: 'display load-name', text: name }), ...why, el('div', { class: 'actions' }, ...grant, pill('back to projects', refused ? 'outline' : 'primary', () => window.location.reload())), log);
@@ -424,7 +425,7 @@ const tabChip = () => {
 
 const toolsToggle = () => (inProject() ? [el('button', { class: `tools-toggle${toolsOpen ? ' on' : ''}`, text: '⋯', title: 'project actions', on: () => ((toolsOpen = !toolsOpen), renderBar()) })] : []);
 
-const fitLayout = () => document.body.classList.toggle('phone', layoutOf(window.innerWidth) === Layout.Phone);
+const fitLayout = () => shellHost().classList.toggle('phone', layoutOf(window.innerWidth) === Layout.Phone);
 
 const inProject = () => route === Route.Project && phase === Phase.Ready;
 
@@ -437,9 +438,9 @@ function renderBar() {
   tools.hidden = !inProject();
   tools.classList.toggle('open', toolsOpen);
   bar.replaceChildren(home, ...tabChip(), el('span', { class: 'grow' }), ...toolsToggle(), tools, accountChip());
-  document.querySelector('.menu')?.remove();
+  shellRoot().querySelector('.menu')?.remove();
   if (menuOpen) {
-    document.body.append(accountMenu());
+    shellRoot().append(accountMenu());
   }
 }
 
@@ -475,7 +476,7 @@ function render() {
 }
 
 const renderRefusal = () => {
-  document.querySelector('.update-notice')?.remove();
+  shellRoot().querySelector('.update-notice')?.remove();
   if (!refused || !inProject()) {
     return;
   }
@@ -484,7 +485,7 @@ const renderRefusal = () => {
     refused = null;
     renderRefusal();
   };
-  document.body.append(el('div', { class: 'update-notice', role: 'status' }, el('div', { class: 'copy' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'body', text: notice.error })), el('div', { class: 'actions' }, pill('give access', 'primary small', link(notice.installUrl)), pill('later', 'outline small', later))));
+  shellRoot().append(el('div', { class: 'update-notice', role: 'status' }, el('div', { class: 'copy' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'body', text: notice.error })), el('div', { class: 'actions' }, pill('give access', 'primary small', link(notice.installUrl)), pill('later', 'outline small', later))));
 };
 
 window.addEventListener(ACCESS_EVENT, (event) => {
@@ -500,7 +501,7 @@ window.addEventListener(PHASE_EVENT, (event) => {
 });
 
 document.addEventListener('click', (event) => {
-  const target = event.target as HTMLElement;
+  const target = clickedIn(event);
   if (menuOpen && !target.closest('.menu') && !target.closest('.chip')) {
     menuOpen = false;
     renderBar();
