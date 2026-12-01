@@ -10,3 +10,7 @@ export function repoOf(input) {
 export const reposMatching = (repos, query) => repos.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
 
 export const openTarget = (repo, branch, defaultBranch) => (branch && branch !== defaultBranch ? `${repo}@${branch}` : repo);
+
+export const branchChoices = (fetched, defaultBranch) => (defaultBranch ? [defaultBranch, ...fetched.filter((name) => name !== defaultBranch)] : fetched);
+
+export const byUpdate = (repos) => [...repos].sort((a, b) => Date.parse(b.updated ?? 0) - Date.parse(a.updated ?? 0));
