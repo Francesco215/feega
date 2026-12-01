@@ -22,7 +22,7 @@ import { serverInfo } from './server-info';
 import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
-import { shownFor, watchServer } from './server-watch';
+import { refusedReason, shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
@@ -81,6 +81,8 @@ const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.ast
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
 const ERROR = /error|failed|cannot|exception/i;
+
+const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WATCHER_SEES_WRITE_MS = 400;
 
@@ -153,6 +155,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const pids = memoOf(platform);
   let route = startRoute;
   let lastError = '';
+  let lastOutput = '';
   const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
   let nextPick = 0;
@@ -725,8 +728,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   function logLine(line: string) {
     platform.log(line);
     phases.line(line);
+    lastOutput = tailOf(lastOutput, line);
     if (ERROR.test(line)) {
-      lastError = [...lastError.split('\n'), ...line.trim().split('\n')].slice(-ERROR_LINES).join('\n');
+      lastError = tailOf(lastError, line);
     }
   }
 
@@ -796,6 +800,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     cancel?.abort();
     const signal = (cancel = new AbortController()).signal;
     lastError = '';
+    lastOutput = '';
     phases.begin();
     post({ kind: ToView.Server, state: ServerState.Starting });
     const hooks = {
@@ -818,7 +823,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: started.refused });
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(started.refused, lastOutput) });
       return started;
     }
     startedAt = Date.now();

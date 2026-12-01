@@ -4,7 +4,9 @@ import { editingOf, othersOf, selectionOf } from '/presence.js';
 import { shared, writesLedger } from '/coedit.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
+import { nextInVm, nextOutOfVm } from '/nextjs.js';
 import { repoOf } from '/picker.js';
+import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -34,6 +36,7 @@ const COMPUTER = 'computer';
 const SHARE_EVERY_MS = 1500;
 
 let original = {};
+let mounted = {};
 let opened = { repo: '', ref: '', commit: null };
 let account = { signIn: SignIn.Unavailable };
 let vm;
@@ -116,6 +119,33 @@ async function install() {
   }
 }
 
+const readJson = async (path) => JSON.parse(await vm.fs.readFile(path, 'utf-8'));
+
+const installedPath = (pkg) => `${APP_DIR}/node_modules/${pkg}/package.json`;
+
+async function useEsmEntries() {
+  for (const pkg of CJS_BROKEN) {
+    const patched = esmEntryOf(await readJson(installedPath(pkg)).catch(() => ({})));
+    if (patched) {
+      await vm.fs.writeFile(installedPath(pkg), JSON.stringify(patched));
+    }
+  }
+}
+
+async function syncFramework(app) {
+  for (const { pkg, bin, args } of syncStepsOf(app)) {
+    const installed = await readJson(installedPath(pkg));
+    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[bin];
+    await (await run('node', [`${APP_DIR}/node_modules/${pkg}/${entry}`, ...args], APP_DIR)).exit;
+  }
+}
+
+async function afterInstall() {
+  const app = await readJson(`${APP_DIR}/package.json`);
+  await useEsmEntries();
+  await syncFramework(app);
+}
+
 function keepAppPrefix() {
   const kept = new Set();
   vm.on('port', (port) => {
@@ -143,9 +173,9 @@ async function open(input, { room = '' } = {}) {
   vm.attachPreview(editor);
 
   await vm.mount(treeOf(bytesByPath(feega)), { mountPoint: FEEGA_DIR });
-  const mounted = installable(files);
+  mounted = installable(files);
   original = textByPath(mounted);
-  const served = sveltekitInVm(mounted);
+  const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
@@ -153,6 +183,7 @@ async function open(input, { room = '' } = {}) {
 
   enter(Phase.Installing);
   await install();
+  await afterInstall();
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
@@ -223,7 +254,7 @@ function joinRoom(repo, ref) {
 
 async function current() {
   const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
-  return textByPath(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))));
+  return textByPath(nextOutOfVm(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))), mounted));
 }
 
 async function download() {

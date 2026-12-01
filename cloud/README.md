@@ -103,6 +103,7 @@ sockets. The page only changes the room URL. Names come from the account session
 | project mounted at `/app`, `npm install --ignore-scripts` | `public/app.js` |
 | lockfile entries of native packages (esbuild, rollup, lightningcss, bcrypt) lose `resolved` so the VM installs their wasm builds | `public/lockfile.js` |
 | SvelteKit gets `kit.paths.base = /preview/<port>` and the port keeps its prefix in the service worker | `public/sveltekit.js` |
+| Next.js runs on webpack with `@next/swc-wasm-nodejs` linked where Next looks for it; a `next.config` wrapper adds Feega's source loader, since the VM's `node` ignores `NODE_OPTIONS` and `fork` drops `--require` | `public/nextjs.js` |
 | `node /feega/cli.cjs /app --port 4000 --no-open` with `FEEGA_VM_PREVIEW` and `FEEGA_TELEMETRY=0` | `public/app.js` |
 | the editor socket accepts the tunneled (origin-less) socket; the app URL becomes `/preview/<port>/` | `npx/src/vm.ts` |
 | the webview keeps the app's path prefix when it opens a route | `inspect/src/webview/app-address.ts` |
