@@ -6,9 +6,18 @@ const FRAMEWORK_FRAME = /react-jsx|react-dom|jsx-dev-runtime|node_modules/;
 
 const format = (file, line, col) => `${file}:${line}:${col}`;
 
+const SVELTE_LINE_BASE = { svelte4: 0, svelte5: 1 };
+
+const svelteVersionOf = (loc) => ('char' in loc ? 'svelte4' : 'svelte5');
+
 function svelteSource(element) {
   const loc = element.__svelte_meta?.loc;
-  return loc ? format(loc.file, loc.line, loc.column + 1) : null;
+  if (!loc) {
+    return null;
+  }
+
+  const lineShift = 1 - SVELTE_LINE_BASE[svelteVersionOf(loc)];
+  return format(loc.file, loc.line + lineShift, loc.column + 1);
 }
 
 function fiberOf(element) {

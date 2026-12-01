@@ -13,6 +13,13 @@ describe('stampSources', () => {
     expect(doc.querySelector('h1')!.getAttribute(SOURCE_ATTR)).toBe('src/A.svelte:3:5');
   });
 
+  it('reads Svelte 4 __svelte_meta, whose line is 0-based', () => {
+    const doc = docOf('<h1>a</h1>');
+    (doc.querySelector('h1') as any).__svelte_meta = { loc: { file: 'src/A.svelte', line: 2, column: 4, char: 40 } };
+    stampSources(doc);
+    expect(doc.querySelector('h1')!.getAttribute(SOURCE_ATTR)).toBe('src/A.svelte:3:5');
+  });
+
   it('reads React 18 _debugSource', () => {
     const doc = docOf('<h1>a</h1>');
     (doc.querySelector('h1') as any).__reactFiber$x = { _debugSource: { fileName: '/app/A.tsx', lineNumber: 5, columnNumber: 7 } };
