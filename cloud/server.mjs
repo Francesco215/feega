@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { untar } from './untar.mjs';
-import { authorizeUrl, github, tokenOf } from './github.mjs';
+import { AccessError, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github.mjs';
 import { cookieOf, sessionStore } from './sessions.mjs';
 import { WebSocketServer } from 'ws';
 import { Role, roomKeyOf, roomsOf } from './rooms.mjs';
@@ -15,6 +15,8 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
 const PUBLIC = join(HERE, 'public');
 const VENDOR = join(HERE, 'vendor');
+const DESKTOP = resolve(HERE, '../desktop/src/renderer');
+const TAB_BAR = resolve(HERE, '../inspect/src/webview/tab-bar.css');
 const FEEGA = resolve(HERE, process.env.FEEGA_DIST ?? '../npx/dist');
 const PORT = Number(process.env.PORT ?? 4700);
 const MAX_REPO_BYTES = 40 * 1024 * 1024;
@@ -23,6 +25,7 @@ const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_BAD_GATEWAY = 502;
 const HTTP_UNAVAILABLE = 503;
@@ -30,7 +33,7 @@ const CALLBACK = '/auth/github/callback';
 const PR_TITLE = 'Edit with Feega';
 const PR_ID_BYTES = 4;
 const STATE_BYTES = 16;
-const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET';
+const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG';
 
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 
@@ -41,7 +44,8 @@ const TYPES = {
   '.css': 'text/css',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2'
 };
 
 const ISOLATION = {
@@ -55,6 +59,7 @@ const ROUTES = [
   { prefix: '/core/', root: CORE },
   { prefix: '/assets/', root: join(CORE, 'assets') },
   { prefix: '/vendor/', root: VENDOR },
+  { prefix: '/desktop/', root: DESKTOP },
   { prefix: '/', root: PUBLIC }
 ];
 
@@ -81,6 +86,9 @@ async function bodyOf(req) {
 function fileOf(path) {
   if (path === '/sw.js') {
     return join(CORE, 'assets/sw.js');
+  }
+  if (path === '/tab-bar.css') {
+    return TAB_BAR;
   }
 
   const route = ROUTES.find((r) => path.startsWith(r.prefix));
@@ -133,13 +141,22 @@ function filesOf(tarball) {
 }
 
 export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore() } = {}) {
-  const clientId = env.GITHUB_CLIENT_ID;
-  const secret = env.GITHUB_CLIENT_SECRET;
-  const oauth = clientId && secret ? SignIn.SignedOut : SignIn.Unavailable;
-  const hubOf = (req) => {
-    const token = sessions.of(req.headers.cookie)?.token;
-    return token ? github(token, fetchFn) : null;
-  };
+  const clientId = env.GITHUB_APP_CLIENT_ID;
+  const secret = env.GITHUB_APP_CLIENT_SECRET;
+  const installUrl = installUrlOf(env.GITHUB_APP_SLUG);
+  const app = { clientId, secret };
+  const oauth = clientId && secret && env.GITHUB_APP_SLUG ? SignIn.SignedOut : SignIn.Unavailable;
+
+  const hubOfGrant = (grant, onRenew) => github(keeperOf({ grant, app, send: fetchFn, onRenew }), { send: fetchFn, installUrl });
+
+  function hubOf(req) {
+    const session = sessions.of(req.headers.cookie);
+    if (!session?.grant) {
+      return null;
+    }
+
+    return hubOfGrant(session.grant, (grant) => sessions.update(req.headers.cookie, { ...session, grant }));
+  }
 
   function signIn(req, res) {
     if (oauth === SignIn.Unavailable) {
@@ -151,16 +168,25 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     redirect(res, authorizeUrl({ clientId, state, redirect: `http://${req.headers.host}${CALLBACK}` }), cookieOf(id));
   }
 
+  function installed(req, res) {
+    const home = sessions.of(req.headers.cookie)?.grant ? '/' : '/auth/github';
+    send(res, HTTP_FOUND, '', 'text/plain', { Location: home });
+  }
+
   async function callback(req, res, url) {
+    if (url.searchParams.has('setup_action')) {
+      return installed(req, res);
+    }
+
     const pending = sessions.of(req.headers.cookie);
     if (!pending?.state || pending.state !== url.searchParams.get('state')) {
       return send(res, HTTP_BAD_REQUEST, 'sign-in expired, try again');
     }
 
     sessions.end(req.headers.cookie);
-    const token = await tokenOf({ clientId, secret, code: url.searchParams.get('code'), send: fetchFn });
-    const user = await github(token, fetchFn).user();
-    redirect(res, '/', cookieOf(sessions.start({ token, user })));
+    let grant = await grantOf({ clientId, secret, code: url.searchParams.get('code'), send: fetchFn });
+    const user = await hubOfGrant(grant, (renewed) => (grant = renewed)).user();
+    redirect(res, '/', cookieOf(sessions.start({ grant, user })));
   }
 
   function me(req, res) {
@@ -169,7 +195,7 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
       return sendJson(res, { signIn: oauth });
     }
 
-    sendJson(res, { signIn: SignIn.SignedIn, ...user });
+    sendJson(res, { signIn: SignIn.SignedIn, ...user, installUrl });
   }
 
   async function repo(req, res, url) {
@@ -197,11 +223,25 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendJson(res, { code: codeOf({ repo: name, ref: url.searchParams.get('ref') || 'HEAD' }, secretOf(env)) });
   }
 
+  async function branches(req, res, hub, url) {
+    const name = url.searchParams.get('repo') ?? '';
+    if (!REPO.test(name)) {
+      return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+
+    sendJson(res, await hub.branches(name));
+  }
+
   async function pull(req, res, hub) {
     const { repo: name, ref, commit, files, patch } = await bodyOf(req);
     const id = randomBytes(PR_ID_BYTES).toString('hex');
     const body = `Edited with Feega Cloud.\n\n\`\`\`diff\n${patch}\n\`\`\``;
     sendJson(res, { url: await hub.pullRequest({ repo: name, ref, commit, id, files, title: PR_TITLE, body }) });
+  }
+
+  async function access(req, res, hub) {
+    const repos = await hub.repos();
+    sendJson(res, { repos, needsInstall: repos.length === 0, installUrl });
   }
 
   const routes = {
@@ -216,6 +256,8 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
 
   const signedInRoutes = {
     'GET /api/repos': async (req, res, hub) => sendJson(res, await hub.repos()),
+    'GET /api/access': access,
+    'GET /api/branches': branches,
     'POST /api/pull': pull
   };
 
@@ -233,13 +275,21 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
       return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
     }
 
-    return signedInRoutes[key](req, res, hub);
+    return signedInRoutes[key](req, res, hub, url);
   }
 
   return (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    routed(req, res, url).catch((error) => send(res, HTTP_BAD_GATEWAY, error.message));
+    routed(req, res, url).catch((error) => failed(res, error));
   };
+}
+
+function failed(res, error) {
+  if (error instanceof AccessError) {
+    return send(res, HTTP_FORBIDDEN, JSON.stringify({ error: error.message, installUrl: error.installUrl }), TYPES['.json']);
+  }
+
+  send(res, HTTP_BAD_GATEWAY, error.message);
 }
 
 async function serveFile(res, url) {

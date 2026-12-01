@@ -1,39 +1,101 @@
 const API = 'https://api.github.com';
 const AUTHORIZE = 'https://github.com/login/oauth/authorize';
 const ACCESS_TOKEN = 'https://github.com/login/oauth/access_token';
-const SCOPE = 'repo';
+const INSTALL = 'https://github.com/apps';
 const FILE_MODE = '100644';
 const BRANCH_PREFIX = 'feega/';
-const REPOS_PAGE = 100;
+const PAGE_SIZE = 100;
 const JSON_TYPE = 'application/json';
+const SECOND_MS = 1000;
+const REFRESH_MARGIN_MS = 60 * SECOND_MS;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const NOT_INTEGRATED = 'Resource not accessible by integration';
 
-export const authorizeUrl = ({ clientId, state, redirect }) => `${AUTHORIZE}?${new URLSearchParams({ client_id: clientId, scope: SCOPE, state, redirect_uri: redirect })}`;
+export class AccessError extends Error {
+  constructor(installUrl) {
+    super(`Feega cannot reach this repo. Give Feega access to your repos: ${installUrl}`);
+    this.installUrl = installUrl;
+  }
+}
 
-export async function tokenOf({ clientId, secret, code, send = fetch }) {
+export const authorizeUrl = ({ clientId, state, redirect }) => `${AUTHORIZE}?${new URLSearchParams({ client_id: clientId, state, redirect_uri: redirect })}`;
+
+export const installUrlOf = (slug) => `${INSTALL}/${slug}/installations/new`;
+
+async function exchange(fields, send, now) {
   const response = await send(ACCESS_TOKEN, {
     method: 'POST',
     headers: { accept: JSON_TYPE, 'content-type': JSON_TYPE },
-    body: JSON.stringify({ client_id: clientId, client_secret: secret, code })
+    body: JSON.stringify(fields)
   });
   const answer = await response.json();
   if (!answer.access_token) {
     throw new Error(`GitHub refused the sign-in: ${answer.error ?? response.status}`);
   }
 
-  return answer.access_token;
+  const at = now();
+  return {
+    token: answer.access_token,
+    expiresAt: at + (answer.expires_in ?? Infinity) * SECOND_MS,
+    refreshToken: answer.refresh_token ?? null,
+    refreshExpiresAt: at + (answer.refresh_token_expires_in ?? Infinity) * SECOND_MS
+  };
 }
 
-export function github(token, send = fetch) {
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+export const grantOf = ({ clientId, secret, code, send = fetch, now = Date.now }) => exchange({ client_id: clientId, client_secret: secret, code }, send, now);
 
-  async function call(method, path, body) {
-    const init = body ? { method, headers: { ...headers, 'content-type': JSON_TYPE }, body: JSON.stringify(body) } : { method, headers };
-    const response = await send(`${API}${path}`, init);
-    if (!response.ok) {
-      throw new Error(`GitHub ${method} ${path.split('?')[0]}: ${response.status}`);
+export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = () => {} }) {
+  let held = grant;
+  let pending = null;
+
+  async function refresh() {
+    held = await exchange({ client_id: app.clientId, client_secret: app.secret, grant_type: 'refresh_token', refresh_token: held.refreshToken }, send, now);
+    onRenew(held);
+    return held.token;
+  }
+
+  function renew() {
+    pending ??= refresh().finally(() => (pending = null));
+    return pending;
+  }
+
+  async function current() {
+    if (now() < held.expiresAt - REFRESH_MARGIN_MS) {
+      return held.token;
     }
 
-    return response;
+    return renew();
+  }
+
+  return { current, renew };
+}
+
+async function refusal(response, installUrl) {
+  const refused = response.status === HTTP_FORBIDDEN || (response.status === HTTP_NOT_FOUND && (await response.clone().text()).includes(NOT_INTEGRATED));
+  return refused ? new AccessError(installUrl) : null;
+}
+
+export function github(keeper, { send = fetch, installUrl = '' } = {}) {
+  const base = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+
+  async function attempt(method, path, body, token) {
+    const headers = { ...base, authorization: `Bearer ${token}` };
+    const init = body ? { method, headers: { ...headers, 'content-type': JSON_TYPE }, body: JSON.stringify(body) } : { method, headers };
+    return send(`${API}${path}`, init);
+  }
+
+  async function call(method, path, body) {
+    let response = await attempt(method, path, body, await keeper.current());
+    if (response.status === HTTP_UNAUTHORIZED) {
+      response = await attempt(method, path, body, await keeper.renew());
+    }
+    if (response.ok) {
+      return response;
+    }
+
+    throw (await refusal(response, installUrl)) ?? new Error(`GitHub ${method} ${path.split('?')[0]}: ${response.status}`);
   }
 
   const read = async (path) => (await call('GET', path)).json();
@@ -44,9 +106,26 @@ export function github(token, send = fetch) {
     return { login, avatar: avatar_url };
   }
 
+  async function pages(path, key) {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const batch = (await read(`${path}?per_page=${PAGE_SIZE}&page=${page}`))[key];
+      all.push(...batch);
+      if (batch.length < PAGE_SIZE) {
+        return all;
+      }
+    }
+  }
+
   async function repos() {
-    const list = await read(`/user/repos?per_page=${REPOS_PAGE}&sort=pushed&affiliation=owner,collaborator,organization_member`);
-    return list.map((r) => ({ name: r.full_name, private: r.private, branch: r.default_branch }));
+    const installations = await pages('/user/installations', 'installations');
+    const lists = await Promise.all(installations.map((i) => pages(`/user/installations/${i.id}/repositories`, 'repositories')));
+    return lists.flat().map((r) => ({ name: r.full_name, private: r.private, branch: r.default_branch }));
+  }
+
+  async function branches(repo) {
+    const list = await read(`/repos/${repo}/branches?per_page=${PAGE_SIZE}`);
+    return list.map((b) => b.name);
   }
 
   const tarball = async (repo, ref) => new Uint8Array(await (await call('GET', `/repos/${repo}/tarball/${ref}`)).arrayBuffer());
@@ -79,5 +158,5 @@ export function github(token, send = fetch) {
     return pull.html_url;
   }
 
-  return { user, repos, tarball, headOf, pullRequest };
+  return { user, repos, branches, tarball, headOf, pullRequest };
 }

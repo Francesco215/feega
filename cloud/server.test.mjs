@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import { attachRooms, handlerOf } from './server.mjs';
 import { sessionStore } from './sessions.mjs';
 
-const OAUTH_ENV = { GITHUB_CLIENT_ID: 'abc', GITHUB_CLIENT_SECRET: 'shh' };
+const OAUTH_ENV = { GITHUB_APP_CLIENT_ID: 'abc', GITHUB_APP_CLIENT_SECRET: 'shh', GITHUB_APP_SLUG: 'feega-cloud' };
+const INSTALL_URL = 'https://github.com/apps/feega-cloud/installations/new';
 
 function tarOf(files) {
   const blocks = Object.entries(files).flatMap(([path, text]) => {
@@ -22,7 +23,7 @@ function tarOf(files) {
   return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
 }
 
-function gitHubMock() {
+function gitHubMock({ installations = [{ id: 7 }], refused = false } = {}) {
   const calls = [];
   const send = async (url, init = {}) => {
     const key = `${init.method ?? 'GET'} ${url}`;
@@ -33,8 +34,17 @@ function gitHubMock() {
     if (key.endsWith('/user')) {
       return Response.json({ login: 'ada', avatar_url: 'https://a/ada.png' });
     }
-    if (key.includes('/user/repos')) {
-      return Response.json([{ full_name: 'ada/secret', private: true, default_branch: 'main' }]);
+    if (key.includes('/user/installations?')) {
+      return Response.json({ total_count: installations.length, installations });
+    }
+    if (key.includes('/user/installations/7/repositories')) {
+      return Response.json({ total_count: 1, repositories: [{ full_name: 'ada/secret', private: true, default_branch: 'main' }] });
+    }
+    if (refused && key.includes('/repos/')) {
+      return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
+    }
+    if (key.includes('/branches')) {
+      return Response.json([{ name: 'main' }, { name: 'dev' }]);
     }
     if (key.includes('/tarball/')) {
       return new Response(tarOf({ 'ada-secret-c0/index.html': '<h1>hi</h1>' }));
@@ -76,14 +86,14 @@ async function signedIn(go) {
   return { back, cookie: back.headers.get('set-cookie')?.split(';')[0] };
 }
 
-test('without an OAuth app, sign-in says how to enable it and public repos still open', async () => {
+test('without a GitHub App, sign-in says how to enable it and public repos still open', async () => {
   const { send } = gitHubMock();
   const server = await serverOf({}, send);
 
   assert.deepEqual(await (await server.go('/api/me')).json(), { signIn: 'unavailable' });
   const start = await server.go('/auth/github');
   assert.equal(start.status, 503);
-  assert.match(await start.text(), /set GITHUB_CLIENT_ID/);
+  assert.match(await start.text(), /set GITHUB_APP_CLIENT_ID/);
 
   server.close();
 });
@@ -100,7 +110,7 @@ test('signing in keeps the token on the server behind an httpOnly cookie', async
   assert.equal(back.status, 302);
   assert.match(back.headers.get('set-cookie'), /HttpOnly/);
   assert.doesNotMatch(back.headers.get('set-cookie'), /gho_1/);
-  assert.deepEqual(await (await server.go('/api/me', { headers: { cookie } })).json(), { signIn: 'signed-in', login: 'ada', avatar: 'https://a/ada.png' });
+  assert.deepEqual(await (await server.go('/api/me', { headers: { cookie } })).json(), { signIn: 'signed-in', login: 'ada', avatar: 'https://a/ada.png', installUrl: INSTALL_URL });
 
   server.close();
 });
@@ -124,6 +134,59 @@ test('a signed-in user lists their repos and opens a private one through the API
   const opened = await (await server.go('/api/repo?repo=ada/secret&ref=main', { headers: { cookie } })).json();
   assert.deepEqual(opened, { files: { 'index.html': Buffer.from('<h1>hi</h1>').toString('base64') }, commit: 'c0' });
   assert.ok(calls.some((c) => c.key === 'GET https://api.github.com/repos/ada/secret/tarball/main' && c.headers.authorization === 'Bearer gho_1'));
+
+  server.close();
+});
+
+test('without an installation the access answer asks to install the app', async () => {
+  const { send } = gitHubMock({ installations: [] });
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  assert.deepEqual(await (await server.go('/api/access', { headers: { cookie } })).json(), { repos: [], needsInstall: true, installUrl: INSTALL_URL });
+  assert.equal((await (await server.go('/api/me', { headers: { cookie } })).json()).installUrl, INSTALL_URL);
+
+  server.close();
+});
+
+test('with an installation the access answer lists its repos', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  const access = await (await server.go('/api/access', { headers: { cookie } })).json();
+  assert.equal(access.needsInstall, false);
+  assert.deepEqual(access.repos, [{ name: 'ada/secret', private: true, branch: 'main' }]);
+
+  server.close();
+});
+
+test('a repo the app cannot reach answers 403 with the install link', async () => {
+  const { send } = gitHubMock({ refused: true });
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  const answer = await server.go('/api/repo?repo=ada/secret&ref=main', { headers: { cookie } });
+  assert.equal(answer.status, 403);
+  const body = await answer.json();
+  assert.equal(body.installUrl, INSTALL_URL);
+  assert.match(body.error, /Give Feega access/);
+
+  server.close();
+});
+
+test('coming back from installing the app goes home when signed in, to sign-in otherwise', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  const signedBack = await server.go('/auth/github/callback?installation_id=9&setup_action=install', { headers: { cookie } });
+  assert.equal(signedBack.status, 302);
+  assert.equal(signedBack.headers.get('location'), '/');
+
+  const anonymous = await server.go('/auth/github/callback?code=good&installation_id=9&setup_action=install');
+  assert.equal(anonymous.status, 302);
+  assert.equal(anonymous.headers.get('location'), '/auth/github');
 
   server.close();
 });
@@ -209,5 +272,26 @@ test('a forged connect code is refused before the room', async () => {
   const outcome = await new Promise((resolve) => refused.once('error', () => resolve('refused')).once('open', () => resolve('open')));
 
   assert.equal(outcome, 'refused');
+  server.close();
+});
+
+test('a signed-in user lists the branches of a repo', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  assert.deepEqual(await (await server.go('/api/branches?repo=ada/secret', { headers: { cookie } })).json(), ['main', 'dev']);
+  assert.equal((await server.go('/api/branches?repo=ada/secret')).status, 401);
+
+  server.close();
+});
+
+test('the page gets the desktop app styles and fonts', async () => {
+  const server = await serverOf({}, gitHubMock().send);
+
+  for (const path of ['/desktop/style.css', '/desktop/tokens.css', '/desktop/fonts/bdo-grotesk-variable.woff2', '/tab-bar.css']) {
+    assert.equal((await server.go(path)).status, 200, path);
+  }
+
   server.close();
 });

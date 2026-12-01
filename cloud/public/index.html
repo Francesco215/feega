@@ -3,36 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Feega Cloud prototype</title>
+  <title>Feega Cloud</title>
+  <link rel="stylesheet" href="/desktop/tokens.css">
+  <link rel="stylesheet" href="/desktop/fonts.css">
+  <link rel="stylesheet" href="/tab-bar.css">
+  <link rel="stylesheet" href="/desktop/style.css">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
-    <strong>Feega Cloud</strong>
-    <form id="open">
-      <input id="repo" name="repo" list="repos" placeholder="owner/repo or GitHub URL" required>
-      <datalist id="repos"></datalist>
-      <button id="go">open</button>
-    </form>
-    <button id="export" disabled>download patch</button>
-    <button id="pull" disabled hidden>open pull request</button>
-    <button id="local" disabled>use with local agent</button>
-    <a id="pr" target="_blank" rel="noopener" hidden></a>
-    <span id="phase">idle</span>
+  <header id="bar" class="tab-bar"></header>
+  <main id="main"></main>
+  <section id="project" hidden>
+    <iframe id="editor" title="Feega editor"></iframe>
+  </section>
+  <div id="project-tools" class="project-tools" hidden>
     <span id="people"></span>
     <span id="editing"></span>
-    <span id="account"></span>
-  </header>
-  <main>
-    <iframe id="editor" title="Feega editor"></iframe>
+    <a id="pr" target="_blank" rel="noopener" hidden></a>
+    <button id="local" class="pill outline small" disabled>use with local agent</button>
+    <button id="export" class="pill outline small" disabled>download patch</button>
+    <button id="pull" class="pill primary small" disabled hidden>open pull request</button>
+  </div>
+  <div hidden>
+    <span id="phase"></span>
     <pre id="log"></pre>
-  </main>
-  <dialog id="connect">
+  </div>
+  <dialog id="connect" class="connect">
     <p>Run in a terminal on your computer, then ask your coding agent:</p>
     <pre id="command"></pre>
     <p id="computer">waiting for your computer…</p>
-    <form method="dialog"><button id="copy" type="button">copy</button> <button>close</button></form>
+    <form method="dialog"><button id="copy" class="pill outline small" type="button">copy</button> <button class="pill primary small">close</button></form>
   </dialog>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/shell.js"></script>
 </body>
 </html>

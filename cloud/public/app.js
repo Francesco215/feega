@@ -4,6 +4,7 @@ import { editingOf, othersOf, selectionOf } from '/presence.js';
 import { shared, writesLedger } from '/coedit.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
+import { repoOf } from '/picker.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -11,7 +12,6 @@ const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
-const GITHUB_URL = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?\/?$/;
 
 const Phase = {
   Idle: 'idle',
@@ -28,7 +28,6 @@ const editor = $('editor');
 const timings = {};
 const started = performance.now();
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
-const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID';
 const SELECTED = 'selected';
 const PEERS = 'peers';
 const COMPUTER = 'computer';
@@ -49,14 +48,8 @@ function log(text) {
 function enter(phase) {
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
+  window.dispatchEvent(new CustomEvent('feega-phase', { detail: phase }));
   log(`\n[${phase}] +${timings[phase]}ms\n`);
-}
-
-function repoOf(input) {
-  const trimmed = input.trim();
-  const url = trimmed.match(GITHUB_URL);
-  const [repo, ref] = url ? [url[1], url[2]] : trimmed.split('@');
-  return { repo, ref: ref ?? '' };
 }
 
 const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -89,10 +82,21 @@ function installable(files) {
   return lock ? { ...rest, [NPM_LOCKFILE]: new TextEncoder().encode(lock) } : rest;
 }
 
+const HTTP_FORBIDDEN = 403;
+
+async function refusal(response) {
+  const text = await response.text();
+  if (response.status === HTTP_FORBIDDEN) {
+    window.dispatchEvent(new CustomEvent('feega-access', { detail: JSON.parse(text) }));
+  }
+
+  return text;
+}
+
 async function json(url) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await refusal(response));
   }
 
   return response.json();
@@ -165,7 +169,7 @@ const tellEditor = () => window.feegaCloud.room && editor.contentWindow?.postMes
 
 function showRoom(room) {
   window.feegaCloud.room = room;
-  $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { textContent: p.userId === room.self ? `${p.name} (you)` : p.name })));
+  $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { className: 'avatar', textContent: p.name[0], title: p.userId === room.self ? `${p.name} (you)` : p.name })));
   $('editing').textContent = editingOf(room).join(' · ');
   const computer = room.peers.find((p) => p.role === COMPUTER);
   $('computer').textContent = computer ? `connected: ${computer.name}` : 'waiting for your computer…';
@@ -226,13 +230,9 @@ async function download() {
   link.click();
 }
 
-$('open').addEventListener('submit', (event) => {
-  event.preventDefault();
-  $('go').disabled = true;
-  open($('repo').value).catch((error) => {
-    enter(Phase.Failed);
-    log(`${error.stack ?? error}\n`);
-  });
+window.feegaCloud.open = (input) => open(input).catch((error) => {
+  enter(Phase.Failed);
+  log(`${error.stack ?? error}\n`);
 });
 
 async function openPull() {
@@ -251,40 +251,17 @@ async function openPull() {
   });
   $('pull').disabled = false;
   if (!response.ok) {
-    return log(`\npull request failed: ${await response.text()}\n`);
+    return log(`\npull request failed: ${await refusal(response)}\n`);
   }
 
   const { url } = await response.json();
   Object.assign($('pr'), { href: url, textContent: url.replace('https://github.com/', ''), hidden: false });
 }
 
-function showAccount() {
-  const box = $('account');
-  if (account.signIn === SignIn.Unavailable) {
-    box.textContent = NO_OAUTH;
-    return;
-  }
-  if (account.signIn === SignIn.SignedOut) {
-    box.innerHTML = '<a href="/auth/github">sign in with GitHub</a>';
-    return;
-  }
-
-  box.textContent = account.login;
-  $('pull').hidden = false;
-}
-
-async function listRepos() {
-  const repos = await json('/api/repos');
-  $('repos').replaceChildren(...repos.map((r) => Object.assign(document.createElement('option'), { value: r.name, label: r.private ? 'private' : '' })));
-}
-
 async function loadAccount() {
   account = await json('/api/me');
   window.feegaCloud.account = account;
-  showAccount();
-  if (account.signIn === SignIn.SignedIn) {
-    await listRepos();
-  }
+  $('pull').hidden = account.signIn !== SignIn.SignedIn;
 }
 
 async function showConnect() {

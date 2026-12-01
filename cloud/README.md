@@ -25,30 +25,53 @@ npm start                          # http://localhost:4700
 
 ## GitHub sign-in (optional)
 
-Without it, public repos open and the header says "sign in unavailable, set GITHUB_CLIENT_ID".
-With it: the repo field lists your repos (private included), private tarballs are fetched with
-your token, and "open pull request" commits the edits on a `feega/<id>` branch and opens a PR.
+Without it, public repos open and the header says "sign in unavailable, set GITHUB_APP_CLIENT_ID".
+With it: the repo field lists the repos you gave Feega access to (private included), private
+tarballs are fetched with your token, and "open pull request" commits the edits on a
+`feega/<id>` branch and opens a PR.
 
-1. GitHub → Settings → Developer settings → OAuth Apps → New OAuth App.
-2. Homepage URL `http://localhost:4700`, Authorization callback URL
-   `http://localhost:4700/auth/github/callback` (use the port you run on).
-3. Generate a client secret, then start the server with both values:
+Feega signs in as a **GitHub App**, so each user picks which repos it can reach.
+
+1. GitHub → Settings → Developer settings → GitHub Apps → New GitHub App.
+2. Homepage URL `http://localhost:4700`.
+3. Callback URL `http://localhost:4700/auth/github/callback` (use the port you run on).
+4. **Expire user access tokens**: on.
+5. **Request user authorization (OAuth) during installation**: on.
+6. Webhook → **Active**: off.
+7. Repository permissions: **Contents** read and write, **Pull requests** read and write,
+   **Metadata** read-only (set automatically). Nothing else.
+8. Where can this GitHub App be installed: "Any account" to let others use it, "Only on this
+   account" for yourself.
+9. Create it, then "Generate a new client secret". The slug is the last part of the app's
+   public URL `https://github.com/apps/<slug>`.
 
 ```bash
-GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... npm start
+GITHUB_APP_CLIENT_ID=Iv23... GITHUB_APP_CLIENT_SECRET=... GITHUB_APP_SLUG=feega-cloud npm start
 ```
 
-The app asks for the `repo` scope: it is the only scope that reads private repos and pushes the
-PR branch. The token stays on the server (in memory, lost on restart); the browser holds only an
-httpOnly session cookie.
+| Env | What |
+|---|---|
+| `GITHUB_APP_CLIENT_ID` | the app's Client ID (not the App ID) |
+| `GITHUB_APP_CLIENT_SECRET` | a client secret generated on the app page |
+| `GITHUB_APP_SLUG` | builds the install link `https://github.com/apps/<slug>/installations/new` |
+
+Tokens expire after 8 hours: the server refreshes them with the refresh token before expiry or on
+a 401, in `keeperOf` (`github.mjs`). Tokens stay on the server (in memory, lost on restart); the
+browser holds only an httpOnly session cookie.
+
+After installing, GitHub returns to the callback with `installation_id` and `setup_action`: a
+signed-in user goes back to `/`, anyone else to `/auth/github`.
 
 | Route | What |
 |---|---|
-| `GET /auth/github`, `GET /auth/github/callback`, `POST /auth/logout` | OAuth web flow, state checked against the session |
-| `GET /api/me` | `unavailable`, `signed-out` or `signed-in` with the login |
-| `GET /api/repos` | your repos, most recently pushed first |
+| `GET /auth/github`, `GET /auth/github/callback`, `POST /auth/logout` | GitHub App user authorization, state checked against the session; install returns handled |
+| `GET /api/me` | `unavailable`, `signed-out` or `signed-in` with the login and `installUrl` |
+| `GET /api/repos` | the repos of every installation you can see |
+| `GET /api/access` | `{ repos, needsInstall, installUrl }`: `needsInstall` when no repo is reachable, to show "Give Feega access to your repos" |
 | `GET /api/repo` | files and base commit; through the API with your token when signed in |
 | `POST /api/pull` | blobs → tree on the base commit → commit → `refs/heads/feega/<id>` → PR; answers the PR URL |
+
+A repo the app cannot reach answers `403 { error, installUrl }`.
 
 ## Presence and co-editing
 
