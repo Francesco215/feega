@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createServer } from 'node:http';
 import { attachRooms, handlerOf } from './server.mjs';
-import { sessionStore } from './sessions.mjs';
+import { cookieOf, sessionStore } from './sessions.mjs';
 import { roomIdOf } from './rooms.mjs';
 
 const OAUTH_ENV = { GITHUB_APP_CLIENT_ID: 'abc', GITHUB_APP_CLIENT_SECRET: 'shh', GITHUB_APP_SLUG: 'feega-cloud' };
@@ -221,22 +221,32 @@ test('open pull request commits the edits and answers with the PR address', asyn
   server.close();
 });
 
-test('two pages of the same repo see each other and their selection', async () => {
-  const server = createServer();
-  attachRooms(server, { sessions: sessionStore() });
+const READER = async () => Response.json({ full_name: 'ada/site' });
+
+async function roomsServerOf() {
+  const sessions = sessionStore();
+  const server = createServer(handlerOf({ env: {}, send: READER, sessions }));
+  attachRooms(server, { sessions, env: {}, send: READER });
   await new Promise((resolve) => server.listen(0, resolve));
-  const url = `ws://localhost:${server.address().port}/room?repo=ada/site&ref=main`;
+  const member = (login) => ({ headers: { cookie: cookieOf(sessions.start({ grant: { token: `gho_${login}`, expiresAt: Infinity }, user: { login } })).split(';')[0] } });
+
+  return { base: `localhost:${server.address().port}`, member, close: () => server.close() };
+}
+
+test('two pages of the same repo see each other and their selection', async () => {
+  const server = await roomsServerOf();
+  const url = `ws://${server.base}/room?repo=ada/site&ref=main`;
   const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
 
-  const first = new WebSocket(url);
+  const first = new WebSocket(url, server.member('ada'));
   await next(first);
-  const second = new WebSocket(url);
+  const second = new WebSocket(url, server.member('bob'));
   const [joined] = await Promise.all([next(first), next(second)]);
-  assert.deepEqual(joined.peers.map((p) => p.name), ['guest-1', 'guest-2']);
+  assert.deepEqual(joined.peers.map((p) => p.name), ['ada', 'bob']);
 
   second.send(JSON.stringify({ kind: 'select', selection: 'src/App.jsx:3:5' }));
   const seen = await next(first);
-  assert.equal(seen.peers.find((p) => p.name === 'guest-2').selection, 'src/App.jsx:3:5');
+  assert.equal(seen.peers.find((p) => p.name === 'bob').selection, 'src/App.jsx:3:5');
 
   first.close();
   second.close();
@@ -244,20 +254,18 @@ test('two pages of the same repo see each other and their selection', async () =
 });
 
 test('a computer joins the room of its connect code, under its own name, and learns the repo', async () => {
-  const server = createServer(handlerOf({ env: {} }));
-  attachRooms(server, { sessions: sessionStore(), env: {} });
-  await new Promise((resolve) => server.listen(0, resolve));
-  const base = `localhost:${server.address().port}`;
+  const server = await roomsServerOf();
+  const { base } = server;
   const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
 
-  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`)).json();
-  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`);
+  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`, server.member('ada'))).json();
+  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`, server.member('ada'));
   await next(page);
   const computer = new WebSocket(`ws://${base}/room?${new URLSearchParams({ code, name: "ada's computer" })}`);
   const [hello, seen] = await Promise.all([next(computer), next(page)]);
 
   assert.deepEqual(hello, { kind: 'room', repo: 'ada/site', ref: 'main', id: roomIdOf('ada/site', 'main') });
-  assert.deepEqual(seen.peers.map((p) => [p.name, p.role]), [['guest-1', 'editor'], ["ada's computer", 'computer']]);
+  assert.deepEqual(seen.peers.map((p) => [p.name, p.role]), [['ada', 'editor'], ["ada's computer", 'computer']]);
 
   page.close();
   computer.close();
@@ -340,17 +348,15 @@ test('sign-in returns only to a review link of this server', async () => {
 });
 
 test('a page joining a room asks the computer for the files it changed', async () => {
-  const server = createServer(handlerOf({ env: {} }));
-  attachRooms(server, { sessions: sessionStore(), env: {} });
-  await new Promise((resolve) => server.listen(0, resolve));
-  const base = `localhost:${server.address().port}`;
+  const server = await roomsServerOf();
+  const { base } = server;
   const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
 
-  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`)).json();
+  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`, server.member('ada'))).json();
   const computer = new WebSocket(`ws://${base}/room?${new URLSearchParams({ code })}`);
   const heard = [];
   computer.on('message', (data) => heard.push(JSON.parse(String(data)).kind));
-  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`);
+  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`, server.member('ada'));
   await next(page);
 
   page.send(JSON.stringify({ kind: 'sync' }));

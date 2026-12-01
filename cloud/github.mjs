@@ -128,6 +128,15 @@ export function github(keeper, { send = fetch, installUrl = '' } = {}) {
     return list.map((b) => b.name);
   }
 
+  async function canRead(repo) {
+    try {
+      await call('GET', `/repos/${repo}`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   const tarball = async (repo, ref) => new Uint8Array(await (await call('GET', `/repos/${repo}/tarball/${ref}`)).arrayBuffer());
 
   async function headOf(repo, ref) {
@@ -158,5 +167,5 @@ export function github(keeper, { send = fetch, installUrl = '' } = {}) {
     return pull.html_url;
   }
 
-  return { user, repos, branches, tarball, headOf, pullRequest };
+  return { user, repos, canRead, branches, tarball, headOf, pullRequest };
 }
