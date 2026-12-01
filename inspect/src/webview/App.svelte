@@ -15,7 +15,7 @@
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
@@ -159,6 +159,8 @@
   let server = $state(ServerState.Detecting);
   let restarting = $state(false);
   let serverReason = $state('');
+  let serverReach = $state(ServerReach.Any);
+  let serverLogs: string | null = $state(null);
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
@@ -863,7 +865,8 @@
         size = preset;
       }
     },
-    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Logs]: (m) => (serverLogs = m.text),
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -1895,14 +1898,22 @@
           {#if phase}<p class="server-phase">{phase}</p>{/if}
           {#if serverReason}<pre class="server-reason">{serverReason}</pre>{/if}
           <div class="server-actions">
-            {#each actionsOf(server, false) as action (action)}
+            {#each actionsOf(server, false, serverReach) as action (action)}
               <button type="button" class="action" data-action={action} onclick={() => toHost({ kind: ToHost.Server, action })}>{ACTION_LABEL[action]}</button>
             {/each}
           </div>
-          <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
-            <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
-            <button type="submit" class="action">Attach to a running server</button>
-          </form>
+          {#if serverReach === ServerReach.Any}
+            <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
+              <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
+              <button type="submit" class="action">Attach to a running server</button>
+            </form>
+          {/if}
+          {#if serverLogs !== null}
+            <div class="server-logs" data-testid="server-logs">
+              <CloseButton onclose={() => (serverLogs = null)} />
+              <pre>{serverLogs || 'The dev server printed nothing yet.'}</pre>
+            </div>
+          {/if}
         </div>
       {/if}
       {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
@@ -2789,6 +2800,24 @@
   .server-dot-inline.red { background: #ff453a; }
   .server-dot-inline.green { background: #30d158; }
   .server-dot-inline.grey { background: #8e8e93; }
+
+  .server-logs {
+    position: relative;
+    width: 100%;
+    max-height: 40vh;
+    overflow: auto;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    padding: 8px;
+  }
+
+  .server-logs pre {
+    text-align: left;
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: var(--ui-text-xs);
+    color: var(--ui-text-2);
+  }
 
   .server-reason {
     margin: 0;

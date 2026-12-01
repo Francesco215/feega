@@ -23,7 +23,7 @@ export const FAILURES: Record<Failure, FailureRow> = {
 const ANSI = /\u001b\[[0-9;]*m/g;
 const LOCAL_URL = /Local\b[:\s]+\s*(https?:\/\/[^\s]+)/;
 
-const plain = (text: string) => text.replace(ANSI, '');
+export const plain = (text: string) => text.replace(ANSI, '');
 
 export function localUrlOf(text: string): string | null {
   return plain(text).match(LOCAL_URL)?.[1] ?? null;

@@ -1,4 +1,4 @@
-import { ServerAction, ServerState } from '../messages';
+import { ServerAction, ServerReach, ServerState } from '../messages';
 
 export type ServerLook = { dot: 'grey' | 'amber' | 'green' | 'red'; label: string; action: string | null };
 
@@ -30,7 +30,13 @@ const ACTIONS: Record<ServerState, { own: ServerAction[]; attached: ServerAction
   [ServerState.Stopped]: { own: [ServerAction.Start, ServerAction.ClearCache, ...OWN], attached: [ServerAction.Start, ...OWN] }
 };
 
-export const actionsOf = (state: ServerState, attached: boolean): ServerAction[] => ACTIONS[state][attached ? 'attached' : 'own'];
+const UNREACHABLE: Record<ServerReach, Set<ServerAction>> = {
+  [ServerReach.Any]: new Set(),
+  [ServerReach.LaunchOnly]: new Set([ServerAction.ChangeCommand, ServerAction.ChooseApp, ServerAction.RestartUnderFeega])
+};
+
+export const actionsOf = (state: ServerState, attached: boolean, reach = ServerReach.Any): ServerAction[] =>
+  ACTIONS[state][attached ? 'attached' : 'own'].filter((action) => !UNREACHABLE[reach].has(action));
 
 export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.Start]: 'Start with Feega',
