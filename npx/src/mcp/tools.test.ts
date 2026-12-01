@@ -34,7 +34,7 @@ function rig(over: { comments?: CloudComment[]; api?: Partial<CloudApi>; shareFa
     ...over.api
   } as unknown as CloudApi;
 
-  return { log, started, connect: connect(mcpServer({ api, share, editors, cwd: '/work/shop' }, '0.0.0', localTools({ registry: { list: () => [], save: () => undefined, drop: () => undefined }, send: fetch, cwd: '/work/shop' }))) };
+  return { log, started, connect: connect(mcpServer({ api, share, editors, cwd: '/work/shop' }, '0.0.0', localTools({ registry: { list: () => [], save: () => undefined, drop: () => undefined }, send: fetch, cwd: '/work/shop', git: async () => '', cloud: '' }))) };
 }
 
 async function connect(server: ReturnType<typeof mcpServer>) {
@@ -54,7 +54,7 @@ describe('feega mcp tools', () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_comments', 'feega_context', 'feega_editors', 'feega_resolve', 'feega_review', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_snapshot', 'feega_stop']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['feega_changes', 'feega_comments', 'feega_context', 'feega_editors', 'feega_resolve', 'feega_review', 'feega_review_link', 'feega_screenshot', 'feega_selection', 'feega_session', 'feega_share', 'feega_snapshot', 'feega_stop']);
     expect(tools.find((t) => t.name === 'feega_share')!.inputSchema.properties).toHaveProperty('visitorsCanEdit');
     expect(tools.find((t) => t.name === 'feega_snapshot')!.inputSchema.required).toEqual(['sessionId', 'name']);
   });

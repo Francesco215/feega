@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { roomOf } from './code';
 import { checkoutOf, sameRepo, type Git } from './checkout';
-import { fileSync, insideOf, synced, type Disk } from './sync';
+import { changedPaths, fileSync, insideOf, synced, type Disk } from './sync';
 import { cloudSession, Mode } from './session';
 
 const codeFor = (room: object) => `${Buffer.from(JSON.stringify(room)).toString('base64url')}.sig`;
@@ -126,6 +126,29 @@ describe('the cloud session', () => {
     const session = cloudSession({ repo: 'ada/site', ref: 'main', dir: '/w/site' });
     session.peers({ self: 'me', peers: [peer('me', "ada's computer"), peer('a', 'ada')] });
 
-    expect(session.info()).toEqual({ mode: Mode.Cloud, repo: 'ada/site', ref: 'main', project: '/w/site', people: ["ada's computer", 'ada'] });
+    expect(session.info()).toEqual({ mode: Mode.Cloud, repo: 'ada/site', ref: 'main', project: '/w/site', people: ["ada's computer", 'ada'], room: '', cloud: '' });
+  });
+});
+
+describe('a live review', () => {
+  it('names the room and the Cloud it lives in', () => {
+    const session = cloudSession({ repo: 'ada/site', ref: 'main', dir: '/w/site', cloud: 'https://cloud.feega.app' });
+    session.named('abc123');
+
+    expect(session.info()).toMatchObject({ room: 'abc123', cloud: 'https://cloud.feega.app' });
+  });
+
+  it('sends every file changed here when a page asks', async () => {
+    const disk = memoryDisk({ 'src/App.jsx': '<h1>agent</h1>', 'src/new.css': 'a{}' });
+    const sent: string[] = [];
+    const sync = fileSync({ disk, send: (path) => sent.push(path) });
+
+    await sync.resend(['src/App.jsx', 'src/new.css', 'node_modules/x.js']);
+
+    expect(sent).toEqual(['src/App.jsx', 'src/new.css']);
+  });
+
+  it('reads the changed and new files from git status', () => {
+    expect(changedPaths(' M src/App.jsx\n?? src/new.css\nR  a.js -> b.js\n D gone.js\n')).toEqual(['src/App.jsx', 'src/new.css', 'b.js']);
   });
 });

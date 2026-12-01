@@ -12,6 +12,9 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { editorWiring, hostModeOf } from './vm';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
+import { printReviewLink } from './review-link';
+import { cloudUrlOf, nodeGit } from '../../inspect/src/host/review-link';
+import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
 import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
@@ -57,6 +60,16 @@ async function askApp(apps: AppChoice[]): Promise<string | null> {
   return apps.find((app, i) => answer === app.label || answer === String(i + 1))?.app ?? null;
 }
 
+async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
+  const editor = editorFor(editorRegistry().list(), { cwd });
+  if (!editor) {
+    return null;
+  }
+
+  const reply = await fetch(`http://127.0.0.1:${editor.port}/session`, { headers: { authorization: `Bearer ${editor.token}` } }).catch(() => null);
+  return reply?.ok ? ((await reply.json()) as Record<string, unknown>) : null;
+}
+
 async function main(): Promise<number> {
   if (!nodeSupported(process.versions.node)) {
     say(`feega: Node ${MIN_NODE_MAJOR}+ is required (found ${process.versions.node})`);
@@ -78,6 +91,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Connect) {
     return (await connect(args.code, args.dir, process.env, say)) ? KEEP_RUNNING : 1;
+  }
+  if (args.run === Run.ReviewLink) {
+    return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: nodeGit, session: () => sessionAt(args.dir), say });
   }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);

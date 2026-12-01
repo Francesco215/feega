@@ -8,6 +8,16 @@ const UNSHARED = new Set(['node_modules', '.git', '.svelte-kit', '.next', 'dist'
 
 export const synced = (path: string): boolean => !path.split(/[\\/]/).some((part) => UNSHARED.has(part));
 
+const STATUS_PATH = /^.. (?:.* -> )?(.+)$/;
+const DELETED = /^.D|^D/;
+
+export const changedPaths = (status: string): string[] =>
+  status
+    .split('\n')
+    .filter((line) => line && !DELETED.test(line))
+    .map((line) => line.match(STATUS_PATH)?.[1] ?? '')
+    .filter(Boolean);
+
 export function insideOf(root: string, path: string): string | null {
   if (isAbsolute(path)) {
     return null;
@@ -40,5 +50,15 @@ export function fileSync({ disk, send }: SyncDeps) {
     send(path, content);
   }
 
-  return { took, changed };
+  async function resend(paths: string[]) {
+    for (const path of paths.filter(synced)) {
+      const content = await disk.read(path);
+      if (content !== null) {
+        last.set(path, content);
+        send(path, content);
+      }
+    }
+  }
+
+  return { took, changed, resend };
 }
