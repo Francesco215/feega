@@ -13,6 +13,7 @@ export type SurfaceRow = { editor: string; os: string; ext_version: string; inst
 export type EditorUseRow = { editor: string; installs: number; active_7d: number };
 export type DiffRaw = { day: string; diffs: number; manual: number; ai: number; reverted: number; lines_added: number; lines_removed: number };
 export type EditDimRow = { dim: string; value: string; diffs: number };
+export type EngagementRow = { week: string; active: number; returning_installs: number; edits: number; editors: number };
 
 export type StatsSource = {
   weekly: () => Promise<WeeklyRow[]>;
@@ -29,6 +30,7 @@ export type StatsSource = {
   bySurface: () => Promise<EditorUseRow[]>;
   diffs: () => Promise<DiffRaw[]>;
   editDims: () => Promise<EditDimRow[]>;
+  engagement: () => Promise<EngagementRow[]>;
 };
 
 const PERCENT = 100;
@@ -47,6 +49,10 @@ const SURFACES: Record<string, string> = {
 
 const SURFACE_ORDER = [...new Set(Object.values(SURFACES))];
 const EDIT_DIMS = ['prop_category', 'target', 'file_ext', 'breakpoint', 'state'] as const;
+
+const ONE_DECIMAL = 10;
+
+const ratio = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * ONE_DECIMAL) / ONE_DECIMAL);
 
 const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
 
@@ -79,7 +85,7 @@ function rankedDims(rows: EditDimRow[]) {
 }
 
 export async function loadStats(source: StatsSource) {
-  const [weekly, retention, signups, funnel, active, onboarding, features, agents, errors, frameworks, surfaces, bySurface, diffs, editDims] = await Promise.all([
+  const [weekly, retention, signups, funnel, active, onboarding, features, agents, errors, frameworks, surfaces, bySurface, diffs, editDims, engagement] = await Promise.all([
     block('weekly', source.weekly),
     block('retention', source.retention),
     block('signups', source.signups),
@@ -93,7 +99,8 @@ export async function loadStats(source: StatsSource) {
     block('surfaces', source.surfaces),
     block('bySurface', source.bySurface),
     block('diffs', source.diffs),
-    block('editDims', source.editDims)
+    block('editDims', source.editDims),
+    block('engagement', source.engagement)
   ]);
 
   return {
@@ -118,6 +125,7 @@ export async function loadStats(source: StatsSource) {
     surfaces,
     bySurface: bySurface ? surfaceTotals(bySurface) : null,
     diffs: diffs?.map((row) => ({ ...row, revertRate: percent(row.reverted, row.diffs), aiShare: percent(row.ai, row.diffs) })) ?? null,
-    editDims: editDims ? rankedDims(editDims) : null
+    editDims: editDims ? rankedDims(editDims) : null,
+    engagement: engagement?.map((row) => ({ ...row, returningShare: percent(row.returning_installs, row.active), editsPerInstall: ratio(row.edits, row.active) })) ?? null
   };
 }

@@ -15,7 +15,8 @@ const source = vi.hoisted(() => ({
   surfaces: vi.fn(),
   bySurface: vi.fn(),
   diffs: vi.fn(),
-  editDims: vi.fn()
+  editDims: vi.fn(),
+  engagement: vi.fn()
 }));
 const adminEmails = vi.hoisted(() => ({ value: 'boss@feega.app, second@feega.app' as string | undefined }));
 
@@ -55,10 +56,17 @@ beforeEach(() => {
     { editor: 'desktop', installs: 11, active_7d: 5 }
   ]);
   source.diffs.mockReset().mockResolvedValue([{ day: '2026-11-24', diffs: 40, manual: 30, ai: 10, reverted: 4, lines_added: 90, lines_removed: 30 }]);
+  source.engagement.mockReset().mockResolvedValue([{ week: '2026-11-23', active: 80, returning_installs: 20, edits: 200, editors: 25 }]);
   source.editDims.mockReset().mockResolvedValue([{ dim: 'prop_category', value: 'spacing', diffs: 12 }, { dim: 'prop_category', value: 'color', diffs: 30 }, { dim: 'target', value: 'text', diffs: 5 }]);
 });
 
 describe('admin stats page', () => {
+  it('derives weekly returning share and edits per active install', async () => {
+    const data = await run({ email: 'boss@feega.app' });
+
+    expect(data.engagement).toEqual([{ week: '2026-11-23', active: 80, returning_installs: 20, returningShare: 25, edits: 200, editors: 25, editsPerInstall: 2.5 }]);
+  });
+
   it('shows the four blocks to an admin', async () => {
     const data = await run({ email: 'Second@Feega.app' });
 

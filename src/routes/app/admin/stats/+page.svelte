@@ -41,6 +41,21 @@
   {@render failed()}
   {/if}
 
+  <h2>Returning installs and edits per week</h2>
+  {#if data.engagement}
+  <div class="scroll"><table>
+    <thead><tr><th>Week</th><th>Active</th><th>Returning</th><th>Returning %</th><th>Edits</th><th>Edits per active</th><th>Installs editing</th></tr></thead>
+    <tbody>
+      {#each data.engagement as row (row.week)}
+        <tr><td>{row.week}</td><td>{row.active}</td><td>{row.returning_installs}</td><td>{row.returningShare}%</td><td>{row.edits}</td><td>{row.editsPerInstall}</td><td>{row.editors}</td></tr>
+      {/each}
+    </tbody>
+  </table></div>
+  <p>Returning: active in an earlier week or on 2+ days. Installs with over 200 edits in a day are excluded.</p>
+  {:else}
+  {@render failed()}
+  {/if}
+
   <h2>By surface, last 30 days</h2>
   {#if data.bySurface}
   <div class="scroll"><table>
