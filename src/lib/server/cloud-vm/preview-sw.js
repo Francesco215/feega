@@ -1,3 +1,4 @@
+// @ts-nocheck
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
 self.Response = class extends Response {

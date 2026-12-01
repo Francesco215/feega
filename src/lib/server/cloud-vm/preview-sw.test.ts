@@ -39,7 +39,7 @@ function workerOf() {
 
 describe('the Cloud VM service worker', () => {
   it('runs the preview wrapper before the Vivari worker', async () => {
-    const body = await GET({} as never).text();
+    const body = await (await GET({} as never)).text();
 
     expect(body.startsWith(SOURCE)).toBe(true);
     expect(body.length).toBeGreaterThan(SOURCE.length);
