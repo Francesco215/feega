@@ -1,8 +1,12 @@
 import { Vivari } from '/core/index.js';
-import { patchOf } from '/patch.js';
+import { changesOf, patchOf } from '/patch.js';
+import { editingOf, othersOf, selectionOf } from '/presence.js';
+import { shared, writesLedger } from '/coedit.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 import { nextInVm, nextOutOfVm } from '/nextjs.js';
+import { repoOf } from '/picker.js';
+import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -10,7 +14,6 @@ const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
-const GITHUB_URL = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?\/?$/;
 
 const Phase = {
   Idle: 'idle',
@@ -26,8 +29,16 @@ const $ = (id) => document.getElementById(id);
 const editor = $('editor');
 const timings = {};
 const started = performance.now();
+const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
+const SELECTED = 'selected';
+const PEERS = 'peers';
+const COMPUTER = 'computer';
+const SHARE_EVERY_MS = 1500;
+
 let original = {};
 let mounted = {};
+let opened = { repo: '', ref: '', commit: null };
+let account = { signIn: SignIn.Unavailable };
 let vm;
 
 window.feegaCloud = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
@@ -40,14 +51,8 @@ function log(text) {
 function enter(phase) {
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
+  window.dispatchEvent(new CustomEvent('feega-phase', { detail: phase }));
   log(`\n[${phase}] +${timings[phase]}ms\n`);
-}
-
-function repoOf(input) {
-  const trimmed = input.trim();
-  const url = trimmed.match(GITHUB_URL);
-  const [repo, ref] = url ? [url[1], url[2]] : trimmed.split('@');
-  return { repo, ref: ref ?? '' };
 }
 
 const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -80,10 +85,21 @@ function installable(files) {
   return lock ? { ...rest, [NPM_LOCKFILE]: new TextEncoder().encode(lock) } : rest;
 }
 
+const HTTP_FORBIDDEN = 403;
+
+async function refusal(response) {
+  const text = await response.text();
+  if (response.status === HTTP_FORBIDDEN) {
+    window.dispatchEvent(new CustomEvent('feega-access', { detail: JSON.parse(text) }));
+  }
+
+  return text;
+}
+
 async function json(url) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await refusal(response));
   }
 
   return response.json();
@@ -101,6 +117,33 @@ async function install() {
   if (code !== 0) {
     throw new Error(`npm install exited with ${code}`);
   }
+}
+
+const readJson = async (path) => JSON.parse(await vm.fs.readFile(path, 'utf-8'));
+
+const installedPath = (pkg) => `${APP_DIR}/node_modules/${pkg}/package.json`;
+
+async function useEsmEntries() {
+  for (const pkg of CJS_BROKEN) {
+    const patched = esmEntryOf(await readJson(installedPath(pkg)).catch(() => ({})));
+    if (patched) {
+      await vm.fs.writeFile(installedPath(pkg), JSON.stringify(patched));
+    }
+  }
+}
+
+async function syncFramework(app) {
+  for (const { pkg, bin, args } of syncStepsOf(app)) {
+    const installed = await readJson(installedPath(pkg));
+    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[bin];
+    await (await run('node', [`${APP_DIR}/node_modules/${pkg}/${entry}`, ...args], APP_DIR)).exit;
+  }
+}
+
+async function afterInstall() {
+  const app = await readJson(`${APP_DIR}/package.json`);
+  await useEsmEntries();
+  await syncFramework(app);
 }
 
 function keepAppPrefix() {
@@ -123,7 +166,8 @@ async function startFeega() {
 async function open(input) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const [feega, files] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  const [feega, { files, commit }] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  opened = { repo, ref, commit };
   enter(Phase.Booting);
   vm = await Vivari.boot();
   vm.attachPreview(editor);
@@ -139,17 +183,76 @@ async function open(input) {
 
   enter(Phase.Installing);
   await install();
+  await afterInstall();
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
+  Object.entries(original).forEach(([path, content]) => writes.took(path, content));
+  joinRoom(repo, ref);
   enter(Phase.Starting);
   await startFeega();
   enter(Phase.Ready);
   $('export').disabled = false;
+  $('local').disabled = false;
+  $('pull').disabled = account.signIn !== SignIn.SignedIn;
+}
+
+const tellEditor = () => window.feegaCloud.room && editor.contentWindow?.postMessage({ kind: PEERS, peers: othersOf(window.feegaCloud.room) }, location.origin);
+
+function showRoom(room) {
+  window.feegaCloud.room = room;
+  $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { className: 'avatar', textContent: p.name[0], title: p.userId === room.self ? `${p.name} (you)` : p.name })));
+  $('editing').textContent = editingOf(room).join(' · ');
+  const computer = room.peers.find((p) => p.role === COMPUTER);
+  $('computer').textContent = computer ? `connected: ${computer.name}` : 'waiting for your computer…';
+  tellEditor();
+}
+
+const writes = writesLedger();
+
+async function takeWrite({ from, path, content }) {
+  writes.took(path, content);
+  await vm.fs.writeFile(`${APP_DIR}/${path}`, content);
+  log(`\n${from} wrote ${path}\n`);
+}
+
+async function shareWrites(socket) {
+  const others = (window.feegaCloud.room?.peers.length ?? 0) > 1;
+  if (!others || socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  const now = await current();
+  for (const [path, content] of Object.entries(now)) {
+    if (shared(path) && writes.isNew(path, content)) {
+      socket.send(JSON.stringify({ kind: 'write', path, content }));
+    }
+  }
+}
+
+function joinRoom(repo, ref) {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const socket = new WebSocket(`${scheme}://${location.host}/room?${new URLSearchParams({ repo, ref })}`);
+  const fromRoom = { [PEERS]: showRoom, write: takeWrite };
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    fromRoom[message.kind]?.(message);
+  });
+  setInterval(() => shareWrites(socket).catch((error) => log(`\nsharing edits: ${error}\n`)), SHARE_EVERY_MS);
+  window.addEventListener('message', (event) => {
+    if (event.source !== editor.contentWindow || event.data?.kind !== SELECTED || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    socket.send(JSON.stringify({ kind: 'select', selection: selectionOf(event.data.at) }));
+  });
+}
+
+async function current() {
+  const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
+  return textByPath(nextOutOfVm(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))), mounted));
 }
 
 async function download() {
-  const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
-  const patch = patchOf(original, textByPath(nextOutOfVm(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))), mounted)));
+  const patch = patchOf(original, await current());
   window.feegaCloud.patch = patch;
 
   const link = document.createElement('a');
@@ -158,13 +261,49 @@ async function download() {
   link.click();
 }
 
-$('open').addEventListener('submit', (event) => {
-  event.preventDefault();
-  $('go').disabled = true;
-  open($('repo').value).catch((error) => {
-    enter(Phase.Failed);
-    log(`${error.stack ?? error}\n`);
-  });
+window.feegaCloud.open = (input) => open(input).catch((error) => {
+  enter(Phase.Failed);
+  log(`${error.stack ?? error}\n`);
 });
 
+async function openPull() {
+  $('pull').disabled = true;
+  const now = await current();
+  const files = changesOf(original, now);
+  if (!Object.keys(files).length) {
+    $('pull').disabled = false;
+    return log('\nnothing changed yet\n');
+  }
+
+  const response = await fetch('/api/pull', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...opened, files, patch: patchOf(original, now) })
+  });
+  $('pull').disabled = false;
+  if (!response.ok) {
+    return log(`\npull request failed: ${await refusal(response)}\n`);
+  }
+
+  const { url } = await response.json();
+  Object.assign($('pr'), { href: url, textContent: url.replace('https://github.com/', ''), hidden: false });
+}
+
+async function loadAccount() {
+  account = await json('/api/me');
+  window.feegaCloud.account = account;
+  $('pull').hidden = account.signIn !== SignIn.SignedIn;
+}
+
+async function showConnect() {
+  const { code } = await json(`/api/connect?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
+  $('command').textContent = `FEEGA_CLOUD_URL=${location.origin} npx feega connect ${code}`;
+  $('connect').showModal();
+}
+
 $('export').addEventListener('click', download);
+$('local').addEventListener('click', () => showConnect().catch((error) => log(`\nconnect: ${error}\n`)));
+$('copy').addEventListener('click', () => navigator.clipboard.writeText($('command').textContent));
+editor.addEventListener('load', tellEditor);
+$('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
+loadAccount().catch((error) => log(`\naccount: ${error}\n`));

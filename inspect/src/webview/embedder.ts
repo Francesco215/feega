@@ -1,0 +1,36 @@
+import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { plain } from './plain';
+
+export type Link = { send: (message: HostMessage) => void; listen: (handle: (message: ViewMessage) => void) => void };
+
+const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected]);
+const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers]);
+
+export function embedderOf(own: Window): Window | null {
+  if (own.parent === own) {
+    return null;
+  }
+
+  try {
+    return own.parent.location.origin === own.location.origin ? own.parent : null;
+  } catch {
+    return null;
+  }
+}
+
+export const embeddedLink = (link: Link, own: Window, embedder: Window): Link => ({
+  send: (message) => {
+    link.send(message);
+    if (TOLD_TO_EMBEDDER.has(message.kind)) {
+      embedder.postMessage(plain(message), own.location.origin);
+    }
+  },
+  listen: (handle) => {
+    link.listen(handle);
+    own.addEventListener('message', (event) => {
+      if (event.source === embedder && TAKEN_FROM_EMBEDDER.has(event.data?.kind)) {
+        handle(event.data as ViewMessage);
+      }
+    });
+  }
+});

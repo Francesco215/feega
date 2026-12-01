@@ -24,6 +24,13 @@ describe('bridge', () => {
     expect(await reply.json()).toEqual({ context: 'Feega selection\nsource: src/Card.svelte:4:2' });
   });
 
+  it('says the editor is local unless told otherwise', async () => {
+    await get('/session');
+    const reply = await get('/session', open!.token);
+
+    expect(await reply.json()).toEqual({ mode: 'local' });
+  });
+
   it('serves the changes', async () => {
     await get('/changes');
     const reply = await get('/changes', open!.token);

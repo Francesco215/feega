@@ -64,9 +64,12 @@ function fileDiff(path, before, after) {
   return [`diff --git a/${path} b/${path}`, ...mode, `--- ${from}`, `+++ ${to}`, ...hunks].join('\n');
 }
 
+const changedPaths = (before, after) => [...new Set([...Object.keys(before), ...Object.keys(after)])].sort().filter((path) => before[path] !== after[path]);
+
+export const changesOf = (before, after) => Object.fromEntries(changedPaths(before, after).map((path) => [path, after[path] ?? null]));
+
 export function patchOf(before, after) {
-  const paths = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-  const changed = paths.filter((path) => before[path] !== after[path]);
+  const changed = changedPaths(before, after);
 
   return changed.map((path) => fileDiff(path, before[path], after[path])).join('\n') + (changed.length ? '\n' : '');
 }

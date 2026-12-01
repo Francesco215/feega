@@ -15,7 +15,7 @@
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
@@ -159,6 +159,8 @@
   let server = $state(ServerState.Detecting);
   let restarting = $state(false);
   let serverReason = $state('');
+  let serverReach = $state(ServerReach.Any);
+  let serverLogs: string | null = $state(null);
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
@@ -353,6 +355,10 @@
   let bar = $state({ w: 0, h: 0 });
   let toolbarH = $state(0);
   let rowH = $state(0);
+  let tabRow = $state(TabRow.Shown);
+  const viewsAt = presentationOf(hostKind);
+  const rowShown = $derived(viewsAt === Presentation.TopRow && tabRow === TabRow.Shown);
+  const rowPx = $derived(rowShown ? rowH : 0);
   let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
@@ -391,7 +397,7 @@
       }
     });
   });
-  const area = $derived({ x: leftPx, y: rowH + toolbarH, w: stage.w, h: stage.h });
+  const area = $derived({ x: leftPx, y: rowPx + toolbarH, w: stage.w, h: stage.h });
   const barAt = $derived(moving ? { x: moving.x, y: moving.y } : anchorBox(anchor, area, bar));
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
@@ -853,7 +859,7 @@
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
+    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Settings]: (m) => {
       settings = m.values;
@@ -863,7 +869,8 @@
         size = preset;
       }
     },
-    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Logs]: (m) => (serverLogs = m.text),
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -1537,7 +1544,6 @@
   const showView = (kind: ViewKind) => SHOW_VIEW[kind]();
   const closeView = (kind: ViewKind) => CLOSE_VIEW[kind]();
 
-  const viewsAt = presentationOf(hostKind);
 
   $effect(() => {
     if (viewsAt !== Presentation.ShellTabs) {
@@ -1804,8 +1810,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if viewsAt === Presentation.TopRow}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} style={`--row: ${rowH}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
+{#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
+<main bind:clientWidth={viewW} style={`--row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <aside class="left" class:closed={leftClosed}>
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
@@ -1895,14 +1901,22 @@
           {#if phase}<p class="server-phase">{phase}</p>{/if}
           {#if serverReason}<pre class="server-reason">{serverReason}</pre>{/if}
           <div class="server-actions">
-            {#each actionsOf(server, false) as action (action)}
+            {#each actionsOf(server, false, serverReach) as action (action)}
               <button type="button" class="action" data-action={action} onclick={() => toHost({ kind: ToHost.Server, action })}>{ACTION_LABEL[action]}</button>
             {/each}
           </div>
-          <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
-            <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
-            <button type="submit" class="action">Attach to a running server</button>
-          </form>
+          {#if serverReach === ServerReach.Any}
+            <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
+              <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
+              <button type="submit" class="action">Attach to a running server</button>
+            </form>
+          {/if}
+          {#if serverLogs !== null}
+            <div class="server-logs" data-testid="server-logs">
+              <CloseButton onclose={() => (serverLogs = null)} />
+              <pre>{serverLogs || 'The dev server printed nothing yet.'}</pre>
+            </div>
+          {/if}
         </div>
       {/if}
       {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
@@ -2789,6 +2803,24 @@
   .server-dot-inline.red { background: #ff453a; }
   .server-dot-inline.green { background: #30d158; }
   .server-dot-inline.grey { background: #8e8e93; }
+
+  .server-logs {
+    position: relative;
+    width: 100%;
+    max-height: 40vh;
+    overflow: auto;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    padding: 8px;
+  }
+
+  .server-logs pre {
+    text-align: left;
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: var(--ui-text-xs);
+    color: var(--ui-text-2);
+  }
 
   .server-reason {
     margin: 0;

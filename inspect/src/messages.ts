@@ -129,6 +129,11 @@ export enum ServerState {
   Stopped = 'stopped'
 }
 
+export enum ServerReach {
+  Any = 'any',
+  LaunchOnly = 'launch-only'
+}
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
@@ -348,6 +353,11 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum TabRow {
+  Shown = 'shown',
+  Hidden = 'hidden'
+}
+
 export enum ToView {
   App = 'app',
   Status = 'status',
@@ -397,7 +407,8 @@ export enum ToView {
   Components = 'components',
   ComponentExamples = 'componentExamples',
   FilesChanged = 'files-changed',
-  Notices = 'notices'
+  Notices = 'notices',
+  Logs = 'logs'
 }
 
 export enum ShareState {
@@ -540,8 +551,9 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null }
-  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo }
+  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
+  | { kind: ToView.Logs; text: string }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }

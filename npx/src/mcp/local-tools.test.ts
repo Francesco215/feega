@@ -55,6 +55,14 @@ describe('local tools', () => {
     expect(await tools.feega_selection.run({})).toEqual({ context: null, note: 'Nothing is selected in Feega. Click an element in the editor.' });
   });
 
+  it('feega_session says whether the editor is local or a Cloud room, and where', async () => {
+    const room = { mode: 'cloud', repo: 'ada/site', ref: 'main', project: '/work/shop', people: ['ada'] };
+    const { tools, asked } = rig([shop, blog], { 4001: room });
+
+    expect(await tools.feega_session.run({})).toEqual(room);
+    expect(asked[0].url).toBe('http://127.0.0.1:4001/session');
+  });
+
   it('feega_changes returns the visual edits with their files', async () => {
     const change = { id: 1, at: 'src/Card.svelte:4:2', prop: 'padding', value: '16px', scope: 'element', files: ['src/Card.svelte'], time: 3 };
     const { tools } = rig([shop], { 4001: { changes: [change] } });

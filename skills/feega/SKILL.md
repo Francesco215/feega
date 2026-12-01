@@ -81,6 +81,15 @@ When the user says "this element", "the card I picked" or "what I just changed",
 Local tools, no sign-in, need Feega open in the project (`npx feega` or the VS Code panel):
 - `feega_selection`: the selected element's file, line, selector and view, the same text as "Copy for agent". Edit that location.
 - `feega_changes`: the visual edits made this session, with the files each touched.
+- `feega_session`: where the user edits: `local`, or `cloud` with repo, branch, folder and the people in the room.
 - `feega_editors`: the editors running on this machine. Pass `project` (a folder) to `feega_selection` or `feega_changes` to ask another one.
 
 If a tool answers that no editor is running, tell the user to open Feega in the project first; do not start one for them. The Cloud tools (`feega_share`, `feega_snapshot`, `feega_comments`, `feega_resolve`, `feega_stop`) need `npx feega` sign-in or `FEEGA_API_KEY`, and a Feega Cloud plan.
+
+### Feega Cloud
+
+Locally, Feega runs next to the files you edit. In Feega Cloud the app runs in the user's browser; to work on it from this machine the user runs `npx feega connect <code>` (the code comes from "use with local agent" on the Cloud page). It clones the repo, or uses the current folder when it is the same repo and branch, and syncs files both ways until Ctrl+C.
+
+- Edit files in that folder as usual. No special tool: every write reaches the browser and hot-reloads; edits made in the browser land here. Last write wins, so do not rewrite a file the user is editing.
+- `feega_selection` answers with the element selected in the Cloud page, by file and line. `feega_session` says `cloud` and who is in the room. `feega_screenshot` and `feega_changes` have nothing in Cloud mode.
+- Do not run `npx feega` in that folder: the dev server runs in the browser.

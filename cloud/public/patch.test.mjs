@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { patchOf } from './patch.js';
+import { changesOf, patchOf } from './patch.js';
 
 const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
 
@@ -20,4 +20,8 @@ test('unchanged files leave the patch empty', () => {
 
 test('a new file is added from /dev/null', () => {
   assert.equal(patchOf({}, { 'b.css': 'p {}' }), ['diff --git a/b.css b/b.css', 'new file mode 100644', '--- /dev/null', '+++ b/b.css', '@@ -0,0 +1,1 @@', '+p {}', ''].join('\n'));
+});
+
+test('changes name each edited or new file with its text and each removed one with null', () => {
+  assert.deepEqual(changesOf({ a: 'x', b: 'y', c: 'z' }, { a: 'x', b: 'y2', d: 'w' }), { b: 'y2', c: null, d: 'w' });
 });
