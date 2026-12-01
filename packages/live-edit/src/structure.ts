@@ -77,7 +77,7 @@ const OPS: Record<StructureOp, (read: ReadFile, req: StructureRequest) => Promis
   [StructureOp.AddItem]: (read, req) => loopItem(read, req.at, req.instance, ItemOp.Append),
   [StructureOp.Add]: async (read, req) => (req.add ? addNode(read, req.at, req.add) : { ok: false, reason: 'nothing to add' }),
   [StructureOp.Wrap]: (read, req) => wrapNode(read, req.at, req.style, req.wrap),
-  [StructureOp.Unwrap]: (read, req) => unwrapNode(read, req.at, req.style, req.wrap),
+  [StructureOp.Unwrap]: (read, req) => unwrapNode(read, req.at),
   [StructureOp.MoveInto]: async (read, req) => (req.to ? moveInto(read, req.at, req.to) : { ok: false, reason: 'no target container' })
 };
 
