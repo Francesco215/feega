@@ -64,6 +64,15 @@ describe('me', () => {
   });
 });
 
+describe('access', () => {
+  it('gives the install link even when repos are already granted', async () => {
+    const hub = { ...hubReading([]), repos: async () => [{ name: 'ada/site' }] } as unknown as Hub;
+    const answer = await (await cloudApi.access(callOf({ hub }))).json();
+
+    expect(answer).toMatchObject({ needsInstall: false, installUrl: 'https://github.com/apps/feega/installations/new' });
+  });
+});
+
 describe('room', () => {
   it('admits a reader to the private channel of the repo and ref and lets them join with their session', async () => {
     const { seats, gate } = gateOf();

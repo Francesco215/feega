@@ -10,7 +10,7 @@ import { ago, mark } from './brand';
 import { cloudSlides, finishOnboarding, onboarded } from './onboarding';
 import { readRecents, recentsAfter, writeRecents } from './recents';
 import { deepLinkOf } from './deeplink';
-import { branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from './picker';
+import { refetchOnFocus, branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from './picker';
 
 type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
 type Refusal = { error: string; installUrl: string };
@@ -82,6 +82,7 @@ let phase = '';
 let opened: Recent | null = null;
 let repos: Repo[] | null = null;
 let installUrl = '';
+let needsInstall = false;
 let refused: Refusal | null = null;
 let query = '';
 let chosen: Chosen | null = null;
@@ -240,11 +241,12 @@ async function loadRepos() {
   const response = await fetch(CLOUD_API.access);
   const access: Access = response.ok ? await response.json() : { repos: [], needsInstall: false, installUrl: '' };
   repos = access.repos;
-  installUrl = access.needsInstall ? access.installUrl : '';
+  installUrl = access.installUrl;
+  needsInstall = access.needsInstall;
   render();
 }
 
-const accessField = () => (installUrl ? [el('div', { class: 'field' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'desc', text: 'Feega sees only the repositories you pick on GitHub.' }), el('div', { class: 'choices' }, pill('give access', 'primary small', link(installUrl))))] : []);
+const accessField = () => (needsInstall && installUrl ? [el('div', { class: 'field' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'desc', text: 'Feega sees only the repositories you pick on GitHub.' }), el('div', { class: 'choices' }, pill('give access', 'primary small', link(installUrl))))] : []);
 
 async function choose(name: string, defaultBranch: string, ref = '') {
   chosen = { name, branch: defaultBranch };
@@ -343,6 +345,8 @@ const searchInput = () => {
   return input;
 };
 
+const addAccess = () => (installUrl ? [pill('add repos or orgs', 'outline small', link(installUrl))] : []);
+
 const repoGrid = () => {
   if (repos === null) {
     return el('div', { class: 'repo-list repos' }, el('div', { class: 'line', text: 'loading your repositories' }));
@@ -355,12 +359,12 @@ function patchRepoGrid() {
 }
 
 const pickerView = (): View => ({
-  key: `picker:${repos?.length ?? -1}:${installUrl}`,
+  key: `picker:${repos?.length ?? -1}:${installUrl}:${needsInstall}`,
   build: () => {
     if (signedIn() && repos === null) {
       void loadRepos();
     }
-    const listed = signedIn() ? [el('div', { class: 'picker-search' }, searchInput()), repoGrid()] : [];
+    const listed = signedIn() ? [el('div', { class: 'picker-search' }, searchInput(), ...addAccess()), repoGrid()] : [];
     return el('div', { class: 'dash' }, dashHead('open repo', pill('cancel', 'outline', () => go(Route.Home))), el('div', { class: 'panel form' }, ...accessField(), typedField()), ...listed);
   }
 });
@@ -527,5 +531,6 @@ async function start() {
 }
 
 window.addEventListener('resize', fitLayout);
+refetchOnFocus(window, () => route === Route.Picker && signedIn(), () => void loadRepos());
 fitLayout();
 void start();

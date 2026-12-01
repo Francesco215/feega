@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from './picker';
+import { refetchOnFocus, branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from './picker';
 
 const REPOS = [
   { name: 'acme/site', private: true, branch: 'main' },
@@ -67,4 +67,17 @@ test('Enter takes the first match when the selected branch is filtered out', () 
 
 test('Enter with no match gives nothing', () => {
   assert.equal(enterBranch([], 'main'), undefined);
+});
+
+test('the repo list refetches when the window regains focus on the picker', () => {
+  const target = new EventTarget();
+  let picking = true;
+  let loads = 0;
+  refetchOnFocus(target, () => picking, () => loads++);
+
+  target.dispatchEvent(new Event('focus'));
+  picking = false;
+  target.dispatchEvent(new Event('focus'));
+
+  assert.equal(loads, 1);
 });
