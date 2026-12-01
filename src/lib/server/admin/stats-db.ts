@@ -1,6 +1,6 @@
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
-import type { ActiveRow, AgentRow, DiffRaw, EditDimRow, EditorUseRow, ErrorRow, FeatureRow, FrameworkRow, FunnelRow, OnboardingRow, RetentionRaw, SignupRow, StatsSource, SurfaceRow, WeeklyRow } from './stats';
+import type { ActiveRow, AgentRow, DiffRaw, EditDimRow, EditorUseRow, EngagementRow, ErrorRow, FeatureRow, FrameworkRow, FunnelRow, OnboardingRow, RetentionRaw, SignupRow, StatsSource, SurfaceRow, WeeklyRow } from './stats';
 
 const STATS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/admin/stats-db.ts'));
 
@@ -36,5 +36,6 @@ export const statsDb: StatsSource = {
   surfaces: () => call<SurfaceRow[]>('admin_usage_surfaces'),
   bySurface: () => call<EditorUseRow[]>('admin_usage_by_editor'),
   diffs: () => call<DiffRaw[]>('admin_usage_diffs'),
-  editDims: () => call<EditDimRow[]>('admin_usage_edit_dims')
+  editDims: () => call<EditDimRow[]>('admin_usage_edit_dims'),
+  engagement: () => call<EngagementRow[]>('admin_usage_weekly_engagement')
 };
