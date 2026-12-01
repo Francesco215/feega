@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/cloud-vm/preview-bucket.ts — previewBucket (routes /api/cloud/previews and /p/[id])',
+    why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the Cloud invite and the caller's GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
+    tables: ['storage.objects']
+  },
+  {
     path: 'src/lib/server/updates/subscribers-db.ts — dbSubscribe (rotta POST /api/v1/updates/subscribe)',
     why: "The editor asks for an email after the first edit with no sign-in, so there is no user and no JWT, and update_subscribers grants nothing to anon/authenticated. It upserts one zod-validated, lowercased email and reads nothing.",
     tables: ['update_subscribers']

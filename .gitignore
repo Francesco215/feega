@@ -115,3 +115,4 @@ perf-results/
 
 # Vivari VM workers, copied from node_modules at dev/build
 /static/assets/
+/static/cloud-vm/
