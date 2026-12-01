@@ -262,7 +262,8 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     'GET /api/feega': async (req, res) => send(res, HTTP_OK, JSON.stringify(await filesUnder(FEEGA)), TYPES['.json']),
     'GET /api/repo': repo,
     'GET /api/connect': connect,
-    [`GET ${OPEN_PATH}`]: openLink
+    [`GET ${OPEN_PATH}`]: openLink,
+    'GET /api/room': (req, res, url) => sendJson(res, { id: roomIdOf(url.searchParams.get('repo') ?? '', url.searchParams.get('ref') ?? '') })
   };
 
   const signedInRoutes = {

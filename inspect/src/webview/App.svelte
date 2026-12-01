@@ -47,6 +47,7 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import ReviewLink from './ReviewLink.svelte';
   import SharePanel from './SharePanel.svelte';
   import LayersTree from './LayersTree.svelte';
   import FocusControls from './FocusControls.svelte';
@@ -268,6 +269,7 @@
   const pages = $derived(withErrorPage(listedPages, route));
   const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
+  let reviewLink = $state<Extract<ViewMessage, { kind: ToView.ReviewLink }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
   let pinRects = $state<Record<string, Pick['rect'] | null>>({});
@@ -927,6 +929,7 @@
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
     [ToView.Share]: (m) => (share = m),
+    [ToView.ReviewLink]: (m) => (reviewLink = m),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
@@ -1849,6 +1852,7 @@
       {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
       <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
+      <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} />
       <button type="button" class="icon" class:on={!barClosed} title="Properties (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </header>
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}

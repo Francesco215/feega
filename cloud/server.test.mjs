@@ -354,10 +354,19 @@ test('a page joining a room asks the computer for the files it changed', async (
   await next(page);
 
   page.send(JSON.stringify({ kind: 'sync' }));
-  await new Promise((resolve) => computer.once('message', resolve));
-  assert.equal(heard.at(-1), 'sync');
+  const synced = new Promise((resolve) => computer.on('message', (data) => JSON.parse(String(data)).kind === 'sync' && resolve()));
+  await synced;
+  assert.ok(heard.includes('sync'));
 
   page.close();
   computer.close();
+  server.close();
+});
+
+test('the page learns the id of its room, for the review link of the editor', async () => {
+  const server = await serverOf({}, gitHubMock().send);
+
+  assert.deepEqual(await (await server.go('/api/room?repo=ada/site&ref=main')).json(), { id: roomIdOf('ada/site', 'main') });
+
   server.close();
 });

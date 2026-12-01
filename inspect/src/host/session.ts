@@ -69,6 +69,7 @@ import { listRoutes, listedFiles } from './project-routes';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
+import { hereLinkOf } from './review-link';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -462,6 +463,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const pluginList = platform.plugins
     ? pluginsSession({ host: { root: platform.plugins.root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled) })
     : null;
+
+  async function reviewLinkShown() {
+    const git = async (args: string[]) => {
+      const done = platform.git ? await platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' };
+      return done.code === 0 ? done.out : Promise.reject(new Error(done.err));
+    };
+    try {
+      post({ kind: ToView.ReviewLink, link: await hereLinkOf(git, root, process.env) });
+    } catch (error) {
+      post({ kind: ToView.ReviewLink, error: (error as Error).message });
+    }
+  }
 
   const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
   async function agentFixes(agent: AcpId) {
@@ -982,6 +995,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitRefresh]: () => gitChanges.refresh(),
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
     [ToHost.GitPush]: () => gitChanges.push(),
+    [ToHost.ReviewLink]: reviewLinkShown,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),

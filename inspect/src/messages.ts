@@ -172,7 +172,15 @@ export enum Mode {
   Navigate = 'navigate'
 }
 
+export enum LinkMode {
+  Branch = 'branch',
+  Live = 'live'
+}
+
+export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?: string };
+
 export enum ToHost {
+  ReviewLink = 'review-link',
   Ready = 'ready',
   Edit = 'edit',
   Impact = 'impact',
@@ -354,6 +362,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  ReviewLink = 'review-link',
   App = 'app',
   Status = 'status',
   Edited = 'edited',
@@ -534,6 +543,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
+  | { kind: ToHost.ReviewLink }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
   | { kind: ToHost.GitIdentity; name: string; email: string }
@@ -573,6 +583,8 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
+  | { kind: ToView.ReviewLink; link: ReviewLink }
+  | { kind: ToView.ReviewLink; error: string }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
   | { kind: ToView.PageCreated; route: string }

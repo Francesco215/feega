@@ -13,7 +13,7 @@ import { editorWiring, hostModeOf } from './vm';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
-import { cloudUrlOf, nodeGit } from '../../inspect/src/host/review-link';
+import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
 import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
@@ -93,7 +93,7 @@ async function main(): Promise<number> {
     return (await connect(args.code, args.dir, process.env, say)) ? KEEP_RUNNING : 1;
   }
   if (args.run === Run.ReviewLink) {
-    return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: nodeGit, session: () => sessionAt(args.dir), say });
+    return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: execGit, session: () => sessionAt(args.dir), say });
   }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);

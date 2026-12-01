@@ -1,16 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-export enum LinkMode {
-  Branch = 'branch',
-  Live = 'live'
-}
+import { LinkMode, type ReviewLink } from '../messages';
+
+export { LinkMode, type ReviewLink };
 
 export type Git = (args: string[], cwd: string) => Promise<string>;
 
 export type LiveRoom = { repo: string; ref: string; room: string; cloud?: string };
 
-export type ReviewLink = { url: string; mode: LinkMode; warning?: string };
 
 type Ask = { git: Git; cwd: string; base: string; mode: LinkMode; live: LiveRoom | null };
 
@@ -23,7 +21,7 @@ const NO_SESSION = 'no live Feega Cloud session here: join one with npx feega co
 
 const run = promisify(execFile);
 
-export const nodeGit: Git = async (args, cwd) => (await run('git', args, { cwd })).stdout;
+export const execGit: Git = async (args, cwd) => (await run('git', args, { cwd })).stdout;
 
 export const cloudUrlOf = (env: NodeJS.ProcessEnv): string => env[CLOUD_URL_VAR] ?? DEFAULT_CLOUD_URL;
 
@@ -56,7 +54,7 @@ async function branchLink({ git, cwd, base }: Ask): Promise<ReviewLink> {
   const warning = await warningOf(git, cwd, branch);
   const url = linkOf(base, { repo, ref: branch });
 
-  return warning ? { url, mode: LinkMode.Branch, warning } : { url, mode: LinkMode.Branch };
+  return warning ? { url, mode: LinkMode.Branch, warning, push: pushOf(branch) } : { url, mode: LinkMode.Branch };
 }
 
 function liveLink({ base, live }: Ask): ReviewLink {
@@ -73,6 +71,22 @@ const BY_MODE: Record<LinkMode, (ask: Ask) => Promise<ReviewLink> | ReviewLink> 
 };
 
 const CLOUD_MODE = 'cloud';
+
+const VM_ROOM = { repo: 'FEEGA_CLOUD_REPO', ref: 'FEEGA_CLOUD_REF', room: 'FEEGA_CLOUD_ROOM' };
+
+export function envLiveOf(env: NodeJS.ProcessEnv): LiveRoom | null {
+  const [repo, ref, room] = [env[VM_ROOM.repo], env[VM_ROOM.ref], env[VM_ROOM.room]];
+  if (!repo || !ref || !room) {
+    return null;
+  }
+
+  return { repo, ref, room, cloud: cloudUrlOf(env) };
+}
+
+export async function hereLinkOf(git: Git, cwd: string, env: NodeJS.ProcessEnv): Promise<ReviewLink> {
+  const live = envLiveOf(env);
+  return reviewLinkOf({ git, cwd, base: cloudUrlOf(env), mode: live ? LinkMode.Live : LinkMode.Branch, live });
+}
 
 export function liveOf(info: Record<string, unknown>): LiveRoom | null {
   const { mode, repo, ref, room, cloud } = info;

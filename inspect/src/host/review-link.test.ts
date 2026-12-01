@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinkMode, liveOf, reviewLinkOf, type Git } from './review-link';
+import { LinkMode, envLiveOf, liveOf, reviewLinkOf, type Git } from './review-link';
 
 const BASE = 'http://localhost:4700';
 
@@ -31,6 +31,7 @@ describe('the review link', () => {
     const link = await ask(gitOf({ counts: null }));
 
     expect(link.warning).toBe('The branch feat/hero is not on GitHub yet: run git push -u origin feat/hero');
+    expect(link.push).toBe('git push -u origin feat/hero');
   });
 
   it('warns when local commits are not pushed', async () => {
@@ -57,6 +58,13 @@ describe('the review link', () => {
 describe('the live room of a session', () => {
   it('is the room of a Cloud session', () => {
     expect(liveOf({ mode: 'cloud', repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' })).toEqual({ repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' });
+  });
+
+  it('is the room Feega Cloud started this editor in', () => {
+    const env = { FEEGA_CLOUD_REPO: 'ada/site', FEEGA_CLOUD_REF: 'main', FEEGA_CLOUD_ROOM: 'abc', FEEGA_CLOUD_URL: 'https://c' };
+
+    expect(envLiveOf(env)).toEqual({ repo: 'ada/site', ref: 'main', room: 'abc', cloud: 'https://c' });
+    expect(envLiveOf({})).toBeNull();
   });
 
   it('is nothing for a local editor or a room not named yet', () => {

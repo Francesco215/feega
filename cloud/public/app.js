@@ -127,9 +127,9 @@ function keepAppPrefix() {
   });
 }
 
-async function startFeega() {
+async function startFeega(room) {
   const ready = new Promise((resolve) => vm.on('server-ready', (port, url) => port === EDITOR_PORT && resolve(url)));
-  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, FEEGA_ENV);
+  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
   editor.src = await ready;
 }
 
@@ -161,7 +161,8 @@ async function open(input, { room = '' } = {}) {
     socket.addEventListener('open', () => socket.send(JSON.stringify({ kind: 'sync' })));
   }
   enter(Phase.Starting);
-  await startFeega();
+  const { id } = await json(`/api/room?${new URLSearchParams({ repo, ref })}`);
+  await startFeega(id);
   enter(Phase.Ready);
   $('export').disabled = false;
   $('local').disabled = false;
