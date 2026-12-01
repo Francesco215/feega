@@ -7,6 +7,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 import { nextInVm, nextOutOfVm } from '/nextjs.js';
 import { repoOf } from '/picker.js';
 import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
+import { buildPlanOf, uploadOf } from '/client-preview.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -34,6 +35,9 @@ const SELECTED = 'selected';
 const PEERS = 'peers';
 const COMPUTER = 'computer';
 const SHARE_EVERY_MS = 1500;
+const ClientPreviewKind = { Ask: 'client-preview', Revoke: 'client-preview-revoke', Answer: 'client-preview-answer' };
+const TEXT_ASSET = /\.(js|mjs|css)$/;
+const BASE64_CHUNK = 0x8000;
 
 let original = {};
 let mounted = {};
@@ -306,6 +310,64 @@ async function showConnect() {
   $('command').textContent = `FEEGA_CLOUD_URL=${location.origin} npx feega connect ${code}`;
   $('connect').showModal();
 }
+
+function base64Of(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK));
+  }
+
+  return btoa(binary);
+}
+
+const readable = (path, bytes) => (TEXT_ASSET.test(path) ? new TextDecoder().decode(bytes) : bytes);
+
+const encoded = (content) => base64Of(typeof content === 'string' ? new TextEncoder().encode(content) : content);
+
+const tellPreview = (answer) => editor.contentWindow?.postMessage({ kind: ClientPreviewKind.Answer, ...answer }, location.origin);
+
+async function builtFiles() {
+  const plan = buildPlanOf(await readJson(`${APP_DIR}/package.json`), original);
+  if (plan.error) {
+    throw new Error(plan.error);
+  }
+
+  const [command, ...args] = plan.command;
+  const code = await (await run(command, args, APP_DIR)).exit;
+  if (code !== 0) {
+    throw new Error(`the build exited with ${code}, see the log`);
+  }
+
+  const { files } = await vm.export(`${APP_DIR}/${plan.outDir}`);
+  const upload = uploadOf(Object.fromEntries(files.map((f) => [f.path, readable(f.path, f.contents)])));
+  return Object.fromEntries(Object.entries(upload).map(([path, content]) => [path, encoded(content)]));
+}
+
+async function publishPreview({ days }) {
+  const files = await builtFiles();
+  const response = await fetch('/api/previews', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo: opened.repo, days, files }) });
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+
+  tellPreview({ preview: await response.json() });
+}
+
+async function revokePreview({ id }) {
+  const response = await fetch(`/api/previews?${new URLSearchParams({ id })}`, { method: 'DELETE' });
+  tellPreview(response.ok ? {} : { error: await response.text() });
+}
+
+const previewAsks = { [ClientPreviewKind.Ask]: publishPreview, [ClientPreviewKind.Revoke]: revokePreview };
+
+window.addEventListener('message', (event) => {
+  const ask = previewAsks[event.data?.kind];
+  if (event.source !== editor.contentWindow || !ask) {
+    return;
+  }
+
+  ask(event.data).catch((error) => tellPreview({ error: error.message }));
+});
 
 $('export').addEventListener('click', download);
 $('local').addEventListener('click', () => showConnect().catch((error) => log(`\nconnect: ${error}\n`)));

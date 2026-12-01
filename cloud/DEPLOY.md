@@ -91,3 +91,25 @@ the name without reading Supabase.
 - [ ] invite check on page and API
 - [ ] Playwright smoke: open a public Vite repo, edit, patch (the critical path)
 - [ ] docs page on docs.feega.app, changelog entry
+
+## Client preview links
+
+Prototype: the page builds the app in the VM (`public/client-preview.js`: framework → build
+command and output dir), drops `.map` and `.env*` files, and `POST /api/previews` stores the
+output under `cloud/.previews/<id>/site` with `meta.json` (owner, repo, expiry). The link is
+`/p/<id>?t=<expiresAt>.<hmac>` (`previews.mjs`, key `FEEGA_CLOUD_SECRET`); the first request
+trades the token for an HttpOnly cookie scoped to `Path=/p/<id>`, checked on every file. Root
+URLs in HTML (`src`, `href`, `action`) and CSS (`url(/…)`) are rewritten to `/p/<id>/`; URLs
+built at runtime in JS are not, so apps with a non-relative base may miss assets.
+
+Production:
+
+1. Files go to Vercel Blob (or Supabase Storage, private bucket) under `previews/<id>/`, uploaded
+   from the page with a short-lived client upload token, so the 4.5 MB function body limit does
+   not apply. Never public URLs: the route below streams them.
+2. A table `cloud_previews (id, org_id, owner_id, repo, expires_at, revoked_at, created_at)`, new
+   immutable migration, RLS on `auth_org_ids()`. Revoking sets `revoked_at` and deletes the blobs.
+3. `src/routes/p/[id]/[...path]/+server.ts` checks the token or cookie, looks up the row, and
+   streams the blob. Better: serve previews from their own subdomain (`<id>.preview.feega.app`)
+   so the app runs at `/` with no URL rewriting and no cookie shared with `oh.feega.app`.
+4. A cron deletes expired previews and their blobs.

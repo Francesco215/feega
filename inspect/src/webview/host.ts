@@ -44,6 +44,8 @@ export type DesktopShell = { openSettings: () => void; views: (state: ShellViews
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 
+export const inCloud = !inVscode && embedderOf(window) !== null;
+
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
 
 function linkOf(): Link {

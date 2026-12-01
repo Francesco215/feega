@@ -943,6 +943,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ServerAction.ChooseApp]: switchApp
   };
 
+  const answeredByCloudPage = () => undefined;
+
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
@@ -1001,6 +1003,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
     [ToHost.GitPush]: () => gitChanges.push(),
     [ToHost.ReviewLink]: reviewLinkShown,
+    [ToHost.ClientPreview]: answeredByCloudPage,
+    [ToHost.ClientPreviewRevoke]: answeredByCloudPage,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
