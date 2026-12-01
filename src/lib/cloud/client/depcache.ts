@@ -47,7 +47,7 @@ export function evictionsOf(entries: Entry[], incoming: number, cap: number): st
 export function depCache(store: DepStore) {
   const lookup = (key: string) => store.get(key).catch(() => null);
 
-  const save = (key: string, bytes: Uint8Array) => store.put(key, bytes.slice()).catch(() => undefined);
+  const save = (key: string, bytes: Uint8Array) => store.put(key, bytes).catch(() => undefined);
 
   return { lookup, save };
 }
