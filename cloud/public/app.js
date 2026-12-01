@@ -81,10 +81,21 @@ function installable(files) {
   return lock ? { ...rest, [NPM_LOCKFILE]: new TextEncoder().encode(lock) } : rest;
 }
 
+const HTTP_FORBIDDEN = 403;
+
+async function refusal(response) {
+  const text = await response.text();
+  if (response.status === HTTP_FORBIDDEN) {
+    window.dispatchEvent(new CustomEvent('feega-access', { detail: JSON.parse(text) }));
+  }
+
+  return text;
+}
+
 async function json(url) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await refusal(response));
   }
 
   return response.json();
@@ -236,7 +247,7 @@ async function openPull() {
   });
   $('pull').disabled = false;
   if (!response.ok) {
-    return log(`\npull request failed: ${await response.text()}\n`);
+    return log(`\npull request failed: ${await refusal(response)}\n`);
   }
 
   const { url } = await response.json();

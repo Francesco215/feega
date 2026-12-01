@@ -8,7 +8,9 @@ import { cloudSlides, finishOnboarding, onboarded } from '../public/onboarding.j
 import { readRecents, recentsAfter, writeRecents } from '../public/recents.js';
 import { openTarget, repoOf, reposMatching } from '../public/picker.js';
 
-type Account = { signIn: SignIn; login?: string; avatar?: string };
+type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
+type Refusal = { error: string; installUrl: string };
+type Access = { repos: Repo[]; needsInstall: boolean; installUrl: string };
 type Repo = { name: string; private: boolean; branch: string };
 type Recent = { repo: string; ref: string; at: number };
 type Cloud = { open: (input: string) => void; account?: Account };
@@ -33,6 +35,8 @@ enum Phase {
 }
 
 const PHASE_EVENT = 'feega-phase';
+const ACCESS_EVENT = 'feega-access';
+const GIVE_ACCESS = 'Give Feega access to your repos';
 const SIGN_IN_URL = '/auth/github';
 const DOCS_URL = 'https://docs.feega.app';
 const HERO_PIXEL = 6;
@@ -69,6 +73,8 @@ let slide = 0;
 let phase = '';
 let opened: Recent | null = null;
 let repos: Repo[] | null = null;
+let installUrl = '';
+let refused: Refusal | null = null;
 let query = '';
 let chosen: Repo | null = null;
 let branches: string[] = [];
@@ -222,10 +228,14 @@ const dashboardView = (): View => {
 };
 
 async function loadRepos() {
-  const response = await fetch('/api/repos');
-  repos = response.ok ? await response.json() : [];
+  const response = await fetch('/api/access');
+  const access: Access = response.ok ? await response.json() : { repos: [], needsInstall: false, installUrl: '' };
+  repos = access.repos;
+  installUrl = access.needsInstall ? access.installUrl : '';
   render();
 }
+
+const accessField = () => (installUrl ? [el('div', { class: 'field' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'desc', text: 'Feega sees only the repositories you pick on GitHub.' }), el('div', { class: 'choices' }, pill('give access', 'primary small', link(installUrl))))] : []);
 
 async function choose(repo: Repo) {
   chosen = repo;
@@ -295,13 +305,13 @@ function patchRepoGrid() {
 }
 
 const pickerView = (): View => ({
-  key: `picker:${repos?.length ?? -1}:${chosen?.name}:${branches.length}`,
+  key: `picker:${repos?.length ?? -1}:${installUrl}:${chosen?.name}:${branches.length}`,
   build: () => {
     if (signedIn() && repos === null) {
       void loadRepos();
     }
     const listed = signedIn() ? [el('div', { class: 'picker-search' }, searchInput()), repoGrid()] : [];
-    return el('div', { class: 'dash' }, dashHead('open repo', pill('cancel', 'outline', () => go(Route.Home))), el('div', { class: 'panel form' }, ...branchField(), typedField()), ...listed);
+    return el('div', { class: 'dash' }, dashHead('open repo', pill('cancel', 'outline', () => go(Route.Home))), el('div', { class: 'panel form' }, ...accessField(), ...branchField(), typedField()), ...listed);
   }
 });
 
@@ -313,7 +323,9 @@ const loadingView = (): View => ({
     const name = shortName(opened?.repo ?? '');
     if (failed()) {
       const log = el('details', {}, el('summary', { text: 'show log' }), el('pre', { text: document.getElementById('log')?.textContent ?? '' }));
-      return el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: 'could not start' })), el('h1', { class: 'display load-name', text: name }), el('div', { class: 'actions' }, pill('back to projects', 'primary', () => window.location.reload())), log);
+      const why = refused ? [el('p', { class: 'err-msg', text: refused.error })] : [];
+      const grant = refused ? [pill('give access', 'primary', link(refused.installUrl))] : [];
+      return el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: 'could not start' })), el('h1', { class: 'display load-name', text: name }), ...why, el('div', { class: 'actions' }, ...grant, pill('back to projects', refused ? 'outline' : 'primary', () => window.location.reload())), log);
     }
     return el('div', { class: 'screen' }, art('start', 8, 'float'), el('h1', { class: 'display load-name', text: name }), el('div', { class: 'track' }), el('div', { class: 'line', text: phase }));
   },
@@ -406,6 +418,26 @@ function render() {
   shownKey = view.key;
   main.replaceChildren(root);
 }
+
+const renderRefusal = () => {
+  document.querySelector('.update-notice')?.remove();
+  if (!refused || !inProject()) {
+    return;
+  }
+  const notice = refused;
+  const later = () => {
+    refused = null;
+    renderRefusal();
+  };
+  document.body.append(el('div', { class: 'update-notice', role: 'status' }, el('div', { class: 'copy' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'body', text: notice.error })), el('div', { class: 'actions' }, pill('give access', 'primary small', link(notice.installUrl)), pill('later', 'outline small', later))));
+};
+
+window.addEventListener(ACCESS_EVENT, (event) => {
+  refused = (event as CustomEvent<Refusal>).detail;
+  shownKey = '';
+  render();
+  renderRefusal();
+});
 
 window.addEventListener(PHASE_EVENT, (event) => {
   phase = (event as CustomEvent<string>).detail;
