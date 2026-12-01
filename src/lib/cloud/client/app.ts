@@ -87,6 +87,10 @@ function log(text: string) {
   $('log').scrollTop = $('log').scrollHeight;
 }
 
+function mark(step: string) {
+  timings[step] = Math.round(performance.now() - started);
+}
+
 function enter(phase: string) {
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
@@ -228,7 +232,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Fetching);
   const booted = bootCloudVm();
   const feega = json(FEEGA_BUNDLE);
+  const ticket = roomTicket(repo, ref);
   const { files, commit } = await repoAt(repo, ref);
+  mark('repo fetched');
   opened = { repo, ref, commit };
   mounted = installable(files);
   original = textByPath(mounted);
@@ -239,12 +245,12 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   vm = await booted;
   vm.attachPreview(editor);
 
-  await vm.mount(treeOf(bytesByPath(await feega)), { mountPoint: FEEGA_DIR });
   const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
-  await vm.mount(treeOf(served.files), { mountPoint: APP_DIR });
+  await Promise.all([feega.then((bundle) => vm.mount(treeOf(bytesByPath(bundle)), { mountPoint: FEEGA_DIR })), vm.mount(treeOf(served.files), { mountPoint: APP_DIR })]);
+  mark('files mounted');
 
   const hit = await cached;
   if (hit) {
@@ -254,12 +260,14 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   } else {
     enter(Phase.Installing);
     await install();
+    mark('installed');
     await afterInstall();
   }
+  mark('dependencies ready');
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
-  const joined = await joinCloudRoom(repo, ref);
+  const joined = await joinCloudRoom(await ticket, repo, ref);
   if (joined && room) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
   }
@@ -322,8 +330,9 @@ async function showRefused(response: Response, repo: string, ref: string) {
   Object.assign($('join'), { ...action, hidden: false });
 }
 
-async function joinCloudRoom(repo: string, ref: string): Promise<Joined | null> {
-  const response = await fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
+const roomTicket = (repo: string, ref: string) => fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
+
+async function joinCloudRoom(response: Response, repo: string, ref: string): Promise<Joined | null> {
   if (!response.ok) {
     await showRefused(response, repo, ref);
     return null;
