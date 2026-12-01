@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 import { UNRESOLVED, valueAt, type Lookup, type Resolved } from './expression-value';
 import { ALIASES } from './usages';
+import type { Json } from '@feega/live-edit/prop-syntax';
 
 const MAX_DEPTH = 5;
 const SCRIPT_BLOCK = /<script\b[^>]*>([\s\S]*?)<\/script>/g;

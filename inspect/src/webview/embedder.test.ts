@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { embedderOf, embeddedLink, type Link } from './embedder';
+
+type Listener = (event: { data: unknown; source: unknown }) => void;
+
+function frames(parentOrigin: string | null) {
+  const posted: unknown[] = [];
+  const listeners: Listener[] = [];
+  const parent = {
+    postMessage: (message: unknown) => posted.push(message),
+    get location() {
+      if (parentOrigin === null) {
+        throw new Error('cross-origin');
+      }
+      return { origin: parentOrigin };
+    }
+  };
+  const own = { location: { origin: 'http://localhost:4710' }, parent, addEventListener: (_: string, listener: Listener) => listeners.push(listener) };
+
+  return { own, parent, posted, deliver: (data: unknown, source: unknown) => listeners.forEach((l) => l({ data, source })) };
+}
+
+function socket() {
+  const sent: HostMessage[] = [];
+  const handlers: ((message: ViewMessage) => void)[] = [];
+  const link: Link = { send: (m) => sent.push(m), listen: (h) => handlers.push(h) };
+
+  return { link, sent, handlers };
+}
+
+describe('embedderOf', () => {
+  it('is the parent page when it shares the origin, as the Feega Cloud page does', () => {
+    const { own, parent } = frames('http://localhost:4710');
+
+    expect(embedderOf(own as unknown as Window)).toBe(parent);
+  });
+
+  it('is nobody for a top-level page or a cross-origin parent like VS Code', () => {
+    const top = { location: { origin: 'x' } } as unknown as Window & { parent: Window };
+    (top as { parent: unknown }).parent = top;
+    const { own } = frames(null);
+
+    expect(embedderOf(top)).toBeNull();
+    expect(embedderOf(own as unknown as Window)).toBeNull();
+  });
+});
+
+describe('embeddedLink', () => {
+  it('tells the embedder what is selected, and still tells the host', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+    const at = { file: 'src/App.jsx', line: 12, col: 4 };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Selected, at });
+
+    expect(sent).toEqual([{ kind: ToHost.Selected, at }]);
+    expect(posted).toEqual([{ kind: ToHost.Selected, at }]);
+  });
+
+  it('asks only the embedder for a client preview, since only Feega Cloud can build one', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+    const link2 = embeddedLink(link, own as unknown as Window, parent as unknown as Window);
+
+    link2.send({ kind: ToHost.ClientPreview, days: 7 });
+    link2.send({ kind: ToHost.ClientPreviewRevoke, id: 'p1' });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.ClientPreview, days: 7 }, { kind: ToHost.ClientPreviewRevoke, id: 'p1' }]);
+  });
+
+  it('takes the client preview answer from the embedder', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const answer = { kind: ToView.ClientPreview, preview: { id: 'p1', url: 'http://x/p/p1?t=1', expiresAt: 1 } };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(answer, parent);
+
+    expect(got).toEqual([answer]);
+  });
+
+  it('keeps every other message between the editor and its host', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Ready } as HostMessage);
+
+    expect(posted).toEqual([]);
+  });
+
+  it('takes peers from the embedder and nothing else, from nobody else', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const peers = { kind: ToView.Peers, peers: [{ userId: 'ada', name: 'ada', role: 'editor', selection: 'src/App.jsx:12:4' }] };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(peers, parent);
+    deliver({ kind: ToView.Status, text: 'x' }, parent);
+    deliver(peers, {});
+
+    expect(got).toEqual([peers]);
+  });
+});

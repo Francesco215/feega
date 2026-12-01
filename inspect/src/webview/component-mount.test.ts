@@ -3,7 +3,7 @@ import { mountUrlOf } from './component-mount';
 
 describe('mountUrlOf', () => {
   it('points at the dev server mount page with the file and the name of the component', () => {
-    const url = new URL(mountUrlOf('http://localhost:5173/some/page', { name: 'Button', file: 'src/lib/ui/Button.svelte', folder: 'lib/ui', uses: 0, examples: [] }));
+    const url = new URL(mountUrlOf('http://localhost:5173/', { name: 'Button', file: 'src/lib/ui/Button.svelte', folder: 'lib/ui', uses: 0, examples: [] }));
 
     expect(url.origin).toBe('http://localhost:5173');
     expect(url.pathname).toBe('/__feega/mount');
@@ -20,5 +20,11 @@ describe('mountUrlOf', () => {
     const row = { name: 'Card', file: 'src/Card.svelte', folder: '', uses: 1, examples: [] };
 
     expect(JSON.parse(new URL(mountUrlOf('http://localhost:5173', row, { title: 'Domanda 1', n: 3 })).searchParams.get('props')!)).toEqual({ title: 'Domanda 1', n: 3 });
+  });
+
+  it('keeps the path prefix of an app served under one, as in the browser VM preview', () => {
+    const url = new URL(mountUrlOf('http://localhost:4700/preview/5173/', { name: 'B', file: 'src/B.svelte', folder: '', uses: 0, examples: [] }));
+
+    expect(url.pathname).toBe('/preview/5173/__feega/mount');
   });
 });

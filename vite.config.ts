@@ -7,6 +7,7 @@ import { ssrNoExternalForDeploy } from './scripts/ssr-no-external';
 import { vercelAnalyticsDefine } from './scripts/vercel-analytics';
 import { devCrons } from './scripts/dev-crons';
 import { changelogEntries } from './scripts/changelog-entries';
+import { cloudVmHeaders } from './scripts/cloud-vm-headers';
 
 const nodeModulesReal = (() => {
   try {
@@ -39,7 +40,8 @@ export default defineConfig({
     sveltekit(),
     tailwindcss(),
     devCrons(),
-    changelogEntries()
+    changelogEntries(),
+    cloudVmHeaders()
   ],
   build: {
     target: ['es2022', 'chrome111', 'firefox115', 'safari16.4', 'edge111'],

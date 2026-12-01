@@ -22,7 +22,7 @@ import { serverInfo } from './server-info';
 import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
-import { shownFor, watchServer } from './server-watch';
+import { refusedReason, shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
@@ -69,6 +69,7 @@ import { listRoutes, listedFiles } from './project-routes';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
+import { hereLinkOf } from './review-link';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -80,6 +81,8 @@ const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.ast
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
 const ERROR = /error|failed|cannot|exception/i;
+
+const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WATCHER_SEES_WRITE_MS = 400;
 
@@ -152,6 +155,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const pids = memoOf(platform);
   let route = startRoute;
   let lastError = '';
+  let lastOutput = '';
   const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
   let nextPick = 0;
@@ -463,6 +467,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     ? pluginsSession({ host: { root: platform.plugins.root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled) })
     : null;
 
+  async function reviewLinkShown() {
+    const git = async (args: string[]) => {
+      const done = platform.git ? await platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' };
+      return done.code === 0 ? done.out : Promise.reject(new Error(done.err));
+    };
+    try {
+      post({ kind: ToView.ReviewLink, link: await hereLinkOf(git, root, process.env) });
+    } catch (error) {
+      post({ kind: ToView.ReviewLink, error: (error as Error).message });
+    }
+  }
+
   const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
   async function agentFixes(agent: AcpId) {
     const prompt = await gitChanges.fixPrompt();
@@ -712,8 +728,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   function logLine(line: string) {
     platform.log(line);
     phases.line(line);
+    lastOutput = tailOf(lastOutput, line);
     if (ERROR.test(line)) {
-      lastError = [...lastError.split('\n'), ...line.trim().split('\n')].slice(-ERROR_LINES).join('\n');
+      lastError = tailOf(lastError, line);
     }
   }
 
@@ -783,6 +800,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     cancel?.abort();
     const signal = (cancel = new AbortController()).signal;
     lastError = '';
+    lastOutput = '';
     phases.begin();
     post({ kind: ToView.Server, state: ServerState.Starting });
     const hooks = {
@@ -805,7 +823,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: started.refused });
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(started.refused, lastOutput) });
       return started;
     }
     startedAt = Date.now();
@@ -925,6 +943,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ServerAction.ChooseApp]: switchApp
   };
 
+  const answeredByCloudPage = () => undefined;
+
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
@@ -982,6 +1002,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitRefresh]: () => gitChanges.refresh(),
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
     [ToHost.GitPush]: () => gitChanges.push(),
+    [ToHost.ReviewLink]: reviewLinkShown,
+    [ToHost.ClientPreview]: answeredByCloudPage,
+    [ToHost.ClientPreviewRevoke]: answeredByCloudPage,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),

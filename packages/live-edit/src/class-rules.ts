@@ -1,4 +1,4 @@
-import postcss, { type AtRule, type Container, type Rule } from 'postcss';
+import postcss, { type AtRule, type Container, type Document, type Rule } from 'postcss';
 
 export enum ClassScope {
   Global = 'global',
@@ -45,7 +45,7 @@ const insideGlobal = (selector: string, at: number) => {
 
 function mediaOf(rule: Rule): string | null {
   const queries: string[] = [];
-  for (let node: Container | undefined = rule.parent; node && node.type !== 'root'; node = node.parent) {
+  for (let node: Container | Document | undefined = rule.parent; node && node.type !== 'root'; node = node.parent) {
     const at = node as AtRule;
     if (at.name?.endsWith('keyframes')) {
       return null;

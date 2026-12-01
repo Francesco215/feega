@@ -63,4 +63,22 @@ describe('OAuth callback', () => {
     });
     expect(landingPath).toHaveBeenCalledWith(DB, user, expect.anything(), null);
   });
+
+  it('returns a signed-in user to the page that sent them to login', async () => {
+    exchangeCodeForSession.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
+
+    await expect(redirectFor(`?code=ok&next=${encodeURIComponent('/app/cloud/open?repo=a/b')}`, DB)).resolves.toEqual({
+      status: 303,
+      location: '/app/cloud/open?repo=a/b'
+    });
+  });
+
+  it('ignores a next that leaves the site', async () => {
+    exchangeCodeForSession.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
+
+    await expect(redirectFor('?code=ok&next=//evil.com', DB)).resolves.toEqual({
+      status: 303,
+      location: '/p/proj1/c/canvas1'
+    });
+  });
 });

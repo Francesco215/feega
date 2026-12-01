@@ -48,9 +48,11 @@ They need no sign-in. Open Feega in the project first, with `npx feega` or the V
 | `feega_screenshot` | A screenshot of the tab you are looking at, as an image. Pass `selection` to crop it to the selected element. |
 | `feega_context` | The block the AI tab attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
 | `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. |
+| `feega_review_link` | A link that opens the change in Feega Cloud on any device: the pushed branch, or the [live room](/more/cloud-with-local-agent/#send-a-review-link). Says the `git push` to run when the branch is not on GitHub. |
+| `feega_session` | Where you edit: `local`, or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). |
 | `feega_editors` | The Feega editors running on this machine, with their project. |
 
-`feega_selection`, `feega_screenshot`, `feega_context` and `feega_changes` take an optional `project` folder to ask another editor. With several editors on one project, the one used last answers. When none is running, the tool says to open Feega in the project first, and names the projects that have it open.
+`feega_selection`, `feega_screenshot`, `feega_context`, `feega_changes` and `feega_session` take an optional `project` folder to ask another editor. With several editors on one project, the one used last answers. When none is running, the tool says to open Feega in the project first, and names the projects that have it open.
 
 Feega listens on `127.0.0.1` only. Each editor writes its port and a random token to `~/.feega/editors`, readable by your user only, and requests without the token are refused.
 
