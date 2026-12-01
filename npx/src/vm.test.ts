@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { ToView, type ViewMessage } from '../../inspect/src/messages';
+import { SocketOrigin } from '../../inspect/src/host/editor-server';
+import { editorWiring, HostMode, hostModeOf, previewedTransport } from './vm';
+
+const app = (url: string) => ({ kind: ToView.App, url, project: 'p', styling: {}, prefs: null, breakpoints: [], themes: [], scales: null }) as unknown as ViewMessage;
+
+describe('hostModeOf', () => {
+  it('runs locally unless FEEGA_VM_PREVIEW names the preview address', () => {
+    expect(hostModeOf({})).toEqual({ mode: HostMode.Local });
+    expect(hostModeOf({ FEEGA_VM_PREVIEW: 'http://localhost:4700/preview/{port}/' })).toEqual({ mode: HostMode.BrowserVm, preview: 'http://localhost:4700/preview/{port}/' });
+  });
+});
+
+describe('previewedTransport', () => {
+  it('shows the app through the VM preview address of its port', () => {
+    const sent: ViewMessage[] = [];
+    const transport = previewedTransport({ send: (m) => sent.push(m), receive: () => undefined }, 'http://localhost:4700/preview/{port}/');
+
+    transport.send(app('http://127.0.0.1:32769/'));
+
+    expect(sent).toEqual([app('http://localhost:4700/preview/32769/')]);
+  });
+
+  it('passes every other message as it is', () => {
+    const sent: ViewMessage[] = [];
+    const status = { kind: ToView.Status, text: 'hi' } as ViewMessage;
+    const transport = previewedTransport({ send: (m) => sent.push(m), receive: () => undefined }, 'x/{port}/');
+
+    transport.send(status);
+
+    expect(sent).toEqual([status]);
+  });
+});
+
+describe('editorWiring', () => {
+  it('keeps the socket to its own page and the app address on this machine', () => {
+    const wiring = editorWiring({ mode: HostMode.Local });
+    const sent: ViewMessage[] = [];
+
+    wiring.transport({ send: (m) => sent.push(m), receive: () => undefined }).send(app('http://127.0.0.1:5173/'));
+
+    expect(wiring.origin).toBe(SocketOrigin.Own);
+    expect(sent).toEqual([app('http://127.0.0.1:5173/')]);
+  });
+
+  it('takes the tunneled socket and shows the app through the preview in a browser VM', () => {
+    const wiring = editorWiring({ mode: HostMode.BrowserVm, preview: 'http://localhost:4700/preview/{port}/' });
+    const sent: ViewMessage[] = [];
+
+    wiring.transport({ send: (m) => sent.push(m), receive: () => undefined }).send(app('http://127.0.0.1:5173/'));
+
+    expect(wiring.origin).toBe(SocketOrigin.Tunneled);
+    expect(sent).toEqual([app('http://localhost:4700/preview/5173/')]);
+  });
+});

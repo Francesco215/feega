@@ -9,6 +9,7 @@ import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Browser, Run, argsOf, usageOf } from './args';
 import { cloudEnabled, cloudPorts } from '../../inspect/src/cloud-flag';
 import { editorServer } from '../../inspect/src/host/editor-server';
+import { editorWiring, hostModeOf } from './vm';
 import { serveMcp } from './mcp/run';
 import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
@@ -89,10 +90,12 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const editor = await editorServer(join(__dirname, 'webview'), args.port);
+  const wiring = editorWiring(hostModeOf(process.env));
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin);
+  const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
   const ports = cloudPorts(cloud, () => cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), send: fetch, editorUrl: async () => editor.url }));
-  const host = nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: editor.transport, print: say, account, ...ports, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } });
+  const host = nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, ...ports, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } });
   const platform = args.url ? { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))) } : host;
   await killOrphans(memoOf(platform));
   const session = inspectSession(platform, root);
