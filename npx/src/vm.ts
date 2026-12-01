@@ -1,5 +1,5 @@
 import { ToView } from '../../inspect/src/messages';
-import type { Transport } from '../../inspect/src/host/platform';
+import type { Platform, Transport } from '../../inspect/src/host/platform';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 
 const VM_PREVIEW_ENV = 'FEEGA_VM_PREVIEW';
@@ -23,12 +23,14 @@ export const previewedTransport = (transport: Transport, preview: string): Trans
   send: (message) => transport.send(message.kind === ToView.App ? { ...message, url: preview.replace(PORT_SLOT, new URL(message.url).port) } : message)
 });
 
-export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport };
+export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport; platform: (platform: Platform) => Platform };
+
+const offline = ({ notices: _, ...platform }: Platform): Platform => platform;
 
 export function editorWiring(host: Host): EditorWiring {
   if (host.mode === HostMode.Local) {
-    return { origin: SocketOrigin.Own, transport: (transport) => transport };
+    return { origin: SocketOrigin.Own, transport: (transport) => transport, platform: (platform) => platform };
   }
 
-  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview) };
+  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview), platform: offline };
 }

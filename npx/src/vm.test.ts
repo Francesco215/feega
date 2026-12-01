@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToView, type ViewMessage } from '../../inspect/src/messages';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
+import type { Platform } from '../../inspect/src/host/platform';
 import { editorWiring, HostMode, hostModeOf, previewedTransport } from './vm';
 
 const app = (url: string) => ({ kind: ToView.App, url, project: 'p', styling: {}, prefs: null, breakpoints: [], themes: [], scales: null }) as unknown as ViewMessage;
@@ -52,5 +53,18 @@ describe('editorWiring', () => {
 
     expect(wiring.origin).toBe(SocketOrigin.Tunneled);
     expect(sent).toEqual([app('http://localhost:4700/preview/5173/')]);
+  });
+});
+
+describe('editorWiring platform', () => {
+  const notices = { store: { read: async () => ({}), write: async () => undefined }, entries: () => [] };
+  const platform = { notices } as unknown as Platform;
+
+  it('keeps the update notice and the updates subscription on this machine', () => {
+    expect(editorWiring({ mode: HostMode.Local }).platform(platform).notices).toBe(notices);
+  });
+
+  it('drops them in a browser VM, so nothing calls the Feega backend', () => {
+    expect(editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).notices).toBeUndefined();
   });
 });
