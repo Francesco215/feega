@@ -59,6 +59,11 @@ export function localTools({ registry, send, cwd }: LocalDeps): Record<string, T
       input: { project: PROJECT },
       run: async (input: Ask) => ({ changes: (await answer('/changes', wantOf(input))).changes })
     },
+    feega_session: {
+      description: 'Where the user is editing: local (npx feega or the VS Code panel) or a Feega Cloud room joined with npx feega connect, with its repo, branch, local folder and the people in the room. In both modes edit the files in the project folder: the browser updates live.',
+      input: { project: PROJECT },
+      run: (input: Ask) => answer('/session', wantOf(input))
+    },
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',
       input: {},

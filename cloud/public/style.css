@@ -100,3 +100,24 @@ img.avatar {
 .screen .onb-body {
   max-width: 520px;
 }
+
+.connect {
+  max-width: 520px;
+  border: 1px solid var(--line, #333);
+  border-radius: 12px;
+  padding: 20px;
+  background: var(--app, #111);
+  color: inherit;
+}
+
+.connect pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+}
+
+.connect .pill.small {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}

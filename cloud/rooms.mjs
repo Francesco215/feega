@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 const ID_BYTES = 6;
-const ROLE = 'editor';
+export const Role = { Editor: 'editor', Computer: 'computer' };
 const DEFAULT_REF = 'HEAD';
 
 export const roomKeyOf = (repo, ref) => `${repo.toLowerCase()}@${ref || DEFAULT_REF}`;
@@ -11,12 +11,12 @@ export function roomsOf() {
 
   function tell(key) {
     const members = [...(rooms.get(key)?.values() ?? [])];
-    const peers = members.map(({ id, name, selection }) => ({ userId: id, name, role: ROLE, selection }));
+    const peers = members.map(({ id, name, role, selection }) => ({ userId: id, name, role, selection }));
     members.forEach((member) => member.send({ kind: 'peers', self: member.id, peers }));
   }
 
-  function join(key, { name, send }) {
-    const member = { id: randomBytes(ID_BYTES).toString('hex'), name, send, selection: undefined };
+  function join(key, { name, send, role = Role.Editor }) {
+    const member = { id: randomBytes(ID_BYTES).toString('hex'), name, role, send, selection: undefined };
     const room = rooms.get(key) ?? new Map();
     rooms.set(key, room.set(member.id, member));
     tell(key);

@@ -11,6 +11,7 @@ import { cloudEnabled, cloudPorts } from '../../inspect/src/cloud-flag';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { editorWiring, hostModeOf } from './vm';
 import { serveMcp } from './mcp/run';
+import { connect } from './connect/run';
 import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
@@ -74,6 +75,9 @@ async function main(): Promise<number> {
   if (args.run === Run.Mcp) {
     await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, fileAccountStore()), relayUrl: relayUrlOf(process.env), send: fetch }) });
     return KEEP_RUNNING;
+  }
+  if (args.run === Run.Connect) {
+    return (await connect(args.code, args.dir, process.env, say)) ? KEEP_RUNNING : 1;
   }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
