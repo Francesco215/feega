@@ -7,6 +7,8 @@ import { gunzipSync } from 'node:zlib';
 import { untar } from './untar.mjs';
 import { authorizeUrl, github, tokenOf } from './github.mjs';
 import { cookieOf, sessionStore } from './sessions.mjs';
+import { WebSocketServer } from 'ws';
+import { roomKeyOf, roomsOf } from './rooms.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
@@ -242,6 +244,40 @@ async function serveFile(res, url) {
   }
 }
 
+const ROOM_PATH = '/room';
+const SELECT = 'select';
+
+export function attachRooms(server, { sessions, rooms = roomsOf() }) {
+  const sockets = new WebSocketServer({ noServer: true });
+  let guests = 0;
+
+  function joined(socket, req, url) {
+    const name = sessions.of(req.headers.cookie)?.user?.login ?? `guest-${++guests}`;
+    const key = roomKeyOf(url.searchParams.get('repo') ?? '', url.searchParams.get('ref') ?? '');
+    const member = rooms.join(key, { name, send: (message) => socket.send(JSON.stringify(message)) });
+
+    socket.on('message', (data) => {
+      const message = JSON.parse(String(data));
+      if (message.kind === SELECT) {
+        member.select(message.selection);
+      }
+    });
+    socket.on('close', member.leave);
+  }
+
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== ROOM_PATH) {
+      return socket.destroy();
+    }
+
+    sockets.handleUpgrade(req, socket, head, (ws) => joined(ws, req, url));
+  });
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  http.createServer(handlerOf()).listen(PORT, () => console.log(`feega cloud prototype on http://localhost:${PORT}`));
+  const sessions = sessionStore();
+  const server = http.createServer(handlerOf({ sessions }));
+  attachRooms(server, { sessions });
+  server.listen(PORT, () => console.log(`feega cloud prototype on http://localhost:${PORT}`));
 }

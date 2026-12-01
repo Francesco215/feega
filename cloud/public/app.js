@@ -1,5 +1,6 @@
 import { Vivari } from '/core/index.js';
 import { changesOf, patchOf } from '/patch.js';
+import { editingOf, othersOf, selectionOf } from '/presence.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 
@@ -27,6 +28,8 @@ const timings = {};
 const started = performance.now();
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID';
+const SELECTED = 'selected';
+const PEERS = 'peers';
 
 let original = {};
 let opened = { repo: '', ref: '', commit: null };
@@ -145,11 +148,33 @@ async function open(input) {
   await install();
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
+  joinRoom(repo, ref);
   enter(Phase.Starting);
   await startFeega();
   enter(Phase.Ready);
   $('export').disabled = false;
   $('pull').disabled = account.signIn !== SignIn.SignedIn;
+}
+
+const tellEditor = () => window.feegaCloud.room && editor.contentWindow?.postMessage({ kind: PEERS, peers: othersOf(window.feegaCloud.room) }, location.origin);
+
+function showRoom(room) {
+  window.feegaCloud.room = room;
+  $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { textContent: p.userId === room.self ? `${p.name} (you)` : p.name })));
+  $('editing').textContent = editingOf(room).join(' · ');
+  tellEditor();
+}
+
+function joinRoom(repo, ref) {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const socket = new WebSocket(`${scheme}://${location.host}/room?${new URLSearchParams({ repo, ref })}`);
+  socket.addEventListener('message', (event) => showRoom(JSON.parse(event.data)));
+  window.addEventListener('message', (event) => {
+    if (event.source !== editor.contentWindow || event.data?.kind !== SELECTED || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    socket.send(JSON.stringify({ kind: 'select', selection: selectionOf(event.data.at) }));
+  });
 }
 
 async function current() {
@@ -229,5 +254,6 @@ async function loadAccount() {
 }
 
 $('export').addEventListener('click', download);
+editor.addEventListener('load', tellEditor);
 $('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));

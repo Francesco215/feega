@@ -82,3 +82,18 @@ main {
 #account a, #pr {
   color: var(--fg);
 }
+
+#people {
+  display: flex;
+  gap: 4px;
+}
+
+#people span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+#editing {
+  color: var(--muted);
+}

@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { handlerOf } from './server.mjs';
+import { WebSocket } from 'ws';
+import { createServer } from 'node:http';
+import { attachRooms, handlerOf } from './server.mjs';
+import { sessionStore } from './sessions.mjs';
 
 const OAUTH_ENV = { GITHUB_CLIENT_ID: 'abc', GITHUB_CLIENT_SECRET: 'shh' };
 
@@ -151,5 +154,27 @@ test('open pull request commits the edits and answers with the PR address', asyn
   assert.match(JSON.parse(ref.body).ref, /^refs\/heads\/feega\/[0-9a-f]{8}$/);
   assert.match(JSON.parse(calls.find((c) => c.key.endsWith('/pulls')).body).body, /index\.html/);
 
+  server.close();
+});
+
+test('two pages of the same repo see each other and their selection', async () => {
+  const server = createServer();
+  attachRooms(server, { sessions: sessionStore() });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const url = `ws://localhost:${server.address().port}/room?repo=ada/site&ref=main`;
+  const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
+
+  const first = new WebSocket(url);
+  await next(first);
+  const second = new WebSocket(url);
+  const [joined] = await Promise.all([next(first), next(second)]);
+  assert.deepEqual(joined.peers.map((p) => p.name), ['guest-1', 'guest-2']);
+
+  second.send(JSON.stringify({ kind: 'select', selection: 'src/App.jsx:3:5' }));
+  const seen = await next(first);
+  assert.equal(seen.peers.find((p) => p.name === 'guest-2').selection, 'src/App.jsx:3:5');
+
+  first.close();
+  second.close();
   server.close();
 });
