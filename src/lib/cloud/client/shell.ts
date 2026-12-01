@@ -19,7 +19,7 @@ type Repo = { name: string; private: boolean; branch: string; updated?: string }
 type Chosen = { name: string; branch: string };
 type Recent = { repo: string; ref: string; at: number };
 type Link = { room: string };
-type Cloud = { open: (input: string, link?: Link) => void; account?: Account };
+type Cloud = { open: (input: string, link?: Link) => void; prefetch: (input: string) => void; account?: Account };
 
 enum SignIn {
   Unavailable = 'unavailable',
@@ -253,6 +253,7 @@ async function choose(name: string, defaultBranch: string, ref = '') {
   branchQuery = '';
   branch = ref || defaultBranch;
   branches = branchChoices(ref ? [ref] : [], defaultBranch);
+  cloud().prefetch(openTarget(name, branch, defaultBranch));
   go(Route.Branch);
 
   const response = await fetch(`${CLOUD_API.branches}?repo=${encodeURIComponent(name)}`);
