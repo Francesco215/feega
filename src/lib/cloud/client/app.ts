@@ -515,3 +515,4 @@ $('copy').addEventListener('click', () => navigator.clipboard.writeText($('comma
 editor.addEventListener('load', tellEditor);
 $<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
+vms.warm(VM_KEY);
