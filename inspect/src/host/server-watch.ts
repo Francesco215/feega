@@ -1,4 +1,5 @@
 import { listening, type Running } from './dev-server';
+import { plain } from './dev-output';
 import { ServerState, ToView, type ServerInfo, type ViewMessage } from '../messages';
 import { RestartWatch, Signal, Step } from './restart-watch';
 
@@ -16,6 +17,8 @@ export async function watchServer({ started, restarts, current, act }: Watching)
     await new Promise((resolve) => setTimeout(resolve, WATCH_MS));
   }
 }
+
+export const refusedReason = (refused: string, output: string): string => [refused, plain(output)].filter(Boolean).join('\n');
 
 export function shownFor(step: Step, info: ServerInfo | undefined, lastError: string): ViewMessage[] {
   const state = (state: ServerState, reason?: string): ViewMessage => ({ kind: ToView.Server, state, reason, info });
