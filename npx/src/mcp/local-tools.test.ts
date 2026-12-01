@@ -162,13 +162,13 @@ describe('local tools', () => {
   it('feega_review_link links the live room when this folder is in a Cloud session', async () => {
     const { tools } = rig([shop], { 4001: { mode: 'cloud', repo: 'ada/shop', ref: 'main', room: 'abc', cloud: 'https://cloud.feega.app' } });
 
-    expect(await tools.feega_review_link.run({})).toEqual({ url: 'https://cloud.feega.app/open?repo=ada%2Fshop&ref=main&room=abc', mode: 'live' });
+    expect(await tools.feega_review_link.run({})).toEqual({ url: 'https://cloud.feega.app/app/cloud/open?repo=ada%2Fshop&ref=main&room=abc', mode: 'live' });
   });
 
   it('feega_review_link links the pushed branch otherwise', async () => {
     const { tools } = rig([]);
 
-    expect(await tools.feega_review_link.run({})).toEqual({ url: `${BASE}/open?repo=ada%2Fshop&ref=main`, mode: 'branch' });
+    expect(await tools.feega_review_link.run({})).toEqual({ url: `${BASE}/app/cloud/open?repo=ada%2Fshop&ref=main`, mode: 'branch' });
   });
 
   it('feega_review_link links the branch when asked, even in a Cloud session', async () => {

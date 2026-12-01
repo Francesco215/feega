@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloudApi, SignIn, type CloudCall, type Hub } from './api';
 import { previewStoreOf, type Bucket } from './previews';
 import { roomOfCode, tokenExpiry } from './signed';
+import { Readability } from './github';
 
 const SECRET = 's';
 const HTTP_OK = 200;
@@ -13,9 +14,9 @@ function memoryBucket(): Bucket {
   return { put: async (p, b) => void objects.set(p, b), get: async (p) => objects.get(p) ?? null, remove: async (ps) => ps.forEach((p) => objects.delete(p)) };
 }
 
-function hubReading(readable: string[]): Hub {
+function hubReading(readable: string[], otherwise = Readability.Unreadable): Hub {
   return {
-    canRead: async (repo: string) => readable.includes(repo),
+    canRead: async (repo: string) => (readable.includes(repo) ? Readability.Readable : otherwise),
     repos: async () => [],
     branches: async () => ['main', 'dev'],
     tarball: async () => new Response('tar').body,
@@ -64,6 +65,15 @@ describe('room', () => {
   it('refuses a caller without a GitHub grant, and one who cannot read the repo', async () => {
     expect((await cloudApi.room(callOf({ hub: null }), at('/api/cloud/room?repo=ada/site'))).status).toBe(401);
     expect((await cloudApi.room(callOf(), at('/api/cloud/room?repo=eve/secret'))).status).toBe(403);
+  });
+
+  it('answers 503 while GitHub is down, and asks again on the retry', async () => {
+    const down = callOf({ userId: 'u-down', hub: hubReading([], Readability.Unavailable) });
+    const refused = await cloudApi.room(down, at('/api/cloud/room?repo=ada/site'));
+
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).toBe('GitHub is not responding, retry');
+    expect((await cloudApi.room({ ...down, hub: hubReading(['ada/site']) }, at('/api/cloud/room?repo=ada/site'))).status).toBe(200);
   });
 
   it('gives the computer of a connect code the same channel as the editors', async () => {
