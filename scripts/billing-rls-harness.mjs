@@ -55,7 +55,7 @@ const SUPABASE_STUBS = `
   alter table storage.objects enable row level security;
 
   create schema realtime;
-  create table realtime.messages (id bigserial primary key, topic text);
+  create table realtime.messages (id bigserial primary key, topic text, extension text);
   create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
   alter table realtime.messages enable row level security;
   create publication supabase_realtime;
