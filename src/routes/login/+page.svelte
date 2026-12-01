@@ -178,7 +178,7 @@
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
-          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{/if}
+          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
           <button type="submit" class="oauth apple" disabled={loading}>
             <svg class="gh" viewBox="0 0 17 20" width="16" height="19" aria-hidden="true">
@@ -193,7 +193,7 @@
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
-          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{/if}
+          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
           <button type="submit" class="oauth" disabled={loading}>
             <svg class="gh" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
@@ -210,7 +210,7 @@
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
-          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{/if}
+          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
           <button type="submit" class="oauth" disabled={loading}>
             <svg class="gh" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
@@ -228,7 +228,7 @@
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
-          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{/if}
+          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
           <input type="hidden" name="token" value={appleIdToken?.token ?? ''} />
           <input type="hidden" name="nonce" value={appleIdToken?.nonce ?? ''} />
@@ -254,7 +254,7 @@
           {#if cliPort}<input type="hidden" name="cli_port" value={cliPort} />{/if}
           {#if cliState}<input type="hidden" name="cli_state" value={cliState} />{/if}
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
-          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{/if}
+          {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
           {#if mode === 'forgot'}<input type="hidden" name="locale" value={$locale ?? ''} />{/if}
           <input

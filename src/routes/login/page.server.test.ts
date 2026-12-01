@@ -57,4 +57,18 @@ describe('login page load', () => {
       location: '/p/proj1/c/canvas1'
     });
   });
+
+  it('returns a signed-in user to a same-origin next', async () => {
+    await expect(run(`/login?next=${encodeURIComponent('/app/cloud/open?repo=a/b')}`)).resolves.toEqual({
+      status: 303,
+      location: '/app/cloud/open?repo=a/b'
+    });
+  });
+
+  it('never redirects off-site through next', async () => {
+    await expect(run('/login?next=https://evil.com')).resolves.toEqual({
+      status: 303,
+      location: '/p/proj1/c/canvas1'
+    });
+  });
 });

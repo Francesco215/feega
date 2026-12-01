@@ -14,7 +14,7 @@ vi.mock('$env/dynamic/private', () => ({
 
 const { load } = await import('./+page.server');
 
-const run = (user: { email: string } | null) => (load as any)({ locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
+const run = (user: { email: string } | null) => (load as any)({ url: new URL('https://oh.feega.app/app/cloud/open?repo=a/b'), locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
 
 beforeEach(() => {
   invites.value = 'guest@feega.app, other@feega.app';
@@ -41,10 +41,10 @@ describe('cloud page', () => {
     expect(data.access).toBe(CloudAccess.InviteOnly);
   });
 
-  it('sends a signed-out visitor to login', async () => {
+  it('sends a signed-out visitor to login and back', async () => {
     const error = await run(null).catch((e: unknown) => e);
 
     expect(isRedirect(error)).toBe(true);
-    expect((error as { location: string }).location).toBe('/login');
+    expect((error as { location: string }).location).toBe('/login?next=%2Fapp%2Fcloud%2Fopen%3Frepo%3Da%2Fb');
   });
 });

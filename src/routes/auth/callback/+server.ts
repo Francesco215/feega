@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { BLOCKED_SIGNUP_MESSAGE } from '$lib/server/email-policy/domain-policy';
 import { inviteTokenIn, landingPath } from '$lib/server/tenancy/landing';
 import { SIGN_IN_ERROR_PARAM, SignInError } from '../../login/sign-in-error';
+import { RETURN_PARAM, returnPathOf } from '$lib/return-path';
 import type { RequestHandler } from './$types';
 
 // Scambia il codice del magic link / OAuth per una sessione, poi instrada. Le destinazioni sono
@@ -37,5 +38,5 @@ export const GET: RequestHandler = async ({ url, cookies, locals: { supabase, db
   if (!user || !dbClient) {
     throw redirect(303, '/login');
   }
-  throw redirect(303, await landingPath(dbClient, user, cookies, inviteTokenIn(url.searchParams)));
+  throw redirect(303, returnPathOf(url.searchParams.get(RETURN_PARAM)) ?? (await landingPath(dbClient, user, cookies, inviteTokenIn(url.searchParams))));
 };
