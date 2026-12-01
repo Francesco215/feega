@@ -1,0 +1,17 @@
+export const CLOUD_API = {
+  me: '/api/cloud/me',
+  access: '/api/cloud/access',
+  branches: '/api/cloud/branches',
+  repo: '/api/cloud/repo',
+  pull: '/api/cloud/pull',
+  connect: '/api/cloud/connect',
+  room: '/api/cloud/room',
+  previews: '/api/cloud/previews',
+  previewsFinish: '/api/cloud/previews/finish',
+  signIn: '/api/cloud/github',
+  signOut: '/api/cloud/github/logout'
+};
+
+export const FEEGA_BUNDLE = '/cloud-vm/feega.json';
+
+export const COMMIT_HEADER = 'x-feega-commit';

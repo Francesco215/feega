@@ -7,8 +7,9 @@ const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const TOKEN_BYTES = 24;
+const LOCAL = 'local';
 
-export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null> };
+export type BridgeState = { selection: () => string | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown> };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -22,7 +23,8 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     '/selection': () => ({ context: state.selection() }),
     '/changes': () => ({ changes: state.changes() }),
     '/screenshot': async (query) => ({ png: await state.screenshot(query.get('selection') === '1') }),
-    '/context': async () => ({ context: await state.context() })
+    '/context': async () => ({ context: await state.context() }),
+    '/session': () => state.session?.() ?? { mode: LOCAL }
   };
 
   const server = createServer(async (request, response) => {

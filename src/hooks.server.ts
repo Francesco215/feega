@@ -1,4 +1,5 @@
 import { staleSessionCookieNames } from '$lib/server/stale-session-cookies';
+import { dashboardGateFor } from '$lib/return-path';
 import {sequence} from '@sveltejs/kit/hooks';
 import { json, redirect, text } from '@sveltejs/kit';
 import * as Sentry from '@sentry/sveltekit';
@@ -12,6 +13,7 @@ import { env as publicEnv } from '$env/dynamic/public';
 import { env as privateEnv } from '$env/dynamic/private';
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { isCsrfForbidden } from '$lib/server/csrf';
+import { crossOriginIsolation } from '$lib/server/cloud/isolation';
 import { redirectFor } from '$lib/server/host-redirects';
 import { corsPreflight, extraOrigins, withCors } from '$lib/server/api-cors';
 import { SessionSource, bearerSession, bearerTokenOf, sessionSourceOf } from '$lib/server/bearer-session';
@@ -92,20 +94,18 @@ const csrf: Handle = async ({ event, resolve }) => {
   return resolve(event);
 };
 
-const DASHBOARD_PREFIX = '/app';
-
 async function refuseSignedOutDashboard(event: RequestEvent): Promise<void> {
-  const path = event.url.pathname;
-  if (path !== DASHBOARD_PREFIX && !path.startsWith(`${DASHBOARD_PREFIX}/`)) {
+  const gate = dashboardGateFor(event.url);
+  if (!gate) {
     return;
   }
   const { session } = await event.locals.safeGetSession();
   if (!session) {
-    throw redirect(303, '/login');
+    throw redirect(303, gate);
   }
 }
 
-export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, csrf, Sentry.sentryHandle(), async ({ event, resolve }) => {
+export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, csrf, crossOriginIsolation, Sentry.sentryHandle(), async ({ event, resolve }) => {
   // Per-request Supabase client bound to the request cookies (SSR auth).
   // Marchiato come RLS-scoped: chiave anon, quindi Postgres valuta le policy dell'utente. È la
   // dichiarazione su cui `query` decide di leggere — vedi $lib/server/rls-client.

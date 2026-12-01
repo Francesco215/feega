@@ -24,7 +24,7 @@ jobs:
         include:
           - project: feega
             id: prj_2XbPjehleZ9ulUYweIMKtmcjzOHC
-            paths: ". :!docs :!supabase :!landing :!web-docs :!web-blog :!inspect :!npx"
+            paths: ". :!docs :!supabase :!landing :!web-docs :!web-blog"
           - project: web-docs
             id: prj_spuvPDXx0Lfoxc7sEuWKCCm2AkPZ
             paths: "web-docs"

@@ -1,0 +1,14 @@
+{
+  "name": "feega-cloud-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node server.mjs",
+    "test": "node --test *.test.mjs public/*.test.mjs"
+  },
+  "dependencies": {
+    "@vivari/core": "1.3.8",
+    "ws": "8.18.3"
+  }
+}

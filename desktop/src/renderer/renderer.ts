@@ -11,6 +11,7 @@ import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
 import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
 import { Step } from '../../../cli/lib/scaffold/step';
 import { el, pill, run, type View } from './dom';
+import { ago, mark } from './brand';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
@@ -61,17 +62,10 @@ const bridge = (window as unknown as { feega: Bridge }).feega;
 const bar = document.getElementById('bar') as HTMLElement;
 const main = document.getElementById('main') as HTMLElement;
 
-const MARK_LOBE = 'M61.87 142.25A57 57 0 1 1 136.13 142.25A69.5 69.5 0 0 0 61.87 142.25Z';
-const MARK = [0, 90, 180, 270].map((turn) => `<path d="${MARK_LOBE}" transform="rotate(${turn} 150 150)"/>`).join('');
-const MARK_FILL = '#ff5100';
-const MARK_SIZE = 16;
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11"/></svg>';
 const BAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
 const CROSS = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l6 6M7 1L1 7"/></svg>';
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 const STAGGER_MS = 50;
 
 const FRIENDLY: [RegExp, string][] = [
@@ -81,28 +75,9 @@ const FRIENDLY: [RegExp, string][] = [
   [/not found|ENOENT/i, 'something the dev server needs was not found.']
 ];
 
-const mark = (size: number = MARK_SIZE) => `<svg width="${size}" height="${size}" viewBox="0 0 300 300" fill="${MARK_FILL}">${MARK}</svg>`;
-
 const HOME_PREFIX = /^(\/(Users|home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/;
 
 const tidyPath = (dir: string) => dir.replace(HOME_PREFIX, '~');
-
-const ago = (at: number) => {
-  const age = Date.now() - at;
-  if (!at) {
-    return '';
-  }
-  if (age < MINUTE_MS) {
-    return 'just now';
-  }
-  if (age < HOUR_MS) {
-    return `${Math.floor(age / MINUTE_MS)}m ago`;
-  }
-  if (age < DAY_MS) {
-    return `${Math.floor(age / HOUR_MS)}h ago`;
-  }
-  return `${Math.floor(age / DAY_MS)}d ago`;
-};
 
 const explain = (tab: TabInfo) => {
   const text = [tab.message, ...tab.log].join('\n');

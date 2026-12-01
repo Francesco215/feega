@@ -8,6 +8,7 @@ import { appOrigin } from '$lib/server/app-url';
 import { INVITE_ERROR_PARAM, INVITE_PARAM, inviteTokenIn, landingPath } from '$lib/server/tenancy/landing';
 import { signInErrorIn } from './sign-in-error';
 import { START_URL_PARAM, startUrlOf } from '$lib/start-url';
+import { RETURN_PARAM, returnPathOf } from '$lib/return-path';
 import { NATIVE_AUTH_BASE, isNativeShell } from '$lib/native-shell';
 import { appleSignInFlag, appleSignInShown } from '$lib/apple-sign-in/visibility';
 import { env } from '$env/dynamic/private';
@@ -58,7 +59,7 @@ export const load: PageServerLoad = async ({ url, request, cookies, locals: { sa
   const inviteToken = inviteTokenIn(url.searchParams);
   const inviteError = inviteErrorIn(url);
   const signInError = signInErrorIn(url);
-  const page = { cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
+  const page = { cliPort, cliState, inviteToken, inviteError, signInError, homeHref: null as string | null, returnTo: returnPathOf(url.searchParams.get(RETURN_PARAM)), preferSignup: preferSignup(url), appleSignIn: appleSignInHere(url, request), turnstileSiteKey: publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? '' };
 
   const { session, user } = await safeGetSession();
   const client = session && user ? await db() : null;
@@ -71,7 +72,7 @@ export const load: PageServerLoad = async ({ url, request, cookies, locals: { sa
   }
 
   if (cliPort) throw redirect(303, `/cli/callback?cli_port=${cliPort}&cli_state=${cliState}`);
-  throw redirect(303, await landingPath(client, user, cookies, inviteToken));
+  throw redirect(303, page.returnTo ?? (await landingPath(client, user, cookies, inviteToken)));
 };
 
 // Public origin for absolute email / OAuth links. Prefer the live request host (www vs apex)
@@ -91,6 +92,11 @@ async function routeAfterAuth(
 ): Promise<never> {
   if (cliPort) {
     throw redirect(303, `/cli/callback?cli_port=${encodeURIComponent(cliPort)}&cli_state=${encodeURIComponent(cliState)}`);
+  }
+
+  const back = returnPathOf(String(data.get(RETURN_PARAM) ?? ''));
+  if (back) {
+    throw redirect(303, back);
   }
 
   const { user } = await locals.safeGetSession();
@@ -227,10 +233,10 @@ function resetPasswordPath(inviteToken: string | null, startUrl: string | null):
   return query.size ? `/auth/reset-password?${query}` : '/auth/reset-password';
 }
 
-function buildRedirectTo(authBase: string, cliPort: string, cliState: string, inviteToken: string | null, startUrl: string | null): string {
+function buildRedirectTo(authBase: string, cliPort: string, cliState: string, inviteToken: string | null, returnTo: string | null): string {
   const cb = new URLSearchParams();
-  if (startUrl) {
-    cb.set(START_URL_PARAM, startUrl);
+  if (returnTo) {
+    cb.set(RETURN_PARAM, returnTo);
   }
   if (cliPort) {
     cb.set('cli_port', cliPort);
@@ -248,7 +254,7 @@ async function oauthSignIn({ request, cookies, locals: { supabase }, url }: Requ
   const cliPort = String(data.get('cli_port') ?? '');
   const cliState = String(data.get('cli_state') ?? '');
   const authBase = isNativeShell(request.headers.get('user-agent')) ? NATIVE_AUTH_BASE : `${appBase(url)}/auth`;
-  const redirectTo = buildRedirectTo(authBase, cliPort, cliState, inviteTokenIn(data), null);
+  const redirectTo = buildRedirectTo(authBase, cliPort, cliState, inviteTokenIn(data), returnPathOf(String(data.get(RETURN_PARAM) ?? '')));
   const { data: oauth, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo } });
 
   if (error || !oauth?.url) return fail(400, { error: error?.message ?? `Could not start ${provider} sign-in` });
