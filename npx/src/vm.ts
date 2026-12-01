@@ -1,4 +1,4 @@
-import { ServerReach, ToView, type ViewMessage } from '../../inspect/src/messages';
+import { Onboarding, ServerReach, TabRow, ToView, type ViewMessage } from '../../inspect/src/messages';
 import type { Platform, Transport } from '../../inspect/src/host/platform';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 import { plain } from '../../inspect/src/host/dev-output';
@@ -22,7 +22,7 @@ export function hostModeOf(env: NodeJS.ProcessEnv): Host {
 
 function previewed(message: ViewMessage, preview: string): ViewMessage {
   if (message.kind === ToView.App) {
-    return { ...message, url: preview.replace(PORT_SLOT, new URL(message.url).port) };
+    return { ...message, url: preview.replace(PORT_SLOT, new URL(message.url).port), tabRow: TabRow.Hidden };
   }
   if (message.kind === ToView.Server) {
     return { ...message, reach: ServerReach.LaunchOnly };
@@ -51,12 +51,14 @@ function inPageLogs(platform: Platform): Platform {
   };
 }
 
-const inBrowserVm = ({ notices: _, ...platform }: Platform): Platform => inPageLogs(platform);
+const onboarded = { read: async () => Onboarding.Seen, markSeen: async () => undefined };
+
+const cloudHosted = ({ notices: _, ...platform }: Platform): Platform => inPageLogs({ ...platform, onboarding: onboarded });
 
 export function editorWiring(host: Host): EditorWiring {
   if (host.mode === HostMode.Local) {
     return { origin: SocketOrigin.Own, transport: (transport) => transport, platform: (platform) => platform };
   }
 
-  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview), platform: inBrowserVm };
+  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview), platform: cloudHosted };
 }

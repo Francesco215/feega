@@ -100,15 +100,15 @@ test('repos come from every installation, all pages', async () => {
   const { calls, send } = recorder([
     ['/user/installations?', { total_count: 2, installations: [{ id: 1 }, { id: 2 }] }],
     ['/user/installations/1/repositories?per_page=100&page=1', { total_count: 101, repositories: many }],
-    ['/user/installations/1/repositories?per_page=100&page=2', { total_count: 101, repositories: [{ full_name: 'org/last', private: true, default_branch: 'dev' }] }],
-    ['/user/installations/2/repositories?per_page=100&page=1', { total_count: 1, repositories: [{ full_name: 'ada/secret', private: true, default_branch: 'main' }] }]
+    ['/user/installations/1/repositories?per_page=100&page=2', { total_count: 101, repositories: [{ full_name: 'org/last', private: true, default_branch: 'dev', pushed_at: '2026-11-30T10:00:00Z' }] }],
+    ['/user/installations/2/repositories?per_page=100&page=1', { total_count: 1, repositories: [{ full_name: 'ada/secret', private: true, default_branch: 'main', pushed_at: '2026-11-29T10:00:00Z' }] }]
   ]);
 
   const repos = await github(fixed('ghu_1'), { send }).repos();
 
   assert.equal(repos.length, 102);
-  assert.deepEqual(repos.at(-2), { name: 'org/last', private: true, branch: 'dev' });
-  assert.deepEqual(repos.at(-1), { name: 'ada/secret', private: true, branch: 'main' });
+  assert.deepEqual(repos.at(-2), { name: 'org/last', private: true, branch: 'dev', updated: '2026-11-30T10:00:00Z' });
+  assert.deepEqual(repos.at(-1), { name: 'ada/secret', private: true, branch: 'main', updated: '2026-11-29T10:00:00Z' });
   assert.equal(calls.some((c) => c.url.includes('/user/installations/2/repositories?per_page=100&page=2')), false);
 });
 

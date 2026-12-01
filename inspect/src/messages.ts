@@ -353,6 +353,11 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum TabRow {
+  Shown = 'shown',
+  Hidden = 'hidden'
+}
+
 export enum ToView {
   App = 'app',
   Status = 'status',
@@ -546,7 +551,7 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null }
+  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; text: string }
   | { kind: ToView.Phase; text: string | null }

@@ -31,6 +31,7 @@ const started = performance.now();
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 const SELECTED = 'selected';
 const PEERS = 'peers';
+const COMPUTER = 'computer';
 const SHARE_EVERY_MS = 1500;
 
 let original = {};
@@ -189,6 +190,7 @@ async function open(input) {
   await startFeega();
   enter(Phase.Ready);
   $('export').disabled = false;
+  $('local').disabled = false;
   $('pull').disabled = account.signIn !== SignIn.SignedIn;
 }
 
@@ -198,6 +200,8 @@ function showRoom(room) {
   window.feegaCloud.room = room;
   $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { className: 'avatar', textContent: p.name[0], title: p.userId === room.self ? `${p.name} (you)` : p.name })));
   $('editing').textContent = editingOf(room).join(' · ');
+  const computer = room.peers.find((p) => p.role === COMPUTER);
+  $('computer').textContent = computer ? `connected: ${computer.name}` : 'waiting for your computer…';
   tellEditor();
 }
 
@@ -289,7 +293,15 @@ async function loadAccount() {
   $('pull').hidden = account.signIn !== SignIn.SignedIn;
 }
 
+async function showConnect() {
+  const { code } = await json(`/api/connect?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
+  $('command').textContent = `FEEGA_CLOUD_URL=${location.origin} npx feega connect ${code}`;
+  $('connect').showModal();
+}
+
 $('export').addEventListener('click', download);
+$('local').addEventListener('click', () => showConnect().catch((error) => log(`\nconnect: ${error}\n`)));
+$('copy').addEventListener('click', () => navigator.clipboard.writeText($('command').textContent));
 editor.addEventListener('load', tellEditor);
 $('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
