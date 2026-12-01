@@ -18,3 +18,10 @@ export const branchesMatching = (names: string[], query: string) => names.filter
 export const enterBranch = (matches: string[], selected: string) => (matches.includes(selected) ? selected : matches[0]);
 
 export const byUpdate = <T extends { updated?: string }>(repos: T[]) => [...repos].sort((a, b) => Date.parse(String(b.updated ?? 0)) - Date.parse(String(a.updated ?? 0)));
+
+export const refetchOnFocus = (target: EventTarget, picking: () => boolean, load: () => void) =>
+  target.addEventListener('focus', () => {
+    if (picking()) {
+      load();
+    }
+  });

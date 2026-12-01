@@ -13,7 +13,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncStepsOf } from './after-install';
+import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 
@@ -85,6 +85,10 @@ const cloud: {
 function log(text: string) {
   $('log').textContent += text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
   $('log').scrollTop = $('log').scrollHeight;
+}
+
+function mark(step: string) {
+  timings[step] = Math.round(performance.now() - started);
 }
 
 function enter(phase: string) {
@@ -180,10 +184,13 @@ async function useEsmEntries() {
 }
 
 async function syncFramework(app: Pkg) {
-  for (const { pkg, bin, args } of syncStepsOf(app)) {
-    const installed = await readJson(installedPath(pkg));
-    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[bin];
-    await (await run('node', [`${APP_DIR}/node_modules/${pkg}/${entry}`, ...args], APP_DIR)).exit;
+  for (const step of syncStepsOf(app)) {
+    const installed = await readJson(installedPath(step.pkg));
+    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[step.bin];
+    const failure = syncFailureOf(step, await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit);
+    if (failure) {
+      throw failure;
+    }
   }
 }
 
@@ -228,7 +235,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Fetching);
   const booted = bootCloudVm();
   const feega = json(FEEGA_BUNDLE);
+  const ticket = roomTicket(repo, ref);
   const { files, commit } = await repoAt(repo, ref);
+  mark('repo fetched');
   opened = { repo, ref, commit };
   mounted = installable(files);
   original = textByPath(mounted);
@@ -239,12 +248,12 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   vm = await booted;
   vm.attachPreview(editor);
 
-  await vm.mount(treeOf(bytesByPath(await feega)), { mountPoint: FEEGA_DIR });
   const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
-  await vm.mount(treeOf(served.files), { mountPoint: APP_DIR });
+  await Promise.all([feega.then((bundle) => vm.mount(treeOf(bytesByPath(bundle)), { mountPoint: FEEGA_DIR })), vm.mount(treeOf(served.files), { mountPoint: APP_DIR })]);
+  mark('files mounted');
 
   const hit = await cached;
   if (hit) {
@@ -254,12 +263,14 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   } else {
     enter(Phase.Installing);
     await install();
+    mark('installed');
     await afterInstall();
   }
+  mark('dependencies ready');
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
-  const joined = await joinCloudRoom(repo, ref);
+  const joined = await joinCloudRoom(await ticket, repo, ref);
   if (joined && room) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
   }
@@ -322,8 +333,9 @@ async function showRefused(response: Response, repo: string, ref: string) {
   Object.assign($('join'), { ...action, hidden: false });
 }
 
-async function joinCloudRoom(repo: string, ref: string): Promise<Joined | null> {
-  const response = await fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
+const roomTicket = (repo: string, ref: string) => fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
+
+async function joinCloudRoom(response: Response, repo: string, ref: string): Promise<Joined | null> {
   if (!response.ok) {
     await showRefused(response, repo, ref);
     return null;
