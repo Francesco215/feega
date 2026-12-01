@@ -84,13 +84,62 @@ img.avatar {
   width: 100%;
 }
 
-.card.repo {
-  min-height: 150px;
+.repo-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  overflow: hidden;
 }
 
-.card.repo.on {
-  border-color: var(--sx-accent);
+.repo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--sx-line);
+  background: var(--card);
+  text-align: left;
+  text-transform: none;
+}
+
+.repo-row:last-child {
+  border-bottom: 0;
+}
+
+.repo-row:hover {
+  background: var(--card-hover);
+}
+
+.repo-row.on {
   background: var(--sx-tint-accent);
+  color: var(--sx-accent);
+}
+
+.repo-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.repo-row .owner,
+.repo-row .when {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sx-ink-3);
+  font-size: 13px;
+}
+
+.repo-row .when {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.repo-list .line {
+  margin: 16px 20px;
 }
 
 .screen .page-title {
@@ -99,4 +148,25 @@ img.avatar {
 
 .screen .onb-body {
   max-width: 520px;
+}
+
+.connect {
+  max-width: 520px;
+  border: 1px solid var(--line, #333);
+  border-radius: 12px;
+  padding: 20px;
+  background: var(--app, #111);
+  color: inherit;
+}
+
+.connect pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+}
+
+.connect .pill.small {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
 }

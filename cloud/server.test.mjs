@@ -242,6 +242,39 @@ test('two pages of the same repo see each other and their selection', async () =
   server.close();
 });
 
+test('a computer joins the room of its connect code, under its own name, and learns the repo', async () => {
+  const server = createServer(handlerOf({ env: {} }));
+  attachRooms(server, { sessions: sessionStore(), env: {} });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `localhost:${server.address().port}`;
+  const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
+
+  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`)).json();
+  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`);
+  await next(page);
+  const computer = new WebSocket(`ws://${base}/room?${new URLSearchParams({ code, name: "ada's computer" })}`);
+  const [hello, seen] = await Promise.all([next(computer), next(page)]);
+
+  assert.deepEqual(hello, { kind: 'room', repo: 'ada/site', ref: 'main' });
+  assert.deepEqual(seen.peers.map((p) => [p.name, p.role]), [['guest-1', 'editor'], ["ada's computer", 'computer']]);
+
+  page.close();
+  computer.close();
+  server.close();
+});
+
+test('a forged connect code is refused before the room', async () => {
+  const server = createServer();
+  attachRooms(server, { sessions: sessionStore(), env: {} });
+  await new Promise((resolve) => server.listen(0, resolve));
+
+  const refused = new WebSocket(`ws://localhost:${server.address().port}/room?code=junk`);
+  const outcome = await new Promise((resolve) => refused.once('error', () => resolve('refused')).once('open', () => resolve('open')));
+
+  assert.equal(outcome, 'refused');
+  server.close();
+});
+
 test('a signed-in user lists the branches of a repo', async () => {
   const { send } = gitHubMock();
   const server = await serverOf(OAUTH_ENV, send);

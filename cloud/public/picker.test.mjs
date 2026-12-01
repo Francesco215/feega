@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openTarget, repoOf, reposMatching } from './picker.js';
+import { branchChoices, byUpdate, openTarget, repoOf, reposMatching } from './picker.js';
 
 const REPOS = [
   { name: 'acme/site', private: true, branch: 'main' },
@@ -26,4 +26,21 @@ test('the default branch is left out of what the editor opens', () => {
 
 test('another branch is opened as repo@branch', () => {
   assert.equal(openTarget('acme/docs', 'feature', 'trunk'), 'acme/docs@feature');
+});
+
+test('the default branch comes first among the branches', () => {
+  assert.deepEqual(branchChoices(['dev', 'main', 'next'], 'main'), ['main', 'dev', 'next']);
+});
+
+test('a default branch missing from the fetched list is still offered', () => {
+  assert.deepEqual(branchChoices([], 'main'), ['main']);
+});
+
+test('without a known default branch the fetched list is kept as is', () => {
+  assert.deepEqual(branchChoices(['dev', 'main'], ''), ['dev', 'main']);
+});
+
+test('the most recently updated repos are listed first', () => {
+  const repos = [{ name: 'a', updated: '2026-01-01T00:00:00Z' }, { name: 'b', updated: '2026-06-01T00:00:00Z' }];
+  assert.deepEqual(byUpdate(repos).map((r) => r.name), ['b', 'a']);
 });
