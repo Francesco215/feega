@@ -1,4 +1,4 @@
-import { ToView } from '../../inspect/src/messages';
+import { Onboarding, ToView } from '../../inspect/src/messages';
 import type { Platform, Transport } from '../../inspect/src/host/platform';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 
@@ -25,12 +25,14 @@ export const previewedTransport = (transport: Transport, preview: string): Trans
 
 export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport; platform: (platform: Platform) => Platform };
 
-const offline = ({ notices: _, ...platform }: Platform): Platform => platform;
+const onboarded = { read: async () => Onboarding.Seen, markSeen: async () => undefined };
+
+const cloudHosted = ({ notices: _, ...platform }: Platform): Platform => ({ ...platform, onboarding: onboarded });
 
 export function editorWiring(host: Host): EditorWiring {
   if (host.mode === HostMode.Local) {
     return { origin: SocketOrigin.Own, transport: (transport) => transport, platform: (platform) => platform };
   }
 
-  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview), platform: offline };
+  return { origin: SocketOrigin.Tunneled, transport: (transport) => previewedTransport(transport, host.preview), platform: cloudHosted };
 }

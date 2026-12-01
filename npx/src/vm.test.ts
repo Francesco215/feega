@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToView, type ViewMessage } from '../../inspect/src/messages';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 import type { Platform } from '../../inspect/src/host/platform';
+import { Onboarding } from '../../inspect/src/messages';
 import { editorWiring, HostMode, hostModeOf, previewedTransport } from './vm';
 
 const app = (url: string) => ({ kind: ToView.App, url, project: 'p', styling: {}, prefs: null, breakpoints: [], themes: [], scales: null }) as unknown as ViewMessage;
@@ -66,5 +67,18 @@ describe('editorWiring platform', () => {
 
   it('drops them in a browser VM, so nothing calls the Feega backend', () => {
     expect(editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).notices).toBeUndefined();
+  });
+});
+
+describe('editorWiring onboarding', () => {
+  const onboarding = { read: async () => Onboarding.Pending, markSeen: async () => undefined };
+  const platform = { onboarding } as unknown as Platform;
+
+  it('keeps the editor onboarding on this machine', () => {
+    expect(editorWiring({ mode: HostMode.Local }).platform(platform).onboarding).toBe(onboarding);
+  });
+
+  it('treats it as seen in a browser VM, where Cloud already onboarded the user', async () => {
+    expect(await editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).onboarding.read()).toBe(Onboarding.Seen);
   });
 });
