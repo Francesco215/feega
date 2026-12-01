@@ -8,7 +8,8 @@ import { untar } from './untar.mjs';
 import { authorizeUrl, github, tokenOf } from './github.mjs';
 import { cookieOf, sessionStore } from './sessions.mjs';
 import { WebSocketServer } from 'ws';
-import { roomKeyOf, roomsOf } from './rooms.mjs';
+import { Role, roomKeyOf, roomsOf } from './rooms.mjs';
+import { codeOf, roomOfCode, secretOf } from './connect.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
@@ -187,6 +188,15 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendJson(res, { files: filesOf(tarball), commit });
   }
 
+  function connect(req, res, url) {
+    const name = url.searchParams.get('repo') ?? '';
+    if (!REPO.test(name)) {
+      return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+
+    sendJson(res, { code: codeOf({ repo: name, ref: url.searchParams.get('ref') || 'HEAD' }, secretOf(env)) });
+  }
+
   async function pull(req, res, hub) {
     const { repo: name, ref, commit, files, patch } = await bodyOf(req);
     const id = randomBytes(PR_ID_BYTES).toString('hex');
@@ -200,7 +210,8 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     'POST /auth/logout': (req, res) => (sessions.end(req.headers.cookie), sendJson(res, { signIn: oauth })),
     'GET /api/me': me,
     'GET /api/feega': async (req, res) => send(res, HTTP_OK, JSON.stringify(await filesUnder(FEEGA)), TYPES['.json']),
-    'GET /api/repo': repo
+    'GET /api/repo': repo,
+    'GET /api/connect': connect
   };
 
   const signedInRoutes = {
@@ -247,14 +258,35 @@ async function serveFile(res, url) {
 const ROOM_PATH = '/room';
 const RoomMessage = { Select: 'select', Write: 'write' };
 
-export function attachRooms(server, { sessions, rooms = roomsOf() }) {
+const COMPUTER = 'computer';
+const MAX_NAME = 60;
+
+function seatOf(req, url, { sessions, env }) {
+  const code = url.searchParams.get('code');
+  if (code === null) {
+    const login = sessions.of(req.headers.cookie)?.user?.login;
+    return { repo: url.searchParams.get('repo') ?? '', ref: url.searchParams.get('ref') ?? '', login, role: Role.Editor };
+  }
+
+  const room = roomOfCode(code, secretOf(env));
+  if (!room) {
+    return null;
+  }
+
+  return { ...room, login: (url.searchParams.get('name') || COMPUTER).slice(0, MAX_NAME), role: Role.Computer };
+}
+
+export function attachRooms(server, { sessions, env = process.env, rooms = roomsOf() }) {
   const sockets = new WebSocketServer({ noServer: true });
   let guests = 0;
 
-  function joined(socket, req, url) {
-    const name = sessions.of(req.headers.cookie)?.user?.login ?? `guest-${++guests}`;
-    const key = roomKeyOf(url.searchParams.get('repo') ?? '', url.searchParams.get('ref') ?? '');
-    const member = rooms.join(key, { name, send: (message) => socket.send(JSON.stringify(message)) });
+  function joined(socket, seat) {
+    const name = seat.login ?? `guest-${++guests}`;
+    const tell = (message) => socket.send(JSON.stringify(message));
+    if (seat.role === Role.Computer) {
+      tell({ kind: 'room', repo: seat.repo, ref: seat.ref });
+    }
+    const member = rooms.join(roomKeyOf(seat.repo, seat.ref), { name, role: seat.role, send: tell });
 
     socket.on('message', (data) => {
       const message = JSON.parse(String(data));
@@ -269,11 +301,12 @@ export function attachRooms(server, { sessions, rooms = roomsOf() }) {
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== ROOM_PATH) {
+    const seat = url.pathname === ROOM_PATH ? seatOf(req, url, { sessions, env }) : null;
+    if (!seat) {
       return socket.destroy();
     }
 
-    sockets.handleUpgrade(req, socket, head, (ws) => joined(ws, req, url));
+    sockets.handleUpgrade(req, socket, head, (ws) => joined(ws, seat));
   });
 }
 

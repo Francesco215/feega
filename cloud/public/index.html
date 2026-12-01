@@ -16,6 +16,7 @@
     </form>
     <button id="export" disabled>download patch</button>
     <button id="pull" disabled hidden>open pull request</button>
+    <button id="local" disabled>use with local agent</button>
     <a id="pr" target="_blank" rel="noopener" hidden></a>
     <span id="phase">idle</span>
     <span id="people"></span>
@@ -26,6 +27,12 @@
     <iframe id="editor" title="Feega editor"></iframe>
     <pre id="log"></pre>
   </main>
+  <dialog id="connect">
+    <p>Run in a terminal on your computer, then ask your coding agent:</p>
+    <pre id="command"></pre>
+    <p id="computer">waiting for your computer…</p>
+    <form method="dialog"><button id="copy" type="button">copy</button> <button>close</button></form>
+  </dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
