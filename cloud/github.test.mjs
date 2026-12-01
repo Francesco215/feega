@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authorizeUrl, github, tokenOf } from './github.mjs';
+import { AccessError, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github.mjs';
 
 function recorder(answers) {
   const calls = [];
@@ -13,26 +13,38 @@ function recorder(answers) {
     }
 
     const body = typeof answer[1] === 'function' ? answer[1](call) : answer[1];
+    if (body instanceof Response) {
+      return body;
+    }
+
     return body instanceof Uint8Array ? new Response(body) : Response.json(body);
   };
 
   return { calls, send };
 }
 
-test('the authorize URL asks for the repo scope and comes back to the callback', () => {
+const fixed = (token) => ({ current: async () => token, renew: async () => token });
+const APP = { clientId: 'abc', secret: 'shh' };
+const NOW = 1_000_000;
+
+test('the authorize URL asks for no scope and comes back to the callback', () => {
   const url = new URL(authorizeUrl({ clientId: 'abc', state: 's1', redirect: 'http://localhost:4710/auth/github/callback' }));
 
   assert.equal(url.origin + url.pathname, 'https://github.com/login/oauth/authorize');
   assert.equal(url.searchParams.get('client_id'), 'abc');
-  assert.equal(url.searchParams.get('scope'), 'repo');
+  assert.equal(url.searchParams.has('scope'), false);
   assert.equal(url.searchParams.get('state'), 's1');
   assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:4710/auth/github/callback');
 });
 
-test('the code is exchanged for a token with the client secret', async () => {
-  const { calls, send } = recorder([['POST https://github.com/login/oauth/access_token', { access_token: 'gho_1' }]]);
+test('the install URL points at the app installation page', () => {
+  assert.equal(installUrlOf('feega-cloud'), 'https://github.com/apps/feega-cloud/installations/new');
+});
 
-  assert.equal(await tokenOf({ clientId: 'abc', secret: 'shh', code: 'c1', send }), 'gho_1');
+test('the code is exchanged for an expiring grant with the client secret', async () => {
+  const { calls, send } = recorder([['POST https://github.com/login/oauth/access_token', { access_token: 'ghu_1', expires_in: 28800, refresh_token: 'ghr_1', refresh_token_expires_in: 15897600 }]]);
+
+  assert.deepEqual(await grantOf({ ...APP, code: 'c1', send, now: () => NOW }), { token: 'ghu_1', expiresAt: NOW + 28800000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 15897600000 });
   assert.deepEqual(calls[0].body, { client_id: 'abc', client_secret: 'shh', code: 'c1' });
   assert.equal(calls[0].headers.accept, 'application/json');
 });
@@ -40,26 +52,91 @@ test('the code is exchanged for a token with the client secret', async () => {
 test('a refused code is an error, not a token', async () => {
   const { send } = recorder([['access_token', { error: 'bad_verification_code' }]]);
 
-  await assert.rejects(tokenOf({ clientId: 'abc', secret: 'shh', code: 'c1', send }), /bad_verification_code/);
+  await assert.rejects(grantOf({ ...APP, code: 'c1', send }), /bad_verification_code/);
 });
 
-test('the user and their repos, private included, are read with the token', async () => {
-  const { calls, send } = recorder([
-    ['/user/repos', [{ full_name: 'ada/secret', private: true, default_branch: 'main', pushed_at: '2026-11-30' }]],
-    ['/user', { login: 'ada', avatar_url: 'https://a/ada.png' }]
-  ]);
-  const hub = github('gho_1', send);
+test('a token close to expiry is refreshed before use and the new grant is kept', async () => {
+  const { calls, send } = recorder([['access_token', { access_token: 'ghu_2', expires_in: 28800, refresh_token: 'ghr_2', refresh_token_expires_in: 100 }]]);
+  const kept = [];
+  const grant = { token: 'ghu_1', expiresAt: NOW + 1000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
+  const keeper = keeperOf({ grant, app: APP, send, now: () => NOW, onRenew: (g) => kept.push(g) });
 
-  assert.deepEqual(await hub.user(), { login: 'ada', avatar: 'https://a/ada.png' });
-  assert.deepEqual(await hub.repos(), [{ name: 'ada/secret', private: true, branch: 'main' }]);
-  assert.ok(calls.every((c) => c.headers.authorization === 'Bearer gho_1'));
-  assert.match(calls[1].url, /affiliation=owner,collaborator,organization_member/);
+  assert.equal(await keeper.current(), 'ghu_2');
+  assert.deepEqual(calls[0].body, { client_id: 'abc', client_secret: 'shh', grant_type: 'refresh_token', refresh_token: 'ghr_1' });
+  assert.equal(kept[0].refreshToken, 'ghr_2');
+  assert.equal(await keeper.current(), 'ghu_2');
+  assert.equal(calls.length, 1);
+});
+
+test('a fresh token is used as is', async () => {
+  const { calls, send } = recorder([]);
+  const grant = { token: 'ghu_1', expiresAt: NOW + 3600000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
+
+  assert.equal(await keeperOf({ grant, app: APP, send, now: () => NOW }).current(), 'ghu_1');
+  assert.equal(calls.length, 0);
+});
+
+test('a 401 refreshes the token once and retries the call', async () => {
+  const { calls, send } = recorder([
+    ['access_token', { access_token: 'ghu_2', expires_in: 28800, refresh_token: 'ghr_2', refresh_token_expires_in: 100 }],
+    ['/user', (call) => (call.headers.authorization === 'Bearer ghu_2' ? { login: 'ada', avatar_url: 'a' } : new Response('', { status: 401 }))]
+  ]);
+  const grant = { token: 'ghu_1', expiresAt: NOW + 3600000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
+  const keeper = keeperOf({ grant, app: APP, send, now: () => NOW });
+
+  assert.deepEqual(await github(keeper, { send }).user(), { login: 'ada', avatar: 'a' });
+  assert.equal(calls.filter((c) => c.url.includes('access_token')).length, 1);
+});
+
+test('the user is read with the token', async () => {
+  const { calls, send } = recorder([['/user', { login: 'ada', avatar_url: 'https://a/ada.png' }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).user(), { login: 'ada', avatar: 'https://a/ada.png' });
+  assert.equal(calls[0].headers.authorization, 'Bearer ghu_1');
+});
+
+test('repos come from every installation, all pages', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ full_name: `org/r${i}`, private: false, default_branch: 'main' }));
+  const { calls, send } = recorder([
+    ['/user/installations?', { total_count: 2, installations: [{ id: 1 }, { id: 2 }] }],
+    ['/user/installations/1/repositories?per_page=100&page=1', { total_count: 101, repositories: many }],
+    ['/user/installations/1/repositories?per_page=100&page=2', { total_count: 101, repositories: [{ full_name: 'org/last', private: true, default_branch: 'dev' }] }],
+    ['/user/installations/2/repositories?per_page=100&page=1', { total_count: 1, repositories: [{ full_name: 'ada/secret', private: true, default_branch: 'main' }] }]
+  ]);
+
+  const repos = await github(fixed('ghu_1'), { send }).repos();
+
+  assert.equal(repos.length, 102);
+  assert.deepEqual(repos.at(-2), { name: 'org/last', private: true, branch: 'dev' });
+  assert.deepEqual(repos.at(-1), { name: 'ada/secret', private: true, branch: 'main' });
+  assert.equal(calls.some((c) => c.url.includes('/user/installations/2/repositories?per_page=100&page=2')), false);
+});
+
+test('without installations there are no repos', async () => {
+  const { send } = recorder([['/user/installations?', { total_count: 0, installations: [] }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).repos(), []);
+});
+
+test('a repo the app cannot reach is an access error with the install link', async () => {
+  const refused = { message: 'Resource not accessible by integration' };
+  const { send } = recorder([
+    ['/repos/ada/secret/tarball/main', () => Response.json(refused, { status: 403 })],
+    ['/repos/ada/other/commits/main', () => Response.json(refused, { status: 404 })]
+  ]);
+  const hub = github(fixed('ghu_1'), { send, installUrl: 'https://github.com/apps/feega/installations/new' });
+
+  const tarball = await hub.tarball('ada/secret', 'main').catch((e) => e);
+  assert.ok(tarball instanceof AccessError);
+  assert.equal(tarball.installUrl, 'https://github.com/apps/feega/installations/new');
+  assert.match(tarball.message, /Give Feega access/);
+  assert.ok((await hub.headOf('ada/other', 'main').catch((e) => e)) instanceof AccessError);
 });
 
 test('a private tarball is fetched through the API with the token', async () => {
   const { calls, send } = recorder([['/repos/ada/secret/tarball/main', new Uint8Array([1, 2, 3])]]);
 
-  assert.deepEqual([...(await github('gho_1', send).tarball('ada/secret', 'main'))], [1, 2, 3]);
+  assert.deepEqual([...(await github(fixed('gho_1'), { send }).tarball('ada/secret', 'main'))], [1, 2, 3]);
   assert.equal(calls[0].headers.authorization, 'Bearer gho_1');
 });
 
@@ -74,7 +151,7 @@ test('a pull request commits the changed files on a feega branch from the base c
     ['POST https://api.github.com/repos/ada/site/pulls', { html_url: 'https://github.com/ada/site/pull/7' }]
   ]);
 
-  const url = await github('gho_1', send).pullRequest({ repo: 'ada/site', ref: '', commit: 'c0', id: 'abc123', files: { 'src/App.jsx': 'new', 'old.css': null }, title: 'Edit with Feega', body: 'diff' });
+  const url = await github(fixed('gho_1'), { send }).pullRequest({ repo: 'ada/site', ref: '', commit: 'c0', id: 'abc123', files: { 'src/App.jsx': 'new', 'old.css': null }, title: 'Edit with Feega', body: 'diff' });
 
   assert.equal(url, 'https://github.com/ada/site/pull/7');
   const body = (path) => calls.find((c) => c.method === 'POST' && c.url.endsWith(path)).body;
@@ -102,7 +179,7 @@ test('without a known base commit the head of the base branch is used', async ()
     ['/pulls', { html_url: 'u' }]
   ]);
 
-  await github('gho_1', send).pullRequest({ repo: 'ada/site', ref: 'dev', commit: null, id: 'x', files: { a: 'b' }, title: 't', body: '' });
+  await github(fixed('gho_1'), { send }).pullRequest({ repo: 'ada/site', ref: 'dev', commit: null, id: 'x', files: { a: 'b' }, title: 't', body: '' });
 
   assert.deepEqual(calls.find((c) => c.url.endsWith('/pulls')).body.base, 'dev');
   assert.deepEqual(calls.find((c) => c.method === 'POST' && c.url.endsWith('/git/commits')).body.parents, ['c9']);
@@ -111,5 +188,5 @@ test('without a known base commit the head of the base branch is used', async ()
 test('a GitHub error names the call that failed', async () => {
   const { send } = recorder([]);
 
-  await assert.rejects(github('gho_1', send).user(), /GET \/user: 404/);
+  await assert.rejects(github(fixed('gho_1'), { send }).user(), /GET \/user: 404/);
 });

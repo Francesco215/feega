@@ -31,31 +31,32 @@ Changes:
    `dependencies`. The ignore list in `vercel.json` `ignoreCommand` must not skip `npx/` and
    `inspect/`.
 
-## GitHub: reuse the existing sign-in
+## GitHub: a GitHub App
 
-The login already offers GitHub through Supabase (`src/routes/login/+page.server.ts`,
-`oauthSignIn`). Supabase returns the GitHub token only once, as `provider_token` in the code
-exchange, and does not refresh it.
+Cloud signs in to GitHub as a GitHub App with user-to-server tokens (`cloud/github.mjs`), not
+through Supabase: Supabase's GitHub provider is an OAuth App, returns the token once and does not
+refresh it, and it cannot limit access to chosen repos.
 
-1. A "Connect GitHub" action for Cloud: `signInWithOAuth({ provider: 'github', options: { scopes:
-   'repo', redirectTo: '/auth/callback?next=/cloud' } })`, reusing `oauthSignIn` with a scopes
-   argument (Supabase's GitHub provider settings already hold the client ID and secret, so no
-   second OAuth app).
-2. `src/routes/auth/callback/+server.ts`: after `exchangeCodeForSession`, if the session has a
-   `provider_token` and `next` is `/cloud`, store it server-side. A new table
-   `cloud_github_tokens (user_id, org_id, token_encrypted, scopes, created_at)` with RLS on
-   `auth_org_ids()`, a new immutable migration, the token encrypted with a server key. Never in a
-   cookie readable by the page, never in the client.
-3. `src/routes/api/v1/cloud/github/+server.ts` (Bearer/cookie auth via `cli-auth.ts`):
-   - `GET repos` → `github(token).repos()`
+1. A production GitHub App, owned by the Feega organization, set up as in the README with
+   Callback URL `https://oh.feega.app/cloud/auth/github/callback`, Homepage `https://www.feega.app`,
+   "Any account". A separate app for local development keeps its localhost callback.
+2. Vercel env (production and preview): `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`,
+   `GITHUB_APP_SLUG`. Preview deployments need their own app or share production's callback.
+3. Grants persist: a new table `cloud_github_grants (user_id, org_id, token_encrypted,
+   expires_at, refresh_token_encrypted, refresh_expires_at, updated_at)` with RLS on
+   `auth_org_ids()`, a new immutable migration, tokens encrypted with a server key. `keeperOf`'s
+   `onRenew` writes the row: a refresh token is single-use, so a lost write signs the user out.
+4. `src/routes/api/v1/cloud/github/+server.ts` (Bearer/cookie auth via `cli-auth.ts`):
+   - `GET repos`, `GET access` → `github(keeper).repos()`
    - `GET repo?repo&ref` → tarball + base commit. The 4.5 MB Vercel response limit is too small for
      a JSON of base64 files: answer a short-lived redirect to the API tarball, or stream the
      `.tar.gz` and untar in the page (`untar.mjs` runs in the browser with `DecompressionStream`).
-   - `POST pull` → `github(token).pullRequest(...)`
+   - `POST pull` → `github(keeper).pullRequest(...)`
    `github.mjs` moves to `src/lib/server/github/` as TypeScript; its tests move with it, the fetch
    still injected.
-4. Public repos without sign-in keep working through the same `repo` endpoint with no token.
-5. A 401 from GitHub (token revoked) deletes the row and the page asks to connect again.
+5. Public repos without sign-in keep working through the same `repo` endpoint with no token.
+6. A refused refresh (revoked or expired refresh token) deletes the row and the page asks to
+   connect again. An `AccessError` answers 403 with the install link.
 
 ## Rooms
 
@@ -83,8 +84,8 @@ the name without reading Supabase.
 - [ ] hook + `vercel.json` headers for `/cloud`, verified with `crossOriginIsolated === true`
 - [ ] SW scope `/cloud/`, preview prefix from one constant
 - [ ] build copies `npx/dist`, Vivari dist and `npm-pack.bin` into `static/cloud/`
-- [ ] `oauthSignIn` with `repo` scope; callback stores `provider_token` encrypted
-- [ ] migration `cloud_github_tokens`, `cloud_invites`; `npm run db:types`; schema drift check
+- [ ] production GitHub App + Vercel env `GITHUB_APP_*`
+- [ ] migration `cloud_github_grants`, `cloud_invites`; `npm run db:types`; schema drift check
 - [ ] `/api/v1/cloud/github/*` with `github.ts` and its tests
 - [ ] room Durable Object on the relay + ticket endpoint
 - [ ] invite check on page and API
