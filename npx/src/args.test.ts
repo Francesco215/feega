@@ -44,4 +44,10 @@ describe('npx feega arguments', () => {
   it('a folder named mcp is still a folder after a flag', () => {
     expect(argsOf(['--no-open', 'mcp'], resolve('/w'))).toMatchObject({ run: Run.Editor, dir: resolve('/w', 'mcp') });
   });
+
+  it('connect takes the code of a Feega Cloud session', () => {
+    expect(argsOf(['connect', 'abc.def'], resolve('/w'))).toEqual({ run: Run.Connect, code: 'abc.def', dir: resolve('/w') });
+    expect(argsOf(['connect'], '/w')).toEqual({ run: Run.Error, reason: 'connect needs the code shown by Feega Cloud' });
+    expect(usageOf()).toMatch(/npx feega connect <code>/);
+  });
 });
