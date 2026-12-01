@@ -13,4 +13,8 @@ export const openTarget = (repo, branch, defaultBranch) => (branch && branch !==
 
 export const branchChoices = (fetched, defaultBranch) => (defaultBranch ? [defaultBranch, ...fetched.filter((name) => name !== defaultBranch)] : fetched);
 
+export const branchesMatching = (names, query) => names.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()));
+
+export const enterBranch = (matches, selected) => (matches.includes(selected) ? selected : matches[0]);
+
 export const byUpdate = (repos) => [...repos].sort((a, b) => Date.parse(b.updated ?? 0) - Date.parse(a.updated ?? 0));

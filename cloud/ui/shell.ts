@@ -6,7 +6,7 @@ import { PIXELS, pixelSvg } from '../../desktop/src/renderer/pixel';
 import { ago, mark } from '../../desktop/src/renderer/brand';
 import { cloudSlides, finishOnboarding, onboarded } from '../public/onboarding.js';
 import { readRecents, recentsAfter, writeRecents } from '../public/recents.js';
-import { branchChoices, byUpdate, openTarget, repoOf, reposMatching } from '../public/picker.js';
+import { branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from '../public/picker.js';
 
 type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
 type Refusal = { error: string; installUrl: string };
@@ -242,6 +242,7 @@ const accessField = () => (installUrl ? [el('div', { class: 'field' }, el('div',
 
 async function choose(name: string, defaultBranch: string, ref = '') {
   chosen = { name, branch: defaultBranch };
+  branchQuery = '';
   branch = ref || defaultBranch;
   branches = branchChoices(ref ? [ref] : [], defaultBranch);
   go(Route.Branch);
@@ -264,9 +265,31 @@ const repoRow = (repo: Repo, index: number) => {
 
 const branchRow = (name: string) => el('button', { class: `repo-row branch${name === branch ? ' on' : ''}`, on: () => ((branch = name), patchBranches()) }, el('span', { class: 'name', text: name || DEFAULT_BRANCH }), el('span', { class: 'when', text: name && name === chosen?.branch ? DEFAULT_BRANCH : '' }));
 
+let branchQuery = '';
+
 const branchList = () => {
-  const names = chosen?.branch ? branches : ['', ...branches];
+  const matches = branchesMatching(branches, branchQuery);
+  const names = chosen?.branch || branchQuery.trim() ? matches : ['', ...matches];
+  if (!names.length) {
+    return el('div', { class: 'repo-list branches' }, el('div', { class: 'line', text: 'no branch matches' }));
+  }
   return el('div', { class: 'repo-list branches' }, ...names.map(branchRow));
+};
+
+const branchSearch = (confirm: () => void) => {
+  const input = textInput('search branches', branchQuery, (next) => {
+    branchQuery = next;
+    patchBranches();
+  }, () => {
+    const picked = enterBranch(branchesMatching(branches, branchQuery), branch);
+    if (picked === undefined) {
+      return;
+    }
+    branch = picked;
+    confirm();
+  });
+  input.classList.add('search');
+  return input;
 };
 
 function patchBranches() {
@@ -278,7 +301,7 @@ const branchView = (): View => ({
   build: () => {
     const repo = chosen as Chosen;
     const confirm = () => openRepo(openTarget(repo.name, branch, repo.branch));
-    return el('div', { class: 'dash' }, dashHead(shortName(repo.name), pill('back', 'outline', () => go(Route.Picker)), pill('open repo', 'primary', confirm)), el('p', { class: 'path', text: repo.name }), el('div', { class: 'picker-search' }, el('div', { class: 'title', text: 'branch' })), branchList());
+    return el('div', { class: 'dash' }, dashHead(shortName(repo.name), pill('back', 'outline', () => go(Route.Picker)), pill('open repo', 'primary', confirm)), el('p', { class: 'path', text: repo.name }), el('div', { class: 'picker-search' }, branchSearch(confirm)), branchList());
   }
 });
 
