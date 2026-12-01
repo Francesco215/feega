@@ -13,7 +13,7 @@ export type LiveRoom = { repo: string; ref: string; room: string; cloud?: string
 type Ask = { git: Git; cwd: string; base: string; mode: LinkMode; live: LiveRoom | null };
 
 export const CLOUD_URL_VAR = 'FEEGA_CLOUD_URL';
-export const DEFAULT_CLOUD_URL = 'http://localhost:4700';
+export const DEFAULT_CLOUD_URL = 'https://oh.feega.app';
 
 const GITHUB_REMOTE = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
 const NOT_GITHUB = 'origin is not a GitHub repository: Feega Cloud opens GitHub repos only';
@@ -25,7 +25,7 @@ export const execGit: Git = async (args, cwd) => (await run('git', args, { cwd }
 
 export const cloudUrlOf = (env: NodeJS.ProcessEnv): string => env[CLOUD_URL_VAR] ?? DEFAULT_CLOUD_URL;
 
-const linkOf = (base: string, params: Record<string, string>) => `${base.replace(/\/$/, '')}/open?${new URLSearchParams(params)}`;
+const linkOf = (base: string, params: Record<string, string>) => `${base.replace(/\/$/, '')}/app/cloud/open?${new URLSearchParams(params)}`;
 
 const pushOf = (branch: string) => `git push -u origin ${branch}`;
 

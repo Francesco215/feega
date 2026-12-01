@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinkMode, envLiveOf, liveOf, reviewLinkOf, type Git } from './review-link';
+import { LinkMode, cloudUrlOf, envLiveOf, liveOf, reviewLinkOf, type Git } from './review-link';
 
 const BASE = 'http://localhost:4700';
 
@@ -24,7 +24,7 @@ const ask = (git: Git, mode = LinkMode.Branch, live = null as null | { repo: str
 
 describe('the review link', () => {
   it('opens the pushed branch in Feega Cloud', async () => {
-    expect(await ask(gitOf())).toEqual({ url: `${BASE}/open?repo=ada%2Fsite&ref=feat%2Fhero`, mode: LinkMode.Branch });
+    expect(await ask(gitOf())).toEqual({ url: `${BASE}/app/cloud/open?repo=ada%2Fsite&ref=feat%2Fhero`, mode: LinkMode.Branch });
   });
 
   it('warns with the exact push command when the branch has no upstream', async () => {
@@ -47,7 +47,7 @@ describe('the review link', () => {
   it('opens the live room of an active connect session', async () => {
     const link = await ask(gitOf(), LinkMode.Live, { repo: 'ada/site', ref: 'main', room: 'abc123', cloud: 'https://cloud.feega.app' });
 
-    expect(link).toEqual({ url: 'https://cloud.feega.app/open?repo=ada%2Fsite&ref=main&room=abc123', mode: LinkMode.Live });
+    expect(link).toEqual({ url: 'https://cloud.feega.app/app/cloud/open?repo=ada%2Fsite&ref=main&room=abc123', mode: LinkMode.Live });
   });
 
   it('asks for npx feega connect when live has no session', async () => {
@@ -70,5 +70,12 @@ describe('the live room of a session', () => {
   it('is nothing for a local editor or a room not named yet', () => {
     expect(liveOf({ mode: 'local' })).toBeNull();
     expect(liveOf({ mode: 'cloud', repo: 'ada/site', ref: 'main', room: '' })).toBeNull();
+  });
+});
+
+describe('the Cloud address', () => {
+  it('is the Feega web app unless the environment names another', () => {
+    expect(cloudUrlOf({})).toBe('https://oh.feega.app');
+    expect(cloudUrlOf({ FEEGA_CLOUD_URL: 'http://localhost:5173' })).toBe('http://localhost:5173');
   });
 });

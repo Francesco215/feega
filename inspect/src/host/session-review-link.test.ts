@@ -34,7 +34,7 @@ describe('the share button of the editor', () => {
 
     expect(sent.find((m) => m.kind === ToView.ReviewLink)).toEqual({
       kind: ToView.ReviewLink,
-      link: { url: 'http://localhost:4700/open?repo=ada%2Fsite&ref=feat%2Fhero', mode: 'branch', warning: 'The branch feat/hero is not on GitHub yet: run git push -u origin feat/hero', push: 'git push -u origin feat/hero' }
+      link: { url: 'https://oh.feega.app/app/cloud/open?repo=ada%2Fsite&ref=feat%2Fhero', mode: 'branch', warning: 'The branch feat/hero is not on GitHub yet: run git push -u origin feat/hero', push: 'git push -u origin feat/hero' }
     });
   });
 });

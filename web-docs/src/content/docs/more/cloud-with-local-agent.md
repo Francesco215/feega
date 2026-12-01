@@ -51,10 +51,10 @@ npx feega review-link --live   # the live room of npx feega connect
 ```
 
 ```text
-http://localhost:4700/open?repo=acme%2Fsite&ref=feat%2Fhero
+https://oh.feega.app/app/cloud/open?repo=acme%2Fsite&ref=feat%2Fhero
 feega: The branch feat/hero is not on GitHub yet: run git push -u origin feat/hero
 ```
 
 A branch link shows what is on GitHub, so push first: Feega prints the exact `git push` and never pushes for you. A live link joins the room and shows the edits not yet pushed. Agents get the same link from the `feega_review_link` tool, and the link button next to the Properties toggle in the editor shows it with a copy button.
 
-The links open `FEEGA_CLOUD_URL` when it is set.
+The links open oh.feega.app, or `FEEGA_CLOUD_URL` when it is set.
