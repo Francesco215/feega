@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LinkMode, ToView } from '../messages';
-import { LinkState, linkViewOf } from './review-link-view';
+import { LinkState, linkViewOf, PreviewAsk, PreviewState, previewViewOf } from './review-link-view';
 
 describe('the review link popover', () => {
   it('waits for the host before showing a link', () => {
@@ -19,5 +19,23 @@ describe('the review link popover', () => {
 
   it('says why there is no link', () => {
     expect(linkViewOf({ kind: ToView.ReviewLink, error: 'origin is not a GitHub repository' })).toEqual({ state: LinkState.Failed, error: 'origin is not a GitHub repository' });
+  });
+});
+
+describe('the client preview part of the popover', () => {
+  it('is idle until asked, building once asked', () => {
+    expect(previewViewOf(null, PreviewAsk.Idle)).toEqual({ state: PreviewState.Idle });
+    expect(previewViewOf(null, PreviewAsk.Asked)).toEqual({ state: PreviewState.Building });
+  });
+
+  it('shows the link with its expiry day, or why it failed', () => {
+    const preview = { id: 'p1', url: 'http://c/p/p1?t=1', expiresAt: Date.UTC(2026, 11, 8) };
+
+    expect(previewViewOf({ kind: ToView.ClientPreview, preview }, PreviewAsk.Asked)).toEqual({ state: PreviewState.Ready, id: 'p1', url: preview.url, until: new Date(preview.expiresAt).toLocaleDateString() });
+    expect(previewViewOf({ kind: ToView.ClientPreview, error: 'no build script' }, PreviewAsk.Asked)).toEqual({ state: PreviewState.Failed, error: 'no build script' });
+  });
+
+  it('is idle again once revoked', () => {
+    expect(previewViewOf({ kind: ToView.ClientPreview }, PreviewAsk.Asked)).toEqual({ state: PreviewState.Idle });
   });
 });

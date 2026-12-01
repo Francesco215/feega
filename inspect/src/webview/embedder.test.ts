@@ -58,6 +58,30 @@ describe('embeddedLink', () => {
     expect(posted).toEqual([{ kind: ToHost.Selected, at }]);
   });
 
+  it('asks only the embedder for a client preview, since only Feega Cloud can build one', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+    const link2 = embeddedLink(link, own as unknown as Window, parent as unknown as Window);
+
+    link2.send({ kind: ToHost.ClientPreview, days: 7 });
+    link2.send({ kind: ToHost.ClientPreviewRevoke, id: 'p1' });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.ClientPreview, days: 7 }, { kind: ToHost.ClientPreviewRevoke, id: 'p1' }]);
+  });
+
+  it('takes the client preview answer from the embedder', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const answer = { kind: ToView.ClientPreview, preview: { id: 'p1', url: 'http://x/p/p1?t=1', expiresAt: 1 } };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(answer, parent);
+
+    expect(got).toEqual([answer]);
+  });
+
   it('keeps every other message between the editor and its host', () => {
     const { own, parent, posted } = frames('http://localhost:4710');
     const { link } = socket();

@@ -10,6 +10,7 @@ import { cookieOf, sessionStore } from './sessions.mjs';
 import { WebSocketServer } from 'ws';
 import { Role, roomIdOf, roomKeyOf, roomsOf } from './rooms.mjs';
 import { codeOf, roomOfCode, secretOf } from './connect.mjs';
+import { previewStore, previewTokenOf, tokenExpiry } from './previews.mjs';
 import { REFUSALS, Verdict, accessOf } from './access.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -36,6 +37,15 @@ const PR_ID_BYTES = 4;
 const STATE_BYTES = 16;
 const OPEN_PATH = '/open';
 const HOME = '/';
+const PREVIEWS = join(HERE, '.previews');
+const PREVIEW_PATH = /^\/p\/([\w-]+)(\/.*)?$/;
+const PREVIEW_COOKIE = 'feega_preview';
+const MAX_PREVIEW_BYTES = 50 * 1024 * 1024;
+const MAX_PREVIEW_BODY = Math.ceil(MAX_PREVIEW_BYTES * 1.4);
+const HTTP_TOO_LARGE = 413;
+const LOCAL_OWNER = 'local';
+const EXPIRED = 'This preview link expired or is not valid. Ask for a new one.';
+const GONE = 'This preview is no longer available.';
 const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG';
 
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
@@ -48,7 +58,15 @@ const TYPES = {
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain'
 };
 
 const ISOLATION = {
@@ -77,9 +95,16 @@ const sendJson = (res, value) => send(res, HTTP_OK, JSON.stringify(value), TYPES
 
 const redirect = (res, location, cookie) => send(res, HTTP_FOUND, '', 'text/plain', { Location: location, 'Set-Cookie': cookie });
 
-async function bodyOf(req) {
+class TooLarge extends Error {}
+
+async function bodyOf(req, max = Infinity) {
   const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) {
+      throw new TooLarge('the build is larger than 50 MB');
+    }
     chunks.push(chunk);
   }
 
@@ -145,7 +170,8 @@ function filesOf(tarball) {
 
 const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN };
 
-export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }) } = {}) {
+export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS } = {}) {
+  const store = previewStore(previews);
   const clientId = env.GITHUB_APP_CLIENT_ID;
   const secret = env.GITHUB_APP_CLIENT_SECRET;
   const installUrl = installUrlOf(env.GITHUB_APP_SLUG);
@@ -262,8 +288,86 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendJson(res, { repos, needsInstall: repos.length === 0, installUrl });
   }
 
+  function ownerOf(req) {
+    const login = sessions.of(req.headers.cookie)?.user?.login;
+    return login ?? (oauth === SignIn.Unavailable ? LOCAL_OWNER : null);
+  }
+
+  async function canRead(req, name) {
+    if (oauth === SignIn.Unavailable) {
+      return true;
+    }
+
+    return (await readers.verdictOf(req.headers.cookie, name)) === Verdict.Allowed;
+  }
+
+  async function publishPreview(req, res) {
+    const owner = ownerOf(req);
+    if (!owner) {
+      return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
+    }
+
+    const { repo: name = '', days, files = {} } = await bodyOf(req, MAX_PREVIEW_BODY);
+    if (!REPO.test(name)) {
+      return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+    if (!files['index.html']) {
+      return send(res, HTTP_BAD_REQUEST, 'the build has no index.html');
+    }
+    if (!(await canRead(req, name))) {
+      return send(res, HTTP_FORBIDDEN, `no access to ${name}`);
+    }
+
+    const { id, expiresAt } = await store.save({ owner, repo: name, days, files });
+    const link = `http://${req.headers.host}/p/${id}?t=${previewTokenOf(id, expiresAt, secretOf(env))}`;
+    sendJson(res, { id, url: link, expiresAt });
+  }
+
+  async function revokePreview(req, res, url) {
+    const owner = ownerOf(req);
+    if (!owner) {
+      return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
+    }
+
+    const done = await store.revoke(url.searchParams.get('id') ?? '', owner);
+    return done ? sendJson(res, { revoked: true }) : send(res, HTTP_NOT_FOUND, 'not found');
+  }
+
+  async function servePreview(req, res, url, [, id, rest]) {
+    if (!(await store.meta(id))) {
+      return sendPage(res, HTTP_NOT_FOUND, GONE);
+    }
+
+    const secret = secretOf(env);
+    const given = url.searchParams.get('t');
+    if (given !== null) {
+      if (!tokenExpiry(id, given, secret)) {
+        return sendPage(res, HTTP_FORBIDDEN, EXPIRED);
+      }
+      return sendPreview(res, HTTP_FOUND, '', 'text/plain', { Location: `/p/${id}/`, 'Set-Cookie': `${PREVIEW_COOKIE}=${given}; Path=/p/${id}; HttpOnly; SameSite=Lax` });
+    }
+    if (!tokenExpiry(id, cookieValue(req.headers.cookie, PREVIEW_COOKIE), secret)) {
+      return sendPage(res, HTTP_FORBIDDEN, EXPIRED);
+    }
+    if (!rest) {
+      return sendPreview(res, HTTP_FOUND, '', 'text/plain', { Location: `/p/${id}/` });
+    }
+
+    const path = decodeURIComponent(rest.slice(1)) || 'index.html';
+    const asset = extname(path) !== '';
+    const file = (await store.file(id, path)) ?? (asset ? null : await store.file(id, 'index.html'));
+    if (!file) {
+      return sendPreview(res, HTTP_NOT_FOUND, 'not found', 'text/plain');
+    }
+
+    const type = asset ? TYPES[extname(path)] ?? 'application/octet-stream' : TYPES['.html'];
+    sendPreview(res, HTTP_OK, rebased(file, type, `/p/${id}/`), type);
+  }
+
   const routes = {
     'GET /auth/github': signIn,
+    'POST /api/previews': publishPreview,
+    'DELETE /api/previews': revokePreview,
     [`GET ${CALLBACK}`]: callback,
     'POST /auth/logout': (req, res) => (sessions.end(req.headers.cookie), sendJson(res, { signIn: oauth })),
     'GET /api/me': me,
@@ -282,6 +386,11 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
   };
 
   async function routed(req, res, url) {
+    const preview = url.pathname.match(PREVIEW_PATH);
+    if (preview && req.method === 'GET') {
+      return servePreview(req, res, url, preview);
+    }
+
     const key = `${req.method} ${url.pathname}`;
     if (routes[key]) {
       return routes[key](req, res, url);
@@ -309,7 +418,38 @@ function returnOf(url) {
   return next.startsWith(`${OPEN_PATH}?`) ? next : HOME;
 }
 
+const PREVIEW_HEADERS = { 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
+
+function sendPreview(res, status, body, type, headers = {}) {
+  res.writeHead(status, { ...PREVIEW_HEADERS, 'Content-Type': type, ...headers });
+  res.end(body);
+}
+
+const sendPage = (res, status, text) => sendPreview(res, status, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feega preview</title><body style="font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0;background:#111;color:#eee"><p>${text}</p></body>`, TYPES['.html']);
+
+function cookieValue(header = '', name) {
+  const pair = header.split(/;\s*/).find((part) => part.startsWith(`${name}=`));
+  return pair?.slice(name.length + 1) ?? null;
+}
+
+const ROOT_ATTR = /((?:src|href|action)=["'])\/(?!\/)/g;
+const ROOT_URL = /(url\(\s*["']?)\/(?!\/)/g;
+const REBASED = { [TYPES['.html']]: [ROOT_ATTR, ROOT_URL], [TYPES['.css']]: [ROOT_URL] };
+
+function rebased(file, type, base) {
+  const rules = REBASED[type];
+  if (!rules) {
+    return file;
+  }
+
+  return rules.reduce((text, rule) => text.replace(rule, `$1${base}`), String(file));
+}
+
 function failed(res, error) {
+  if (error instanceof TooLarge) {
+    return send(res, HTTP_TOO_LARGE, error.message);
+  }
+
   if (error instanceof AccessError) {
     return send(res, HTTP_FORBIDDEN, JSON.stringify({ error: error.message, installUrl: error.installUrl }), TYPES['.json']);
   }

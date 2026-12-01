@@ -184,8 +184,12 @@ export enum LinkMode {
 
 export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?: string };
 
+export type ClientPreview = { id: string; url: string; expiresAt: number };
+
 export enum ToHost {
   ReviewLink = 'review-link',
+  ClientPreview = 'client-preview',
+  ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
   Edit = 'edit',
   Impact = 'impact',
@@ -368,6 +372,7 @@ export enum TabRow {
 
 export enum ToView {
   ReviewLink = 'review-link',
+  ClientPreview = 'client-preview-answer',
   App = 'app',
   Status = 'status',
   Edited = 'edited',
@@ -550,6 +555,8 @@ export type HostMessage =
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
   | { kind: ToHost.ReviewLink }
+  | { kind: ToHost.ClientPreview; days: number }
+  | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
   | { kind: ToHost.GitIdentity; name: string; email: string }
@@ -592,6 +599,7 @@ export type ViewMessage =
   | { kind: ToView.Plugin; id: number; result: PluginResult }
   | { kind: ToView.ReviewLink; link: ReviewLink }
   | { kind: ToView.ReviewLink; error: string }
+  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
   | { kind: ToView.PageCreated; route: string }

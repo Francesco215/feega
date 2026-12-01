@@ -6,6 +6,9 @@ import { createServer } from 'node:http';
 import { attachRooms, handlerOf } from './server.mjs';
 import { cookieOf, sessionStore } from './sessions.mjs';
 import { roomIdOf } from './rooms.mjs';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const OAUTH_ENV = { GITHUB_APP_CLIENT_ID: 'abc', GITHUB_APP_CLIENT_SECRET: 'shh', GITHUB_APP_SLUG: 'feega-cloud' };
 const INSTALL_URL = 'https://github.com/apps/feega-cloud/installations/new';
@@ -44,6 +47,9 @@ function gitHubMock({ installations = [{ id: 7 }], refused = false } = {}) {
     if (refused && key.includes('/repos/')) {
       return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
     }
+    if (key.endsWith('/repos/ada/secret')) {
+      return Response.json({ full_name: 'ada/secret', private: true });
+    }
     if (key.includes('/branches')) {
       return Response.json([{ name: 'main' }, { name: 'dev' }]);
     }
@@ -68,9 +74,9 @@ function gitHubMock({ installations = [{ id: 7 }], refused = false } = {}) {
   return { calls, send };
 }
 
-async function serverOf(env, send) {
+async function serverOf(env, send, extra = {}) {
   const { createServer } = await import('node:http');
-  const server = createServer(handlerOf({ env, send }));
+  const server = createServer(handlerOf({ env, send, ...extra }));
   await new Promise((resolve) => server.listen(0, resolve));
   const base = `http://localhost:${server.address().port}`;
   const go = (path, init = {}) => fetch(base + path, { redirect: 'manual', ...init });
@@ -373,6 +379,84 @@ test('the page learns the id of its room, for the review link of the editor', as
   const server = await serverOf({}, gitHubMock().send);
 
   assert.deepEqual(await (await server.go('/api/room?repo=ada/site&ref=main')).json(), { id: roomIdOf('ada/site', 'main') });
+
+  server.close();
+});
+
+async function published(days = 7) {
+  const { send } = gitHubMock();
+  const previews = await mkdtemp(join(tmpdir(), 'feega-previews-'));
+  const server = await serverOf(OAUTH_ENV, send, { previews });
+  const { cookie } = await signedIn(server.go);
+  const files = {
+    'index.html': Buffer.from('<script src="/assets/a.js"></script><link href="/assets/a.css">').toString('base64'),
+    'assets/a.js': Buffer.from('x()').toString('base64'),
+    'assets/a.css': Buffer.from('b{background:url(/assets/i.png)}').toString('base64')
+  };
+  const answer = await server.go('/api/previews', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ repo: 'ada/secret', days, files }) });
+
+  return { server, cookie, answer };
+}
+
+test('publishing a client preview needs a signed-in user', async () => {
+  const server = await serverOf(OAUTH_ENV, gitHubMock().send, { previews: await mkdtemp(join(tmpdir(), 'feega-previews-')) });
+
+  const answer = await server.go('/api/previews', { method: 'POST', body: JSON.stringify({ repo: 'ada/secret', days: 7, files: {} }) });
+  assert.equal(answer.status, 401);
+
+  server.close();
+});
+
+test('a client preview link opens the built app without signing in, files rebased under its path', async () => {
+  const { server, answer } = await published();
+  const { url, id, expiresAt } = await answer.json();
+  assert.match(url, new RegExp(`/p/${id}\\?t=`));
+  assert.ok(expiresAt > Date.now());
+
+  const entry = await server.go(new URL(url).pathname + new URL(url).search);
+  assert.equal(entry.status, 302);
+  assert.equal(entry.headers.get('location'), `/p/${id}/`);
+  const cookie = entry.headers.get('set-cookie').split(';')[0];
+  assert.match(entry.headers.get('set-cookie'), new RegExp(`Path=/p/${id}`));
+
+  const page = await server.go(`/p/${id}/`, { headers: { cookie } });
+  assert.equal(page.headers.get('content-type'), 'text/html');
+  assert.equal(page.headers.get('cross-origin-embedder-policy'), null);
+  assert.equal(await page.text(), `<script src="/p/${id}/assets/a.js"></script><link href="/p/${id}/assets/a.css">`);
+
+  const css = await server.go(`/p/${id}/assets/a.css`, { headers: { cookie } });
+  assert.equal(css.headers.get('content-type'), 'text/css');
+  assert.equal(await css.text(), `b{background:url(/p/${id}/assets/i.png)}`);
+
+  assert.equal((await server.go(`/p/${id}/some/route`, { headers: { cookie } })).headers.get('content-type'), 'text/html');
+  assert.equal((await server.go(`/p/${id}/assets/missing.js`, { headers: { cookie } })).status, 404);
+
+  server.close();
+});
+
+test('a client preview without a valid token shows a friendly page, never the files', async () => {
+  const { server, answer } = await published();
+  const { id } = await answer.json();
+
+  for (const path of [`/p/${id}/`, `/p/${id}/assets/a.js`, `/p/${id}?t=forged`]) {
+    const refused = await server.go(path);
+    assert.equal(refused.status, 403);
+    assert.match(await refused.text(), /expired or is not valid/);
+  }
+
+  server.close();
+});
+
+test('a revoked client preview stops opening', async () => {
+  const { server, cookie, answer } = await published();
+  const { url, id } = await answer.json();
+
+  const revoked = await server.go(`/api/previews?id=${id}`, { method: 'DELETE', headers: { cookie } });
+  assert.equal(revoked.status, 200);
+
+  const entry = await server.go(new URL(url).pathname + new URL(url).search);
+  assert.equal(entry.status, 404);
+  assert.match(await entry.text(), /no longer available/);
 
   server.close();
 });
