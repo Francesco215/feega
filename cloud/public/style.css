@@ -1,0 +1,75 @@
+:root {
+  --bg: #0e0e10;
+  --fg: #ececf1;
+  --muted: #8a8a96;
+  --line: #26262c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+form {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+}
+
+input {
+  flex: 1;
+  max-width: 420px;
+}
+
+input, button {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #17171b;
+  color: var(--fg);
+}
+
+#phase {
+  color: var(--muted);
+}
+
+main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+#editor {
+  flex: 1;
+  border: 0;
+  background: #fff;
+}
+
+#log {
+  width: 320px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+}

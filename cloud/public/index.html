@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feega Cloud prototype</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <strong>Feega Cloud</strong>
+    <form id="open">
+      <input id="repo" name="repo" placeholder="owner/repo or GitHub URL" required>
+      <button id="go">open</button>
+    </form>
+    <button id="export" disabled>download patch</button>
+    <span id="phase">idle</span>
+  </header>
+  <main>
+    <iframe id="editor" title="Feega editor"></iframe>
+    <pre id="log"></pre>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

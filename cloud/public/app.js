@@ -1,0 +1,168 @@
+import { Vivari } from '/core/index.js';
+import { patchOf } from '/patch.js';
+import { vmLockfile } from '/lockfile.js';
+import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
+
+const APP_DIR = '/app';
+const FEEGA_DIR = '/feega';
+const EDITOR_PORT = 4000;
+const NPM_LOCKFILE = 'package-lock.json';
+const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
+const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
+const GITHUB_URL = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?\/?$/;
+
+const Phase = {
+  Idle: 'idle',
+  Booting: 'booting the VM',
+  Fetching: 'fetching the repository',
+  Installing: 'installing dependencies',
+  Starting: 'starting Feega',
+  Ready: 'ready',
+  Failed: 'failed'
+};
+
+const $ = (id) => document.getElementById(id);
+const editor = $('editor');
+const timings = {};
+const started = performance.now();
+let original = {};
+let vm;
+
+window.feegaCloud = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
+
+function log(text) {
+  $('log').textContent += text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function enter(phase) {
+  timings[phase] = Math.round(performance.now() - started);
+  $('phase').textContent = phase;
+  log(`\n[${phase}] +${timings[phase]}ms\n`);
+}
+
+function repoOf(input) {
+  const trimmed = input.trim();
+  const url = trimmed.match(GITHUB_URL);
+  const [repo, ref] = url ? [url[1], url[2]] : trimmed.split('@');
+  return { repo, ref: ref ?? '' };
+}
+
+const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+function treeOf(files) {
+  const root = {};
+  for (const [path, contents] of Object.entries(files)) {
+    const parts = path.split('/');
+    const name = parts.pop();
+    let dir = root;
+    for (const part of parts) {
+      dir[part] ??= { directory: {} };
+      dir = dir[part].directory;
+    }
+    dir[name] = { file: { contents } };
+  }
+
+  return root;
+}
+
+const bytesByPath = (files) => Object.fromEntries(Object.entries(files).map(([path, base64]) => [path, bytesOf(base64)]));
+
+const textByPath = (files) => Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]));
+
+function installable(files) {
+  const bytes = bytesByPath(files);
+  const lock = bytes[NPM_LOCKFILE] && vmLockfile(new TextDecoder().decode(bytes[NPM_LOCKFILE]));
+  const { [NPM_LOCKFILE]: _, ...rest } = bytes;
+
+  return lock ? { ...rest, [NPM_LOCKFILE]: new TextEncoder().encode(lock) } : rest;
+}
+
+async function json(url) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+
+  return response.json();
+}
+
+async function run(command, args, cwd, env = {}) {
+  const proc = await vm.spawn(command, args, { cwd, env });
+  proc.output.pipeTo(new WritableStream({ write: log }));
+  return proc;
+}
+
+async function install() {
+  const proc = await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], APP_DIR);
+  const code = await proc.exit;
+  if (code !== 0) {
+    throw new Error(`npm install exited with ${code}`);
+  }
+}
+
+function keepAppPrefix() {
+  const kept = new Set();
+  vm.on('port', (port) => {
+    if (port === EDITOR_PORT || kept.has(port)) {
+      return;
+    }
+    kept.add(port);
+    vm.internal.setKeepPrefixPorts([...kept]);
+  });
+}
+
+async function startFeega() {
+  const ready = new Promise((resolve) => vm.on('server-ready', (port, url) => port === EDITOR_PORT && resolve(url)));
+  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, FEEGA_ENV);
+  editor.src = await ready;
+}
+
+async function open(input) {
+  const { repo, ref } = repoOf(input);
+  enter(Phase.Fetching);
+  const [feega, files] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  enter(Phase.Booting);
+  vm = await Vivari.boot();
+  vm.attachPreview(editor);
+
+  await vm.mount(treeOf(bytesByPath(feega)), { mountPoint: FEEGA_DIR });
+  const mounted = installable(files);
+  original = textByPath(mounted);
+  const served = sveltekitInVm(mounted);
+  if (served.prefix === PrefixKept.Yes) {
+    keepAppPrefix();
+  }
+  await vm.mount(treeOf(served.files), { mountPoint: APP_DIR });
+
+  enter(Phase.Installing);
+  await install();
+  original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
+
+  enter(Phase.Starting);
+  await startFeega();
+  enter(Phase.Ready);
+  $('export').disabled = false;
+}
+
+async function download() {
+  const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
+  const patch = patchOf(original, textByPath(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents])))));
+  window.feegaCloud.patch = patch;
+
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([patch], { type: 'text/x-diff' }));
+  link.download = 'feega.patch';
+  link.click();
+}
+
+$('open').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('go').disabled = true;
+  open($('repo').value).catch((error) => {
+    enter(Phase.Failed);
+    log(`${error.stack ?? error}\n`);
+  });
+});
+
+$('export').addEventListener('click', download);
