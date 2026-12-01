@@ -112,9 +112,6 @@ async function bodyOf(req, max = Infinity) {
 }
 
 function fileOf(path) {
-  if (path === '/sw.js') {
-    return join(CORE, 'assets/sw.js');
-  }
   if (path === '/tab-bar.css') {
     return TAB_BAR;
   }
