@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "node scripts/cloud-vm-assets.mjs",
     "dev": "vite dev",
-    "prebuild": "node npx/build.mjs && node scripts/cloud-vm-assets.mjs",
+    "prebuild": "svelte-kit sync && node npx/build.mjs && node scripts/cloud-vm-assets.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "analytics": "node scripts/open-analytics.mjs",
