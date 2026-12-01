@@ -4,6 +4,7 @@ import { editingOf, othersOf, selectionOf } from '/presence.js';
 import { shared, writesLedger } from '/coedit.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
+import { repoOf } from '/picker.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -11,7 +12,6 @@ const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
-const GITHUB_URL = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?\/?$/;
 
 const Phase = {
   Idle: 'idle',
@@ -49,13 +49,6 @@ function enter(phase) {
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
   log(`\n[${phase}] +${timings[phase]}ms\n`);
-}
-
-function repoOf(input) {
-  const trimmed = input.trim();
-  const url = trimmed.match(GITHUB_URL);
-  const [repo, ref] = url ? [url[1], url[2]] : trimmed.split('@');
-  return { repo, ref: ref ?? '' };
 }
 
 const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
