@@ -76,7 +76,12 @@ A repo the app cannot reach answers `403 { error, installUrl }`.
 ## Presence and co-editing
 
 Pages that open the same repo and branch join one room (`/room?repo=&ref=`, WebSocket, in memory,
-`rooms.mjs`). Names are the GitHub login, or `guest-N`.
+`rooms.mjs`). Names are the GitHub login.
+
+Joining needs a signed-in session whose GitHub user can read the repo (`access.mjs`: `GET
+/repos/{repo}` with the user token, verdict cached 5 minutes per session and repo). Guests and
+users without access get `{ kind: 'refused' }` and a sign-in button back to the same `/open`
+link; guests still open public repos fresh. `/api/connect` issues a code under the same rule.
 
 - The editor iframe posts its selection to the page (`inspect/src/webview/embedder.ts`: only a
   same-origin parent, so never VS Code); the page sends it to the room.
