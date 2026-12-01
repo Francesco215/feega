@@ -1,4 +1,5 @@
 import { fullShotOf } from './canvas-shot';
+import { pageUrlOf } from './app-address';
 import type { Snap, SnapJob } from './canvas-snaps';
 
 export const THUMB_WIDTH = 720;
@@ -27,7 +28,7 @@ export function capturer(base: string) {
     const frame = document.createElement('iframe');
     hide(frame, job);
     const ready = loaded(frame);
-    frame.src = new URL(job.target, base).toString();
+    frame.src = pageUrlOf(job.target, base);
     document.body.appendChild(frame);
 
     try {

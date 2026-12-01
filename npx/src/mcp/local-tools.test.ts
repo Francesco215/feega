@@ -12,6 +12,12 @@ const blog: EditorEntry = { projectRoot: '/work/blog', port: 4002, token: 'tk-bl
 
 type Answers = Record<number, unknown>;
 
+const BASE = 'http://localhost:4700';
+
+const GIT_ANSWERS: Record<string, string> = { 'remote get-url origin': 'https://github.com/ada/shop.git', 'rev-parse --abbrev-ref HEAD': 'main', 'rev-list --left-right --count @{u}...HEAD': '0\t0' };
+
+const pushedGit = async (args: string[]) => GIT_ANSWERS[args.join(' ')] ?? '';
+
 function rig(entries: EditorEntry[], answers: Answers = {}, cwd = '/work/shop') {
   const dropped: number[] = [];
   const asked: { url: string; auth: string | null }[] = [];
@@ -29,7 +35,8 @@ function rig(entries: EditorEntry[], answers: Answers = {}, cwd = '/work/shop') 
     return { ok: true, json: async () => answers[port] };
   }) as unknown as typeof fetch;
   const cloud = {} as CloudDeps;
-  return { dropped, asked, tools: localTools({ registry, send, cwd }), connect: connect(mcpServer({ ...cloud, cwd }, '0.0.0', localTools({ registry, send, cwd }))) };
+  const deps = { registry, send, cwd, git: pushedGit, cloud: BASE };
+  return { dropped, asked, tools: localTools(deps), connect: connect(mcpServer({ ...cloud, cwd }, '0.0.0', localTools(deps))) };
 }
 
 async function connect(server: ReturnType<typeof mcpServer>) {
@@ -53,6 +60,14 @@ describe('local tools', () => {
     const { tools } = rig([shop], { 4001: { context: null } });
 
     expect(await tools.feega_selection.run({})).toEqual({ context: null, note: 'Nothing is selected in Feega. Click an element in the editor.' });
+  });
+
+  it('feega_session says whether the editor is local or a Cloud room, and where', async () => {
+    const room = { mode: 'cloud', repo: 'ada/site', ref: 'main', project: '/work/shop', people: ['ada'] };
+    const { tools, asked } = rig([shop, blog], { 4001: room });
+
+    expect(await tools.feega_session.run({})).toEqual(room);
+    expect(asked[0].url).toBe('http://127.0.0.1:4001/session');
   });
 
   it('feega_changes returns the visual edits with their files', async () => {
@@ -142,5 +157,23 @@ describe('local tools', () => {
 
     expect(await tools.feega_selection.run({})).toEqual({ context: 'up' });
     expect(dropped).toEqual([4004]);
+  });
+
+  it('feega_review_link links the live room when this folder is in a Cloud session', async () => {
+    const { tools } = rig([shop], { 4001: { mode: 'cloud', repo: 'ada/shop', ref: 'main', room: 'abc', cloud: 'https://cloud.feega.app' } });
+
+    expect(await tools.feega_review_link.run({})).toEqual({ url: 'https://cloud.feega.app/open?repo=ada%2Fshop&ref=main&room=abc', mode: 'live' });
+  });
+
+  it('feega_review_link links the pushed branch otherwise', async () => {
+    const { tools } = rig([]);
+
+    expect(await tools.feega_review_link.run({})).toEqual({ url: `${BASE}/open?repo=ada%2Fshop&ref=main`, mode: 'branch' });
+  });
+
+  it('feega_review_link links the branch when asked, even in a Cloud session', async () => {
+    const { tools } = rig([shop], { 4001: { mode: 'cloud', repo: 'ada/shop', ref: 'main', room: 'abc' } });
+
+    expect(await tools.feega_review_link.run({ mode: 'branch' })).toMatchObject({ mode: 'branch' });
   });
 });
