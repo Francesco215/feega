@@ -13,7 +13,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
+import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
@@ -185,6 +185,14 @@ async function useEsmEntries() {
   }
 }
 
+async function awaitNoVersion() {
+  const path = `${APP_DIR}/node_modules/${KIT_SYNC_UTILS}`;
+  const patched = withoutAwaitedVersion(await vm.fs.readFile(path, 'utf-8').catch(() => ''));
+  if (patched) {
+    await vm.fs.writeFile(path, patched);
+  }
+}
+
 async function syncFramework(app: Pkg) {
   for (const step of syncStepsOf(app)) {
     const installed = await readJson(installedPath(step.pkg));
@@ -199,6 +207,7 @@ async function syncFramework(app: Pkg) {
 async function afterInstall() {
   const app = await readJson(`${APP_DIR}/package.json`);
   await useEsmEntries();
+  await awaitNoVersion();
   await syncFramework(app);
 }
 

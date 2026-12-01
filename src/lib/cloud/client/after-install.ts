@@ -6,7 +6,10 @@ const SYNC_STEPS = [
 ];
 
 export const CJS_BROKEN = ['vite'];
-export const PATCHES_VERSION = 1;
+export const PATCHES_VERSION = 2;
+export const KIT_SYNC_UTILS = '@sveltejs/kit/src/core/sync/utils.js';
+const AWAITED_VERSION = "const { VERSION } = await import_peer('svelte/compiler');";
+const IMPORTED_VERSION = "import { VERSION } from 'svelte/compiler';";
 const ROOT = '.';
 
 const dependenciesOf = (pkg: Pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies });
@@ -27,3 +30,5 @@ export function esmEntryOf(pkg: Pkg): Pkg | null {
 
   return { ...pkg, exports: { ...pkg.exports, [ROOT]: esm } };
 }
+
+export const withoutAwaitedVersion = (source: string) => (source.includes(AWAITED_VERSION) ? source.replace(AWAITED_VERSION, IMPORTED_VERSION) : null);
