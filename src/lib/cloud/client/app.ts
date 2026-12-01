@@ -17,6 +17,8 @@ import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf,
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
+import { vmSlot } from './vm-slot';
+import { mountFresh } from './fresh-mount';
 
 type Files = Record<string, string>;
 type Bytes = Record<string, Uint8Array>;
@@ -250,7 +252,7 @@ const once = <T>(start: () => Promise<T>) => {
   return () => (started ??= start());
 };
 
-const bootedVm = once(bootCloudVm);
+const vms = vmSlot(bootCloudVm);
 const feegaBundle = once(() => json(FEEGA_BUNDLE));
 
 async function prepared(input: string) {
@@ -266,7 +268,7 @@ async function prepared(input: string) {
 const repos = prefetcher(prepared);
 
 function prefetch(input: string) {
-  bootedVm().catch(() => undefined);
+  vms.warm();
   feegaBundle().catch(() => undefined);
   repos.warm(input);
 }
@@ -274,7 +276,7 @@ function prefetch(input: string) {
 async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const booted = bootedVm();
+  const booted = vms.take();
   const feega = feegaBundle();
   const ticket = roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
@@ -291,7 +293,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
-  await Promise.all([feega.then((bundle) => vm.mount(treeOf(bytesByPath(bundle)), { mountPoint: FEEGA_DIR })), vm.mount(treeOf(served.files), { mountPoint: APP_DIR })]);
+  await Promise.all([feega.then((bundle) => vm.mount(treeOf(bytesByPath(bundle)), { mountPoint: FEEGA_DIR })), mountFresh(vm, treeOf(served.files), APP_DIR)]);
   mark('files mounted');
 
   const hit = await cached;
@@ -527,4 +529,4 @@ $('copy').addEventListener('click', () => navigator.clipboard.writeText($('comma
 editor.addEventListener('load', tellEditor);
 $<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
-bootedVm().catch(() => undefined);
+vms.warm();
