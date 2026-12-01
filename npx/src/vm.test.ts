@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToView, type ViewMessage } from '../../inspect/src/messages';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 import type { Platform } from '../../inspect/src/host/platform';
-import { Onboarding } from '../../inspect/src/messages';
+import { Onboarding, TabRow } from '../../inspect/src/messages';
 import { editorWiring, HostMode, hostModeOf, previewedTransport } from './vm';
 
 const app = (url: string) => ({ kind: ToView.App, url, project: 'p', styling: {}, prefs: null, breakpoints: [], themes: [], scales: null }) as unknown as ViewMessage;
@@ -15,13 +15,13 @@ describe('hostModeOf', () => {
 });
 
 describe('previewedTransport', () => {
-  it('shows the app through the VM preview address of its port', () => {
+  it('shows the app through the VM preview address of its port, under the Cloud bar alone', () => {
     const sent: ViewMessage[] = [];
     const transport = previewedTransport({ send: (m) => sent.push(m), receive: () => undefined }, 'http://localhost:4700/preview/{port}/');
 
     transport.send(app('http://127.0.0.1:32769/'));
 
-    expect(sent).toEqual([app('http://localhost:4700/preview/32769/')]);
+    expect(sent).toEqual([{ ...app('http://localhost:4700/preview/32769/'), tabRow: TabRow.Hidden }]);
   });
 
   it('passes every other message as it is', () => {
@@ -53,7 +53,7 @@ describe('editorWiring', () => {
     wiring.transport({ send: (m) => sent.push(m), receive: () => undefined }).send(app('http://127.0.0.1:5173/'));
 
     expect(wiring.origin).toBe(SocketOrigin.Tunneled);
-    expect(sent).toEqual([app('http://localhost:4700/preview/5173/')]);
+    expect(sent).toEqual([{ ...app('http://localhost:4700/preview/5173/'), tabRow: TabRow.Hidden }]);
   });
 });
 

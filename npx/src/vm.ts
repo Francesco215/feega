@@ -1,4 +1,4 @@
-import { Onboarding, ToView } from '../../inspect/src/messages';
+import { Onboarding, TabRow, ToView } from '../../inspect/src/messages';
 import type { Platform, Transport } from '../../inspect/src/host/platform';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 
@@ -20,7 +20,7 @@ export function hostModeOf(env: NodeJS.ProcessEnv): Host {
 
 export const previewedTransport = (transport: Transport, preview: string): Transport => ({
   ...transport,
-  send: (message) => transport.send(message.kind === ToView.App ? { ...message, url: preview.replace(PORT_SLOT, new URL(message.url).port) } : message)
+  send: (message) => transport.send(message.kind === ToView.App ? { ...message, url: preview.replace(PORT_SLOT, new URL(message.url).port), tabRow: TabRow.Hidden } : message)
 });
 
 export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport; platform: (platform: Platform) => Platform };
