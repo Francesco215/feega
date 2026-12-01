@@ -50,6 +50,27 @@ httpOnly session cookie.
 | `GET /api/repo` | files and base commit; through the API with your token when signed in |
 | `POST /api/pull` | blobs → tree on the base commit → commit → `refs/heads/feega/<id>` → PR; answers the PR URL |
 
+## Presence and co-editing
+
+Pages that open the same repo and branch join one room (`/room?repo=&ref=`, WebSocket, in memory,
+`rooms.mjs`). Names are the GitHub login, or `guest-N`.
+
+- The editor iframe posts its selection to the page (`inspect/src/webview/embedder.ts`: only a
+  same-origin parent, so never VS Code); the page sends it to the room.
+- The header lists who is in, and "ada is editing App.jsx:12"; the page posts the others to the
+  editor as `peers`, which draws their outline and name on the element.
+- Every 1.5 s, while someone else is in the room, the page diffs its VM's sources against what it
+  last sent or took, and sends the changed files; the others write them into their VM and the dev
+  server hot-reloads. Last write wins, per file. A scan, not `fs.watch`: writes made by processes
+  inside the VM do not reach Vivari's host-side watchers.
+
+Moving the room to the Cloudflare relay (`relay/`): the room is one Durable Object per room key,
+the way `relay/src/session.ts` is one per share session. `rooms.mjs` is its state (members,
+`select`, `write`, `leave`); `attachRooms` becomes the Worker routing `/room` upgrades to
+`env.ROOMS.idFromName(roomKeyOf(repo, ref))`, with the WebSocket Hibernation API holding the
+sockets. The page only changes the room URL. Names come from the account session instead of
+`guest-N`.
+
 ## How it works
 
 | Step | Where |
