@@ -118,6 +118,9 @@ async function bytesOf(req, max = Infinity) {
 const bodyOf = async (req, max) => JSON.parse((await bytesOf(req, max)).toString('utf8') || '{}');
 
 function fileOf(path) {
+  if (path === '/sw.js') {
+    return join(PUBLIC, 'preview-sw.js');
+  }
   if (path === '/tab-bar.css') {
     return TAB_BAR;
   }
@@ -171,7 +174,7 @@ function filesOf(tarball) {
   return files;
 }
 
-const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN };
+const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN, [Verdict.Unavailable]: HTTP_UNAVAILABLE };
 
 export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS, depcache = DEPCACHE, maxDepcacheBytes = MAX_DEPCACHE_BYTES } = {}) {
   const store = previewStore(previews);

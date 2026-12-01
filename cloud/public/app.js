@@ -97,6 +97,7 @@ function installable(files) {
 }
 
 const HTTP_FORBIDDEN = 403;
+const HTTP_UNAVAILABLE = 503;
 
 async function refusal(response) {
   const text = await response.text();
@@ -277,15 +278,21 @@ function linkBack(repo, ref) {
   return `/auth/github?${new URLSearchParams({ next: open })}`;
 }
 
-function showRefused(message, repo, ref) {
+const REFUSAL_ACTIONS = {
+  unavailable: () => ({ textContent: 'retry', href: location.href }),
+  default: (repo, ref) => ({ textContent: 'sign in', href: linkBack(repo, ref) })
+};
+
+function showRefused(message, repo, ref, reason) {
+  const action = REFUSAL_ACTIONS[reason] ?? REFUSAL_ACTIONS.default;
   Object.assign($('refused'), { textContent: message, hidden: false });
-  Object.assign($('join'), { href: linkBack(repo, ref), hidden: false });
+  Object.assign($('join'), { ...action(repo, ref), hidden: false });
 }
 
 function joinRoom(repo, ref) {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const socket = new WebSocket(`${scheme}://${location.host}/room?${new URLSearchParams({ repo, ref })}`);
-  const refused = ({ message }) => showRefused(message, repo, ref);
+  const refused = ({ message, reason }) => showRefused(message, repo, ref, reason);
   const fromRoom = { [PEERS]: showRoom, write: takeWrite, refused };
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
@@ -354,7 +361,7 @@ async function loadAccount() {
 async function showConnect() {
   const response = await fetch(`/api/connect?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
   if (!response.ok) {
-    return showRefused(await response.text(), opened.repo, opened.ref);
+    return showRefused(await response.text(), opened.repo, opened.ref, response.status === HTTP_UNAVAILABLE ? 'unavailable' : undefined);
   }
 
   const { code } = await response.json();
