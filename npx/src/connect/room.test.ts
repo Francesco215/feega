@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { joinRoom, ticketOf, type Channel, type FromRoom, type RoomTicket } from './room';
+import { joinRoom, realtimeOf, ticketOf, type Channel, type FromRoom, type RoomTicket } from './room';
 
-const TICKET: RoomTicket = { id: 'abc123', channel: 'cloud-room:hmac', name: "ada's computer", realtime: { url: 'https://x.supabase.co', key: 'anon' } };
+const TICKET: RoomTicket = { id: 'abc123', channel: 'cloud-room:hmac', name: "ada's computer", realtime: { url: 'https://x.supabase.co', key: 'anon' }, token: 'seat-jwt' };
 
 function fakeChannel() {
   const handlers: { type: string; event: string; run: (arg: { payload?: Record<string, unknown> }) => void }[] = [];
@@ -77,6 +77,7 @@ describe('the Realtime room', () => {
     await link.opened;
 
     expect(opened[0].name).toBe('cloud-room:hmac');
+    expect(opened[0].opts).toMatchObject({ config: { private: true } });
     expect(fake.tracked[0]).toMatchObject({ name: "ada's computer", role: 'computer' });
     expect(got[0]).toEqual({ kind: 'room', id: 'abc123' });
   });
@@ -112,5 +113,13 @@ describe('the Realtime room', () => {
     fake.status('CLOSED');
 
     expect(got).toEqual([{ kind: 'closed' }]);
+  });
+});
+
+describe('the Realtime client', () => {
+  it('authenticates as the seat the server issued', () => {
+    const client = realtimeOf(TICKET) as unknown as { accessTokenValue: string | null };
+
+    expect(client.accessTokenValue).toBe('seat-jwt');
   });
 });

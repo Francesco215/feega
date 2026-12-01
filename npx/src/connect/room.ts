@@ -2,7 +2,7 @@ import { RealtimeClient } from '@supabase/realtime-js';
 import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 
-export type RoomTicket = { id: string; channel: string; name: string; realtime: { url: string; key: string } };
+export type RoomTicket = { id: string; channel: string; name: string; realtime: { url: string; key: string }; token: string };
 
 export type Peer = { userId: string; name: string; role: string; selection?: string };
 
@@ -55,9 +55,12 @@ export async function ticketOf(fetch: Fetch, base: string, code: string, name: s
   return response.json();
 }
 
-export function realtimeOf({ realtime }: RoomTicket): Realtime {
+export function realtimeOf({ realtime, token }: RoomTicket): Realtime {
   const endpoint = `${realtime.url.replace(/^http/, 'ws')}${REALTIME_PATH}`;
-  return new RealtimeClient(endpoint, { params: { apikey: realtime.key }, transport: WebSocket as never }) as unknown as Realtime;
+  const client = new RealtimeClient(endpoint, { params: { apikey: realtime.key }, transport: WebSocket as never });
+  void client.setAuth(token);
+
+  return client as unknown as Realtime;
 }
 
 function peersOf(state: Record<string, Presence[]>, self: string): FromRoom {
@@ -72,7 +75,7 @@ function peersOf(state: Record<string, Presence[]>, self: string): FromRoom {
 
 export function joinRoom(ticket: RoomTicket, realtime: Realtime, deliver: (message: FromRoom) => void) {
   const self = randomUUID();
-  const channel = realtime.channel(ticket.channel, { config: { presence: { key: self }, broadcast: { self: false } } });
+  const channel = realtime.channel(ticket.channel, { config: { private: true, presence: { key: self }, broadcast: { self: false } } });
 
   channel.on('presence', { event: 'sync' }, () => deliver(peersOf(channel.presenceState(), self)));
   for (const event of Object.values(Broadcast)) {
