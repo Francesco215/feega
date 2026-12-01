@@ -94,12 +94,17 @@ async function routeAfterAuth(
     throw redirect(303, `/cli/callback?cli_port=${encodeURIComponent(cliPort)}&cli_state=${encodeURIComponent(cliState)}`);
   }
 
+  const back = returnPathOf(String(data.get(RETURN_PARAM) ?? ''));
+  if (back) {
+    throw redirect(303, back);
+  }
+
   const { user } = await locals.safeGetSession();
   const db = user ? await locals.db() : null;
   if (!user || !db) {
     throw redirect(303, '/login');
   }
-  throw redirect(303, returnPathOf(String(data.get(RETURN_PARAM) ?? '')) ?? (await landingPath(db, user, cookies, inviteTokenIn(data))));
+  throw redirect(303, await landingPath(db, user, cookies, inviteTokenIn(data)));
 }
 
 export const actions: Actions = {

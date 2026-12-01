@@ -15,7 +15,7 @@ vi.mock('$lib/server/repos/profiles', async (orig) => ({
 	recordTermsAcceptance: vi.fn(async () => {})
 }));
 
-const { load } = await import('./+page.server');
+const { load, actions } = await import('./+page.server');
 
 const ORIGIN = 'https://feega.app';
 const SIGNED_IN = { session: { access_token: 'jwt' }, user: { id: 'u1' } };
@@ -70,5 +70,27 @@ describe('login page load', () => {
       status: 303,
       location: '/p/proj1/c/canvas1'
     });
+  });
+});
+
+describe('login action', () => {
+  it('returns to next even before the new session is readable', async () => {
+    const body = new FormData();
+    body.set('email', 'u1@esempio.it');
+    body.set('password', 'secret');
+    body.set('next', '/app/cloud/open?repo=a/b');
+    const event = {
+      request: new Request(`${ORIGIN}/login?/login`, { method: 'POST', body }),
+      cookies: { get: () => undefined, delete: () => undefined },
+      locals: {
+        supabase: { auth: { signInWithPassword: async () => ({ error: null }) } },
+        safeGetSession: async () => ({ session: null, user: null }),
+        db: async () => null
+      }
+    };
+
+    const error = await Promise.resolve((actions.login as any)(event)).catch((e: unknown) => e);
+
+    expect(isRedirect(error) && error.location).toBe('/app/cloud/open?repo=a/b');
   });
 });

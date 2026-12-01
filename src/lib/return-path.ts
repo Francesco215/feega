@@ -21,3 +21,14 @@ export function loginPathFor(url: URL): string {
   const query = new URLSearchParams({ [RETURN_PARAM]: `${url.pathname}${url.search}` });
   return `/login?${query}`;
 }
+
+const DASHBOARD_PREFIX = '/app';
+
+export function dashboardGateFor(url: URL): string | null {
+  const path = url.pathname;
+  if (path !== DASHBOARD_PREFIX && !path.startsWith(`${DASHBOARD_PREFIX}/`)) {
+    return null;
+  }
+
+  return loginPathFor(url);
+}

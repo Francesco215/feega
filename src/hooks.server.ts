@@ -1,4 +1,5 @@
 import { staleSessionCookieNames } from '$lib/server/stale-session-cookies';
+import { dashboardGateFor } from '$lib/return-path';
 import {sequence} from '@sveltejs/kit/hooks';
 import { json, redirect, text } from '@sveltejs/kit';
 import * as Sentry from '@sentry/sveltekit';
@@ -93,16 +94,14 @@ const csrf: Handle = async ({ event, resolve }) => {
   return resolve(event);
 };
 
-const DASHBOARD_PREFIX = '/app';
-
 async function refuseSignedOutDashboard(event: RequestEvent): Promise<void> {
-  const path = event.url.pathname;
-  if (path !== DASHBOARD_PREFIX && !path.startsWith(`${DASHBOARD_PREFIX}/`)) {
+  const gate = dashboardGateFor(event.url);
+  if (!gate) {
     return;
   }
   const { session } = await event.locals.safeGetSession();
   if (!session) {
-    throw redirect(303, '/login');
+    throw redirect(303, gate);
   }
 }
 
