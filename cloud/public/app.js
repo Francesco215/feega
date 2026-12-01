@@ -1,6 +1,7 @@
 import { Vivari } from '/core/index.js';
 import { changesOf, patchOf } from '/patch.js';
 import { editingOf, othersOf, selectionOf } from '/presence.js';
+import { shared, writesLedger } from '/coedit.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 
@@ -30,6 +31,7 @@ const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 
 const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID';
 const SELECTED = 'selected';
 const PEERS = 'peers';
+const SHARE_EVERY_MS = 1500;
 
 let original = {};
 let opened = { repo: '', ref: '', commit: null };
@@ -148,6 +150,7 @@ async function open(input) {
   await install();
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
+  Object.entries(original).forEach(([path, content]) => writes.took(path, content));
   joinRoom(repo, ref);
   enter(Phase.Starting);
   await startFeega();
@@ -165,10 +168,37 @@ function showRoom(room) {
   tellEditor();
 }
 
+const writes = writesLedger();
+
+async function takeWrite({ from, path, content }) {
+  writes.took(path, content);
+  await vm.fs.writeFile(`${APP_DIR}/${path}`, content);
+  log(`\n${from} wrote ${path}\n`);
+}
+
+async function shareWrites(socket) {
+  const others = (window.feegaCloud.room?.peers.length ?? 0) > 1;
+  if (!others || socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  const now = await current();
+  for (const [path, content] of Object.entries(now)) {
+    if (shared(path) && writes.isNew(path, content)) {
+      socket.send(JSON.stringify({ kind: 'write', path, content }));
+    }
+  }
+}
+
 function joinRoom(repo, ref) {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const socket = new WebSocket(`${scheme}://${location.host}/room?${new URLSearchParams({ repo, ref })}`);
-  socket.addEventListener('message', (event) => showRoom(JSON.parse(event.data)));
+  const fromRoom = { [PEERS]: showRoom, write: takeWrite };
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    fromRoom[message.kind]?.(message);
+  });
+  setInterval(() => shareWrites(socket).catch((error) => log(`\nsharing edits: ${error}\n`)), SHARE_EVERY_MS);
   window.addEventListener('message', (event) => {
     if (event.source !== editor.contentWindow || event.data?.kind !== SELECTED || socket.readyState !== WebSocket.OPEN) {
       return;

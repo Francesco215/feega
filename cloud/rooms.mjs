@@ -26,6 +26,11 @@ export function roomsOf() {
       tell(key);
     }
 
+    function write(path, content) {
+      const others = [...room.values()].filter((other) => other.id !== member.id);
+      others.forEach((other) => other.send({ kind: 'write', from: name, path, content }));
+    }
+
     function leave() {
       room.delete(member.id);
       if (!room.size) {
@@ -34,7 +39,7 @@ export function roomsOf() {
       tell(key);
     }
 
-    return { id: member.id, select, leave };
+    return { id: member.id, select, write, leave };
   }
 
   return { join };

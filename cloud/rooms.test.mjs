@@ -35,6 +35,19 @@ test('a selection reaches the others live', () => {
   assert.deepEqual(bob.last().peers.find((p) => p.name === 'ada'), { userId: a.id, name: 'ada', role: 'editor', selection: 'src/App.jsx:12:4' });
 });
 
+test('a file write goes to the others, never back to its writer', () => {
+  const rooms = roomsOf();
+  const [ada, bob] = [inbox(), inbox()];
+  const a = rooms.join('k', { name: 'ada', send: ada.send });
+  rooms.join('k', { name: 'bob', send: bob.send });
+  const seenByAda = ada.got.length;
+
+  a.write('src/App.jsx', '<h1>hi</h1>');
+
+  assert.deepEqual(bob.last(), { kind: 'write', from: 'ada', path: 'src/App.jsx', content: '<h1>hi</h1>' });
+  assert.equal(ada.got.length, seenByAda);
+});
+
 test('leaving tells the others, and other rooms hear nothing', () => {
   const rooms = roomsOf();
   const [ada, bob, eve] = [inbox(), inbox(), inbox()];

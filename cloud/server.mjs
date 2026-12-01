@@ -245,7 +245,7 @@ async function serveFile(res, url) {
 }
 
 const ROOM_PATH = '/room';
-const SELECT = 'select';
+const RoomMessage = { Select: 'select', Write: 'write' };
 
 export function attachRooms(server, { sessions, rooms = roomsOf() }) {
   const sockets = new WebSocketServer({ noServer: true });
@@ -258,9 +258,11 @@ export function attachRooms(server, { sessions, rooms = roomsOf() }) {
 
     socket.on('message', (data) => {
       const message = JSON.parse(String(data));
-      if (message.kind === SELECT) {
-        member.select(message.selection);
-      }
+      const handle = {
+        [RoomMessage.Select]: () => member.select(message.selection),
+        [RoomMessage.Write]: () => member.write(message.path, message.content)
+      }[message.kind];
+      handle?.();
     });
     socket.on('close', member.leave);
   }
