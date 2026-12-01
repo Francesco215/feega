@@ -22,3 +22,5 @@ export function githubApp(): GitHubApp | null {
 }
 
 export const realtimeOf = () => ({ url: publicEnv.PUBLIC_SUPABASE_URL ?? '', key: publicEnv.PUBLIC_SUPABASE_ANON_KEY ?? '' });
+
+export const roomJwtSecret = () => env.SUPABASE_JWT_SECRET || undefined;

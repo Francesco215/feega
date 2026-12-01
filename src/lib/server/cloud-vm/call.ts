@@ -4,11 +4,13 @@ import { CLOUD_PATH, CloudAccess } from '$lib/cloud/access';
 import { DEEP_LINK_PATH } from '$lib/cloud/client/deeplink';
 import { cloudAccessOf } from '$lib/server/cloud/invites';
 import { cloudApi, failed, type CloudCall } from './api';
-import { cloudSecret, githubApp, realtimeOf } from './config';
+import { cloudSecret, githubApp, realtimeOf, roomJwtSecret } from './config';
 import { authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
 import { openGrant, sealGrant, type HeldGrant } from './grant-cookie';
 import { previewBucket } from './preview-bucket';
 import { previewStoreOf } from './previews';
+import { roomGate } from './room-gate';
+import { roomTokenMinter } from './room-token';
 
 enum Http {
   NoContent = 204,
@@ -57,6 +59,8 @@ async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
     return user;
   }
 
+  const { session } = await event.locals.safeGetSession();
+
   const secret = cloudSecret();
   const app = githubApp();
   const held = app ? openGrant(event.cookies.get(GRANT_COOKIE), secret, user.id) : null;
@@ -70,6 +74,8 @@ async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
     avatar: held?.user.avatar ?? '',
     hub: keeper && app ? github(keeper, { installUrl: installUrlOf(app.slug) }) : null,
     realtime: realtimeOf(),
+    sessionToken: session?.access_token ?? '',
+    gate: roomGate,
     store: previewStoreOf(previewBucket()),
     send: fetch
   };
@@ -88,7 +94,7 @@ export function cloudRoute(handler: Handler): RequestHandler {
   };
 }
 
-export const roomRoute: RequestHandler = (event) => (event.url.searchParams.has('code') ? cloudApi.computerRoom(cloudSecret(), realtimeOf(), event.url) : cloudRoute(cloudApi.room)(event));
+export const roomRoute: RequestHandler = (event) => (event.url.searchParams.has('code') ? cloudApi.computerRoom({ secret: cloudSecret(), realtime: realtimeOf(), gate: roomGate, mint: roomTokenMinter(roomJwtSecret()) }, event.url) : cloudRoute(cloudApi.room)(event));
 
 export async function signIn(event: RequestEvent): Promise<Response> {
   const user = await invitedUser(event);

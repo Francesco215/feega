@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
 import { AccessError, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
@@ -22,6 +22,7 @@ enum Http {
   Unauthorized = 401,
   Forbidden = 403,
   NotFound = 404,
+  Unavailable = 503,
   BadGateway = 502
 }
 
@@ -34,6 +35,17 @@ export type Hub = ReturnType<typeof github>;
 
 export type Realtime = { url: string; key: string };
 
+export type RoomSeat = { room: string; userId: string; until: number };
+
+export type RoomGate = { admit: (seat: RoomSeat) => Promise<void> };
+
+export type ComputerSeat = {
+  secret: string;
+  realtime: Realtime;
+  gate: RoomGate;
+  mint: ((userId: string, until: number) => Promise<string>) | null;
+};
+
 export type CloudCall = {
   userId: string;
   secret: string;
@@ -42,6 +54,8 @@ export type CloudCall = {
   avatar: string;
   hub: Hub | null;
   realtime: Realtime;
+  sessionToken: string;
+  gate: RoomGate;
   store: PreviewStore;
   send: typeof fetch;
 };
@@ -58,6 +72,8 @@ const BAD_REPO = 'repo must look like owner/name';
 const TARBALL_TYPE = 'application/gzip';
 const COMMIT_HEADER = 'x-feega-commit';
 const PREVIEW_PATH = '/p/';
+const ROOM_SEAT_MS = 8 * 60 * 60 * 1000;
+const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
   [Verdict.SignIn]: { status: Http.Unauthorized, message: 'sign in to join this session' },
@@ -168,7 +184,7 @@ async function pull(call: CloudCall, _url: URL, body: Record<string, unknown>): 
   return json({ url: await call.hub.pullRequest({ repo: name, ref, commit, id, files, title: PR_TITLE, body: description }) });
 }
 
-async function readable(call: CloudCall, url: URL, then: (repo: string, ref: string) => Response): Promise<Response> {
+async function readable(call: CloudCall, url: URL, then: (repo: string, ref: string) => Response | Promise<Response>): Promise<Response> {
   const name = repoParam(url);
   if (!name) {
     return text(BAD_REPO, { status: Http.BadRequest });
@@ -181,16 +197,29 @@ async function readable(call: CloudCall, url: URL, then: (repo: string, ref: str
 const connect = (call: CloudCall, url: URL) => readable(call, url, (repo, ref) => json({ code: codeOf({ repo, ref }, call.secret) }));
 
 const room = (call: CloudCall, url: URL) =>
-  readable(call, url, (repo, ref) => json({ id: roomIdOf(repo, ref), channel: channelOf(repo, ref, call.secret), name: call.login, role: RoomRole.Editor, realtime: call.realtime }));
+  readable(call, url, async (repo, ref) => {
+    const channel = channelOf(repo, ref, call.secret);
+    await call.gate.admit({ room: channel, userId: call.userId, until: Date.now() + ROOM_SEAT_MS });
 
-function computerRoom(secret: string, realtime: Realtime, url: URL): Response {
+    return json({ id: roomIdOf(repo, ref), channel, name: call.login, role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
+  });
+
+async function computerRoom({ secret, realtime, gate, mint }: ComputerSeat, url: URL): Promise<Response> {
   const seat = roomOfCode(url.searchParams.get('code') ?? '', secret);
   if (!seat) {
     return text('this code is not a Feega Cloud session code', { status: Http.Forbidden });
   }
+  if (!mint) {
+    return text(NO_MINT, { status: Http.Unavailable });
+  }
+
+  const channel = channelOf(seat.repo, seat.ref, secret);
+  const userId = randomUUID();
+  const until = Date.now() + ROOM_SEAT_MS;
+  await gate.admit({ room: channel, userId, until });
 
   const name = (url.searchParams.get('name') || COMPUTER).slice(0, MAX_NAME);
-  return json({ ...seat, id: roomIdOf(seat.repo, seat.ref), channel: channelOf(seat.repo, seat.ref, secret), name, role: RoomRole.Computer, realtime });
+  return json({ ...seat, id: roomIdOf(seat.repo, seat.ref), channel, name, role: RoomRole.Computer, realtime, token: await mint(userId, until) });
 }
 
 async function canPublish(call: CloudCall, repo: string): Promise<boolean> {

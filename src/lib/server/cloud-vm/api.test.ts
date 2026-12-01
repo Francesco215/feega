@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudApi, SignIn, type CloudCall, type Hub } from './api';
+import { cloudApi, SignIn, type CloudCall, type ComputerSeat, type Hub, type RoomSeat } from './api';
 import { previewStoreOf } from './previews';
 import { memoryBucket } from './memory-bucket';
 import { roomOfCode, tokenExpiry } from './signed';
@@ -29,10 +29,25 @@ function callOf(overrides: Partial<CloudCall> = {}): CloudCall {
     avatar: '',
     hub: hubReading(['ada/site']),
     realtime: REALTIME,
+    sessionToken: 'session-jwt',
+    gate: gateOf().gate,
     store: previewStoreOf(memoryBucket().bucket),
     send: async () => new Response('public tar'),
     ...overrides
   };
+}
+
+function gateOf() {
+  const seats: RoomSeat[] = [];
+
+  return { seats, gate: { admit: async (seat: RoomSeat) => void seats.push(seat) } };
+}
+
+function computerSeatOf(overrides: Partial<ComputerSeat> = {}) {
+  const { seats, gate } = gateOf();
+  const seat: ComputerSeat = { secret: SECRET, realtime: REALTIME, gate, mint: async (userId, until) => `minted:${userId}:${until}`, ...overrides };
+
+  return { seats, seat };
 }
 
 const at = (path: string) => new URL(`https://oh.feega.app${path}`);
@@ -49,30 +64,50 @@ describe('me', () => {
 });
 
 describe('room', () => {
-  it('gives a reader the channel of the repo and ref, with their login', async () => {
-    const answer = await (await cloudApi.room(callOf(), at('/api/cloud/room?repo=ada/site&ref=main'))).json();
+  it('admits a reader to the private channel of the repo and ref and lets them join with their session', async () => {
+    const { seats, gate } = gateOf();
+    const answer = await (await cloudApi.room(callOf({ gate }), at('/api/cloud/room?repo=ada/site&ref=main'))).json();
 
-    expect(answer).toMatchObject({ name: 'ada', role: 'editor', realtime: REALTIME });
+    expect(answer).toMatchObject({ name: 'ada', role: 'editor', realtime: REALTIME, token: 'session-jwt' });
     expect(answer.channel).toMatch(/^cloud-room:/);
     expect(answer.id).toHaveLength(12);
+    expect(seats).toEqual([expect.objectContaining({ room: answer.channel, userId: 'u1' })]);
+    expect(seats[0].until).toBeGreaterThan(Date.now());
   });
 
-  it('refuses a caller without a GitHub grant, and one who cannot read the repo', async () => {
-    expect((await cloudApi.room(callOf({ hub: null }), at('/api/cloud/room?repo=ada/site'))).status).toBe(401);
-    expect((await cloudApi.room(callOf(), at('/api/cloud/room?repo=eve/secret'))).status).toBe(403);
+  it('refuses and admits no one without a GitHub grant, or who cannot read the repo', async () => {
+    const { seats, gate } = gateOf();
+
+    expect((await cloudApi.room(callOf({ hub: null, gate }), at('/api/cloud/room?repo=ada/site'))).status).toBe(401);
+    expect((await cloudApi.room(callOf({ gate }), at('/api/cloud/room?repo=eve/secret'))).status).toBe(403);
+    expect(seats).toEqual([]);
   });
 
-  it('gives the computer of a connect code the same channel as the editors', async () => {
+  it('admits the computer of a connect code to the editors channel under its own seat and token', async () => {
     const code = await (await cloudApi.connect(callOf(), at('/api/cloud/connect?repo=ada/site&ref=main'))).json();
     const editor = await (await cloudApi.room(callOf(), at('/api/cloud/room?repo=ada/site&ref=main'))).json();
-    const computer = await (await cloudApi.computerRoom(SECRET, REALTIME, at(`/api/cloud/room?code=${code.code}&name=ada's mac`))).json();
+    const { seats, seat } = computerSeatOf();
+    const computer = await (await cloudApi.computerRoom(seat, at(`/api/cloud/room?code=${code.code}&name=ada's mac`))).json();
 
     expect(roomOfCode(code.code, SECRET)).toEqual({ repo: 'ada/site', ref: 'main' });
     expect(computer).toMatchObject({ channel: editor.channel, id: editor.id, name: "ada's mac", role: 'computer', repo: 'ada/site', ref: 'main' });
+    expect(seats).toEqual([expect.objectContaining({ room: editor.channel })]);
+    expect(computer.token).toBe(`minted:${seats[0].userId}:${seats[0].until}`);
   });
 
   it('refuses a forged connect code', async () => {
-    expect((await cloudApi.computerRoom(SECRET, REALTIME, at('/api/cloud/room?code=junk'))).status).toBe(403);
+    const { seats, seat } = computerSeatOf();
+
+    expect((await cloudApi.computerRoom(seat, at('/api/cloud/room?code=junk'))).status).toBe(403);
+    expect(seats).toEqual([]);
+  });
+
+  it('cannot seat a computer when no Realtime token can be minted', async () => {
+    const code = await (await cloudApi.connect(callOf(), at('/api/cloud/connect?repo=ada/site&ref=main'))).json();
+    const { seats, seat } = computerSeatOf({ mint: null });
+
+    expect((await cloudApi.computerRoom(seat, at(`/api/cloud/room?code=${code.code}`))).status).toBe(503);
+    expect(seats).toEqual([]);
   });
 });
 

@@ -29,6 +29,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['storage.objects']
   },
   {
+    path: 'src/lib/server/cloud-vm/room-gate.ts — roomGate (route /api/cloud/room)',
+    why: "A Feega Cloud room is a private Realtime channel whose RLS admits only rows of cloud_room_members, and that table grants no write to anon/authenticated: a user must never seat themselves. The route upserts one (room, user_id, expires_at) row only after it checked the Cloud invite and the caller's GitHub read access to the repo, or a connect code signed by the server; room is the server-derived channel name, user_id the session user or a fresh seat id, never a request value. It reads nothing.",
+    tables: ['cloud_room_members']
+  },
+  {
     path: 'src/lib/server/updates/subscribers-db.ts — dbSubscribe (rotta POST /api/v1/updates/subscribe)',
     why: "The editor asks for an email after the first edit with no sign-in, so there is no user and no JWT, and update_subscribers grants nothing to anon/authenticated. It upserts one zod-validated, lowercased email and reads nothing.",
     tables: ['update_subscribers']

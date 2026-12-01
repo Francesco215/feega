@@ -10,7 +10,7 @@ enum Broadcast {
   Sync = 'sync'
 }
 
-export type RoomTicket = { id: string; channel: string; name: string; role: RoomRole; realtime: { url: string; key: string } };
+export type RoomTicket = { id: string; channel: string; name: string; role: RoomRole; realtime: { url: string; key: string }; token: string };
 
 type Presence = { name?: string; role?: RoomRole; joinedAt?: number; selection?: string };
 
@@ -43,7 +43,8 @@ export function joinRoom(ticket: RoomTicket, deliver: (message: FromRoom) => voi
   const self = crypto.randomUUID();
   const me: Presence = { name: ticket.name, role: ticket.role, joinedAt: Date.now() };
   const client = createClient(ticket.realtime.url, ticket.realtime.key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const channel: RealtimeChannel = client.channel(ticket.channel, { config: { presence: { key: self }, broadcast: { self: false } } });
+  void client.realtime.setAuth(ticket.token);
+  const channel: RealtimeChannel = client.channel(ticket.channel, { config: { private: true, presence: { key: self }, broadcast: { self: false } } });
 
   const broadcast = (event: Broadcast, payload: Record<string, unknown>) => void channel.send({ type: 'broadcast', event, payload: { from: ticket.name, ...payload } });
 
