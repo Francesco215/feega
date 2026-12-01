@@ -7,7 +7,8 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 import { nextInVm, nextOutOfVm } from '/nextjs.js';
 import { repoOf } from '/picker.js';
 import { framedPreviewOf } from '/preview-url.js';
-import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
+import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncStepsOf } from '/after-install.js';
+import { browserStore, depCache, depKeyOf, serverStore } from '/depcache.js';
 import { buildPlanOf, uploadOf } from '/client-preview.js';
 
 const APP_DIR = '/app';
@@ -15,6 +16,8 @@ const FEEGA_DIR = '/feega';
 const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
+const NODE_MODULES = `${APP_DIR}/node_modules`;
+const DEV_CACHES = ['.vite', '.cache'];
 const OPEN_PATH = '/open';
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
 
@@ -23,6 +26,7 @@ const Phase = {
   Booting: 'booting the VM',
   Fetching: 'fetching the repository',
   Installing: 'installing dependencies',
+  Restoring: 'restoring dependencies',
   Starting: 'starting Feega',
   Ready: 'ready',
   Failed: 'failed'
@@ -46,6 +50,7 @@ let mounted = {};
 let opened = { repo: '', ref: '', commit: null };
 let account = { signIn: SignIn.Unavailable };
 let vm;
+const deps = depCache({ local: browserStore(), remote: serverStore({ canStore: () => account.signIn !== SignIn.SignedOut }) });
 
 window.feegaCloud = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
 
@@ -153,6 +158,19 @@ async function afterInstall() {
   await syncFramework(app);
 }
 
+async function restoreDeps(bytes) {
+  await vm.restore(bytes, { mountPoint: NODE_MODULES });
+  await syncFramework(await readJson(`${APP_DIR}/package.json`));
+}
+
+async function keepDeps(key) {
+  const bytes = await vm.snapshot(NODE_MODULES, { exclude: DEV_CACHES });
+  await deps.save(key, bytes);
+  log(`\nkept ${Math.round(bytes.byteLength / 1024 / 1024)} MB of dependencies\n`);
+}
+
+const lockOf = (files) => files[NPM_LOCKFILE] && new TextDecoder().decode(files[NPM_LOCKFILE]);
+
 function keepAppPrefix() {
   const kept = new Set();
   vm.on('port', (port) => {
@@ -173,24 +191,36 @@ async function startFeega(room) {
 async function open(input, { room = '' } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const [feega, { files, commit }] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  const booted = Vivari.boot();
+  const feegaFiles = json('/api/feega');
+  const { files, commit } = await json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`);
   opened = { repo, ref, commit };
-  enter(Phase.Booting);
-  vm = await Vivari.boot();
-  vm.attachPreview(editor);
-
-  await vm.mount(treeOf(bytesByPath(feega)), { mountPoint: FEEGA_DIR });
   mounted = installable(files);
   original = textByPath(mounted);
+  const key = await depKeyOf(lockOf(mounted), PATCHES_VERSION);
+  const cached = key ? deps.lookup(key) : Promise.resolve(null);
+
+  enter(Phase.Booting);
+  vm = await booted;
+  vm.attachPreview(editor);
+
+  await vm.mount(treeOf(bytesByPath(await feegaFiles)), { mountPoint: FEEGA_DIR });
   const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
   await vm.mount(treeOf(served.files), { mountPoint: APP_DIR });
 
-  enter(Phase.Installing);
-  await install();
-  await afterInstall();
+  const hit = await cached;
+  if (hit) {
+    enter(Phase.Restoring);
+    log(`dependencies from the ${hit.source} cache\n`);
+    await restoreDeps(hit.bytes);
+  } else {
+    enter(Phase.Installing);
+    await install();
+    await afterInstall();
+  }
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
@@ -202,6 +232,9 @@ async function open(input, { room = '' } = {}) {
   const { id } = await json(`/api/room?${new URLSearchParams({ repo, ref })}`);
   await startFeega(id);
   enter(Phase.Ready);
+  if (key && !hit) {
+    keepDeps(key).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
+  }
   $('export').disabled = false;
   $('local').disabled = false;
   $('pull').disabled = account.signIn !== SignIn.SignedIn;

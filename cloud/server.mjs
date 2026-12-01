@@ -12,6 +12,7 @@ import { Role, roomIdOf, roomKeyOf, roomsOf } from './rooms.mjs';
 import { codeOf, roomOfCode, secretOf } from './connect.mjs';
 import { previewStore, previewTokenOf, tokenExpiry } from './previews.mjs';
 import { REFUSALS, Verdict, accessOf } from './access.mjs';
+import { DEP_KEY_PATH, depcacheStore } from './depcache.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
@@ -38,9 +39,12 @@ const STATE_BYTES = 16;
 const OPEN_PATH = '/open';
 const HOME = '/';
 const PREVIEWS = join(HERE, '.previews');
+const MB = 1024 * 1024;
+const DEPCACHE = join(HERE, '.depcache');
+const MAX_DEPCACHE_BYTES = 150 * MB;
 const PREVIEW_PATH = /^\/p\/([\w-]+)(\/.*)?$/;
 const PREVIEW_COOKIE = 'feega_preview';
-const MAX_PREVIEW_BYTES = 50 * 1024 * 1024;
+const MAX_PREVIEW_BYTES = 50 * MB;
 const MAX_PREVIEW_BODY = Math.ceil(MAX_PREVIEW_BYTES * 1.4);
 const HTTP_TOO_LARGE = 413;
 const LOCAL_OWNER = 'local';
@@ -97,19 +101,21 @@ const redirect = (res, location, cookie) => send(res, HTTP_FOUND, '', 'text/plai
 
 class TooLarge extends Error {}
 
-async function bodyOf(req, max = Infinity) {
+async function bytesOf(req, max = Infinity) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
     if (size > max) {
-      throw new TooLarge('the build is larger than 50 MB');
+      throw new TooLarge(`larger than ${Math.round(max / MB)} MB`);
     }
     chunks.push(chunk);
   }
 
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  return Buffer.concat(chunks);
 }
+
+const bodyOf = async (req, max) => JSON.parse((await bytesOf(req, max)).toString('utf8') || '{}');
 
 function fileOf(path) {
   if (path === '/sw.js') {
@@ -170,8 +176,9 @@ function filesOf(tarball) {
 
 const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN, [Verdict.Unavailable]: HTTP_UNAVAILABLE };
 
-export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS } = {}) {
+export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS, depcache = DEPCACHE, maxDepcacheBytes = MAX_DEPCACHE_BYTES } = {}) {
   const store = previewStore(previews);
+  const deps = depcacheStore(depcache);
   const clientId = env.GITHUB_APP_CLIENT_ID;
   const secret = env.GITHUB_APP_CLIENT_SECRET;
   const installUrl = installUrlOf(env.GITHUB_APP_SLUG);
@@ -364,6 +371,22 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendPreview(res, HTTP_OK, rebased(file, type, `/p/${id}/`), type);
   }
 
+  async function serveDeps(req, res, url, [, key]) {
+    const bytes = await deps.get(key);
+    return bytes ? send(res, HTTP_OK, bytes, 'application/octet-stream') : send(res, HTTP_NOT_FOUND, 'not found');
+  }
+
+  async function storeDeps(req, res, url, [, key]) {
+    if (!ownerOf(req)) {
+      return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
+    }
+
+    await deps.put(key, await bytesOf(req, maxDepcacheBytes));
+    sendJson(res, { stored: true });
+  }
+
+  const keyedRoutes = { GET: serveDeps, PUT: storeDeps };
+
   const routes = {
     'GET /auth/github': signIn,
     'POST /api/previews': publishPreview,
@@ -389,6 +412,10 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     const preview = url.pathname.match(PREVIEW_PATH);
     if (preview && req.method === 'GET') {
       return servePreview(req, res, url, preview);
+    }
+    const depKey = url.pathname.match(DEP_KEY_PATH);
+    if (depKey && keyedRoutes[req.method]) {
+      return keyedRoutes[req.method](req, res, url, depKey);
     }
 
     const key = `${req.method} ${url.pathname}`;

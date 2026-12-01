@@ -15,7 +15,7 @@ function workerOf() {
     served.push({ port, route });
     return 'served';
   };
-  runInNewContext(SOURCE, { self, URL, importScripts: (path) => imported.push(path), handlePreview });
+  runInNewContext(SOURCE, { self, URL, Response, importScripts: (path) => imported.push(path), handlePreview });
 
   function dispatch({ url, mode = 'no-cors', referrer = '', clientId = '', resultingClientId = '' }) {
     const event = {

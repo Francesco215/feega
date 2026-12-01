@@ -460,3 +460,61 @@ test('a revoked client preview stops opening', async () => {
 
   server.close();
 });
+
+const DEP_KEY = 'a'.repeat(64);
+
+async function depcacheServer() {
+  const depcache = await mkdtemp(join(tmpdir(), 'feega-depcache-'));
+  return serverOf(OAUTH_ENV, gitHubMock().send, { depcache, maxDepcacheBytes: 8 });
+}
+
+const storeDeps = (server, cookie, bytes) => server.go(`/api/depcache/${DEP_KEY}`, { method: 'PUT', headers: cookie ? { cookie } : {}, body: bytes });
+
+test('a signed-in user stores installed dependencies that anyone fetches back by key', async () => {
+  const server = await depcacheServer();
+  const { cookie } = await signedIn(server.go);
+
+  assert.equal((await storeDeps(server, cookie, new Uint8Array([1, 2, 3]))).status, 200);
+  const got = await server.go(`/api/depcache/${DEP_KEY}`);
+  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), new Uint8Array([1, 2, 3]));
+
+  server.close();
+});
+
+test('storing dependencies needs a signed-in user', async () => {
+  const server = await depcacheServer();
+
+  assert.equal((await storeDeps(server, null, new Uint8Array([1]))).status, 401);
+
+  server.close();
+});
+
+test('a stored key is never overwritten', async () => {
+  const server = await depcacheServer();
+  const { cookie } = await signedIn(server.go);
+
+  await storeDeps(server, cookie, new Uint8Array([1]));
+  await storeDeps(server, cookie, new Uint8Array([9]));
+  const got = await server.go(`/api/depcache/${DEP_KEY}`);
+  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), new Uint8Array([1]));
+
+  server.close();
+});
+
+test('dependencies over the size cap are refused', async () => {
+  const server = await depcacheServer();
+  const { cookie } = await signedIn(server.go);
+
+  assert.equal((await storeDeps(server, cookie, new Uint8Array(9))).status, 413);
+  assert.equal((await server.go(`/api/depcache/${DEP_KEY}`)).status, 404);
+
+  server.close();
+});
+
+test('a key that is not a sha-256 is not found', async () => {
+  const server = await depcacheServer();
+
+  assert.equal((await server.go('/api/depcache/..%2Fserver.mjs')).status, 404);
+
+  server.close();
+});
