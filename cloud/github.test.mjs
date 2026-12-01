@@ -133,6 +133,13 @@ test('a repo the app cannot reach is an access error with the install link', asy
   assert.ok((await hub.headOf('ada/other', 'main').catch((e) => e)) instanceof AccessError);
 });
 
+test('the branches of a repo are read by name', async () => {
+  const { calls, send } = recorder([['/repos/ada/secret/branches', [{ name: 'main' }, { name: 'dev' }]]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).branches('ada/secret'), ['main', 'dev']);
+  assert.match(calls[0].url, /per_page=100/);
+});
+
 test('a private tarball is fetched through the API with the token', async () => {
   const { calls, send } = recorder([['/repos/ada/secret/tarball/main', new Uint8Array([1, 2, 3])]]);
 

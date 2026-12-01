@@ -43,6 +43,9 @@ function gitHubMock({ installations = [{ id: 7 }], refused = false } = {}) {
     if (refused && key.includes('/repos/')) {
       return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
     }
+    if (key.includes('/branches')) {
+      return Response.json([{ name: 'main' }, { name: 'dev' }]);
+    }
     if (key.includes('/tarball/')) {
       return new Response(tarOf({ 'ada-secret-c0/index.html': '<h1>hi</h1>' }));
     }
@@ -236,5 +239,26 @@ test('two pages of the same repo see each other and their selection', async () =
 
   first.close();
   second.close();
+  server.close();
+});
+
+test('a signed-in user lists the branches of a repo', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  assert.deepEqual(await (await server.go('/api/branches?repo=ada/secret', { headers: { cookie } })).json(), ['main', 'dev']);
+  assert.equal((await server.go('/api/branches?repo=ada/secret')).status, 401);
+
+  server.close();
+});
+
+test('the page gets the desktop app styles and fonts', async () => {
+  const server = await serverOf({}, gitHubMock().send);
+
+  for (const path of ['/desktop/style.css', '/desktop/tokens.css', '/desktop/fonts/bdo-grotesk-variable.woff2', '/tab-bar.css']) {
+    assert.equal((await server.go(path)).status, 200, path);
+  }
+
   server.close();
 });

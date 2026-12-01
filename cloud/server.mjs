@@ -14,6 +14,8 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
 const PUBLIC = join(HERE, 'public');
 const VENDOR = join(HERE, 'vendor');
+const DESKTOP = resolve(HERE, '../desktop/src/renderer');
+const TAB_BAR = resolve(HERE, '../inspect/src/webview/tab-bar.css');
 const FEEGA = resolve(HERE, process.env.FEEGA_DIST ?? '../npx/dist');
 const PORT = Number(process.env.PORT ?? 4700);
 const MAX_REPO_BYTES = 40 * 1024 * 1024;
@@ -41,7 +43,8 @@ const TYPES = {
   '.css': 'text/css',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2'
 };
 
 const ISOLATION = {
@@ -55,6 +58,7 @@ const ROUTES = [
   { prefix: '/core/', root: CORE },
   { prefix: '/assets/', root: join(CORE, 'assets') },
   { prefix: '/vendor/', root: VENDOR },
+  { prefix: '/desktop/', root: DESKTOP },
   { prefix: '/', root: PUBLIC }
 ];
 
@@ -81,6 +85,9 @@ async function bodyOf(req) {
 function fileOf(path) {
   if (path === '/sw.js') {
     return join(CORE, 'assets/sw.js');
+  }
+  if (path === '/tab-bar.css') {
+    return TAB_BAR;
   }
 
   const route = ROUTES.find((r) => path.startsWith(r.prefix));
@@ -206,6 +213,15 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendJson(res, { files: filesOf(tarball), commit });
   }
 
+  async function branches(req, res, hub, url) {
+    const name = url.searchParams.get('repo') ?? '';
+    if (!REPO.test(name)) {
+      return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+
+    sendJson(res, await hub.branches(name));
+  }
+
   async function pull(req, res, hub) {
     const { repo: name, ref, commit, files, patch } = await bodyOf(req);
     const id = randomBytes(PR_ID_BYTES).toString('hex');
@@ -230,6 +246,7 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
   const signedInRoutes = {
     'GET /api/repos': async (req, res, hub) => sendJson(res, await hub.repos()),
     'GET /api/access': access,
+    'GET /api/branches': branches,
     'POST /api/pull': pull
   };
 
@@ -247,7 +264,7 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
       return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
     }
 
-    return signedInRoutes[key](req, res, hub);
+    return signedInRoutes[key](req, res, hub, url);
   }
 
   return (req, res) => {
