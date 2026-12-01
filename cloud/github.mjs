@@ -11,7 +11,20 @@ const REFRESH_MARGIN_MS = 60 * SECOND_MS;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const HTTP_TOO_MANY = 429;
 const NOT_INTEGRATED = 'Resource not accessible by integration';
+
+export const Readability = { Readable: 'readable', Unreadable: 'unreadable', Unavailable: 'unavailable' };
+
+const rateLimited = (response) => response.status === HTTP_TOO_MANY || response.headers.get('x-ratelimit-remaining') === '0';
+
+const READABILITY = [
+  [(response) => response.ok, Readability.Readable],
+  [rateLimited, Readability.Unavailable],
+  [(response) => [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_NOT_FOUND].includes(response.status), Readability.Unreadable]
+];
+
+const readabilityOf = (response) => READABILITY.find(([matches]) => matches(response))?.[1] ?? Readability.Unavailable;
 
 export class AccessError extends Error {
   constructor(installUrl) {
@@ -86,11 +99,17 @@ export function github(keeper, { send = fetch, installUrl = '' } = {}) {
     return send(`${API}${path}`, init);
   }
 
-  async function call(method, path, body) {
-    let response = await attempt(method, path, body, await keeper.current());
-    if (response.status === HTTP_UNAUTHORIZED) {
-      response = await attempt(method, path, body, await keeper.renew());
+  async function answer(method, path, body) {
+    const response = await attempt(method, path, body, await keeper.current());
+    if (response.status !== HTTP_UNAUTHORIZED) {
+      return response;
     }
+
+    return attempt(method, path, body, await keeper.renew());
+  }
+
+  async function call(method, path, body) {
+    const response = await answer(method, path, body);
     if (response.ok) {
       return response;
     }
@@ -130,10 +149,9 @@ export function github(keeper, { send = fetch, installUrl = '' } = {}) {
 
   async function canRead(repo) {
     try {
-      await call('GET', `/repos/${repo}`);
-      return true;
+      return readabilityOf(await answer('GET', `/repos/${repo}`));
     } catch {
-      return false;
+      return Readability.Unavailable;
     }
   }
 

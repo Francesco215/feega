@@ -168,7 +168,7 @@ function filesOf(tarball) {
   return files;
 }
 
-const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN };
+const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN, [Verdict.Unavailable]: HTTP_UNAVAILABLE };
 
 export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS } = {}) {
   const store = previewStore(previews);
