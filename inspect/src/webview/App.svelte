@@ -9,8 +9,7 @@
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import X from '@lucide/svelte/icons/x';
-  import { Layout, Pane, Sheet, layoutOf, sheetAfterDrag, shiftOf, tapOutside } from './phone';
+  import { Layout, Pane, Sheet, layoutOf, shiftOf, tapOutside } from './phone';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { LiveProp } from '@feega/live-edit/live-fields';
   import { ElementState } from '@feega/live-edit/element-state';
@@ -40,6 +39,7 @@
   import { classesState, classOfKey } from './classes-state.svelte';
   import { editingLabel, editTarget } from './class-view';
   import ModeSwitch from './ModeSwitch.svelte';
+  import PhoneSheet from './PhoneSheet.svelte';
   import CloseButton from './CloseButton.svelte';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
@@ -235,7 +235,6 @@
   let viewW = $state(0);
   let pane = $state(Pane.Preview);
   let sheet = $state(Sheet.Closed);
-  let sheetFrom = $state<number | null>(null);
   const phone = $derived(layoutOf(viewW) === Layout.Phone);
 
   const showPane = (next: Pane) => {
@@ -243,14 +242,6 @@
     sheet = Sheet.Closed;
   };
 
-  const releaseSheet = (e: PointerEvent) => {
-    if (sheetFrom === null) {
-      return;
-    }
-
-    sheet = sheetAfterDrag(e.clientY - sheetFrom);
-    sheetFrom = null;
-  };
   let sizing = $state<{ x: number; width: number } | null>(null);
   const barPx = $derived(barClosed ? 0 : Math.round(Math.min(Math.max(barWidth, BAR_MIN_PX), Math.max(BAR_MIN_PX, viewW * BAR_MAX_SHARE))));
 
@@ -1862,18 +1853,10 @@
   <section class="view">
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
+    {#if phone && sheet === Sheet.Open}
+      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} review={reviewLink} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onreview={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
+    {/if}
     <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
-      {#if phone}
-        <div class="sheet-head" role="presentation" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (sheetFrom = e.clientY))} onpointerup={releaseSheet} onpointercancel={() => (sheetFrom = null)}>
-          <span class="sheet-grip"></span>
-          <button type="button" class="icon" aria-label="Close" data-testid="sheet-close" onclick={() => (sheet = Sheet.Closed)}><X size={16} /></button>
-        </div>
-        <div class="sheet-row">
-          <ModeSwitch {mode} onmode={setMode} />
-          <button type="button" class="icon" title="Undo" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={14} /></button>
-          <button type="button" class="icon" title="Redo" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={14} /></button>
-        </div>
-      {/if}
       <FeegaMenu onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
       <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
@@ -2895,9 +2878,7 @@
   }
   .phone-bar,
   .peek,
-  .sheet-scrim,
-  .sheet-head,
-  .sheet-row {
+  .sheet-scrim {
     display: none;
   }
 
@@ -2955,67 +2936,7 @@
   }
 
   main.phone .toolbar {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 41;
-    flex-wrap: wrap;
-    gap: var(--ui-space-2);
-    height: auto;
-    max-height: 80dvh;
-    overflow-y: auto;
-    padding: 0 var(--ui-space-4) calc(var(--ui-space-4) + env(safe-area-inset-bottom));
-    border: 0;
-    border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
-    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.22);
-    transform: translateY(110%);
-    transition: transform var(--slide);
-  }
-
-  main.phone[data-sheet='open'] .toolbar {
-    transform: none;
-  }
-
-  main.phone .toolbar .icon {
-    width: 44px;
-    height: 44px;
-  }
-
-  main.phone .address {
-    box-sizing: border-box;
-    flex: 1 0 100%;
-    order: 1;
-    height: 44px;
-  }
-
-  main.phone .sheet-head {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    justify-content: flex-end;
-    position: relative;
-    height: 44px;
-    touch-action: none;
-  }
-
-  main.phone .sheet-grip {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    width: 36px;
-    height: 4px;
-    margin-left: -18px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-divider);
-  }
-
-  main.phone .sheet-row {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: var(--ui-space-2);
-    order: 2;
+    display: none;
   }
 
   .phone-bar {
