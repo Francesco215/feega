@@ -10,11 +10,15 @@
   <header>
     <strong>Feega Cloud</strong>
     <form id="open">
-      <input id="repo" name="repo" placeholder="owner/repo or GitHub URL" required>
+      <input id="repo" name="repo" list="repos" placeholder="owner/repo or GitHub URL" required>
+      <datalist id="repos"></datalist>
       <button id="go">open</button>
     </form>
     <button id="export" disabled>download patch</button>
+    <button id="pull" disabled hidden>open pull request</button>
+    <a id="pr" target="_blank" rel="noopener" hidden></a>
     <span id="phase">idle</span>
+    <span id="account"></span>
   </header>
   <main>
     <iframe id="editor" title="Feega editor"></iframe>

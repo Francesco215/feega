@@ -1,0 +1,155 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
+import { handlerOf } from './server.mjs';
+
+const OAUTH_ENV = { GITHUB_CLIENT_ID: 'abc', GITHUB_CLIENT_SECRET: 'shh' };
+
+function tarOf(files) {
+  const blocks = Object.entries(files).flatMap(([path, text]) => {
+    const header = Buffer.alloc(512);
+    header.write(path, 0);
+    header.write(text.length.toString(8).padStart(11, '0'), 124);
+    header.write('0', 156);
+    const data = Buffer.alloc(Math.ceil(text.length / 512) * 512);
+    data.write(text);
+    return [header, data];
+  });
+
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+function gitHubMock() {
+  const calls = [];
+  const send = async (url, init = {}) => {
+    const key = `${init.method ?? 'GET'} ${url}`;
+    calls.push({ key, headers: init.headers ?? {}, body: init.body });
+    if (key.includes('login/oauth/access_token')) {
+      return Response.json(JSON.parse(init.body).code === 'good' ? { access_token: 'gho_1' } : { error: 'bad_verification_code' });
+    }
+    if (key.endsWith('/user')) {
+      return Response.json({ login: 'ada', avatar_url: 'https://a/ada.png' });
+    }
+    if (key.includes('/user/repos')) {
+      return Response.json([{ full_name: 'ada/secret', private: true, default_branch: 'main' }]);
+    }
+    if (key.includes('/tarball/')) {
+      return new Response(tarOf({ 'ada-secret-c0/index.html': '<h1>hi</h1>' }));
+    }
+    if (key.includes('/commits/main')) {
+      return Response.json({ sha: 'c0' });
+    }
+    if (key.includes('/pulls')) {
+      return Response.json({ html_url: 'https://github.com/ada/secret/pull/1' });
+    }
+    if (key.includes('/git/commits/c0')) {
+      return Response.json({ tree: { sha: 't0' } });
+    }
+    if (key.includes('/git/')) {
+      return Response.json({ sha: 'x' });
+    }
+    return new Response('missing', { status: 404 });
+  };
+
+  return { calls, send };
+}
+
+async function serverOf(env, send) {
+  const { createServer } = await import('node:http');
+  const server = createServer(handlerOf({ env, send }));
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://localhost:${server.address().port}`;
+  const go = (path, init = {}) => fetch(base + path, { redirect: 'manual', ...init });
+
+  return { base, go, close: () => server.close() };
+}
+
+async function signedIn(go) {
+  const start = await go('/auth/github');
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const pending = start.headers.get('set-cookie').split(';')[0];
+  const back = await go(`/auth/github/callback?code=good&state=${state}`, { headers: { cookie: pending } });
+
+  return { back, cookie: back.headers.get('set-cookie')?.split(';')[0] };
+}
+
+test('without an OAuth app, sign-in says how to enable it and public repos still open', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf({}, send);
+
+  assert.deepEqual(await (await server.go('/api/me')).json(), { signIn: 'unavailable' });
+  const start = await server.go('/auth/github');
+  assert.equal(start.status, 503);
+  assert.match(await start.text(), /set GITHUB_CLIENT_ID/);
+
+  server.close();
+});
+
+test('signing in keeps the token on the server behind an httpOnly cookie', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+
+  const start = await server.go('/auth/github');
+  assert.equal(start.status, 302);
+  assert.equal(new URL(start.headers.get('location')).searchParams.get('redirect_uri'), `${server.base}/auth/github/callback`);
+
+  const { back, cookie } = await signedIn(server.go);
+  assert.equal(back.status, 302);
+  assert.match(back.headers.get('set-cookie'), /HttpOnly/);
+  assert.doesNotMatch(back.headers.get('set-cookie'), /gho_1/);
+  assert.deepEqual(await (await server.go('/api/me', { headers: { cookie } })).json(), { signIn: 'signed-in', login: 'ada', avatar: 'https://a/ada.png' });
+
+  server.close();
+});
+
+test('a callback whose state was not issued here is refused', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+
+  assert.equal((await server.go('/auth/github/callback?code=good&state=forged')).status, 400);
+
+  server.close();
+});
+
+test('a signed-in user lists their repos and opens a private one through the API', async () => {
+  const { calls, send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  assert.deepEqual(await (await server.go('/api/repos', { headers: { cookie } })).json(), [{ name: 'ada/secret', private: true, branch: 'main' }]);
+
+  const opened = await (await server.go('/api/repo?repo=ada/secret&ref=main', { headers: { cookie } })).json();
+  assert.deepEqual(opened, { files: { 'index.html': Buffer.from('<h1>hi</h1>').toString('base64') }, commit: 'c0' });
+  assert.ok(calls.some((c) => c.key === 'GET https://api.github.com/repos/ada/secret/tarball/main' && c.headers.authorization === 'Bearer gho_1'));
+
+  server.close();
+});
+
+test('repos need a session', async () => {
+  const { send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+
+  assert.equal((await server.go('/api/repos')).status, 401);
+  assert.equal((await server.go('/api/pull', { method: 'POST', body: '{}' })).status, 401);
+
+  server.close();
+});
+
+test('open pull request commits the edits and answers with the PR address', async () => {
+  const { calls, send } = gitHubMock();
+  const server = await serverOf(OAUTH_ENV, send);
+  const { cookie } = await signedIn(server.go);
+
+  const answer = await server.go('/api/pull', {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ repo: 'ada/secret', ref: 'main', commit: 'c0', files: { 'index.html': '<h1>bye</h1>' }, patch: 'diff --git a/index.html b/index.html' })
+  });
+
+  assert.deepEqual(await answer.json(), { url: 'https://github.com/ada/secret/pull/1' });
+  const ref = calls.find((c) => c.key.endsWith('/git/refs'));
+  assert.match(JSON.parse(ref.body).ref, /^refs\/heads\/feega\/[0-9a-f]{8}$/);
+  assert.match(JSON.parse(calls.find((c) => c.key.endsWith('/pulls')).body).body, /index\.html/);
+
+  server.close();
+});

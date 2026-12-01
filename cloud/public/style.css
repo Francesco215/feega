@@ -73,3 +73,12 @@ main {
   font-size: 11px;
   white-space: pre-wrap;
 }
+
+#account {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+#account a, #pr {
+  color: var(--fg);
+}

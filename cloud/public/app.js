@@ -1,5 +1,5 @@
 import { Vivari } from '/core/index.js';
-import { patchOf } from '/patch.js';
+import { changesOf, patchOf } from '/patch.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 
@@ -25,7 +25,12 @@ const $ = (id) => document.getElementById(id);
 const editor = $('editor');
 const timings = {};
 const started = performance.now();
+const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
+const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID';
+
 let original = {};
+let opened = { repo: '', ref: '', commit: null };
+let account = { signIn: SignIn.Unavailable };
 let vm;
 
 window.feegaCloud = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
@@ -121,7 +126,8 @@ async function startFeega() {
 async function open(input) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const [feega, files] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  const [feega, { files, commit }] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
+  opened = { repo, ref, commit };
   enter(Phase.Booting);
   vm = await Vivari.boot();
   vm.attachPreview(editor);
@@ -143,11 +149,16 @@ async function open(input) {
   await startFeega();
   enter(Phase.Ready);
   $('export').disabled = false;
+  $('pull').disabled = account.signIn !== SignIn.SignedIn;
+}
+
+async function current() {
+  const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
+  return textByPath(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))));
 }
 
 async function download() {
-  const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
-  const patch = patchOf(original, textByPath(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents])))));
+  const patch = patchOf(original, await current());
   window.feegaCloud.patch = patch;
 
   const link = document.createElement('a');
@@ -165,4 +176,58 @@ $('open').addEventListener('submit', (event) => {
   });
 });
 
+async function openPull() {
+  $('pull').disabled = true;
+  const now = await current();
+  const files = changesOf(original, now);
+  if (!Object.keys(files).length) {
+    $('pull').disabled = false;
+    return log('\nnothing changed yet\n');
+  }
+
+  const response = await fetch('/api/pull', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...opened, files, patch: patchOf(original, now) })
+  });
+  $('pull').disabled = false;
+  if (!response.ok) {
+    return log(`\npull request failed: ${await response.text()}\n`);
+  }
+
+  const { url } = await response.json();
+  Object.assign($('pr'), { href: url, textContent: url.replace('https://github.com/', ''), hidden: false });
+}
+
+function showAccount() {
+  const box = $('account');
+  if (account.signIn === SignIn.Unavailable) {
+    box.textContent = NO_OAUTH;
+    return;
+  }
+  if (account.signIn === SignIn.SignedOut) {
+    box.innerHTML = '<a href="/auth/github">sign in with GitHub</a>';
+    return;
+  }
+
+  box.textContent = account.login;
+  $('pull').hidden = false;
+}
+
+async function listRepos() {
+  const repos = await json('/api/repos');
+  $('repos').replaceChildren(...repos.map((r) => Object.assign(document.createElement('option'), { value: r.name, label: r.private ? 'private' : '' })));
+}
+
+async function loadAccount() {
+  account = await json('/api/me');
+  window.feegaCloud.account = account;
+  showAccount();
+  if (account.signIn === SignIn.SignedIn) {
+    await listRepos();
+  }
+}
+
 $('export').addEventListener('click', download);
+$('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
+loadAccount().catch((error) => log(`\naccount: ${error}\n`));

@@ -1,9 +1,12 @@
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, relative, resolve, sep } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { untar } from './untar.mjs';
+import { authorizeUrl, github, tokenOf } from './github.mjs';
+import { cookieOf, sessionStore } from './sessions.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
@@ -14,9 +17,19 @@ const PORT = Number(process.env.PORT ?? 4700);
 const MAX_REPO_BYTES = 40 * 1024 * 1024;
 const SKIPPED_DIRS = new Set(['node_modules', '.git', '.svelte-kit', '.next', 'dist']);
 const HTTP_OK = 200;
+const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_BAD_GATEWAY = 502;
+const HTTP_UNAVAILABLE = 503;
+const CALLBACK = '/auth/github/callback';
+const PR_TITLE = 'Edit with Feega';
+const PR_ID_BYTES = 4;
+const STATE_BYTES = 16;
+const NO_OAUTH = 'sign in unavailable, set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET';
+
+const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 
 const TYPES = {
   '.js': 'text/javascript',
@@ -44,9 +57,22 @@ const ROUTES = [
 
 const REPO = /^([\w.-]+)\/([\w.-]+)$/;
 
-function send(res, status, body, type = 'text/plain') {
-  res.writeHead(status, { ...ISOLATION, 'Content-Type': type });
+function send(res, status, body, type = 'text/plain', headers = {}) {
+  res.writeHead(status, { ...ISOLATION, 'Content-Type': type, ...headers });
   res.end(body);
+}
+
+const sendJson = (res, value) => send(res, HTTP_OK, JSON.stringify(value), TYPES['.json']);
+
+const redirect = (res, location, cookie) => send(res, HTTP_FOUND, '', 'text/plain', { Location: location, 'Set-Cookie': cookie });
+
+async function bodyOf(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
+
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
 function fileOf(path) {
@@ -76,13 +102,17 @@ async function filesUnder(dir) {
 
 const keptPath = (path) => !path.split('/').some((part) => SKIPPED_DIRS.has(part));
 
-async function repoFiles(repo, ref) {
-  const response = await fetch(`https://codeload.github.com/${repo}/tar.gz/${ref}`);
+async function publicTarball(repo, ref, fetchFn) {
+  const response = await fetchFn(`https://codeload.github.com/${repo}/tar.gz/${ref}`);
   if (!response.ok) {
     throw new Error(`GitHub answered ${response.status} for ${repo}@${ref}`);
   }
 
-  const packed = Buffer.from(await response.arrayBuffer());
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function filesOf(tarball) {
+  const packed = Buffer.from(tarball);
   if (packed.length > MAX_REPO_BYTES) {
     throw new Error('repository too large for the prototype');
   }
@@ -99,30 +129,107 @@ async function repoFiles(repo, ref) {
   return files;
 }
 
-async function api(url, res) {
-  if (url.pathname === '/api/feega') {
-    return send(res, HTTP_OK, JSON.stringify(await filesUnder(FEEGA)), TYPES['.json']);
+export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore() } = {}) {
+  const clientId = env.GITHUB_CLIENT_ID;
+  const secret = env.GITHUB_CLIENT_SECRET;
+  const oauth = clientId && secret ? SignIn.SignedOut : SignIn.Unavailable;
+  const hubOf = (req) => {
+    const token = sessions.of(req.headers.cookie)?.token;
+    return token ? github(token, fetchFn) : null;
+  };
+
+  function signIn(req, res) {
+    if (oauth === SignIn.Unavailable) {
+      return send(res, HTTP_UNAVAILABLE, NO_OAUTH);
+    }
+
+    const state = randomBytes(STATE_BYTES).toString('hex');
+    const id = sessions.start({ state });
+    redirect(res, authorizeUrl({ clientId, state, redirect: `http://${req.headers.host}${CALLBACK}` }), cookieOf(id));
   }
 
-  const repo = url.searchParams.get('repo') ?? '';
-  if (!REPO.test(repo)) {
-    return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+  async function callback(req, res, url) {
+    const pending = sessions.of(req.headers.cookie);
+    if (!pending?.state || pending.state !== url.searchParams.get('state')) {
+      return send(res, HTTP_BAD_REQUEST, 'sign-in expired, try again');
+    }
+
+    sessions.end(req.headers.cookie);
+    const token = await tokenOf({ clientId, secret, code: url.searchParams.get('code'), send: fetchFn });
+    const user = await github(token, fetchFn).user();
+    redirect(res, '/', cookieOf(sessions.start({ token, user })));
   }
 
-  try {
-    const files = await repoFiles(repo, url.searchParams.get('ref') || 'HEAD');
-    send(res, HTTP_OK, JSON.stringify(files), TYPES['.json']);
-  } catch (error) {
-    send(res, HTTP_BAD_GATEWAY, error.message);
+  function me(req, res) {
+    const user = sessions.of(req.headers.cookie)?.user;
+    if (oauth === SignIn.Unavailable || !user) {
+      return sendJson(res, { signIn: oauth });
+    }
+
+    sendJson(res, { signIn: SignIn.SignedIn, ...user });
   }
+
+  async function repo(req, res, url) {
+    const name = url.searchParams.get('repo') ?? '';
+    if (!REPO.test(name)) {
+      return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+
+    const ref = url.searchParams.get('ref') || 'HEAD';
+    const hub = hubOf(req);
+    if (!hub) {
+      return sendJson(res, { files: filesOf(await publicTarball(name, ref, fetchFn)), commit: null });
+    }
+
+    const [tarball, commit] = await Promise.all([hub.tarball(name, ref), hub.headOf(name, ref)]);
+    sendJson(res, { files: filesOf(tarball), commit });
+  }
+
+  async function pull(req, res, hub) {
+    const { repo: name, ref, commit, files, patch } = await bodyOf(req);
+    const id = randomBytes(PR_ID_BYTES).toString('hex');
+    const body = `Edited with Feega Cloud.\n\n\`\`\`diff\n${patch}\n\`\`\``;
+    sendJson(res, { url: await hub.pullRequest({ repo: name, ref, commit, id, files, title: PR_TITLE, body }) });
+  }
+
+  const routes = {
+    'GET /auth/github': signIn,
+    [`GET ${CALLBACK}`]: callback,
+    'POST /auth/logout': (req, res) => (sessions.end(req.headers.cookie), sendJson(res, { signIn: oauth })),
+    'GET /api/me': me,
+    'GET /api/feega': async (req, res) => send(res, HTTP_OK, JSON.stringify(await filesUnder(FEEGA)), TYPES['.json']),
+    'GET /api/repo': repo
+  };
+
+  const signedInRoutes = {
+    'GET /api/repos': async (req, res, hub) => sendJson(res, await hub.repos()),
+    'POST /api/pull': pull
+  };
+
+  async function routed(req, res, url) {
+    const key = `${req.method} ${url.pathname}`;
+    if (routes[key]) {
+      return routes[key](req, res, url);
+    }
+    if (!signedInRoutes[key]) {
+      return serveFile(res, url);
+    }
+
+    const hub = hubOf(req);
+    if (!hub) {
+      return send(res, HTTP_UNAUTHORIZED, 'sign in with GitHub first');
+    }
+
+    return signedInRoutes[key](req, res, hub);
+  }
+
+  return (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    routed(req, res, url).catch((error) => send(res, HTTP_BAD_GATEWAY, error.message));
+  };
 }
 
-async function serve(req, res) {
-  const url = new URL(req.url, 'http://localhost');
-  if (url.pathname.startsWith('/api/')) {
-    return api(url, res);
-  }
-
+async function serveFile(res, url) {
   const file = fileOf(decodeURIComponent(url.pathname));
   if (!file) {
     return send(res, HTTP_NOT_FOUND, 'not found');
@@ -135,4 +242,6 @@ async function serve(req, res) {
   }
 }
 
-http.createServer(serve).listen(PORT, () => console.log(`feega cloud prototype on http://localhost:${PORT}`));
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  http.createServer(handlerOf()).listen(PORT, () => console.log(`feega cloud prototype on http://localhost:${PORT}`));
+}

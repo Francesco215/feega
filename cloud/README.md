@@ -18,8 +18,37 @@ mkdir -p vendor && cp <vivari checkout>/packages/studio/public/vendor/npm-pack.b
 npm start                          # http://localhost:4700
 ```
 
+`PORT=4710 npm start` serves it on another port.
+
 `npm-pack.bin` is Vivari's vendored npm (`npm run vendor:npm` in a Vivari checkout). Without it,
 `npm install` cannot run in the VM.
+
+## GitHub sign-in (optional)
+
+Without it, public repos open and the header says "sign in unavailable, set GITHUB_CLIENT_ID".
+With it: the repo field lists your repos (private included), private tarballs are fetched with
+your token, and "open pull request" commits the edits on a `feega/<id>` branch and opens a PR.
+
+1. GitHub → Settings → Developer settings → OAuth Apps → New OAuth App.
+2. Homepage URL `http://localhost:4700`, Authorization callback URL
+   `http://localhost:4700/auth/github/callback` (use the port you run on).
+3. Generate a client secret, then start the server with both values:
+
+```bash
+GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... npm start
+```
+
+The app asks for the `repo` scope: it is the only scope that reads private repos and pushes the
+PR branch. The token stays on the server (in memory, lost on restart); the browser holds only an
+httpOnly session cookie.
+
+| Route | What |
+|---|---|
+| `GET /auth/github`, `GET /auth/github/callback`, `POST /auth/logout` | OAuth web flow, state checked against the session |
+| `GET /api/me` | `unavailable`, `signed-out` or `signed-in` with the login |
+| `GET /api/repos` | your repos, most recently pushed first |
+| `GET /api/repo` | files and base commit; through the API with your token when signed in |
+| `POST /api/pull` | blobs → tree on the base commit → commit → `refs/heads/feega/<id>` → PR; answers the PR URL |
 
 ## How it works
 
