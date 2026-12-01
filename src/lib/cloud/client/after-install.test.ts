@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
+import { esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -41,4 +41,17 @@ test('a sync that fails stops the open with its own error, not a later dev serve
 
 test('a sync that succeeds is no failure', () => {
   assert.equal(syncFailureOf(SVELTE_SYNC, 0), null);
+});
+
+const KIT_SYNC_UTILS = "import { import_peer } from '../../utils/import.js';\n\n/** @type {{ VERSION: string }} */\nconst { VERSION } = await import_peer('svelte/compiler');\n\nconst previous_contents = new Map();\n";
+
+test('kit sync reads the Svelte version without a top-level await, which the VM does not wait for before running its importers', () => {
+  const patched = withoutAwaitedVersion(KIT_SYNC_UTILS);
+
+  assert.ok(patched?.includes("import { VERSION } from 'svelte/compiler';"));
+  assert.ok(!patched?.includes('await'));
+});
+
+test('a kit sync already without the awaited version is left as it is', () => {
+  assert.equal(withoutAwaitedVersion(withoutAwaitedVersion(KIT_SYNC_UTILS) ?? ''), null);
 });

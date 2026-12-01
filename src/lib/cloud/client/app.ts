@@ -13,9 +13,10 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
+import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
+import { prefetcher } from './prefetch';
 
 type Files = Record<string, string>;
 type Bytes = Record<string, Uint8Array>;
@@ -78,6 +79,7 @@ const cloud: {
   patch?: string;
   account?: Account;
   open?: (input: string, link?: { room?: string }) => Promise<void>;
+  prefetch?: (input: string) => void;
 } = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
 
 (window as unknown as { feegaCloud: typeof cloud }).feegaCloud = cloud;
@@ -183,6 +185,14 @@ async function useEsmEntries() {
   }
 }
 
+async function awaitNoVersion() {
+  const path = `${APP_DIR}/node_modules/${KIT_SYNC_UTILS}`;
+  const patched = withoutAwaitedVersion(await vm.fs.readFile(path, 'utf-8').catch(() => ''));
+  if (patched) {
+    await vm.fs.writeFile(path, patched);
+  }
+}
+
 async function syncFramework(app: Pkg) {
   for (const step of syncStepsOf(app)) {
     const installed = await readJson(installedPath(step.pkg));
@@ -197,6 +207,7 @@ async function syncFramework(app: Pkg) {
 async function afterInstall() {
   const app = await readJson(`${APP_DIR}/package.json`);
   await useEsmEntries();
+  await awaitNoVersion();
   await syncFramework(app);
 }
 
@@ -230,19 +241,44 @@ async function startFeega(room: string) {
   editor.src = framedPreviewOf(await ready);
 }
 
+const once = <T>(start: () => Promise<T>) => {
+  let started: Promise<T> | undefined;
+  return () => (started ??= start());
+};
+
+const VM_KEY = 'vm';
+const vms = prefetcher(bootCloudVm);
+const feegaBundle = once(() => json(FEEGA_BUNDLE));
+
+async function prepared(input: string) {
+  const { repo, ref } = repoOf(input);
+  const { files, commit } = await repoAt(repo, ref);
+  const installing = installable(files);
+  const key = await depKeyOf(lockOf(installing), PATCHES_VERSION);
+  const cached = key ? deps.lookup(key) : Promise.resolve(null);
+
+  return { files: installing, commit, key, cached };
+}
+
+const repos = prefetcher(prepared);
+
+function prefetch(input: string) {
+  vms.warm(VM_KEY);
+  feegaBundle().catch(() => undefined);
+  repos.warm(input);
+}
+
 async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const booted = bootCloudVm();
-  const feega = json(FEEGA_BUNDLE);
+  const booted = vms.take(VM_KEY);
+  const feega = feegaBundle();
   const ticket = roomTicket(repo, ref);
-  const { files, commit } = await repoAt(repo, ref);
+  const { files, commit, key, cached } = await repos.take(input);
   mark('repo fetched');
   opened = { repo, ref, commit };
-  mounted = installable(files);
+  mounted = files;
   original = textByPath(mounted);
-  const key = await depKeyOf(lockOf(mounted), PATCHES_VERSION);
-  const cached = key ? deps.lookup(key) : Promise.resolve(null);
 
   enter(Phase.Booting);
   vm = await booted;
@@ -370,6 +406,8 @@ async function download() {
   link.click();
 }
 
+cloud.prefetch = prefetch;
+
 cloud.open = (input, link) => open(input, link).catch((error) => {
   enter(Phase.Failed);
   log(`${error.stack ?? error}\n`);
@@ -486,3 +524,4 @@ $('copy').addEventListener('click', () => navigator.clipboard.writeText($('comma
 editor.addEventListener('load', tellEditor);
 $<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
+vms.warm(VM_KEY);
