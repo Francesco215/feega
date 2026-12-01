@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -409,12 +410,12 @@
       toHost({ kind: ToHost.PreviewReady });
       server = ServerState.Running;
       restarting = false;
-      visited(path);
+      visited(routeOf(path, url));
       untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
     },
     focusReady: () => untrack(() => viewing === View.Focus && syncView()),
-    moved: (path) => (visited(path), bridge.tree()),
+    moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -628,7 +629,7 @@
       return;
     }
     pageLoaded = false;
-    frame.src = new URL(route, url).toString();
+    frame.src = pageUrlOf(route, url);
   }
 
   let injected: { source: Source; css: Record<string, string>; inner?: string; state?: ElementState } | null = null;
@@ -687,7 +688,7 @@
     bridged = false;
     pageLoaded = false;
     server = ServerState.Reloading;
-    frame!.src = new URL(path, url).toString();
+    frame!.src = pageUrlOf(path, url);
   }
 
   const pickedAt = $derived(picked ? `${sourceText(picked.source)}#${picked.instanceIndex}` : null);
@@ -852,7 +853,7 @@
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = new URL(route, m.url).toString()), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
+    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Settings]: (m) => {
       settings = m.values;
@@ -1843,7 +1844,7 @@
       {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
       <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
       {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
-      <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: new URL(route, url).toString() })}><ExternalLink size={14} /></button>
+      <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
       <button type="button" class="icon" class:on={!barClosed} title="Properties (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </header>
