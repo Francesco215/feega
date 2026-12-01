@@ -13,7 +13,8 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, esmEntryOf, syncStepsOf } from './after-install';
+import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncStepsOf } from './after-install';
+import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 
 type Files = Record<string, string>;
@@ -31,6 +32,9 @@ const FEEGA_DIR = '/feega';
 const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
+const NODE_MODULES = `${APP_DIR}/node_modules`;
+const DEV_CACHES = ['.vite', '.cache'];
+const MB = 1024 * 1024;
 const OPEN_PATH = DEEP_LINK_PATH;
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
 
@@ -39,6 +43,7 @@ const Phase = {
   Booting: 'booting the VM',
   Fetching: 'fetching the repository',
   Installing: 'installing dependencies',
+  Restoring: 'restoring dependencies',
   Starting: 'starting Feega',
   Ready: 'ready',
   Failed: 'failed'
@@ -62,6 +67,7 @@ let mounted: Bytes = {};
 let opened: Opened = { repo: '', ref: '', commit: null };
 let account: Account = { signIn: SignIn.Unavailable };
 let vm: Vivari;
+const deps = depCache(browserStore());
 
 const cloud: {
   timings: Record<string, number>;
@@ -118,6 +124,7 @@ function installable(bytes: Bytes): Bytes {
 }
 
 const HTTP_FORBIDDEN = 403;
+const HTTP_UNAVAILABLE = 503;
 
 async function refusal(response: Response) {
   const text = await response.text();
@@ -197,6 +204,19 @@ function keepAppPrefix() {
   });
 }
 
+async function restoreDeps(bytes: Uint8Array) {
+  await vm.restore(bytes, { mountPoint: NODE_MODULES });
+  await syncFramework(await readJson(`${APP_DIR}/package.json`));
+}
+
+async function keepDeps(key: string) {
+  const bytes = await vm.snapshot(NODE_MODULES, { exclude: DEV_CACHES });
+  await deps.save(key, bytes);
+  log(`\nkept ${Math.round(bytes.byteLength / MB)} MB of dependencies\n`);
+}
+
+const lockOf = (files: Bytes) => files[NPM_LOCKFILE] && new TextDecoder().decode(files[NPM_LOCKFILE]);
+
 async function startFeega(room: string) {
   const ready = new Promise<string>((resolve) => vm.on('server-ready', (port: number, url: string) => port === EDITOR_PORT && resolve(url)));
   await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
@@ -206,24 +226,36 @@ async function startFeega(room: string) {
 async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const [feega, { files, commit }] = await Promise.all([json(FEEGA_BUNDLE), repoAt(repo, ref)]);
+  const booted = bootCloudVm();
+  const feega = json(FEEGA_BUNDLE);
+  const { files, commit } = await repoAt(repo, ref);
   opened = { repo, ref, commit };
-  enter(Phase.Booting);
-  vm = await bootCloudVm();
-  vm.attachPreview(editor);
-
-  await vm.mount(treeOf(bytesByPath(feega)), { mountPoint: FEEGA_DIR });
   mounted = installable(files);
   original = textByPath(mounted);
+  const key = await depKeyOf(lockOf(mounted), PATCHES_VERSION);
+  const cached = key ? deps.lookup(key) : Promise.resolve(null);
+
+  enter(Phase.Booting);
+  vm = await booted;
+  vm.attachPreview(editor);
+
+  await vm.mount(treeOf(bytesByPath(await feega)), { mountPoint: FEEGA_DIR });
   const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
   await vm.mount(treeOf(served.files), { mountPoint: APP_DIR });
 
-  enter(Phase.Installing);
-  await install();
-  await afterInstall();
+  const hit = await cached;
+  if (hit) {
+    enter(Phase.Restoring);
+    log('dependencies from the browser cache\n');
+    await restoreDeps(hit);
+  } else {
+    enter(Phase.Installing);
+    await install();
+    await afterInstall();
+  }
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
@@ -234,6 +266,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
+  if (key && !hit) {
+    keepDeps(key).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
+  }
   $<HTMLButtonElement>('export').disabled = false;
   $<HTMLButtonElement>('local').disabled = false;
   $<HTMLButtonElement>('pull').disabled = account.signIn !== SignIn.SignedIn;
@@ -277,15 +312,20 @@ function linkBack(repo: string, ref: string) {
   return `${CLOUD_API.signIn}?${new URLSearchParams({ next: open })}`;
 }
 
-function showRefused(message: string, repo: string, ref: string) {
-  Object.assign($('refused'), { textContent: message, hidden: false });
-  Object.assign($('join'), { href: linkBack(repo, ref), hidden: false });
+const retryAction = () => ({ textContent: 'retry', href: location.href });
+
+const signInAction = (repo: string, ref: string) => ({ textContent: 'sign in', href: linkBack(repo, ref) });
+
+async function showRefused(response: Response, repo: string, ref: string) {
+  const action = response.status === HTTP_UNAVAILABLE ? retryAction() : signInAction(repo, ref);
+  Object.assign($('refused'), { textContent: await response.text(), hidden: false });
+  Object.assign($('join'), { ...action, hidden: false });
 }
 
 async function joinCloudRoom(repo: string, ref: string): Promise<Joined | null> {
   const response = await fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
   if (!response.ok) {
-    showRefused(await response.text(), repo, ref);
+    await showRefused(response, repo, ref);
     return null;
   }
 
@@ -355,7 +395,7 @@ async function loadAccount() {
 async function showConnect() {
   const response = await fetch(`${CLOUD_API.connect}?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
   if (!response.ok) {
-    return showRefused(await response.text(), opened.repo, opened.ref);
+    return showRefused(response, opened.repo, opened.ref);
   }
 
   const { code } = await response.json();

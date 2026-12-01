@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import type { Grant } from './grant-cookie';
-import { AccessError, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
+import { AccessError, Readability, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: any };
 type Answer = [string, unknown | ((call: Call) => unknown)];
@@ -202,4 +202,29 @@ test('a GitHub error names the call that failed', async () => {
   const { send } = recorder([]);
 
   await assert.rejects(github(fixed('gho_1'), { send }).user(), /GET \/user: 404/);
+});
+
+const READABILITY: [string, () => Response, Readability][] = [
+  ['a readable repo', () => Response.json({ full_name: 'ada/site' }), Readability.Readable],
+  ['404', () => new Response('{}', { status: 404 }), Readability.Unreadable],
+  ['403', () => new Response('{}', { status: 403 }), Readability.Unreadable],
+  ['500', () => new Response('{}', { status: 500 }), Readability.Unavailable],
+  ['429', () => new Response('{}', { status: 429 }), Readability.Unavailable],
+  ['403 with the rate limit spent', () => new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }), Readability.Unavailable]
+];
+
+for (const [name, answer, readability] of READABILITY) {
+  test(`canRead: ${name} is ${readability}`, async () => {
+    const { send } = recorder([['GET https://api.github.com/repos/ada/site', answer]]);
+
+    assert.equal(await github(fixed('t'), { send }).canRead('ada/site'), readability);
+  });
+}
+
+test('canRead: a network error is unavailable', async () => {
+  const send = async () => {
+    throw new TypeError('fetch failed');
+  };
+
+  assert.equal(await github(fixed('t'), { send }).canRead('ada/site'), Readability.Unavailable);
 });

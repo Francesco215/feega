@@ -26,9 +26,21 @@ const DARK: PanelTheme = {
 
 export type EditorServer = { url: string; transport: Transport; close: () => Promise<void> };
 
-const ownOrigin = (port: number) => (request: IncomingMessage) => [`http://${HOST}:${port}`, `http://localhost:${port}`].includes(request.headers.origin ?? '');
+export enum SocketOrigin {
+  Own = 'own',
+  Tunneled = 'tunneled'
+}
 
-export async function editorServer(webview: string, port: number): Promise<EditorServer> {
+const ownOrigins = (port: number) => [`http://${HOST}:${port}`, `http://localhost:${port}`];
+
+const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = {
+  [SocketOrigin.Own]: ownOrigins,
+  [SocketOrigin.Tunneled]: (port) => [...ownOrigins(port), undefined]
+};
+
+const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
+
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own): Promise<EditorServer> {
   const sockets = new Set<WebSocket>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
 
@@ -50,7 +62,7 @@ export async function editorServer(webview: string, port: number): Promise<Edito
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));
   const bound = (server.address() as { port: number }).port;
-  const allowed = ownOrigin(bound);
+  const allowed = allowedFrom(ORIGINS[origin](bound));
 
   const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
   wss.on('connection', (socket) => {

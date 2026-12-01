@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pageUrlOf, routeOf } from './app-address';
   import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -6,6 +7,9 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import AppWindow from '@lucide/svelte/icons/app-window';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import { Layout, Pane, Sheet, layoutOf, shiftOf, tapOutside } from './phone';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { LiveProp } from '@feega/live-edit/live-fields';
   import { ElementState } from '@feega/live-edit/element-state';
@@ -14,8 +18,8 @@
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { desktopShell, fromHost, hostKind, inVscode, toHost } from './host';
+  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { desktopShell, fromHost, hostKind, inCloud, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
@@ -35,6 +39,7 @@
   import { classesState, classOfKey } from './classes-state.svelte';
   import { editingLabel, editTarget } from './class-view';
   import ModeSwitch from './ModeSwitch.svelte';
+  import PhoneSheet from './PhoneSheet.svelte';
   import CloseButton from './CloseButton.svelte';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
@@ -46,6 +51,7 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import ReviewLink from './ReviewLink.svelte';
   import SharePanel from './SharePanel.svelte';
   import LayersTree from './LayersTree.svelte';
   import FocusControls from './FocusControls.svelte';
@@ -158,6 +164,8 @@
   let server = $state(ServerState.Detecting);
   let restarting = $state(false);
   let serverReason = $state('');
+  let serverReach = $state(ServerReach.Any);
+  let serverLogs: string | null = $state(null);
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
@@ -225,6 +233,15 @@
   let navTick = $state(0);
   let barWidth = $state(BAR_DEFAULT_PX);
   let viewW = $state(0);
+  let pane = $state(Pane.Preview);
+  let sheet = $state(Sheet.Closed);
+  const phone = $derived(layoutOf(viewW) === Layout.Phone);
+
+  const showPane = (next: Pane) => {
+    pane = next;
+    sheet = Sheet.Closed;
+  };
+
   let sizing = $state<{ x: number; width: number } | null>(null);
   const barPx = $derived(barClosed ? 0 : Math.round(Math.min(Math.max(barWidth, BAR_MIN_PX), Math.max(BAR_MIN_PX, viewW * BAR_MAX_SHARE))));
 
@@ -267,6 +284,8 @@
   const pages = $derived(withErrorPage(listedPages, route));
   const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
+  let reviewLink = $state<Extract<ViewMessage, { kind: ToView.ReviewLink }> | null>(null);
+  let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
   let pinRects = $state<Record<string, Pick['rect'] | null>>({});
@@ -352,6 +371,10 @@
   let bar = $state({ w: 0, h: 0 });
   let toolbarH = $state(0);
   let rowH = $state(0);
+  let tabRow = $state(TabRow.Shown);
+  const viewsAt = presentationOf(hostKind);
+  const rowShown = $derived(viewsAt === Presentation.TopRow && tabRow === TabRow.Shown);
+  const rowPx = $derived(rowShown ? rowH : 0);
   let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
@@ -390,7 +413,7 @@
       }
     });
   });
-  const area = $derived({ x: leftPx, y: rowH + toolbarH, w: stage.w, h: stage.h });
+  const area = $derived({ x: leftPx, y: rowPx + toolbarH, w: stage.w, h: stage.h });
   const barAt = $derived(moving ? { x: moving.x, y: moving.y } : anchorBox(anchor, area, bar));
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
@@ -409,12 +432,12 @@
       toHost({ kind: ToHost.PreviewReady });
       server = ServerState.Running;
       restarting = false;
-      visited(path);
+      visited(routeOf(path, url));
       untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
     },
     focusReady: () => untrack(() => viewing === View.Focus && syncView()),
-    moved: (path) => (visited(path), bridge.tree()),
+    moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
     mounted: (status) => {
@@ -628,7 +651,7 @@
       return;
     }
     pageLoaded = false;
-    frame.src = new URL(route, url).toString();
+    frame.src = pageUrlOf(route, url);
   }
 
   let injected: { source: Source; css: Record<string, string>; inner?: string; state?: ElementState } | null = null;
@@ -687,7 +710,7 @@
     bridged = false;
     pageLoaded = false;
     server = ServerState.Reloading;
-    frame!.src = new URL(path, url).toString();
+    frame!.src = pageUrlOf(path, url);
   }
 
   const pickedAt = $derived(picked ? `${sourceText(picked.source)}#${picked.instanceIndex}` : null);
@@ -852,7 +875,7 @@
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = new URL(route, m.url).toString()), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
+    [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Settings]: (m) => {
       settings = m.values;
@@ -862,7 +885,8 @@
         size = preset;
       }
     },
-    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Logs]: (m) => (serverLogs = m.text),
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -922,6 +946,8 @@
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
     [ToView.Share]: (m) => (share = m),
+    [ToView.ReviewLink]: (m) => (reviewLink = m),
+    [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
     [ToView.Routes]: (m) => (projectRoutes = m.routes),
@@ -1536,7 +1562,6 @@
   const showView = (kind: ViewKind) => SHOW_VIEW[kind]();
   const closeView = (kind: ViewKind) => CLOSE_VIEW[kind]();
 
-  const viewsAt = presentationOf(hostKind);
 
   $effect(() => {
     if (viewsAt !== Presentation.ShellTabs) {
@@ -1803,8 +1828,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if viewsAt === Presentation.TopRow}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
-<main bind:clientWidth={viewW} style={`--row: ${rowH}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
+{#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <aside class="left" class:closed={leftClosed}>
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
@@ -1828,7 +1853,12 @@
     {#if !leftClosed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
-    <header class="toolbar" bind:clientHeight={toolbarH}>
+    {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
+    {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
+    {#if phone && sheet === Sheet.Open}
+      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} review={reviewLink} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onreview={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
+    {/if}
+    <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
       <FeegaMenu onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
       <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
       <div class="nav">
@@ -1845,8 +1875,9 @@
       {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
       <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
       {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
-      <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: new URL(route, url).toString() })}><ExternalLink size={14} /></button>
+      <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
+      <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} cloud={inCloud} preview={clientPreview} onpreview={(days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days }))} onrevoke={(id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))} />
       <button type="button" class="icon" class:on={!barClosed} title="Properties (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </header>
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -1896,14 +1927,22 @@
           {#if phase}<p class="server-phase">{phase}</p>{/if}
           {#if serverReason}<pre class="server-reason">{serverReason}</pre>{/if}
           <div class="server-actions">
-            {#each actionsOf(server, false) as action (action)}
+            {#each actionsOf(server, false, serverReach) as action (action)}
               <button type="button" class="action" data-action={action} onclick={() => toHost({ kind: ToHost.Server, action })}>{ACTION_LABEL[action]}</button>
             {/each}
           </div>
-          <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
-            <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
-            <button type="submit" class="action">Attach to a running server</button>
-          </form>
+          {#if serverReach === ServerReach.Any}
+            <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
+              <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
+              <button type="submit" class="action">Attach to a running server</button>
+            </form>
+          {/if}
+          {#if serverLogs !== null}
+            <div class="server-logs" data-testid="server-logs">
+              <CloseButton onclose={() => (serverLogs = null)} />
+              <pre>{serverLogs || 'The dev server printed nothing yet.'}</pre>
+            </div>
+          {/if}
         </div>
       {/if}
       {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
@@ -2044,6 +2083,19 @@
     </Tabs.Root>
   </aside>
 </main>
+
+{#if phone}
+  <nav class="phone-bar" aria-label="Views" data-testid="phone-bar">
+    <button type="button" class="icon" class:on={pane === Pane.Left} aria-label="Layers" data-testid="phone-left" onclick={() => showPane(Pane.Left)}><PanelLeft size={18} /></button>
+    <button type="button" class="icon" class:on={pane === Pane.Preview} aria-label="Preview" data-testid="phone-preview" onclick={() => showPane(Pane.Preview)}><AppWindow size={18} /></button>
+    {#if pane === Pane.Preview}
+      <button type="button" class="phone-more" aria-label="Page options" data-testid="phone-more" onclick={() => (sheet = Sheet.Open)}><span class="phone-route">{route}</span><Ellipsis size={18} /></button>
+    {:else}
+      <span class="grow"></span>
+    {/if}
+    <button type="button" class="icon" class:on={pane === Pane.Right} aria-label="Properties" data-testid="phone-right" onclick={() => showPane(Pane.Right)}><PanelRight size={18} /></button>
+  </nav>
+{/if}
 
 {#if onboarding === Onboarding.Pending}
   <OnboardingDialog {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => toHost({ kind: ToHost.External, url })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onstep={heardStep} ondone={finishOnboarding} />
@@ -2800,6 +2852,24 @@
   .server-dot-inline.green { background: #30d158; }
   .server-dot-inline.grey { background: #8e8e93; }
 
+  .server-logs {
+    position: relative;
+    width: 100%;
+    max-height: 40vh;
+    overflow: auto;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    padding: 8px;
+  }
+
+  .server-logs pre {
+    text-align: left;
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: var(--ui-text-xs);
+    color: var(--ui-text-2);
+  }
+
   .server-reason {
     margin: 0;
     color: var(--ui-text-2);
@@ -2818,5 +2888,116 @@
     padding: var(--ui-space-4);
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
+  }
+  .phone-bar,
+  .peek,
+  .sheet-scrim {
+    display: none;
+  }
+
+  main.phone {
+    --phone-bar: calc(56px + env(safe-area-inset-bottom));
+    --slide: 280ms cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    height: calc(100dvh - var(--row, 0px) - var(--phone-bar));
+  }
+
+  main.phone > .left,
+  main.phone > .right {
+    flex: none;
+    width: 90vw;
+    visibility: visible;
+  }
+
+  main.phone > .left {
+    margin-left: var(--shift);
+    transition: margin-left var(--slide);
+  }
+
+  main.phone > .view {
+    flex: none;
+    width: 100vw;
+  }
+
+  main.phone .edge,
+  main.phone .edge-right,
+  main.phone .float,
+  main.phone .pill,
+  main.phone .notice,
+  main.phone :global(.add-bar),
+  main.phone [data-testid='left-toggle'],
+  main.phone [data-testid='bar-toggle'] {
+    display: none;
+  }
+
+  main.phone .peek {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    border: 0;
+    background: rgb(0 0 0 / 0.2);
+  }
+
+  main.phone .sheet-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    border: 0;
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  main.phone .toolbar {
+    display: none;
+  }
+
+  .phone-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    height: calc(56px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    padding: 6px var(--ui-space-2) env(safe-area-inset-bottom);
+    border-top: 1px solid var(--ui-divider);
+    background: var(--ui-panel);
+  }
+
+  .phone-bar .icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .phone-more {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--ui-space-2);
+    min-width: 0;
+    height: 44px;
+    padding: 0 var(--ui-space-4);
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .phone-route {
+    flex: 1;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .grow {
+    flex: 1;
   }
 </style>

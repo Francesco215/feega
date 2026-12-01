@@ -1,10 +1,9 @@
 import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
 import { plain } from './plain';
 import { HostKind } from './views';
+import { embedderOf, embeddedLink, type Link } from './embedder';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
-
-type Link = { send: (message: HostMessage) => void; listen: (handle: (message: ViewMessage) => void) => void };
 
 function postMessageLink(post: (message: HostMessage) => void): Link {
   return {
@@ -45,11 +44,14 @@ export type DesktopShell = { openSettings: () => void; views: (state: ShellViews
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 
+export const inCloud = !inVscode && embedderOf(window) !== null;
+
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
 
 function linkOf(): Link {
   if (!inVscode) {
-    return socketLink();
+    const embedder = embedderOf(window);
+    return embedder ? embeddedLink(socketLink(), window, embedder) : socketLink();
   }
   const api = acquireVsCodeApi();
   return postMessageLink((message) => api.postMessage(plain(message)));

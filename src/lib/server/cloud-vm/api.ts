@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
-import { AccessError, github, installUrlOf } from './github';
+import { AccessError, Readability, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
 import type { PreviewStore } from './previews';
 import { channelOf, codeOf, previewTokenOf, roomIdOf, roomOfCode } from './signed';
@@ -14,7 +14,8 @@ export enum SignIn {
 enum Verdict {
   Allowed = 'allowed',
   SignIn = 'sign-in',
-  NoAccess = 'no-access'
+  NoAccess = 'no-access',
+  Unavailable = 'unavailable'
 }
 
 enum Http {
@@ -22,8 +23,8 @@ enum Http {
   Unauthorized = 401,
   Forbidden = 403,
   NotFound = 404,
-  Unavailable = 503,
-  BadGateway = 502
+  BadGateway = 502,
+  Unavailable = 503
 }
 
 enum RoomRole {
@@ -77,7 +78,14 @@ const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
   [Verdict.SignIn]: { status: Http.Unauthorized, message: 'sign in to join this session' },
-  [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' }
+  [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' },
+  [Verdict.Unavailable]: { status: Http.Unavailable, message: 'GitHub is not responding, retry' }
+};
+
+const VERDICT_OF: Record<Readability, Verdict> = {
+  [Readability.Readable]: Verdict.Allowed,
+  [Readability.Unreadable]: Verdict.NoAccess,
+  [Readability.Unavailable]: Verdict.Unavailable
 };
 
 const verdicts = new Map<string, { verdict: Verdict; until: number }>();
@@ -93,7 +101,11 @@ async function verdictOf(call: CloudCall, repo: string, now = Date.now()): Promi
     return held.verdict;
   }
 
-  const verdict = (await call.hub.canRead(repo)) ? Verdict.Allowed : Verdict.NoAccess;
+  const verdict = VERDICT_OF[await call.hub.canRead(repo)];
+  if (verdict === Verdict.Unavailable) {
+    return verdict;
+  }
+
   verdicts.set(key, { verdict, until: now + VERDICT_TTL_MS });
   return verdict;
 }

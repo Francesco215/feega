@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
-import worker from '../../../../node_modules/@vivari/core/dist/assets/sw.js?raw';
+import vivariWorker from '../../../../node_modules/@vivari/core/dist/assets/sw.js?raw';
+import previewWrapper from '$lib/server/cloud-vm/preview-sw.js?raw';
 
 const HEADERS = {
   'Content-Type': 'text/javascript',
@@ -7,4 +8,6 @@ const HEADERS = {
   'Cache-Control': 'no-cache'
 };
 
-export const GET: RequestHandler = () => new Response(worker, { headers: HEADERS });
+const WORKER = `${previewWrapper}\n${vivariWorker}`;
+
+export const GET: RequestHandler = () => new Response(WORKER, { headers: HEADERS });

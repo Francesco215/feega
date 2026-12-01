@@ -129,6 +129,11 @@ export enum ServerState {
   Stopped = 'stopped'
 }
 
+export enum ServerReach {
+  Any = 'any',
+  LaunchOnly = 'launch-only'
+}
+
 export enum ServerAction {
   Start = 'start',
   Restart = 'restart',
@@ -172,7 +177,19 @@ export enum Mode {
   Navigate = 'navigate'
 }
 
+export enum LinkMode {
+  Branch = 'branch',
+  Live = 'live'
+}
+
+export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?: string };
+
+export type ClientPreview = { id: string; url: string; expiresAt: number };
+
 export enum ToHost {
+  ReviewLink = 'review-link',
+  ClientPreview = 'client-preview',
+  ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
   Edit = 'edit',
   Impact = 'impact',
@@ -348,7 +365,14 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum TabRow {
+  Shown = 'shown',
+  Hidden = 'hidden'
+}
+
 export enum ToView {
+  ReviewLink = 'review-link',
+  ClientPreview = 'client-preview-answer',
   App = 'app',
   Status = 'status',
   Edited = 'edited',
@@ -397,7 +421,8 @@ export enum ToView {
   Components = 'components',
   ComponentExamples = 'componentExamples',
   FilesChanged = 'files-changed',
-  Notices = 'notices'
+  Notices = 'notices',
+  Logs = 'logs'
 }
 
 export enum ShareState {
@@ -529,6 +554,9 @@ export type HostMessage =
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
+  | { kind: ToHost.ReviewLink }
+  | { kind: ToHost.ClientPreview; days: number }
+  | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
   | { kind: ToHost.GitIdentity; name: string; email: string }
@@ -540,8 +568,9 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null }
-  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo }
+  | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
+  | { kind: ToView.Logs; text: string }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
@@ -568,6 +597,9 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
+  | { kind: ToView.ReviewLink; link: ReviewLink }
+  | { kind: ToView.ReviewLink; error: string }
+  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
   | { kind: ToView.PageCreated; route: string }

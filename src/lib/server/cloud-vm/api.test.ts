@@ -3,15 +3,16 @@ import { cloudApi, SignIn, type CloudCall, type ComputerSeat, type Hub, type Roo
 import { previewStoreOf } from './previews';
 import { memoryBucket } from './memory-bucket';
 import { roomOfCode, tokenExpiry } from './signed';
+import { Readability } from './github';
 
 const SECRET = 's';
 const HTTP_OK = 200;
 const APP = { clientId: 'id', secret: 'shh', slug: 'feega' };
 const REALTIME = { url: 'https://db.example', key: 'anon' };
 
-function hubReading(readable: string[]): Hub {
+function hubReading(readable: string[], otherwise = Readability.Unreadable): Hub {
   return {
-    canRead: async (repo: string) => readable.includes(repo),
+    canRead: async (repo: string) => (readable.includes(repo) ? Readability.Readable : otherwise),
     repos: async () => [],
     branches: async () => ['main', 'dev'],
     tarball: async () => new Response('tar').body,
@@ -81,6 +82,15 @@ describe('room', () => {
     expect((await cloudApi.room(callOf({ hub: null, gate }), at('/api/cloud/room?repo=ada/site'))).status).toBe(401);
     expect((await cloudApi.room(callOf({ gate }), at('/api/cloud/room?repo=eve/secret'))).status).toBe(403);
     expect(seats).toEqual([]);
+  });
+
+  it('answers 503 while GitHub is down, and asks again on the retry', async () => {
+    const down = callOf({ userId: 'u-down', hub: hubReading([], Readability.Unavailable) });
+    const refused = await cloudApi.room(down, at('/api/cloud/room?repo=ada/site'));
+
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).toBe('GitHub is not responding, retry');
+    expect((await cloudApi.room({ ...down, hub: hubReading(['ada/site']) }, at('/api/cloud/room?repo=ada/site'))).status).toBe(200);
   });
 
   it('admits the computer of a connect code to the editors channel under its own seat and token', async () => {
