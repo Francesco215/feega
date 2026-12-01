@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FileSystemTree } from '@vivari/core';
 import { mountFresh } from './fresh-mount';
-
-type Tree = Record<string, { file: { contents: string } }>;
 
 function mergingVm() {
   const files = new Map<string, string>();
@@ -9,10 +8,10 @@ function mergingVm() {
   return {
     files,
     fs: {
-      rm: async (path: string) => [...files.keys()].filter((p) => p.startsWith(`${path}/`)).forEach((p) => files.delete(p))
+      rm: async (path: string) => void [...files.keys()].filter((p) => p.startsWith(`${path}/`)).forEach((p) => files.delete(p))
     },
-    mount: async (tree: Tree, { mountPoint }: { mountPoint: string }) => {
-      Object.entries(tree).forEach(([name, { file }]) => files.set(`${mountPoint}/${name}`, file.contents));
+    mount: async (tree: FileSystemTree, { mountPoint }: { mountPoint: string }) => {
+      Object.keys(tree).forEach((name) => files.set(`${mountPoint}/${name}`, name));
     }
   };
 }
