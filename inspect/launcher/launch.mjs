@@ -5,7 +5,12 @@ const [port, host] = process.argv.slice(2);
 const FEEGA_SERVER_HEADERS = { 'x-feega-server': 'launcher' };
 const SERVE = { command: 'serve', mode: 'development' };
 
-const loaded = await loadConfigFromFile(SERVE, undefined, process.cwd());
+const CONFIG_FAILED = 1;
+
+const loaded = await loadConfigFromFile(SERVE, undefined, process.cwd()).catch((error) => {
+  console.error(error);
+  process.exit(CONFIG_FAILED);
+});
 
 const server = await createServer({
   configFile: loaded?.path ?? false,

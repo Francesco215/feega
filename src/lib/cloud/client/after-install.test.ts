@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { esmEntryOf, syncStepsOf } from './after-install';
+import { esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -31,4 +31,14 @@ test('a Vite with no CJS entry is left as it is', () => {
 
 test('a package not known to break in CJS keeps its require entry', () => {
   assert.equal(esmEntryOf({ name: 'react', exports: VITE_6_EXPORTS }), null);
+});
+
+const SVELTE_SYNC = { pkg: '@sveltejs/kit', bin: 'svelte-kit', args: ['sync'] };
+
+test('a sync that fails stops the open with its own error, not a later dev server missing .svelte-kit', () => {
+  assert.equal(syncFailureOf(SVELTE_SYNC, 1)?.message, 'svelte-kit sync exited with 1, see the log');
+});
+
+test('a sync that succeeds is no failure', () => {
+  assert.equal(syncFailureOf(SVELTE_SYNC, 0), null);
 });

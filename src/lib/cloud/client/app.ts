@@ -13,7 +13,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncStepsOf } from './after-install';
+import { CJS_BROKEN, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 
@@ -184,10 +184,13 @@ async function useEsmEntries() {
 }
 
 async function syncFramework(app: Pkg) {
-  for (const { pkg, bin, args } of syncStepsOf(app)) {
-    const installed = await readJson(installedPath(pkg));
-    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[bin];
-    await (await run('node', [`${APP_DIR}/node_modules/${pkg}/${entry}`, ...args], APP_DIR)).exit;
+  for (const step of syncStepsOf(app)) {
+    const installed = await readJson(installedPath(step.pkg));
+    const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[step.bin];
+    const failure = syncFailureOf(step, await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit);
+    if (failure) {
+      throw failure;
+    }
   }
 }
 
