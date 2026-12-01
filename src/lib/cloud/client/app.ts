@@ -241,13 +241,16 @@ async function startFeega(room: string) {
   editor.src = framedPreviewOf(await ready);
 }
 
+const IDLE_TIMEOUT_MS = 10_000;
+
+const whenIdle = () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS }) : setTimeout(resolve, IDLE_TIMEOUT_MS)));
+
 const once = <T>(start: () => Promise<T>) => {
   let started: Promise<T> | undefined;
   return () => (started ??= start());
 };
 
-const VM_KEY = 'vm';
-const vms = prefetcher(bootCloudVm);
+const bootedVm = once(bootCloudVm);
 const feegaBundle = once(() => json(FEEGA_BUNDLE));
 
 async function prepared(input: string) {
@@ -263,7 +266,7 @@ async function prepared(input: string) {
 const repos = prefetcher(prepared);
 
 function prefetch(input: string) {
-  vms.warm(VM_KEY);
+  bootedVm().catch(() => undefined);
   feegaBundle().catch(() => undefined);
   repos.warm(input);
 }
@@ -271,7 +274,7 @@ function prefetch(input: string) {
 async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
-  const booted = vms.take(VM_KEY);
+  const booted = bootedVm();
   const feega = feegaBundle();
   const ticket = roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
@@ -314,7 +317,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
   if (key && !hit) {
-    keepDeps(key).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
+    whenIdle().then(() => keepDeps(key)).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
   $<HTMLButtonElement>('export').disabled = false;
   $<HTMLButtonElement>('local').disabled = false;
@@ -524,4 +527,4 @@ $('copy').addEventListener('click', () => navigator.clipboard.writeText($('comma
 editor.addEventListener('load', tellEditor);
 $<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
-vms.warm(VM_KEY);
+bootedVm().catch(() => undefined);
