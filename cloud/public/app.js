@@ -2,6 +2,7 @@ import { Vivari } from '/core/index.js';
 import { patchOf } from '/patch.js';
 import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
+import { nextInVm, nextOutOfVm } from '/nextjs.js';
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
@@ -26,6 +27,7 @@ const editor = $('editor');
 const timings = {};
 const started = performance.now();
 let original = {};
+let mounted = {};
 let vm;
 
 window.feegaCloud = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
@@ -127,9 +129,9 @@ async function open(input) {
   vm.attachPreview(editor);
 
   await vm.mount(treeOf(bytesByPath(feega)), { mountPoint: FEEGA_DIR });
-  const mounted = installable(files);
+  mounted = installable(files);
   original = textByPath(mounted);
-  const served = sveltekitInVm(mounted);
+  const served = sveltekitInVm(nextInVm(mounted));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
@@ -147,7 +149,7 @@ async function open(input) {
 
 async function download() {
   const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
-  const patch = patchOf(original, textByPath(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents])))));
+  const patch = patchOf(original, textByPath(nextOutOfVm(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))), mounted)));
   window.feegaCloud.patch = patch;
 
   const link = document.createElement('a');
