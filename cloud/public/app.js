@@ -6,6 +6,7 @@ import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 import { nextInVm, nextOutOfVm } from '/nextjs.js';
 import { repoOf } from '/picker.js';
+import { framedPreviewOf } from '/preview-url.js';
 import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
 
 const APP_DIR = '/app';
@@ -161,7 +162,7 @@ function keepAppPrefix() {
 async function startFeega(room) {
   const ready = new Promise((resolve) => vm.on('server-ready', (port, url) => port === EDITOR_PORT && resolve(url)));
   await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
-  editor.src = await ready;
+  editor.src = framedPreviewOf(await ready);
 }
 
 async function open(input, { room = '' } = {}) {
