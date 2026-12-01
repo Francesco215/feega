@@ -57,6 +57,13 @@
       <DropdownMenu.Trigger class="more" aria-label="All sizes" title="All sizes"><ChevronDown size={12} /></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="dropdown-menu" sideOffset={4} align="end">
+          <label class="readout field" title="Width × height">
+            <span class="dims">Size</span>
+            <input type="number" style={`width:${String(fit.width).length + 1}ch`} value={fit.width} aria-label="Width" onkeydown={(e) => e.stopPropagation()} onchange={(e) => onwidth(Number(e.currentTarget.value))} />
+            <span>×</span>
+            <span class="height">{fit.height}</span>
+          </label>
+          <DropdownMenu.Separator class="dropdown-sep" />
           {#each GROUPS as group, g (group.label)}
             {#if g}<DropdownMenu.Separator class="dropdown-sep" />{/if}
             <DropdownMenu.Group>
@@ -73,11 +80,6 @@
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   </div>
-  <label class="readout field" title="Width × height">
-    <input type="number" style={`width:${String(fit.width).length + 1}ch`} value={fit.width} aria-label="Width" onchange={(e) => onwidth(Number(e.currentTarget.value))} />
-    <span>×</span>
-    <span class="height">{fit.height}</span>
-  </label>
   {#if turn}<button type="button" class="rotate" title="Rotate" aria-label="Rotate" onclick={() => onsize(turn)}><RotateCcw size={14} /></button>{/if}
 </div>
 
@@ -127,11 +129,12 @@
     color: var(--ui-text);
   }
 
-  .readout {
+  :global(.dropdown-menu) .readout {
     display: flex;
     align-items: center;
     gap: 4px;
     height: 24px;
+    margin: 2px 4px 4px;
     padding: 0 6px;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
@@ -140,10 +143,16 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .readout input {
+  :global(.dropdown-menu) .readout input {
     padding: 0;
     color: var(--ui-text);
     font: inherit;
+  }
+
+  .readout .dims {
+    flex: 1;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   .height {
