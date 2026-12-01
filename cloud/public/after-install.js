@@ -4,6 +4,7 @@ const SYNC_STEPS = [
 ];
 
 export const CJS_BROKEN = ['vite'];
+export const PATCHES_VERSION = 1;
 const ROOT = '.';
 
 const dependenciesOf = (pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies });
