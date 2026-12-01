@@ -120,7 +120,7 @@ export function github(keeper, { send = fetch, installUrl = '' } = {}) {
   async function repos() {
     const installations = await pages('/user/installations', 'installations');
     const lists = await Promise.all(installations.map((i) => pages(`/user/installations/${i.id}/repositories`, 'repositories')));
-    return lists.flat().map((r) => ({ name: r.full_name, private: r.private, branch: r.default_branch }));
+    return lists.flat().map((r) => ({ name: r.full_name, private: r.private, branch: r.default_branch, updated: r.pushed_at }));
   }
 
   async function branches(repo) {

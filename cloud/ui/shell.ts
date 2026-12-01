@@ -6,12 +6,13 @@ import { PIXELS, pixelSvg } from '../../desktop/src/renderer/pixel';
 import { ago, mark } from '../../desktop/src/renderer/brand';
 import { cloudSlides, finishOnboarding, onboarded } from '../public/onboarding.js';
 import { readRecents, recentsAfter, writeRecents } from '../public/recents.js';
-import { openTarget, repoOf, reposMatching } from '../public/picker.js';
+import { branchChoices, byUpdate, openTarget, repoOf, reposMatching } from '../public/picker.js';
 
 type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
 type Refusal = { error: string; installUrl: string };
 type Access = { repos: Repo[]; needsInstall: boolean; installUrl: string };
-type Repo = { name: string; private: boolean; branch: string };
+type Repo = { name: string; private: boolean; branch: string; updated?: string };
+type Chosen = { name: string; branch: string };
 type Recent = { repo: string; ref: string; at: number };
 type Cloud = { open: (input: string) => void; account?: Account };
 
@@ -26,6 +27,7 @@ enum Route {
   Onboarding = 'onboarding',
   Home = 'home',
   Picker = 'picker',
+  Branch = 'branch',
   Project = 'project'
 }
 
@@ -47,6 +49,7 @@ const GITHUB_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="curre
 const OPEN_HINT = 'open a GitHub repository. feega installs it in a browser VM and opens the editor.';
 const OPEN_HINT_SHORT = 'pick a repository on GitHub';
 const LANDING_BODY = 'Edit any web app from a GitHub repo, right in the browser. Every change becomes a patch or a pull request.';
+const DEFAULT_BRANCH = 'default branch';
 const GUEST_HINT = 'public repositories only. sign in with GitHub to open private ones and open pull requests.';
 const NO_OAUTH_HINT = 'GitHub sign-in is not set up on this server. public repositories still open.';
 
@@ -76,7 +79,7 @@ let repos: Repo[] | null = null;
 let installUrl = '';
 let refused: Refusal | null = null;
 let query = '';
-let chosen: Repo | null = null;
+let chosen: Chosen | null = null;
 let branches: string[] = [];
 let branch = '';
 let menuOpen = false;
@@ -237,36 +240,47 @@ async function loadRepos() {
 
 const accessField = () => (installUrl ? [el('div', { class: 'field' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'desc', text: 'Feega sees only the repositories you pick on GitHub.' }), el('div', { class: 'choices' }, pill('give access', 'primary small', link(installUrl))))] : []);
 
-async function choose(repo: Repo) {
-  chosen = repo;
-  branch = repo.branch;
-  branches = [repo.branch];
-  render();
-  const response = await fetch(`/api/branches?repo=${encodeURIComponent(repo.name)}`);
-  branches = response.ok ? await response.json() : branches;
+async function choose(name: string, defaultBranch: string, ref = '') {
+  chosen = { name, branch: defaultBranch };
+  branch = ref || defaultBranch;
+  branches = branchChoices(ref ? [ref] : [], defaultBranch);
+  go(Route.Branch);
+
+  const response = await fetch(`/api/branches?repo=${encodeURIComponent(name)}`);
+  if (!response.ok || chosen?.name !== name) {
+    return;
+  }
+
+  branches = branchChoices(await response.json(), defaultBranch);
   render();
 }
 
-const repoCard = (repo: Repo, index: number) =>
-  staggered(
-    el(
-      'button',
-      { class: `card repo${chosen?.name === repo.name ? ' on' : ''}`, on: () => void choose(repo) },
-      el('div', {}, el('div', { class: 'name', text: shortName(repo.name) }), el('div', { class: 'path', text: repo.name })),
-      el('div', { class: 'meta' }, el('span', { class: 'badge', text: repo.private ? 'private' : 'public' }), el('span', { text: repo.branch }))
-    ),
-    index
-  );
-
-const branchField = () => {
-  if (!chosen) {
-    return [];
-  }
-  const repo = chosen;
-  const select = el('select', { class: 'choice' }, ...branches.map((name) => Object.assign(el('option', { text: name }), { value: name, selected: name === branch }))) as HTMLSelectElement;
-  select.addEventListener('change', () => (branch = select.value));
-  return [el('div', { class: 'field' }, el('div', { class: 'title', text: repo.name }), el('div', { class: 'choices' }, select, pill('open repo', 'primary small', () => openRepo(openTarget(repo.name, branch, repo.branch)))))];
+const repoRow = (repo: Repo, index: number) => {
+  const [owner] = repo.name.split('/');
+  const updated = repo.updated ? ago(Date.parse(repo.updated)) : '';
+  const badge = repo.private ? [el('span', { class: 'badge', text: 'private' })] : [];
+  return staggered(el('button', { class: 'repo-row', on: () => void choose(repo.name, repo.branch) }, el('span', { class: 'name', text: shortName(repo.name) }), el('span', { class: 'owner', text: owner }), ...badge, el('span', { class: 'when', text: updated })), index);
 };
+
+const branchRow = (name: string) => el('button', { class: `repo-row branch${name === branch ? ' on' : ''}`, on: () => ((branch = name), patchBranches()) }, el('span', { class: 'name', text: name || DEFAULT_BRANCH }), el('span', { class: 'when', text: name && name === chosen?.branch ? DEFAULT_BRANCH : '' }));
+
+const branchList = () => {
+  const names = chosen?.branch ? branches : ['', ...branches];
+  return el('div', { class: 'repo-list branches' }, ...names.map(branchRow));
+};
+
+function patchBranches() {
+  main.querySelector('.repo-list.branches')?.replaceWith(branchList());
+}
+
+const branchView = (): View => ({
+  key: `branch:${chosen?.name}:${branches.length}`,
+  build: () => {
+    const repo = chosen as Chosen;
+    const confirm = () => openRepo(openTarget(repo.name, branch, repo.branch));
+    return el('div', { class: 'dash' }, dashHead(shortName(repo.name), pill('back', 'outline', () => go(Route.Picker)), pill('open repo', 'primary', confirm)), el('p', { class: 'path', text: repo.name }), el('div', { class: 'picker-search' }, el('div', { class: 'title', text: 'branch' })), branchList());
+  }
+});
 
 const textInput = (placeholder: string, value: string, change: (next: string) => void, submit: () => void) => {
   const input = el('input', { class: 'text-input' }) as HTMLInputElement;
@@ -280,7 +294,14 @@ const textInput = (placeholder: string, value: string, change: (next: string) =>
 let typed = '';
 
 const typedField = () => {
-  const open = () => typed.trim() && openRepo(typed.trim());
+  const open = () => {
+    if (!typed.trim()) {
+      return;
+    }
+
+    const { repo, ref } = repoOf(typed);
+    void choose(repo, '', ref);
+  };
   return el('div', { class: 'field' }, el('div', { class: 'title', text: 'owner/repo or a GitHub URL' }), el('div', { class: 'choices' }, textInput('SafdarJamal/vite-template-react', typed, (next) => (typed = next), open), pill('open', 'outline small', open)), ...(signedIn() ? [] : [el('div', { class: 'desc', text: GUEST_HINT })]));
 };
 
@@ -295,23 +316,23 @@ const searchInput = () => {
 
 const repoGrid = () => {
   if (repos === null) {
-    return el('div', { class: 'grid repos' }, el('div', { class: 'line', text: 'loading your repositories' }));
+    return el('div', { class: 'repo-list repos' }, el('div', { class: 'line', text: 'loading your repositories' }));
   }
-  return el('div', { class: 'grid repos' }, ...reposMatching(repos, query).map(repoCard));
+  return el('div', { class: 'repo-list repos' }, ...byUpdate(reposMatching(repos, query)).map(repoRow));
 };
 
 function patchRepoGrid() {
-  main.querySelector('.grid.repos')?.replaceWith(repoGrid());
+  main.querySelector('.repo-list.repos')?.replaceWith(repoGrid());
 }
 
 const pickerView = (): View => ({
-  key: `picker:${repos?.length ?? -1}:${installUrl}:${chosen?.name}:${branches.length}`,
+  key: `picker:${repos?.length ?? -1}:${installUrl}`,
   build: () => {
     if (signedIn() && repos === null) {
       void loadRepos();
     }
     const listed = signedIn() ? [el('div', { class: 'picker-search' }, searchInput()), repoGrid()] : [];
-    return el('div', { class: 'dash' }, dashHead('open repo', pill('cancel', 'outline', () => go(Route.Home))), el('div', { class: 'panel form' }, ...accessField(), ...branchField(), typedField()), ...listed);
+    return el('div', { class: 'dash' }, dashHead('open repo', pill('cancel', 'outline', () => go(Route.Home))), el('div', { class: 'panel form' }, ...accessField(), typedField()), ...listed);
   }
 });
 
@@ -395,6 +416,7 @@ const viewOf = (): View => {
     [Route.Onboarding]: onboardingView,
     [Route.Home]: dashboardView,
     [Route.Picker]: pickerView,
+    [Route.Branch]: branchView,
     [Route.Project]: loadingView
   };
   return views[route]();
