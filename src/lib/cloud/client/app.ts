@@ -54,7 +54,7 @@ const COMPUTER = 'computer';
 const SHARE_EVERY_MS = 1500;
 const ClientPreviewKind = { Ask: 'client-preview', Revoke: 'client-preview-revoke', Answer: 'client-preview-answer' };
 const TEXT_ASSET = /\.(js|mjs|css)$/;
-const BASE64_CHUNK = 0x8000;
+const OCTET_STREAM = 'application/octet-stream';
 
 let original: Files = {};
 let mounted: Bytes = {};
@@ -362,18 +362,9 @@ async function showConnect() {
   $<HTMLDialogElement>('connect').showModal();
 }
 
-function base64Of(bytes: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK));
-  }
-
-  return btoa(binary);
-}
-
 const readable = (path: string, bytes: Uint8Array) => (TEXT_ASSET.test(path) ? new TextDecoder().decode(bytes) : bytes);
 
-const encoded = (content: string | Uint8Array) => base64Of(typeof content === 'string' ? new TextEncoder().encode(content) : content);
+const assetBytes = (content: string | Uint8Array) => (typeof content === 'string' ? new TextEncoder().encode(content) : content);
 
 const tellPreview = (answer: Answer) => editor.contentWindow?.postMessage({ kind: ClientPreviewKind.Answer, ...answer }, location.origin);
 
@@ -391,17 +382,33 @@ async function builtFiles() {
 
   const { files } = await vm.export(`${APP_DIR}/${plan.outDir}`);
   const upload = uploadOf(Object.fromEntries(files.map((f) => [f.path, readable(f.path, f.contents)])));
-  return Object.fromEntries(Object.entries(upload).map(([path, content]) => [path, encoded(content)]));
+  return Object.fromEntries(Object.entries(upload).map(([path, content]) => [path, assetBytes(content)]));
 }
 
-async function publishPreview({ days }: { days: number }) {
-  const files = await builtFiles();
-  const response = await fetch(CLOUD_API.previews, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo: opened.repo, days, files }) });
+async function answered<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new Error(await response.text());
   }
 
-  tellPreview({ preview: await response.json() });
+  return response.json();
+}
+
+const postJson = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+async function uploadFile(url: string, bytes: Uint8Array) {
+  const response = await fetch(url, { method: 'PUT', headers: { 'content-type': OCTET_STREAM, 'x-upsert': 'true' }, body: bytes as BodyInit });
+  if (!response.ok) {
+    throw new Error(`upload failed: ${response.status}`);
+  }
+}
+
+async function publishPreview({ days }: { days: number }) {
+  const files = await builtFiles();
+  const sizes = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.byteLength]));
+  const { id, uploads } = await answered<{ id: string; uploads: { path: string; url: string }[] }>(await postJson(CLOUD_API.previews, { repo: opened.repo, days, sizes }));
+  await Promise.all(uploads.map(({ path, url }) => uploadFile(url, files[path])));
+
+  tellPreview({ preview: await answered(await postJson(CLOUD_API.previewsFinish, { id })) });
 }
 
 async function revokePreview({ id }: { id: string }) {

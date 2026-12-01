@@ -197,21 +197,31 @@ async function canPublish(call: CloudCall, repo: string): Promise<boolean> {
   return !call.app || (await verdictOf(call, repo)) === Verdict.Allowed;
 }
 
-async function publishPreview(call: CloudCall, url: URL, body: Record<string, unknown>): Promise<Response> {
-  const { repo: name = '', days, files = {} } = body as { repo?: string; days: number; files?: Record<string, string> };
+async function publishPreview(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {
+  const { repo: name = '', days, sizes = {} } = body as { repo?: string; days: number; sizes?: Record<string, number> };
   if (!REPO.test(name)) {
     return text(BAD_REPO, { status: Http.BadRequest });
-  }
-  if (!files['index.html']) {
-    return text('the build has no index.html', { status: Http.BadRequest });
   }
   if (!(await canPublish(call, name))) {
     return text(`no access to ${name}`, { status: Http.Forbidden });
   }
 
-  const { id, expiresAt } = await call.store.save({ owner: call.userId, repo: name, days, files });
-  const link = `${url.origin}${PREVIEW_PATH}${id}?t=${previewTokenOf(id, expiresAt, call.secret)}`;
-  return json({ id, url: link, expiresAt });
+  return asked(() => call.store.begin({ owner: call.userId, repo: name, days, sizes }));
+}
+
+async function finishPreview(call: CloudCall, url: URL, body: Record<string, unknown>): Promise<Response> {
+  return asked(async () => {
+    const { id, expiresAt } = await call.store.finish(String(body.id ?? ''), call.userId);
+    return { id, expiresAt, url: `${url.origin}${PREVIEW_PATH}${id}?t=${previewTokenOf(id, expiresAt, call.secret)}` };
+  });
+}
+
+async function asked(answer: () => Promise<unknown>): Promise<Response> {
+  try {
+    return json(await answer());
+  } catch (error) {
+    return text(error instanceof Error ? error.message : String(error), { status: Http.BadRequest });
+  }
 }
 
 async function revokePreview(call: CloudCall, url: URL): Promise<Response> {
@@ -220,4 +230,4 @@ async function revokePreview(call: CloudCall, url: URL): Promise<Response> {
   return done ? json({ revoked: true }) : text('not found', { status: Http.NotFound });
 }
 
-export const cloudApi = { me, access, branches, repo, pull, connect, room, computerRoom, publishPreview, revokePreview };
+export const cloudApi = { me, access, branches, repo, pull, connect, room, computerRoom, publishPreview, finishPreview, revokePreview };

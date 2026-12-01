@@ -7,19 +7,28 @@ const ID_BYTES = 9;
 const META = 'meta.json';
 const SITE = 'site';
 const ID = /^[\w-]+$/;
+const INDEX = 'index.html';
+const PREVIEW_MAX_MB = 50;
+export const PREVIEW_MAX_BYTES = PREVIEW_MAX_MB * 1024 * 1024;
 const DROPPED = [/\.map$/, /(^|\/)\.env(\.|$)/];
 
 export type Bucket = {
   put: (path: string, bytes: Uint8Array) => Promise<void>;
   get: (path: string) => Promise<Uint8Array | null>;
   remove: (paths: string[]) => Promise<void>;
+  uploadUrl: (path: string) => Promise<string>;
+  sizeOf: (path: string) => Promise<number | null>;
 };
 
-type Meta = { owner: string; repo: string; expiresAt: number; files: string[] };
+type Meta = { owner: string; repo: string; days: number; files: string[]; expiresAt: number | null };
 
-export type PreviewAsk = { owner: string; repo: string; days: number; files: Record<string, string> };
+export type PreviewAsk = { owner: string; repo: string; days: number; sizes: Record<string, number> };
+
+export type PreviewUpload = { path: string; url: string };
 
 const kept = (path: string) => !DROPPED.some((rule) => rule.test(path));
+
+const total = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0);
 
 function inside(path: string): string | null {
   const normal = posix.normalize(path).replace(/^\/+/, '');
@@ -27,11 +36,18 @@ function inside(path: string): string | null {
   return normal.startsWith('..') || !normal ? null : normal;
 }
 
+function checkSize(bytes: number) {
+  if (bytes > PREVIEW_MAX_BYTES) {
+    throw new Error(`a client preview holds at most ${PREVIEW_MAX_MB} MB`);
+  }
+}
+
 export function previewStoreOf(bucket: Bucket) {
   const metaPath = (id: string) => `${id}/${META}`;
   const sitePath = (id: string, path: string) => `${id}/${SITE}/${path}`;
+  const writeMeta = (id: string, record: Meta) => bucket.put(metaPath(id), new TextEncoder().encode(JSON.stringify(record)));
 
-  async function meta(id: string): Promise<Meta | null> {
+  async function record(id: string): Promise<Meta | null> {
     if (!ID.test(id)) {
       return null;
     }
@@ -40,24 +56,59 @@ export function previewStoreOf(bucket: Bucket) {
     return bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   }
 
-  async function save({ owner, repo, days, files }: PreviewAsk, now = Date.now()) {
+  async function meta(id: string): Promise<Meta | null> {
+    const found = await record(id);
+
+    return found?.expiresAt ? found : null;
+  }
+
+  async function begin({ owner, repo, days, sizes }: PreviewAsk) {
     if (!PREVIEW_DAYS.includes(days)) {
       throw new Error(`a client preview lasts ${PREVIEW_DAYS.join(', ')} days`);
     }
 
-    const id = randomBytes(ID_BYTES).toString('base64url');
-    const stored = Object.entries(files).flatMap(([path, base64]) => {
+    const stored = Object.entries(sizes).flatMap(([path, size]) => {
       const safe = inside(path);
-      return safe && kept(safe) ? [[safe, base64] as const] : [];
+      return safe && kept(safe) ? [[safe, Number(size) || 0] as const] : [];
     });
-    await Promise.all(stored.map(([path, base64]) => bucket.put(sitePath(id, path), Buffer.from(base64, 'base64'))));
+    if (!stored.some(([path]) => path === INDEX)) {
+      throw new Error(`the build has no ${INDEX}`);
+    }
+    checkSize(total(stored.map(([, size]) => size)));
 
-    const expiresAt = now + days * DAY_MS;
-    const record: Meta = { owner, repo, expiresAt, files: stored.map(([path]) => path) };
-    await bucket.put(metaPath(id), new TextEncoder().encode(JSON.stringify(record)));
+    const id = randomBytes(ID_BYTES).toString('base64url');
+    const files = stored.map(([path]) => path);
+    await writeMeta(id, { owner, repo, days, files, expiresAt: null });
+    const uploads: PreviewUpload[] = await Promise.all(files.map(async (path) => ({ path, url: await bucket.uploadUrl(sitePath(id, path)) })));
 
-    return { id, expiresAt };
+    return { id, uploads };
   }
+
+  async function finish(id: string, owner: string, now = Date.now()) {
+    const pending = await record(id);
+    if (pending?.owner !== owner || pending.expiresAt) {
+      throw new Error('no preview upload to finish');
+    }
+
+    const sizes = await Promise.all(pending.files.map((path) => bucket.sizeOf(sitePath(id, path))));
+    const missing = pending.files.find((_, index) => sizes[index] === null);
+    if (missing) {
+      throw new Error(`${missing} was not uploaded`);
+    }
+
+    try {
+      checkSize(total(sizes as number[]));
+    } catch (error) {
+      await drop(id, pending);
+      throw error;
+    }
+
+    const expiresAt = now + pending.days * DAY_MS;
+    await writeMeta(id, { ...pending, expiresAt });
+    return { id, expiresAt, repo: pending.repo };
+  }
+
+  const drop = (id: string, found: Meta) => bucket.remove([...found.files.map((path) => sitePath(id, path)), metaPath(id)]);
 
   async function file(id: string, path: string): Promise<Uint8Array | null> {
     const safe = inside(path);
@@ -69,16 +120,16 @@ export function previewStoreOf(bucket: Bucket) {
   }
 
   async function revoke(id: string, owner: string): Promise<boolean> {
-    const record = await meta(id);
-    if (record?.owner !== owner) {
+    const found = await record(id);
+    if (found?.owner !== owner) {
       return false;
     }
 
-    await bucket.remove([...record.files.map((path) => sitePath(id, path)), metaPath(id)]);
+    await drop(id, found);
     return true;
   }
 
-  return { save, file, meta, revoke };
+  return { begin, finish, file, meta, revoke };
 }
 
 export type PreviewStore = ReturnType<typeof previewStoreOf>;

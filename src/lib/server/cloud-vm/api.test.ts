@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { cloudApi, SignIn, type CloudCall, type Hub } from './api';
-import { previewStoreOf, type Bucket } from './previews';
+import { previewStoreOf } from './previews';
+import { memoryBucket } from './memory-bucket';
 import { roomOfCode, tokenExpiry } from './signed';
 
 const SECRET = 's';
 const HTTP_OK = 200;
 const APP = { clientId: 'id', secret: 'shh', slug: 'feega' };
 const REALTIME = { url: 'https://db.example', key: 'anon' };
-
-function memoryBucket(): Bucket {
-  const objects = new Map<string, Uint8Array>();
-  return { put: async (p, b) => void objects.set(p, b), get: async (p) => objects.get(p) ?? null, remove: async (ps) => ps.forEach((p) => objects.delete(p)) };
-}
 
 function hubReading(readable: string[]): Hub {
   return {
@@ -33,7 +29,7 @@ function callOf(overrides: Partial<CloudCall> = {}): CloudCall {
     avatar: '',
     hub: hubReading(['ada/site']),
     realtime: REALTIME,
-    store: previewStoreOf(memoryBucket()),
+    store: previewStoreOf(memoryBucket().bucket),
     send: async () => new Response('public tar'),
     ...overrides
   };
@@ -102,10 +98,15 @@ describe('repo', () => {
 });
 
 describe('previews', () => {
-  it('publishes a signed link to a readable repo build, and only its owner revokes it', async () => {
-    const call = callOf();
-    const files = { 'index.html': Buffer.from('<p>hi</p>').toString('base64') };
-    const { id, url } = await (await cloudApi.publishPreview(call, at('/api/cloud/previews'), { repo: 'ada/site', days: 7, files })).json();
+  it('hands out direct uploads, then publishes a signed link once they landed, and only its owner revokes it', async () => {
+    const { bucket, upload } = memoryBucket();
+    const call = callOf({ store: previewStoreOf(bucket) });
+    const html = new TextEncoder().encode('<p>hi</p>');
+    const begun = await (await cloudApi.publishPreview(call, at('/api/cloud/previews'), { repo: 'ada/site', days: 7, sizes: { 'index.html': html.byteLength } })).json();
+    begun.uploads.forEach(({ url }: { url: string }) => upload(url, html));
+
+    expect((await cloudApi.finishPreview(callOf({ userId: 'u2', store: call.store }), at('/api/cloud/previews/finish'), { id: begun.id })).status).toBe(400);
+    const { id, url } = await (await cloudApi.finishPreview(call, at('/api/cloud/previews/finish'), { id: begun.id })).json();
     const link = new URL(url);
 
     expect(link.pathname).toBe(`/p/${id}`);
@@ -115,8 +116,14 @@ describe('previews', () => {
   });
 
   it('refuses a build of a repo the caller cannot read', async () => {
-    const files = { 'index.html': 'eA==' };
+    const sizes = { 'index.html': 1 };
 
-    expect((await cloudApi.publishPreview(callOf(), at('/api/cloud/previews'), { repo: 'eve/secret', days: 7, files })).status).toBe(403);
+    expect((await cloudApi.publishPreview(callOf(), at('/api/cloud/previews'), { repo: 'eve/secret', days: 7, sizes })).status).toBe(403);
+  });
+
+  it('refuses a build over the size cap', async () => {
+    const sizes = { 'index.html': 51 * 1024 * 1024 };
+
+    expect((await cloudApi.publishPreview(callOf(), at('/api/cloud/previews'), { repo: 'ada/site', days: 7, sizes })).status).toBe(400);
   });
 });

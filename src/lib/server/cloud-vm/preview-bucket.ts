@@ -30,6 +30,18 @@ export function previewBucket(): Bucket {
     },
     async remove(paths) {
       await storage().remove(paths);
+    },
+    async uploadUrl(path) {
+      const { data, error } = await storage().createSignedUploadUrl(path, { upsert: true });
+      if (error || !data) {
+        throw error ?? new Error(`no upload URL for ${path}`);
+      }
+
+      return data.signedUrl;
+    },
+    async sizeOf(path) {
+      const { data } = await storage().info(path);
+      return data?.size ?? null;
     }
   };
 }

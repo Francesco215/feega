@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { previewStoreOf, type Bucket } from './previews';
+import { previewStoreOf } from './previews';
+import { uploaded } from './memory-bucket';
 import { servePreview } from './preview-serve';
 import { previewTokenOf } from './signed';
 
 const SECRET = 's';
 
-function memoryBucket(): Bucket {
-  const objects = new Map<string, Uint8Array>();
-  return { put: async (p, b) => void objects.set(p, b), get: async (p) => objects.get(p) ?? null, remove: async (ps) => ps.forEach((p) => objects.delete(p)) };
-}
-
 async function published() {
-  const store = previewStoreOf(memoryBucket());
-  const b64 = (s: string) => Buffer.from(s).toString('base64');
-  const { id, expiresAt } = await store.save({ owner: 'u1', repo: 'ada/site', days: 1, files: { 'index.html': b64('<script src="/a.js"></script>'), 'a.js': b64('x()') } }, Date.now());
+  const { store, id } = await uploaded({ 'index.html': '<script src="/a.js"></script>', 'a.js': 'x()' }, { days: 1 });
+  const { expiresAt } = await store.finish(id, 'u1');
 
   return { store, id, token: previewTokenOf(id, expiresAt, SECRET) };
 }
