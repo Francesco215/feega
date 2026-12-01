@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import { Role, roomIdOf, roomKeyOf, roomsOf } from './rooms.mjs';
 import { codeOf, roomOfCode, secretOf } from './connect.mjs';
 import { previewStore, previewTokenOf, tokenExpiry } from './previews.mjs';
+import { REFUSALS, Verdict, accessOf } from './access.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const CORE = join(HERE, 'node_modules/@vivari/core/dist');
@@ -167,7 +168,9 @@ function filesOf(tarball) {
   return files;
 }
 
-export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), previews = PREVIEWS } = {}) {
+const REFUSED_STATUS = { [Verdict.SignIn]: HTTP_UNAUTHORIZED, [Verdict.NoAccess]: HTTP_FORBIDDEN };
+
+export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions = sessionStore(), readers = accessOf({ env, sessions, send: fetchFn }), previews = PREVIEWS } = {}) {
   const store = previewStore(previews);
   const clientId = env.GITHUB_APP_CLIENT_ID;
   const secret = env.GITHUB_APP_CLIENT_SECRET;
@@ -250,10 +253,15 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sendJson(res, { files: filesOf(tarball), commit });
   }
 
-  function connect(req, res, url) {
+  async function connect(req, res, url) {
     const name = url.searchParams.get('repo') ?? '';
     if (!REPO.test(name)) {
       return send(res, HTTP_BAD_REQUEST, 'repo must look like owner/name');
+    }
+
+    const verdict = await readers.verdictOf(req.headers.cookie, name);
+    if (verdict !== Verdict.Allowed) {
+      return send(res, REFUSED_STATUS[verdict], REFUSALS[verdict]);
     }
 
     sendJson(res, { code: codeOf({ repo: name, ref: url.searchParams.get('ref') || 'HEAD' }, secretOf(env)) });
@@ -286,13 +294,11 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
   }
 
   async function canRead(req, name) {
-    const hub = hubOf(req);
-    if (hub && (await hub.repos()).some((r) => r.name.toLowerCase() === name.toLowerCase())) {
+    if (oauth === SignIn.Unavailable) {
       return true;
     }
 
-    const answer = await fetchFn(`https://api.github.com/repos/${name}`);
-    return answer.ok && !(await answer.json()).private;
+    return (await readers.verdictOf(req.headers.cookie, name)) === Verdict.Allowed;
   }
 
   async function publishPreview(req, res) {
@@ -470,11 +476,21 @@ const RoomMessage = { Select: 'select', Write: 'write', Sync: 'sync' };
 const COMPUTER = 'computer';
 const MAX_NAME = 60;
 
-function seatOf(req, url, { sessions, env }) {
+async function editorSeatOf(req, url, { sessions, access }) {
+  const repo = url.searchParams.get('repo') ?? '';
+  if (!REPO.test(repo)) {
+    return null;
+  }
+
+  const login = sessions.of(req.headers.cookie)?.user?.login;
+  const verdict = await access.verdictOf(req.headers.cookie, repo);
+  return { repo, ref: url.searchParams.get('ref') ?? '', login, role: Role.Editor, verdict };
+}
+
+async function seatOf(req, url, { sessions, env, access }) {
   const code = url.searchParams.get('code');
   if (code === null) {
-    const login = sessions.of(req.headers.cookie)?.user?.login;
-    return { repo: url.searchParams.get('repo') ?? '', ref: url.searchParams.get('ref') ?? '', login, role: Role.Editor };
+    return editorSeatOf(req, url, { sessions, access });
   }
 
   const room = roomOfCode(code, secretOf(env));
@@ -482,10 +498,15 @@ function seatOf(req, url, { sessions, env }) {
     return null;
   }
 
-  return { ...room, login: (url.searchParams.get('name') || COMPUTER).slice(0, MAX_NAME), role: Role.Computer };
+  return { ...room, login: (url.searchParams.get('name') || COMPUTER).slice(0, MAX_NAME), role: Role.Computer, verdict: Verdict.Allowed };
 }
 
-export function attachRooms(server, { sessions, env = process.env, rooms = roomsOf() }) {
+function refuse(socket, verdict) {
+  socket.send(JSON.stringify({ kind: 'refused', reason: verdict, message: REFUSALS[verdict] }));
+  socket.close();
+}
+
+export function attachRooms(server, { sessions, env = process.env, send = fetch, access = accessOf({ env, sessions, send }), rooms = roomsOf() }) {
   const sockets = new WebSocketServer({ noServer: true });
   let guests = 0;
 
@@ -509,20 +530,23 @@ export function attachRooms(server, { sessions, env = process.env, rooms = rooms
     socket.on('close', member.leave);
   }
 
-  server.on('upgrade', (req, socket, head) => {
+  async function upgraded(req, socket, head) {
     const url = new URL(req.url, 'http://localhost');
-    const seat = url.pathname === ROOM_PATH ? seatOf(req, url, { sessions, env }) : null;
+    const seat = url.pathname === ROOM_PATH ? await seatOf(req, url, { sessions, env, access }) : null;
     if (!seat) {
       return socket.destroy();
     }
 
-    sockets.handleUpgrade(req, socket, head, (ws) => joined(ws, seat));
-  });
+    sockets.handleUpgrade(req, socket, head, (ws) => (seat.verdict === Verdict.Allowed ? joined(ws, seat) : refuse(ws, seat.verdict)));
+  }
+
+  server.on('upgrade', (req, socket, head) => upgraded(req, socket, head).catch(() => socket.destroy()));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sessions = sessionStore();
-  const server = http.createServer(handlerOf({ sessions }));
-  attachRooms(server, { sessions });
+  const access = accessOf({ env: process.env, sessions });
+  const server = http.createServer(handlerOf({ sessions, readers: access }));
+  attachRooms(server, { sessions, access });
   server.listen(PORT, () => console.log(`feega cloud prototype on http://localhost:${PORT}`));
 }

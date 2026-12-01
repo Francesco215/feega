@@ -6,6 +6,7 @@ import { vmLockfile } from '/lockfile.js';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from '/sveltekit.js';
 import { nextInVm, nextOutOfVm } from '/nextjs.js';
 import { repoOf } from '/picker.js';
+import { framedPreviewOf } from '/preview-url.js';
 import { CJS_BROKEN, esmEntryOf, syncStepsOf } from '/after-install.js';
 import { buildPlanOf, uploadOf } from '/client-preview.js';
 
@@ -14,6 +15,7 @@ const FEEGA_DIR = '/feega';
 const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
 const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
+const OPEN_PATH = '/open';
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
 
 const Phase = {
@@ -164,7 +166,7 @@ function keepAppPrefix() {
 async function startFeega(room) {
   const ready = new Promise((resolve) => vm.on('server-ready', (port, url) => port === EDITOR_PORT && resolve(url)));
   await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
-  editor.src = await ready;
+  editor.src = framedPreviewOf(await ready);
 }
 
 async function open(input, { room = '' } = {}) {
@@ -237,10 +239,21 @@ async function shareWrites(socket) {
   }
 }
 
+function linkBack(repo, ref) {
+  const open = location.pathname === OPEN_PATH ? location.pathname + location.search : `${OPEN_PATH}?${new URLSearchParams({ repo, ref })}`;
+  return `/auth/github?${new URLSearchParams({ next: open })}`;
+}
+
+function showRefused(message, repo, ref) {
+  Object.assign($('refused'), { textContent: message, hidden: false });
+  Object.assign($('join'), { href: linkBack(repo, ref), hidden: false });
+}
+
 function joinRoom(repo, ref) {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const socket = new WebSocket(`${scheme}://${location.host}/room?${new URLSearchParams({ repo, ref })}`);
-  const fromRoom = { [PEERS]: showRoom, write: takeWrite };
+  const refused = ({ message }) => showRefused(message, repo, ref);
+  const fromRoom = { [PEERS]: showRoom, write: takeWrite, refused };
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     fromRoom[message.kind]?.(message);
@@ -306,7 +319,12 @@ async function loadAccount() {
 }
 
 async function showConnect() {
-  const { code } = await json(`/api/connect?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
+  const response = await fetch(`/api/connect?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
+  if (!response.ok) {
+    return showRefused(await response.text(), opened.repo, opened.ref);
+  }
+
+  const { code } = await response.json();
   $('command').textContent = `FEEGA_CLOUD_URL=${location.origin} npx feega connect ${code}`;
   $('connect').showModal();
 }

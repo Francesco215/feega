@@ -1,4 +1,5 @@
 import { pixelSvg as slideSvg } from '@feega/pixel-icons/pixel';
+import { Layout, layoutOf } from '../../inspect/src/webview/phone';
 import { SLIDES, type Slide } from '../../inspect/src/webview/onboarding-slides';
 import { SUPPORT_ITEMS, type SupportEntry, type SupportItem } from '../../inspect/src/support';
 import { el, pill, type View } from '../../desktop/src/renderer/dom';
@@ -85,6 +86,7 @@ let chosen: Chosen | null = null;
 let branches: string[] = [];
 let branch = '';
 let menuOpen = false;
+let toolsOpen = false;
 let shownKey = '';
 const ticked = new Set<SupportItem>();
 const slides: Slide[] = cloudSlides(SLIDES);
@@ -419,6 +421,10 @@ const tabChip = () => {
   return [el('button', { class: `tab${route === Route.Project ? ' on' : ''}`, on: () => go(Route.Project) }, el('span', { class: `dot ${state}` }), el('span', { class: 'name', text: shortName(opened.repo) }))];
 };
 
+const toolsToggle = () => (inProject() ? [el('button', { class: `tools-toggle${toolsOpen ? ' on' : ''}`, text: '⋯', title: 'project actions', on: () => ((toolsOpen = !toolsOpen), renderBar()) })] : []);
+
+const fitLayout = () => document.body.classList.toggle('phone', layoutOf(window.innerWidth) === Layout.Phone);
+
 const inProject = () => route === Route.Project && phase === Phase.Ready;
 
 function renderBar() {
@@ -428,7 +434,8 @@ function renderBar() {
   }
   const home = el('button', { class: `home${route === Route.Project ? '' : ' on'}`, html: mark(), title: 'projects', on: () => go(Route.Home) });
   tools.hidden = !inProject();
-  bar.replaceChildren(home, ...tabChip(), el('span', { class: 'grow' }), tools, accountChip());
+  tools.classList.toggle('open', toolsOpen);
+  bar.replaceChildren(home, ...tabChip(), el('span', { class: 'grow' }), ...toolsToggle(), tools, accountChip());
   document.querySelector('.menu')?.remove();
   if (menuOpen) {
     document.body.append(accountMenu());
@@ -497,6 +504,10 @@ document.addEventListener('click', (event) => {
     menuOpen = false;
     renderBar();
   }
+  if (toolsOpen && !target.closest('.project-tools') && !target.closest('.tools-toggle')) {
+    toolsOpen = false;
+    renderBar();
+  }
 });
 
 async function start() {
@@ -513,4 +524,6 @@ async function start() {
   render();
 }
 
+window.addEventListener('resize', fitLayout);
+fitLayout();
 void start();
