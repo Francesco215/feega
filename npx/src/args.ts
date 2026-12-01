@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { urlOf } from '../../inspect/src/host/attach-url';
+import { LinkMode } from '../../inspect/src/host/review-link';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
 
 export enum Run {
@@ -9,6 +10,7 @@ export enum Run {
   Mcp = 'mcp',
   Plugin = 'plugin',
   Connect = 'connect',
+  ReviewLink = 'review-link',
   Error = 'error'
 }
 
@@ -23,6 +25,7 @@ export type Args =
   | { run: Run.Version }
   | { run: Run.Mcp }
   | { run: Run.Connect; code: string; dir: string }
+  | { run: Run.ReviewLink; mode: LinkMode; dir: string }
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
@@ -67,10 +70,20 @@ works on it: clones the repo (or uses this folder when it is the same repo
 and branch), then keeps files in sync both ways. Edits from the agent show
 live in the browser; the Cloud selection answers feega_selection over MCP.`;
 
-export const usageOf = (): string => EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE;
+const REVIEW_USAGE = `
+
+Usage: npx feega review-link [--live]
+
+Prints a link that opens this branch in Feega Cloud on any device. When
+the branch is not pushed, prints the git push to run first (never pushes).
+--live links the Feega Cloud room this folder joined with npx feega connect.`;
+
+export const usageOf = (): string => EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE;
 
 const MCP_COMMAND = 'mcp';
 const CONNECT_COMMAND = 'connect';
+const REVIEW_COMMAND = 'review-link';
+const LIVE_FLAG = '--live';
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
 const FLAGS: Record<string, Run.Help | Run.Version> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version };
@@ -87,6 +100,15 @@ function pluginRun(argv: string[], cwd: string): Args {
   return editor.run === Run.Editor ? { ...editor, devPlugins: [resolve(cwd, parsed.value)] } : editor;
 }
 
+function reviewRun(flags: string[], cwd: string): Args {
+  const unknown = flags.find((flag) => flag !== LIVE_FLAG);
+  if (unknown) {
+    return { run: Run.Error, reason: `unknown option ${unknown}` };
+  }
+
+  return { run: Run.ReviewLink, mode: flags.length ? LinkMode.Live : LinkMode.Branch, dir: cwd };
+}
+
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
   let port = 0;
@@ -100,6 +122,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CONNECT_COMMAND) {
     return rest[1] ? { run: Run.Connect, code: rest[1], dir: cwd } : { run: Run.Error, reason: NO_CODE };
+  }
+
+  if (rest[0] === REVIEW_COMMAND) {
+    return reviewRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === PLUGIN_COMMAND) {

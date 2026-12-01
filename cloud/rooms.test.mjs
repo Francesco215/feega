@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roomKeyOf, roomsOf } from './rooms.mjs';
+import { roomIdOf, roomKeyOf, roomsOf } from './rooms.mjs';
 
 const inbox = () => {
   const got = [];
@@ -59,4 +59,22 @@ test('leaving tells the others, and other rooms hear nothing', () => {
 
   assert.deepEqual(bob.last().peers.map((p) => p.name), ['bob']);
   assert.equal(eve.got.length, 1);
+});
+
+test('a room has a short id that its link can name', () => {
+  assert.equal(roomIdOf('Ada/Site', 'main'), roomIdOf('ada/site', 'main'));
+  assert.notEqual(roomIdOf('ada/site', 'main'), roomIdOf('ada/site', 'dev'));
+  assert.match(roomIdOf('ada/site', 'main'), /^[0-9a-f]{12}$/);
+});
+
+test('a page that joins asks the others for the files they changed', () => {
+  const rooms = roomsOf();
+  const [computer, page] = [inbox(), inbox()];
+  rooms.join('k', { name: 'mac', send: computer.send });
+  const b = rooms.join('k', { name: 'bob', send: page.send });
+
+  b.sync();
+
+  assert.deepEqual(computer.last(), { kind: 'sync', from: 'bob' });
+  assert.notEqual(page.last().kind, 'sync');
 });

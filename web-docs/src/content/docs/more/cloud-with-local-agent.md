@@ -37,5 +37,24 @@ Add the MCP server once, as in [Connect your agent via MCP](/more/connect-your-a
 | `feega_session` | `cloud`, the repo, branch, folder and the people in the session. |
 | `feega_context` | The same as `feega_selection`. |
 | `feega_editors` | Lists the connected folder next to local editors. |
+| `feega_review_link` | A link to this live room, to send for review. |
 
 `feega_screenshot` and `feega_changes` answer only for a local editor.
+
+## Send a review link
+
+When your agent finishes a visual change, it sends you a link that opens it in Feega Cloud on any device: your phone, a client's laptop. Private repos ask for GitHub sign-in first, then land straight in the editor.
+
+```bash
+npx feega review-link          # the current branch, as pushed to GitHub
+npx feega review-link --live   # the live room of npx feega connect
+```
+
+```text
+http://localhost:4700/open?repo=acme%2Fsite&ref=feat%2Fhero
+feega: The branch feat/hero is not on GitHub yet: run git push -u origin feat/hero
+```
+
+A branch link shows what is on GitHub, so push first: Feega prints the exact `git push` and never pushes for you. A live link joins the room and shows the edits not yet pushed. Agents get the same link from the `feega_review_link` tool, and the link button next to the Properties toggle in the editor shows it with a copy button.
+
+The links open `FEEGA_CLOUD_URL` when it is set.

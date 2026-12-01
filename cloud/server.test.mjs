@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { createServer } from 'node:http';
 import { attachRooms, handlerOf } from './server.mjs';
 import { sessionStore } from './sessions.mjs';
+import { roomIdOf } from './rooms.mjs';
 
 const OAUTH_ENV = { GITHUB_APP_CLIENT_ID: 'abc', GITHUB_APP_CLIENT_SECRET: 'shh', GITHUB_APP_SLUG: 'feega-cloud' };
 const INSTALL_URL = 'https://github.com/apps/feega-cloud/installations/new';
@@ -255,7 +256,7 @@ test('a computer joins the room of its connect code, under its own name, and lea
   const computer = new WebSocket(`ws://${base}/room?${new URLSearchParams({ code, name: "ada's computer" })}`);
   const [hello, seen] = await Promise.all([next(computer), next(page)]);
 
-  assert.deepEqual(hello, { kind: 'room', repo: 'ada/site', ref: 'main' });
+  assert.deepEqual(hello, { kind: 'room', repo: 'ada/site', ref: 'main', id: roomIdOf('ada/site', 'main') });
   assert.deepEqual(seen.peers.map((p) => [p.name, p.role]), [['guest-1', 'editor'], ["ada's computer", 'computer']]);
 
   page.close();
@@ -292,6 +293,80 @@ test('the page gets the desktop app styles and fonts', async () => {
   for (const path of ['/desktop/style.css', '/desktop/tokens.css', '/desktop/fonts/bdo-grotesk-variable.woff2', '/tab-bar.css']) {
     assert.equal((await server.go(path)).status, 200, path);
   }
+
+  server.close();
+});
+
+test('a review link opens the app as a guest when sign-in is not set up', async () => {
+  const server = await serverOf({}, gitHubMock().send);
+
+  const page = await server.go('/open?repo=ada/site&ref=main');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<html/i);
+
+  server.close();
+});
+
+async function backFrom(go, start) {
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const pending = start.headers.get('set-cookie').split(';')[0];
+  return go(`/auth/github/callback?code=good&state=${state}`, { headers: { cookie: pending } });
+}
+
+test('a review link sends a signed-out user to sign in, then back to the same link', async () => {
+  const server = await serverOf(OAUTH_ENV, gitHubMock().send);
+  const link = '/open?repo=ada/secret&ref=dev&room=r1';
+
+  const out = await server.go(link);
+  assert.equal(out.status, 302);
+  assert.equal(out.headers.get('location'), `/auth/github?next=${encodeURIComponent(link)}`);
+
+  const back = await backFrom(server.go, await server.go(out.headers.get('location')));
+  assert.equal(back.headers.get('location'), link);
+
+  const cookie = back.headers.get('set-cookie').split(';')[0];
+  assert.equal((await server.go(link, { headers: { cookie } })).status, 200);
+
+  server.close();
+});
+
+test('sign-in returns only to a review link of this server', async () => {
+  const server = await serverOf(OAUTH_ENV, gitHubMock().send);
+
+  const back = await backFrom(server.go, await server.go(`/auth/github?next=${encodeURIComponent('https://evil.example/open?repo=a/b')}`));
+  assert.equal(back.headers.get('location'), '/');
+
+  server.close();
+});
+
+test('a page joining a room asks the computer for the files it changed', async () => {
+  const server = createServer(handlerOf({ env: {} }));
+  attachRooms(server, { sessions: sessionStore(), env: {} });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `localhost:${server.address().port}`;
+  const next = (socket) => new Promise((resolve) => socket.once('message', (data) => resolve(JSON.parse(String(data)))));
+
+  const { code } = await (await fetch(`http://${base}/api/connect?repo=ada/site&ref=main`)).json();
+  const computer = new WebSocket(`ws://${base}/room?${new URLSearchParams({ code })}`);
+  const heard = [];
+  computer.on('message', (data) => heard.push(JSON.parse(String(data)).kind));
+  const page = new WebSocket(`ws://${base}/room?repo=ada/site&ref=main`);
+  await next(page);
+
+  page.send(JSON.stringify({ kind: 'sync' }));
+  const synced = new Promise((resolve) => computer.on('message', (data) => JSON.parse(String(data)).kind === 'sync' && resolve()));
+  await synced;
+  assert.ok(heard.includes('sync'));
+
+  page.close();
+  computer.close();
+  server.close();
+});
+
+test('the page learns the id of its room, for the review link of the editor', async () => {
+  const server = await serverOf({}, gitHubMock().send);
+
+  assert.deepEqual(await (await server.go('/api/room?repo=ada/site&ref=main')).json(), { id: roomIdOf('ada/site', 'main') });
 
   server.close();
 });

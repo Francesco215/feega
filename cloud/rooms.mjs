@@ -1,10 +1,13 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 const ID_BYTES = 6;
 export const Role = { Editor: 'editor', Computer: 'computer' };
 const DEFAULT_REF = 'HEAD';
+const ROOM_ID_LENGTH = 12;
 
 export const roomKeyOf = (repo, ref) => `${repo.toLowerCase()}@${ref || DEFAULT_REF}`;
+
+export const roomIdOf = (repo, ref) => createHash('sha256').update(roomKeyOf(repo, ref)).digest('hex').slice(0, ROOM_ID_LENGTH);
 
 export function roomsOf() {
   const rooms = new Map();
@@ -26,10 +29,11 @@ export function roomsOf() {
       tell(key);
     }
 
-    function write(path, content) {
-      const others = [...room.values()].filter((other) => other.id !== member.id);
-      others.forEach((other) => other.send({ kind: 'write', from: name, path, content }));
-    }
+    const others = () => [...room.values()].filter((other) => other.id !== member.id);
+
+    const write = (path, content) => others().forEach((other) => other.send({ kind: 'write', from: name, path, content }));
+
+    const sync = () => others().forEach((other) => other.send({ kind: 'sync', from: name }));
 
     function leave() {
       room.delete(member.id);
@@ -39,7 +43,7 @@ export function roomsOf() {
       tell(key);
     }
 
-    return { id: member.id, select, write, leave };
+    return { id: member.id, select, write, sync, leave };
   }
 
   return { join };

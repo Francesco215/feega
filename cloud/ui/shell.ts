@@ -6,6 +6,7 @@ import { PIXELS, pixelSvg } from '../../desktop/src/renderer/pixel';
 import { ago, mark } from '../../desktop/src/renderer/brand';
 import { cloudSlides, finishOnboarding, onboarded } from '../public/onboarding.js';
 import { readRecents, recentsAfter, writeRecents } from '../public/recents.js';
+import { deepLinkOf } from '../public/deeplink.js';
 import { branchChoices, branchesMatching, byUpdate, enterBranch, openTarget, repoOf, reposMatching } from '../public/picker.js';
 
 type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
@@ -14,7 +15,8 @@ type Access = { repos: Repo[]; needsInstall: boolean; installUrl: string };
 type Repo = { name: string; private: boolean; branch: string; updated?: string };
 type Chosen = { name: string; branch: string };
 type Recent = { repo: string; ref: string; at: number };
-type Cloud = { open: (input: string) => void; account?: Account };
+type Link = { room: string };
+type Cloud = { open: (input: string, link?: Link) => void; account?: Account };
 
 enum SignIn {
   Unavailable = 'unavailable',
@@ -185,12 +187,12 @@ const onboardingView = (): View => ({
   }
 });
 
-const openRepo = (target: string) => {
+const openRepo = (target: string, link?: Link) => {
   const { repo, ref } = repoOf(target);
   writeRecents(store, recentsAfter(readRecents(store), { repo, ref }, Date.now()));
   opened = { repo, ref, at: Date.now() };
   phase = '';
-  cloud().open(target);
+  cloud().open(target, link);
   go(Route.Project);
 };
 
@@ -500,6 +502,12 @@ document.addEventListener('click', (event) => {
 async function start() {
   const response = await fetch('/api/me');
   account = response.ok ? await response.json() : account;
+  const deep = deepLinkOf(window.location.pathname, window.location.search);
+  if (deep) {
+    guest = true;
+    openRepo(deep.ref ? `${deep.repo}@${deep.ref}` : deep.repo, { room: deep.room });
+    return;
+  }
   const welcomed = signedIn() || guest;
   route = welcomed || onboarded(store) ? firstRoute() : Route.Landing;
   render();

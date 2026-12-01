@@ -157,13 +157,13 @@ function keepAppPrefix() {
   });
 }
 
-async function startFeega() {
+async function startFeega(room) {
   const ready = new Promise((resolve) => vm.on('server-ready', (port, url) => port === EDITOR_PORT && resolve(url)));
-  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, FEEGA_ENV);
+  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
   editor.src = await ready;
 }
 
-async function open(input) {
+async function open(input, { room = '' } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
   const [feega, { files, commit }] = await Promise.all([json('/api/feega'), json(`/api/repo?repo=${encodeURIComponent(repo)}&ref=${encodeURIComponent(ref)}`)]);
@@ -187,9 +187,13 @@ async function open(input) {
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => writes.took(path, content));
-  joinRoom(repo, ref);
+  const socket = joinRoom(repo, ref);
+  if (room) {
+    socket.addEventListener('open', () => socket.send(JSON.stringify({ kind: 'sync' })));
+  }
   enter(Phase.Starting);
-  await startFeega();
+  const { id } = await json(`/api/room?${new URLSearchParams({ repo, ref })}`);
+  await startFeega(id);
   enter(Phase.Ready);
   $('export').disabled = false;
   $('local').disabled = false;
@@ -244,6 +248,8 @@ function joinRoom(repo, ref) {
     }
     socket.send(JSON.stringify({ kind: 'select', selection: selectionOf(event.data.at) }));
   });
+
+  return socket;
 }
 
 async function current() {
@@ -261,7 +267,7 @@ async function download() {
   link.click();
 }
 
-window.feegaCloud.open = (input) => open(input).catch((error) => {
+window.feegaCloud.open = (input, link) => open(input, link).catch((error) => {
   enter(Phase.Failed);
   log(`${error.stack ?? error}\n`);
 });

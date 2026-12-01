@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LinkMode } from '../../inspect/src/host/review-link';
 import { Browser, Run, argsOf, usageOf } from './args';
 
 describe('npx feega arguments', () => {
@@ -49,5 +50,12 @@ describe('npx feega arguments', () => {
     expect(argsOf(['connect', 'abc.def'], resolve('/w'))).toEqual({ run: Run.Connect, code: 'abc.def', dir: resolve('/w') });
     expect(argsOf(['connect'], '/w')).toEqual({ run: Run.Error, reason: 'connect needs the code shown by Feega Cloud' });
     expect(usageOf()).toMatch(/npx feega connect <code>/);
+  });
+
+  it('review-link prints the branch link, or the live room with --live', () => {
+    expect(argsOf(['review-link'], resolve('/w'))).toEqual({ run: Run.ReviewLink, mode: LinkMode.Branch, dir: resolve('/w') });
+    expect(argsOf(['review-link', '--live'], resolve('/w'))).toEqual({ run: Run.ReviewLink, mode: LinkMode.Live, dir: resolve('/w') });
+    expect(argsOf(['review-link', '--x'], '/w')).toEqual({ run: Run.Error, reason: 'unknown option --x' });
+    expect(usageOf()).toMatch(/npx feega review-link \[--live\]/);
   });
 });

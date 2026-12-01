@@ -9,11 +9,10 @@ import { editorRegistry } from '../../../inspect/src/host/local-bridge/editors';
 import { startBridge } from '../../../inspect/src/host/local-bridge/server';
 import { roomOf } from './code';
 import { checkoutOf, type Git } from './checkout';
-import { fileSync, insideOf, type Disk } from './sync';
+import { changedPaths, fileSync, insideOf, type Disk } from './sync';
 import { cloudSession, type Peers } from './session';
+import { cloudUrlOf } from '../../../inspect/src/host/review-link';
 
-const CLOUD_URL_VAR = 'FEEGA_CLOUD_URL';
-const DEFAULT_CLOUD_URL = 'http://localhost:4700';
 const SETTLE_MS = 150;
 const BAD_CODE = 'this code is not a Feega Cloud session code';
 
@@ -60,11 +59,14 @@ export async function connect(code: string, cwd: string, env: NodeJS.ProcessEnv,
   const dir = await checkoutOf({ ...room, cwd, git, has: existsSync });
   say(`feega: ${room.repo}@${room.ref} in ${dir}`);
 
-  const session = cloudSession({ ...room, dir });
-  const socket = new WebSocket(roomUrlOf(env[CLOUD_URL_VAR] ?? DEFAULT_CLOUD_URL, code, `${userInfo().username}'s computer`));
+  const cloud = cloudUrlOf(env);
+  const session = cloudSession({ ...room, dir, cloud });
+  const socket = new WebSocket(roomUrlOf(cloud, code, `${userInfo().username}'s computer`));
   const sync = fileSync({ disk: diskAt(dir), send: (path, content) => socket.send(JSON.stringify({ kind: 'write', path, content })) });
 
   const fromRoom: Record<string, (message: Record<string, unknown>) => void> = {
+    room: (message) => session.named(String(message.id)),
+    sync: () => void git(['status', '--porcelain', '--untracked-files=all'], dir).then((status) => sync.resend(changedPaths(status))),
     peers: (message) => session.peers(message as unknown as Peers),
     write: (message) => {
       say(`feega: ${message.from} wrote ${message.path}`);

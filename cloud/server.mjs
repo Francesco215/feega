@@ -8,7 +8,7 @@ import { untar } from './untar.mjs';
 import { AccessError, authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github.mjs';
 import { cookieOf, sessionStore } from './sessions.mjs';
 import { WebSocketServer } from 'ws';
-import { Role, roomKeyOf, roomsOf } from './rooms.mjs';
+import { Role, roomIdOf, roomKeyOf, roomsOf } from './rooms.mjs';
 import { codeOf, roomOfCode, secretOf } from './connect.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -33,6 +33,8 @@ const CALLBACK = '/auth/github/callback';
 const PR_TITLE = 'Edit with Feega';
 const PR_ID_BYTES = 4;
 const STATE_BYTES = 16;
+const OPEN_PATH = '/open';
+const HOME = '/';
 const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG';
 
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
@@ -158,13 +160,13 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     return hubOfGrant(session.grant, (grant) => sessions.update(req.headers.cookie, { ...session, grant }));
   }
 
-  function signIn(req, res) {
+  function signIn(req, res, url) {
     if (oauth === SignIn.Unavailable) {
       return send(res, HTTP_UNAVAILABLE, NO_OAUTH);
     }
 
     const state = randomBytes(STATE_BYTES).toString('hex');
-    const id = sessions.start({ state });
+    const id = sessions.start({ state, next: returnOf(url) });
     redirect(res, authorizeUrl({ clientId, state, redirect: `http://${req.headers.host}${CALLBACK}` }), cookieOf(id));
   }
 
@@ -186,7 +188,15 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     sessions.end(req.headers.cookie);
     let grant = await grantOf({ clientId, secret, code: url.searchParams.get('code'), send: fetchFn });
     const user = await hubOfGrant(grant, (renewed) => (grant = renewed)).user();
-    redirect(res, '/', cookieOf(sessions.start({ grant, user })));
+    redirect(res, pending.next ?? HOME, cookieOf(sessions.start({ grant, user })));
+  }
+
+  function openLink(req, res, url) {
+    if (oauth === SignIn.SignedOut && !sessions.of(req.headers.cookie)?.grant) {
+      return send(res, HTTP_FOUND, '', 'text/plain', { Location: `/auth/github?next=${encodeURIComponent(url.pathname + url.search)}` });
+    }
+
+    return serveFile(res, new URL(HOME, url));
   }
 
   function me(req, res) {
@@ -251,7 +261,9 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
     'GET /api/me': me,
     'GET /api/feega': async (req, res) => send(res, HTTP_OK, JSON.stringify(await filesUnder(FEEGA)), TYPES['.json']),
     'GET /api/repo': repo,
-    'GET /api/connect': connect
+    'GET /api/connect': connect,
+    [`GET ${OPEN_PATH}`]: openLink,
+    'GET /api/room': (req, res, url) => sendJson(res, { id: roomIdOf(url.searchParams.get('repo') ?? '', url.searchParams.get('ref') ?? '') })
   };
 
   const signedInRoutes = {
@@ -284,6 +296,11 @@ export function handlerOf({ env = process.env, send: fetchFn = fetch, sessions =
   };
 }
 
+function returnOf(url) {
+  const next = url.searchParams.get('next') ?? '';
+  return next.startsWith(`${OPEN_PATH}?`) ? next : HOME;
+}
+
 function failed(res, error) {
   if (error instanceof AccessError) {
     return send(res, HTTP_FORBIDDEN, JSON.stringify({ error: error.message, installUrl: error.installUrl }), TYPES['.json']);
@@ -306,7 +323,7 @@ async function serveFile(res, url) {
 }
 
 const ROOM_PATH = '/room';
-const RoomMessage = { Select: 'select', Write: 'write' };
+const RoomMessage = { Select: 'select', Write: 'write', Sync: 'sync' };
 
 const COMPUTER = 'computer';
 const MAX_NAME = 60;
@@ -334,7 +351,7 @@ export function attachRooms(server, { sessions, env = process.env, rooms = rooms
     const name = seat.login ?? `guest-${++guests}`;
     const tell = (message) => socket.send(JSON.stringify(message));
     if (seat.role === Role.Computer) {
-      tell({ kind: 'room', repo: seat.repo, ref: seat.ref });
+      tell({ kind: 'room', repo: seat.repo, ref: seat.ref, id: roomIdOf(seat.repo, seat.ref) });
     }
     const member = rooms.join(roomKeyOf(seat.repo, seat.ref), { name, role: seat.role, send: tell });
 
@@ -342,7 +359,8 @@ export function attachRooms(server, { sessions, env = process.env, rooms = rooms
       const message = JSON.parse(String(data));
       const handle = {
         [RoomMessage.Select]: () => member.select(message.selection),
-        [RoomMessage.Write]: () => member.write(message.path, message.content)
+        [RoomMessage.Write]: () => member.write(message.path, message.content),
+        [RoomMessage.Sync]: member.sync
       }[message.kind];
       handle?.();
     });

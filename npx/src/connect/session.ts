@@ -17,8 +17,9 @@ function textOf({ name, selection }: Peer): string {
   return `Selected in Feega Cloud by ${name}: ${where}.`;
 }
 
-export function cloudSession({ repo, ref, dir }: Room & { dir: string }) {
+export function cloudSession({ repo, ref, dir, cloud = '' }: Room & { dir: string; cloud?: string }) {
   let people: Peer[] = [];
+  let room = '';
   let chosen: Peer | null = null;
 
   function peers(room: Peers) {
@@ -31,7 +32,11 @@ export function cloudSession({ repo, ref, dir }: Room & { dir: string }) {
 
   const selection = () => (chosen ? textOf(chosen) : null);
 
-  const info = () => ({ mode: Mode.Cloud, repo, ref, project: dir, people: people.map((p) => p.name) });
+  const info = () => ({ mode: Mode.Cloud, repo, ref, project: dir, people: people.map((p) => p.name), room, cloud });
 
-  return { peers, selection, info };
+  const named = (id: string) => {
+    room = id;
+  };
+
+  return { peers, selection, info, named };
 }

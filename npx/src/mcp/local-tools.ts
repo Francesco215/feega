@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { editorFor, missingText, type EditorEntry, type EditorRegistry, type Want } from '../../../inspect/src/host/local-bridge/editors';
+import { LinkMode, liveOf, reviewLinkOf, type Git } from '../../../inspect/src/host/review-link';
 import { Picture, type Tool } from './tools';
 
-export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string };
+export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string };
 
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 const NOTHING_SELECTED = 'Nothing is selected in Feega. Click an element in the editor.';
@@ -12,7 +13,9 @@ type Ask = { project?: string };
 
 type ShotAsk = Ask & { selection?: boolean };
 
-export function localTools({ registry, send, cwd }: LocalDeps): Record<string, Tool> {
+type LinkAsk = Ask & { mode?: LinkMode };
+
+export function localTools({ registry, send, cwd, git, cloud }: LocalDeps): Record<string, Tool> {
   async function answer(path: string, want: Want): Promise<Record<string, unknown>> {
     const editor = editorFor(registry.list(), want);
     if (!editor) {
@@ -28,6 +31,15 @@ export function localTools({ registry, send, cwd }: LocalDeps): Record<string, T
   }
 
   const wantOf = ({ project }: Ask): Want => ({ cwd, project });
+
+  const liveHere = (want: Want) => answer('/session', want).then(liveOf, () => null);
+
+  async function reviewLink(input: LinkAsk) {
+    const want = wantOf(input);
+    const live = input.mode === LinkMode.Branch ? null : await liveHere(want);
+    const mode = input.mode ?? (live ? LinkMode.Live : LinkMode.Branch);
+    return reviewLinkOf({ git, cwd: want.project ?? cwd, base: cloud, mode, live });
+  }
 
   return {
     feega_selection: {
@@ -63,6 +75,11 @@ export function localTools({ registry, send, cwd }: LocalDeps): Record<string, T
       description: 'Where the user is editing: local (npx feega or the VS Code panel) or a Feega Cloud room joined with npx feega connect, with its repo, branch, local folder and the people in the room. In both modes edit the files in the project folder: the browser updates live.',
       input: { project: PROJECT },
       run: (input: Ask) => answer('/session', wantOf(input))
+    },
+    feega_review_link: {
+      description: 'A link that opens this change in Feega Cloud on any device, for the user to review after a visual change. Live: the Feega Cloud room this folder joined with npx feega connect, with the edits not yet pushed. Branch: the current branch as pushed to GitHub; when it is not pushed, warning gives the exact git push command to run first. Defaults to live when a session is active. Opening it needs GitHub sign-in for private repos.',
+      input: { project: PROJECT, mode: z.nativeEnum(LinkMode).optional().describe('live (the connect room) or branch (the pushed branch); default: live when a session is active') },
+      run: reviewLink
     },
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',
