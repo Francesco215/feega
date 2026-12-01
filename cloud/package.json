@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs",
+    "build": "node build.mjs",
+    "start": "node build.mjs && node server.mjs",
     "test": "node --test *.test.mjs public/*.test.mjs"
   },
   "dependencies": {
