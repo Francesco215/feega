@@ -77,6 +77,9 @@ img.avatar {
 }
 
 .picker-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   margin: 32px 0 14px;
 }
 
