@@ -50,6 +50,14 @@ describe('the browser dependency cache', () => {
     expect(items.get('n')).toEqual(new Uint8Array([3]));
   });
 
+  it('keeps a snapshot without copying it', async () => {
+    const { items, store } = memory();
+    const bytes = new Uint8Array([7]);
+    await depCache(store).save('n', bytes);
+
+    expect(items.get('n')).toBe(bytes);
+  });
+
   it('counts a failing store as a miss, never as a failed open', async () => {
     const broken: DepStore = {
       get: async () => {

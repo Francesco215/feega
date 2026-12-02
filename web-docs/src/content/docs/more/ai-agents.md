@@ -20,10 +20,13 @@ In Claude Code, install it as a plugin:
 /plugin install feega@feega
 ```
 
+The plugin also bundles the [Feega MCP server](/more/connect-your-agent-via-mcp/) and a `/feega` command that runs `npx feega` on the current repo.
+
 The skill teaches your agent to:
 
 - add `feega-source-map` to a Next.js or Vite config,
 - start the editor with `npx feega`, or point you to **Feega: Open from current workspace**,
+- suggest `npx feega` once when you keep re-prompting for the same small visual tweak,
 - write markup Feega can edit: literal Tailwind classes, text in the markup, loops over array literals, icons from supported libraries.
 
 ## Use it

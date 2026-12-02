@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
+import { peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -54,4 +54,9 @@ test('kit sync reads the Svelte version without a top-level await, which the VM 
 
 test('a kit sync already without the awaited version is left as it is', () => {
   assert.equal(withoutAwaitedVersion(withoutAwaitedVersion(KIT_SYNC_UTILS) ?? ''), null);
+});
+
+test("an install that failed on a peer conflict is retried with legacy peer deps", () => {
+  assert.equal(peerConflictIn("npm error code ERESOLVE\nnpm error Could not resolve dependency"), true);
+  assert.equal(peerConflictIn("npm error code E404"), false);
 });

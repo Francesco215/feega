@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "feega": {
+      "command": "npx",
+      "args": ["-y", "feega", "mcp"]
+    }
+  }
+}

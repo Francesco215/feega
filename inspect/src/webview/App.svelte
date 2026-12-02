@@ -18,12 +18,13 @@
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
+  import { askOf as askOfTarget, multiAsksOf } from './multi-props';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
   import { DEFAULT as DEFAULT_THEME_ENTRY, DEFAULT_THEME, type Theme } from '@feega/live-edit/themes';
@@ -31,7 +32,7 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
-  import { badgeOf } from './states';
+  import { countBadge } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
   import { wiringState } from './wiring-state.svelte';
@@ -72,6 +73,15 @@
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
   import { CanvasKind, LeftTab, Tab } from './tabs';
+  import { tabCount } from './tab-badge';
+  import TabLayers from '@lucide/svelte/icons/layers';
+  import TabPages from '@lucide/svelte/icons/file-text';
+  import TabComponents from '@lucide/svelte/icons/blocks';
+  import TabProperties from '@lucide/svelte/icons/sliders-horizontal';
+  import TabChanges from '@lucide/svelte/icons/diff';
+  import TabAi from '@lucide/svelte/icons/sparkles';
+  import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
@@ -268,6 +278,8 @@
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(Tab.Properties);
+  let design = $state<DesignItem[]>([]);
+
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
   let pagesOpen = $state(false);
@@ -310,6 +322,12 @@
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
   let changes = $state<ChangeRow[]>([]);
+  $effect(() => {
+    changes.length;
+    if (tab === Tab.Design) {
+      toHost({ kind: ToHost.DesignRead });
+    }
+  });
   let canUndo = $state(false);
   let canRedo = $state(false);
   let scope = $state(Scope.Element);
@@ -900,6 +918,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
       textPending = null;
@@ -1119,23 +1138,24 @@
   }
 
   function preview(row: Row, value: string) {
-    if (picked) {
-      bridge.preview(picked.source, row.preview(value), picked.inner, writtenState);
+    for (const each of several ? selectedPicks() : picked ? [picked] : []) {
+      bridge.preview(each.source, row.preview(value), each.inner, writtenState);
     }
   }
 
-  const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v]));
-
-  function askOf(row: Row, value: string, token?: string) {
-    const { prop, side, family, value: written } = row.change(value);
-    return { at: sourceText(picked!.source), prop, side, family, value: written, token, rem: picked!.rem, viewport: picked!.viewport, css: kebab(row.preview(value)), scope, cls: classTarget ?? undefined, inner: picked!.inner, page: picked!.page, state: writtenState, breakpoint: target, theme: writtenThemeName };
-  }
+  const askContext = $derived({ scope, state: writtenState, breakpoint: target, theme: writtenThemeName, cls: classTarget ?? undefined });
+  const askOf = (row: Row, value: string, token?: string) => askOfTarget(picked!, row, value, token, askContext);
+  const selectedPicks = () => (picked ? [...others, picked] : []);
 
   function change(row: Row, value: string, token?: string) {
     if (!picked) {
       return;
     }
     preview(row, value);
+    if (several) {
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, value, token, askContext), google: false });
+      return;
+    }
     toHost({ kind: ToHost.Edit, ask: askOf(row, value, token) });
   }
 
@@ -1713,6 +1733,12 @@
     }
     const css = fontCss(font.family);
     bridge.preview(picked.source, { fontFamily: css });
+    if (several) {
+      const row = ROWS.find((r) => r.name === 'font-family')!;
+      selectedPicks().forEach((each) => bridge.preview(each.source, { fontFamily: css }));
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, font.family, undefined, askContext), google: font.google });
+      return;
+    }
     toHost({ kind: ToHost.Font, google: font.google, ask: { at: sourceText(picked.source), prop: LiveProp.Class, family: ClassFamily.FontFamily, value: `font-['${font.family.replace(/\s+/g, '_')}']`, css: { 'font-family': css }, rem: picked.rem, viewport: picked.viewport, scope, breakpoint: target, theme: writtenThemeName } });
   }
 
@@ -1833,9 +1859,9 @@
   <aside class="left" class:closed={leftClosed}>
     <Tabs.Root bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
     <Tabs.List class="tab-list left-head">
-      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab">Layers</Tabs.Trigger>
-      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab">Pages</Tabs.Trigger>
-      <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab">Components</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab"><TabLayers size={14} />Layers</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab"><TabPages size={14} />Pages</Tabs.Trigger>
+      <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab"><TabComponents size={14} />Components</Tabs.Trigger>
     </Tabs.List>
     <Tabs.Content value={LeftTab.Layers}>
     <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
@@ -2015,10 +2041,11 @@
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize Properties" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <Tabs.List class="tab-list">
-        <Tabs.Trigger value={Tab.Properties} class="tab">Properties</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab">Changes{changes.length ? ` ${changes.length}` : ''}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Properties} class="tab"><TabProperties size={14} />Properties</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
         {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
-        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab">AI</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />AI</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </Tabs.List>
       <Tabs.Content value={Tab.Properties}>
@@ -2028,7 +2055,7 @@
         {#if several}
           <div class="what" data-testid="multi-selection">
             <strong>{selection.refs.length} elements selected</strong>
-            <span class="where">Editing styles works on one element at a time. <button type="button" class="link" data-testid="multi-keep-primary" onclick={() => picked && setSingle(picked)}>Keep only &lt;{picked?.tag}&gt;</button></span>
+            <span class="where">Edits apply to every selected element. <button type="button" class="link" data-testid="multi-keep-primary" onclick={() => picked && setSingle(picked)}>Keep only &lt;{picked?.tag}&gt;</button></span>
             <div class="multi-actions" data-testid="multi-actions">
               <button type="button" data-action="duplicate" onclick={() => restructure(StructureOp.Duplicate)}>Duplicate</button>
               <button type="button" data-action="wrap" onclick={() => wrapWith(WrapTag.Div)}>Wrap</button>
@@ -2037,6 +2064,9 @@
               <button type="button" data-action="copy" onclick={copyForAgent}>Copy for agent</button>
             </div>
           </div>
+          {#if picked}
+            <Properties pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
@@ -2074,6 +2104,9 @@
           <iframe class="plugin-panel" title={panel.entry.title} sandbox="allow-scripts" srcdoc={panel.entry.html}></iframe>
         </Tabs.Content>
       {/each}
+      <Tabs.Content value={Tab.Design}>
+        <DesignPanel items={design} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
+      </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
       </Tabs.Content>
@@ -2588,6 +2621,9 @@
 
   .right :global(.tab),
   .left :global(.tab) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 26px;
     padding: 0 10px;
     border: 0;
@@ -2603,6 +2639,25 @@
   .left :global(.tab[data-state='active']) {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .count.pill {
+    padding: 0 5px;
   }
 
   .scope {
