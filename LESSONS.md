@@ -1464,3 +1464,8 @@ non solo con la build.
 
 - **Signal:** the `web-docs` job fails with `missing .../covers/<page>.png`.
 - **Move:** run `node --experimental-transform-types landing/scripts/docs-covers.ts`, then `git checkout -- web-docs/public/covers` for every cover that is not the new page: the generator rewrites all of them.
+
+## An editor bundle with an unresolved import builds green and renders blank
+
+- **Signal:** Cloud opens, the log reaches `ready`, the editor frame stays empty (no bottom bar on a phone), and the page console says `Can't find variable: badgeOf`. `inspect/build.mjs` only warns `"x" is not exported by "y"`, and unit tests never load the `.svelte` files.
+- **Move:** `inspect/src/webview/svelte-imports.test.ts` checks every named import a component takes from a sibling `.ts`. When a rename "fixes the build", re-read the import line: the rename of a helper had also rewritten the import of an unrelated one.

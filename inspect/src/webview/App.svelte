@@ -32,7 +32,7 @@
   import { DEFAULT_BREAKPOINTS, type Breakpoints } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { FOLLOW, badgeText, reachItems, writeTarget } from './responsive';
-  import { countBadge } from './states';
+  import { badgeOf } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
   import { wiringState } from './wiring-state.svelte';
