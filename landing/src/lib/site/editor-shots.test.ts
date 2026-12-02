@@ -13,7 +13,7 @@ type Manifest = { shots: Record<string, { page: string; files: string[] }> };
 const manifest: Manifest = JSON.parse(readFileSync(resolve(EDITOR_DIR, 'manifest.json'), 'utf8'));
 const basename = (src: string) => src.split('/').at(-1)!;
 
-const MOCKUP_IMPORT = ['EditorMock', 'svelte'].join('.');
+const MOCKUP_IMPORT = ['AppMock', 'svelte'].join('.');
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
