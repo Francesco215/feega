@@ -686,6 +686,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     return edits.edit(ask).then((out) => edited(out, ask));
   }
+  const showMotion = () => edits.motionScan().then((model) => post({ kind: ToView.Motion, model }));
+
   const showDesign = () => edits.designScan().then((items) => post({ kind: ToView.Design, items: viewOf(items) }));
   const undo = () => undone().then((out) => edited(out, null, Replay.History));
 
@@ -950,6 +952,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
+    [ToHost.MotionScan]: showMotion,
+    [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
     [ToHost.DesignRead]: showDesign,
     [ToHost.DesignApply]: ({ kind: _kind, ...edit }) => edits.designApply(edit).then((out) => edited(out, null)).then(showDesign),
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),

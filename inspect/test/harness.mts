@@ -16,7 +16,8 @@ import { diffOf } from '../src/host/diff-preview.ts';
 import { Gate, type ApplyAsk, type ReadAsk } from '../src/messages.ts';
 import { classIndex, classesAt, classOf } from '../src/host/classes.ts';
 import { classImpactOf } from '../src/host/impact.ts';
-import { SETTINGS } from '../src/settings.ts';
+import { SETTINGS, SettingKey } from '../src/settings.ts';
+import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import { searchIcons } from '../src/host/icon-search.ts';
 import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
@@ -124,7 +125,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply({ kind: ToView.App, url: running.url, styling, prefs: null, breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await comments.show();
-      await reply({ kind: ToView.Settings, values: Object.fromEntries(SETTINGS.map((r) => [r.key, r.fallback])), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
+      await reply({ kind: ToView.Settings, values: Object.fromEntries(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback])), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
     }
     if (m.kind === ToHost.AiList) {
       ai?.list();
@@ -180,6 +181,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       saves.push(out);
       await history();
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written, saved: liveAtOf(m.ask!.at), note: out.note } : { kind: ToView.Edited, ok: false, reason: out.reason, at: out.at });
+    }
+    if (m.kind === ToHost.MotionScan) {
+      await reply({ kind: ToView.Motion, model: await edits.motionScan() });
+    }
+    if (m.kind === ToHost.MotionEdit) {
+      const out = await edits.motion((m as unknown as { edit: MotionEdit }).edit);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+      await reply({ kind: ToView.Motion, model: await edits.motionScan() });
     }
     if (m.kind === ToHost.ReadProps) {
       const ask = (m as unknown as { ask: ReadAsk }).ask;

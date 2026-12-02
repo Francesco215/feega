@@ -3,6 +3,7 @@ import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
+import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
 import { watchPageMount } from './page-mount.js';
@@ -74,6 +75,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
   const tab = focusTab(win, { install: (inner) => installBridge(inner, { nested: true, twin: (element) => tab.twin(element), emit: (message) => win.parent?.postMessage({ ...message, focus: true }, '*') }), prepare: () => stampSources(doc), report: (message) => win.parent?.postMessage(message, '*') });
   const refreshLinks = nested ? () => undefined : watchLinks(win, (paths) => toParent({ type: LINKS, paths }));
+  const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
 
   function sendTree() {
@@ -117,6 +119,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
 
   const handlers = {
+    ...motion,
     [PREVIEW]: (request) => previewEdit(doc, request),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),

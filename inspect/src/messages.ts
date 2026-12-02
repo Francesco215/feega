@@ -37,6 +37,8 @@ import type { DiffFile } from './host/diff-preview';
 import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
 import type { Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
+import type { MotionEdit } from '@feega/live-edit/motion-edit';
+import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
 export enum IconSource {
@@ -192,6 +194,8 @@ export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?:
 export type ClientPreview = { id: string; url: string; expiresAt: number };
 
 export enum ToHost {
+  MotionScan = 'motion-scan',
+  MotionEdit = 'motion-edit',
   ReviewLink = 'review-link',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
@@ -379,6 +383,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  Motion = 'motion',
   ReviewLink = 'review-link',
   ClientPreview = 'client-preview-answer',
   App = 'app',
@@ -489,6 +494,8 @@ export type HostMessage =
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
+  | { kind: ToHost.MotionScan }
+  | { kind: ToHost.MotionEdit; edit: MotionEdit }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
   | { kind: ToHost.Structure; op: StructureOp; at: string; to?: string; usage?: Usage; loop?: LoopMove; instance?: number; add?: { kind: AddKind; src?: string; place?: AddPlace }; wrap?: WrapTag }
   | { kind: ToHost.StructureMany; op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag }
@@ -601,6 +608,7 @@ export type ViewMessage =
   | { kind: ToView.ImageSaved; url: string }
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
+  | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
@@ -674,6 +682,18 @@ export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
+export const MOTION_READ = 'feega:motion:read';
+export const MOTION_STATE = 'feega:motion:state';
+export const MOTION_SEEK = 'feega:motion:seek';
+export const MOTION_PLAY = 'feega:motion:play';
+export const MOTION_REPLAY = 'feega:motion:replay';
+export const MOTION_CATCH = 'feega:motion:catch';
+
+export type LiveStop = { offset: number; props: Record<string, string> };
+
+export type LiveAnimation = { id: string; source: string | null; classes: string; kind: 'animation' | 'transition'; name: string; duration: number; delay: number; iterations: number; easing: string; stops: LiveStop[] };
+
+export type MotionState = { animations: LiveAnimation[]; time: number; playing: boolean };
 
 export enum Slot {
   Selected = 'selected',
