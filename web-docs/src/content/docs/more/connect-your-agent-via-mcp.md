@@ -15,6 +15,8 @@ Claude Code:
 claude mcp add feega -- npx -y feega mcp
 ```
 
+The [Claude Code plugin](/more/ai-agents/) bundles this server: installing it adds `feega` without the command above.
+
 Cursor, in `.cursor/mcp.json` of the project (or `~/.cursor/mcp.json` for every project):
 
 ```json
