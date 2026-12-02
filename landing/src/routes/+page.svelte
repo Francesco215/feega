@@ -50,6 +50,7 @@
 <style>
   .site-home {
     background: linear-gradient(#161616 0%, #000 5.37446%);
+    overflow-x: clip;
   }
 
   .cool {

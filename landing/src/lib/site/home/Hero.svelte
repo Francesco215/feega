@@ -4,35 +4,14 @@
   import { HERO_HEADLINE } from '../home';
   import { DOWNLOAD_PATH } from '../links';
   import { eventAttrs } from '../analytics/attrs';
-  import AsciiField from './AsciiField.svelte';
-  import { FieldFit } from '../ascii-field';
-  import EditorMock from '../EditorMock.svelte';
-  import TerminalMock from './TerminalMock.svelte';
+  import AppMock from './app-mock/AppMock.svelte';
   import WorksWith from './WorksWith.svelte';
   import { LEAD_AGENTS, LEAD_EDITORS, type AgentChip, type LeadChip } from './works-with';
 
-  import { MockWindow as Window } from './mock-window';
   import { HeadlineSize } from './headline-size';
   import type { Snippet } from 'svelte';
 
   let { headline = HERO_HEADLINE, size = HeadlineSize.Display, lead, art }: { headline?: string; size?: HeadlineSize; lead?: Snippet; art?: Snippet } = $props();
-
-  const MOCK_WIDTH = 960;
-
-  let front = $state(Window.Editor);
-
-  function raise(w: Window, e: KeyboardEvent | MouseEvent) {
-    if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') {
-      return;
-    }
-    front = w;
-  }
-
-  let fitWidth = $state(MOCK_WIDTH);
-  let mockHeight = $state(0);
-
-  const scale = $derived(fitWidth / MOCK_WIDTH);
-  const fitHeight = $derived(mockHeight * scale);
 </script>
 
 <svelte:head>
@@ -73,13 +52,7 @@
   {#if art}
     <div class="art">{@render art()}</div>
   {:else}
-  <div class="fit" bind:clientWidth={fitWidth} style:height="{fitHeight}px">
-    <div class="mock" bind:offsetHeight={mockHeight} style:transform="scale({scale})">
-      <AsciiField fit={FieldFit.Box} />
-      <div class="term" class:front={front === Window.Terminal} role="button" tabindex="0" aria-label="Bring the terminal to front" onclick={(e) => raise(Window.Terminal, e)} onkeydown={(e) => raise(Window.Terminal, e)}><TerminalMock /></div>
-      <div class="win" class:front={front === Window.Editor} role="button" tabindex="0" aria-label="Bring the editor to front" onclick={(e) => raise(Window.Editor, e)} onkeydown={(e) => raise(Window.Editor, e)}><EditorMock /></div>
-    </div>
-  </div>
+    <div class="bleed"><AppMock /></div>
   {/if}
 
   <WorksWith />
@@ -174,10 +147,9 @@
   }
 
 
-  .fit {
-    width: 100%;
-    max-width: var(--site-max);
-    margin: 36px auto 0;
+  .bleed {
+    width: 100vw;
+    margin-top: 36px;
   }
 
   .art {
@@ -193,51 +165,6 @@
     display: block;
     width: 100%;
     height: auto;
-  }
-
-  .mock {
-    position: relative;
-    width: 960px;
-    box-sizing: border-box;
-    padding: 40px 40px 56px;
-    transform-origin: top left;
-    border-radius: var(--ui-radius-lg, 10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: #0d0d0d;
-    overflow: hidden;
-  }
-
-  .mock .win {
-    position: relative;
-    z-index: 1;
-    width: 84%;
-    margin: 0 16% 110px 0;
-  }
-
-  .mock .term {
-    position: absolute;
-    z-index: 1;
-    bottom: 40px;
-    right: 40px;
-    width: 58%;
-    height: 440px;
-  }
-
-  .mock .win,
-  .mock .term {
-    cursor: pointer;
-    outline: none;
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .mock .front {
-    z-index: 2;
-    cursor: default;
-  }
-
-  .mock .win:not(.front):hover,
-  .mock .term:not(.front):hover {
-    transform: translateY(-4px);
   }
 
   h1.compact {
