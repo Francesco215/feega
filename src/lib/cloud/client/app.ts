@@ -13,7 +13,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
+import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
@@ -166,9 +166,17 @@ async function run(command: string, args: string[], cwd: string, env: Record<str
   return proc;
 }
 
+const INSTALL_ARGS = ['install', '--no-audit', '--no-fund', '--ignore-scripts'];
+
 async function install() {
-  const proc = await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], APP_DIR);
-  const code = await proc.exit;
+  const logged = $('log').textContent ?? '';
+  let code = await (await run('npm', INSTALL_ARGS, APP_DIR)).exit;
+  const output = ($('log').textContent ?? '').slice(logged.length);
+  if (code !== 0 && peerConflictIn(output)) {
+    log('\npeer dependency conflict, retrying with --legacy-peer-deps\n');
+    code = await (await run('npm', [...INSTALL_ARGS, '--legacy-peer-deps'], APP_DIR)).exit;
+  }
+
   if (code !== 0) {
     throw new Error(`npm install exited with ${code}`);
   }
