@@ -50,6 +50,7 @@ describe('the Cloud VM service worker', () => {
 
     expect(owned('/app/cloud/open')).toBe(true);
     expect(owned('/_app/immutable/entry/app.js')).toBe(true);
+    expect(owned('/.vite-deps/deps/chunk-1.js')).toBe(true);
     expect(owned('/src/js/main.js')).toBe(false);
     expect(owned('/app/routes/home.tsx')).toBe(false);
     expect(owned('/node_modules/.vite/deps/react.js')).toBe(false);
