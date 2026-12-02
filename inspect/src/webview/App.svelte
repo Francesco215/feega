@@ -18,7 +18,7 @@
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { AccountState, type AgentId, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, toHost } from './host';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
@@ -80,6 +80,8 @@
   import TabProperties from '@lucide/svelte/icons/sliders-horizontal';
   import TabChanges from '@lucide/svelte/icons/diff';
   import TabAi from '@lucide/svelte/icons/sparkles';
+  import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
   import PagesCanvas from './PagesCanvas.svelte';
@@ -276,6 +278,8 @@
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(Tab.Properties);
+  let design = $state<DesignItem[]>([]);
+
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
   let pagesOpen = $state(false);
@@ -318,6 +322,12 @@
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
   let changes = $state<ChangeRow[]>([]);
+  $effect(() => {
+    changes.length;
+    if (tab === Tab.Design) {
+      toHost({ kind: ToHost.DesignRead });
+    }
+  });
   let canUndo = $state(false);
   let canRedo = $state(false);
   let scope = $state(Scope.Element);
@@ -908,6 +918,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
       textPending = null;
@@ -2032,6 +2043,7 @@
       <Tabs.List class="tab-list">
         <Tabs.Trigger value={Tab.Properties} class="tab"><TabProperties size={14} />Properties</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
         {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />AI</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
@@ -2092,6 +2104,9 @@
           <iframe class="plugin-panel" title={panel.entry.title} sandbox="allow-scripts" srcdoc={panel.entry.html}></iframe>
         </Tabs.Content>
       {/each}
+      <Tabs.Content value={Tab.Design}>
+        <DesignPanel items={design} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
+      </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
       </Tabs.Content>
