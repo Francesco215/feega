@@ -19,7 +19,7 @@ Run 2026-12-02, local `vite dev` on :5199, `@vivari/core` from our fork (`andrea
 | andreabuttarelli/traidue.com | ✅ 41s | ✅ 29s | ✅ 45s | ✅ 21s | ✅ 47s | ✅ 22s |
 | andreabuttarelli/andreabuttarelli.com | ✅ 14s | ✅ 9s | ✅ 15s | ❌ harness | ✅ 16s | ❌ harness |
 | sveltejs/realworld | ✅ 37s | ✅ 17s | ✅ 28s | ✅ 28s | ✅ 26s | ✅ 26s |
-| mattjennings/sveltekit-blog-template | ⚠️ 58s | ⚠️ 23s | ⚠️ 48s | ⚠️ 54s | ⚠️ 44s | ⚠️ 44s |
+| mattjennings/sveltekit-blog-template | ✅ 65s | ✅ 27s | - | - | ✅ 71s | ✅ 43s |
 | bradtraversy/react-crash-2024 | ✅ 18s | ✅ 11s | ✅ 23s | ❌ no phase 300s | ✅ 22s | ✅ 8s |
 | bradtraversy/vue-crash-2024 | ✅ 11s | ✅ 7s | ✅ 11s | ✅ 5s | ✅ 12s | ✅ 5s |
 | Barata-Ribeiro/vite-vanilla-js-template | ⚠️ 17s | ⚠️ 7s | ⚠️ 19s | ⚠️ 5s | ⚠️ 17s | ⚠️ 5s |
@@ -39,18 +39,41 @@ Details and tests: `FEEGA_FIXES.md` in the fork.
 - `rollup@^3` resolves: `sveltekit-blog-template` installs.
 - `URL` requests to `require`/`import()` and `data:` URL modules.
 - Reopen right after a close: the service worker no longer routes the kernel worker's script request by client. Chromium `react-crash-2024` warm failed with the 60 s boot timeout before this change and passed after it.
+- WebKit page loads: the service worker no longer takes over the embedding page's own requests. On WebKit it can be terminated mid-load, the page's module imports failed with `Service Worker context closed` and the open showed no phase for minutes. Cold+warm loops with three browsers at once: 1 of 8 opens stalled before, 0 of 20 after.
+- esbuild 0.18 (Vite 4) in-process patch, and `node:crypto` no longer calling a `crypto` shim back: `sveltekit-blog-template` runs.
+- `receiveMessageOnPort` after `Atomics.wait` (synckit, `eslint-plugin-prettier`): the ESLint plugin of `vite-vanilla-js-template` no longer wedges the dev server.
+- `import()` waits for top-level await (Astro 7's `astro-compress`), `worker_threads.markAsUncloneable` (undici 7, Qwik City), named exports next to `export { x as "module.exports" }` (cssnano 9, PostCSS).
 
 ## Failures
 
 | cell | error | cause | ours |
 |---|---|---|---|
-| sveltekit-blog-template, all | dev server exits: `TypeError: Cannot read properties of undefined (reading 'getRandomValues')` at `node/lib/crypto.js` `fillRandom`, from esbuild 0.18's `wasm_exec.js` | Vite 4 brings esbuild 0.18: the in-process patch does not match its `main.js`, and the child's `globalThis.crypto` shim reaches a Vivari `crypto` that has no `webcrypto` | no, Vivari. Not fixed |
-| vite-vanilla-js-template, all | dev server starts, preview shows `Preview timed out` | the install now passes through the `--legacy-peer-deps` retry; the first preview request never completes | not diagnosed |
+| vite-vanilla-js-template, all | dev server up, preview blank | the ESLint and PostCSS failures are fixed (reproduced and fixed under Node); in the browser the first request still waits on Vite 8's dependency scan (`[optimizer] scanning dependencies...` is the last log line). rolldown's wasm binding is the suspect | Vivari, not diagnosed |
 | react-router-template, all | `the dev server did not answer on port` | `@netlify/vite-plugin` downloads Deno from `dl.deno.land` from the browser: CORS | no, repo plugin in a browser VM |
 | property-pulse, all | `Cannot read properties of undefined (reading 'sort')` in `HomeProperties.jsx` | the app needs a database the VM has not got | no, repo needs its env |
-| webkit, intermittent: react-crash-2024 warm and property-pulse warm in the matrix; on re-run react-crash-2024 cold took 195 s and passed warm in 7 s, property-pulse cold got no phase in 950 s | no phase, or a slow `ready` | WebKit worker or service worker hang, cold or warm, not specific to reopening. Not fixed by the service worker change | Vivari or WebKit, open |
+| webkit, intermittent (before the page-load fix above): react-crash-2024 warm and property-pulse warm in the matrix, react-crash-2024 cold 195 s, property-pulse cold no phase in 950 s | `Service Worker context closed` on the page's own modules | fixed, see above; the matrix table was not re-run on WebKit |
 | iPhone 14 warm: blog-tutorial-demo | `ready`, app frame empty | one cell, not reproduced elsewhere | unknown |
 | andreabuttarelli.com warm, webkit and iPhone 14 | `[failed]` about 2 s after the repo fetch | the Playwright route that fakes `/api/cloud/repo` is registered a second time for the warm page. Harness | no, harness |
+
+
+## More repos, Chromium
+
+Run with the build that includes the fixes above. ✅ editor and app render, ⚠️ editor up and app does not render, 🔶 renders but unstyled.
+
+| repo | cold | warm | what happens |
+|---|---|---|---|
+| arthelokyo/qwind (Qwik) | 🔶 92s | 🔶 31s | renders, no styles; before: undici `markAsUncloneable` crash, config failed to load |
+| arthelokyo/astrowind (Astro 7) | ⚠️ 24s | ⚠️ 13s | rolldown's wasm binding falls back to `pnpm i ... on WebContainer` and the dev server exits; `astro dev` itself serves under Node after the top-level-await fix, not reproduced in the browser |
+| ixartz/Next-js-Boilerplate | ⚠️ 73s | ⚠️ 54s | Feega appends `--webpack` to a `run-p` script that rejects it (`ERROR: Invalid Option: --webpack`), dev server exits. Launcher, not the VM |
+| steven-tey/precedent (Next) | ⚠️ 109s | ⚠️ 46s | runs, throws `MissingPublishableKeyError` (needs Clerk keys) |
+| hngngn/shadcn-solid | ⚠️ 66s | ⚠️ 26s | pnpm-style monorepo, Feega asks which of 2 apps to run |
+| nuxt-ui-templates/starter | ⚠️ 184s | ⚠️ 63s | `The app has a syntax error: SyntaxError: Invalid or unexpected token` from the entry compile, file not identified |
+| jacob-ebey/remix-shadcn | ⚠️ 78s | ⚠️ 28s | npm `ERESOLVE` on `@remix-run/express`; not retried with `--legacy-peer-deps` |
+| nuxt/starter | - | - | the repo's root is a set of templates, no `package.json`: not a project |
+| pinebasedev/svelteflare, antfu-collective/vitesse, joaopaulomoraes/reactjs-vite-tailwindcss-boilerplate, bakeruk/modern-typescript-monorepo-example | not run | not run | the run was stopped before them |
+
+react-router-template's Deno download from the browser could not be reproduced under Node, so it is unchanged: not fixed.
+
 
 ## Same tab, repo A then repo B
 
