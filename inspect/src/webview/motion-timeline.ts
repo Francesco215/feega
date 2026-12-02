@@ -10,6 +10,7 @@ export type Track = {
   duration: number;
   delay: number;
   easing: string;
+  iterations: number;
   stops: LiveStop[];
   use: Use | null;
   rule: Keyframes | null;
@@ -85,6 +86,7 @@ export function tracksOf(animations: LiveAnimation[], model: MotionModel): Track
       duration: a.duration,
       delay: a.delay,
       easing: a.easing,
+      iterations: a.iterations,
       stops: a.stops,
       use,
       rule,

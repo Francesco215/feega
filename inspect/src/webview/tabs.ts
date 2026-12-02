@@ -8,7 +8,6 @@ export enum Tab {
   Properties = 'properties',
   Changes = 'changes',
   Design = 'design',
-  Motion = 'motion',
   Comments = 'comments',
   Ai = 'ai'
 }

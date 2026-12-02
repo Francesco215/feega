@@ -184,7 +184,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     scroll: (dx: number, dy: number) => send({ type: SCROLL, dx, dy }),
     leave: () => send({ type: LEAVE }),
     track: (slot: string, source: Source | null, index = 0) => send({ type: TRACK, slot, source: source ? sourceText(source) : null, index }),
-    motionRead: () => send({ type: MOTION_READ }, Target.Page),
+    motionRead: (source?: string | null) => send({ type: MOTION_READ, source }, Target.Page),
     motionSeek: (time: number) => send({ type: MOTION_SEEK, time }, Target.Page),
     motionPlay: (playing: boolean) => send({ type: MOTION_PLAY, playing }, Target.Page),
     motionCatch: (source: string | null) => send({ type: MOTION_CATCH, source }, Target.Page),

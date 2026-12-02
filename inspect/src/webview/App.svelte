@@ -82,10 +82,9 @@
   import TabChanges from '@lucide/svelte/icons/diff';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
-  import TabMotion from '@lucide/svelte/icons/timer';
   import MotionPanel from './MotionPanel.svelte';
-  import MotionBar from './MotionBar.svelte';
-  import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
+  import AnimationsSection from './AnimationsSection.svelte';
+  import { motion, motionLiveHeard, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
@@ -454,7 +453,7 @@
         bridge.preview(injected.source, injected.css, injected.inner, injected.state);
       }
       toHost({ kind: ToHost.PreviewReady });
-      untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead()));
+      untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(motion.focus)));
       server = ServerState.Running;
       restarting = false;
       visited(routeOf(path, url));
@@ -1797,6 +1796,14 @@
     setTimeout(() => bridge.palette(), FONT_RECHECK_MS);
   }
 
+  $effect(() => {
+    if (!motionOn || !bridged || !picked) {
+      return;
+    }
+    const at = sourceText(picked.source);
+    untrack(() => (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(at)));
+  });
+
   const MOTION_SETTLE_MS = 700;
   const MOTION_READ_GAP_MS = 120;
 
@@ -1806,7 +1813,7 @@
   };
 
   wireMotion({
-    read: () => bridge.motionRead(),
+    read: (source) => bridge.motionRead(source),
     seek: (time) => bridge.motionSeek(time),
     play: (playing) => bridge.motionPlay(playing),
     replay: () => bridge.motionReplay(),
@@ -1938,7 +1945,6 @@
       <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
       {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
       <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} cloud={inCloud} preview={clientPreview} onpreview={(days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days }))} onrevoke={(id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))} />
-      {#if motionOn}<button type="button" class="icon" class:on={motion.open} title="Motion timeline" aria-label="Motion timeline" data-testid="motion-toggle" onclick={() => openMotion(!motion.open)}><TabMotion size={15} /></button>{/if}
       <button type="button" class="icon" class:on={!barClosed} title="Properties (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </header>
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -2080,7 +2086,6 @@
         <Tabs.Trigger value={Tab.Properties} class="tab"><TabProperties size={14} />Properties</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
-        {#if motionOn}<Tabs.Trigger value={Tab.Motion} class="tab" data-testid="motion-tab"><TabMotion size={14} />Motion</Tabs.Trigger>{/if}
         {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
         <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />AI</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
@@ -2129,12 +2134,10 @@
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+          <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
         {/if}
-      </Tabs.Content>
-      <Tabs.Content value={Tab.Motion}>
-        <MotionBar />
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
         <ChangesList {changes} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />

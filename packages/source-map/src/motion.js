@@ -177,7 +177,10 @@ export function motionBridge(win, send) {
   hold();
 
   return {
-    [MOTION_READ]: () => send(state()),
+    [MOTION_READ]: (request) => {
+      watched = request.source === undefined ? watched : request.source;
+      send(state());
+    },
     [MOTION_SEEK]: (request) => seek(request.time),
     [MOTION_PLAY]: (request) => play(request.playing),
     [MOTION_REPLAY]: replay,

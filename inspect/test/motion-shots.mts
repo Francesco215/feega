@@ -19,20 +19,31 @@ const { page, frame } = panel;
 let frameNo = 0;
 
 const snap = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
+const shot = async (name: string) => {
+  await page.locator('[data-testid=animations]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+};
 const record = async () => page.screenshot({ path: join(FRAMES, `f${String(frameNo++).padStart(4, '0')}.png`) });
 const settle = (ms = 700) => page.waitForTimeout(ms);
 
-await page.locator('[data-testid=motion-toggle]').click();
+assert.equal(await page.locator('[data-testid=motion-toggle]').count(), 0);
+assert.equal(await page.locator('[data-testid=motion-tab]').count(), 0);
+await panel.pickAt('.badge');
+await page.locator('[data-testid=animations]').waitFor();
+await page.locator('[data-testid=animation-row]', { hasText: 'pop' }).waitFor();
+assert.equal(await page.locator('[data-testid=motion-panel]').count(), 0);
+await shot('01-style-animations-section');
+await page.locator('[data-testid=edit-in-timeline]').click();
 await page.locator('[data-testid=motion-panel]').waitFor();
-await settle(1200);
-await snap('01-panel-open');
-console.log('tracks', await page.locator('[data-testid=motion-track]').count());
+await settle(1000);
+assert.equal(await page.locator('[data-testid=motion-track]').count(), 1);
+await shot('02-timeline-opened-from-style');
 
 await page.locator('[data-testid=motion-replay]').click();
 await page.waitForTimeout(2500);
 await page.locator('[data-testid=motion-track]').first().waitFor();
 assert.equal(await page.locator('[data-testid=motion-time]').innerText(), '0.00s');
-await snap('02-replay-entrance-paused-at-0');
+await snap('02b-replay-entrance-paused-at-0');
 
 const ruler = page.locator('[data-testid=motion-ruler]');
 const box = (await ruler.boundingBox())!;
@@ -51,9 +62,8 @@ console.log('time after scrub', await page.locator('[data-testid=motion-time]').
 
 const badge = page.locator('[data-testid=motion-track]', { hasText: 'pop' });
 await badge.locator('button.label').click();
-await page.locator('[data-testid=motion-tab]').click();
 await page.locator('[data-testid=motion-title]').waitFor();
-await snap('04-track-selected-keyframes');
+await shot('04-track-selected-keyframes');
 
 const before = read(MOTION_CSS);
 const opacity = page.locator('[data-testid=motion-value][data-prop=opacity]').first();
@@ -92,9 +102,9 @@ assert.doesNotMatch(afterDuration, /animation: pop 800ms/);
 await snap('08-duration-resized');
 
 await panel.pickAt('.btn');
-await page.locator('[data-testid=motion-trigger]').click();
-await settle(1000);
-await snap('09a-after-trigger');
+await page.locator('[data-testid=animation-row]', { hasText: 'background-color' }).waitFor();
+await page.locator('[data-testid=edit-in-timeline]').click();
+await settle(800);
 const transition = page.locator('[data-testid=motion-track]', { hasText: 'background-color' });
 await transition.locator('button.label').click();
 await snap('09-transition-track');
@@ -107,6 +117,8 @@ assert.match(read(MOTION_CSS), /transition: background-color 500ms ease/);
 await snap('10-transition-duration-edited');
 
 await panel.pickAt('.animate-pulse');
+await page.locator('[data-testid=animation-row]', { hasText: 'pulse' }).waitFor();
+await page.locator('[data-testid=edit-in-timeline]').click();
 await settle(500);
 const pulse = page.locator('[data-testid=motion-track]', { hasText: 'pulse' });
 await pulse.locator('button.label').click();
@@ -122,17 +134,21 @@ const tailwindLink = page.locator('[data-testid=motion-track]', { hasText: 'App.
 console.log('tailwind rows', await tailwindLink.count());
 
 
+await panel.pickAt('.badge');
+await page.locator('[data-testid=animation-row]', { hasText: 'pop' }).waitFor();
+await page.locator('[data-testid=edit-in-timeline]').click();
+await settle(800);
 const badgeRow = page.locator('[data-testid=motion-track]', { hasText: 'pop' });
 await badgeRow.locator('button.label').click();
 await badgeRow.locator('[data-testid=motion-stop]').first().click();
 const segment = page.locator('[data-testid=motion-segment] [data-testid=easing-editor]');
 await segment.waitFor();
-await snap('13-curve-editor');
+await shot('13-curve-editor-in-style');
 
 await segment.locator('[data-preset=expo-in-out]').click();
 await settle(1500);
 assert.match(read(MOTION_CSS), /animation-timing-function: cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
-await snap('14-preset-applied');
+await shot('14-preset-applied');
 await record();
 
 const handle = segment.locator('[data-testid=easing-handle-1]');
@@ -149,14 +165,14 @@ await settle(1500);
 const afterDrag = read(MOTION_CSS);
 assert.match(afterDrag, /animation-timing-function: cubic-bezier\(/);
 assert.doesNotMatch(afterDrag, /cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
-await snap('16-custom-curve-written');
+await shot('16-custom-curve-written');
 await record();
 
 const whole = page.locator('.motion-bar [data-testid=easing-editor]').first();
 await whole.locator('[data-preset=back]').click();
 await settle(1500);
 assert.match(read(MOTION_CSS), /animation: pop \d+ms cubic-bezier\(0\.34, 1\.56, 0\.64, 1\)/);
-await snap('17-whole-curve-back');
+await shot('17-whole-curve-back');
 
 const original = fileURLToPath(new URL('./fixtures/motion-app/src/motion.css', import.meta.url));
 let diff = '';
@@ -169,6 +185,8 @@ writeFileSync(join(SHOTS, 'easing-edits.diff'), diff);
 assert.match(diff, /animation-timing-function/);
 
 await panel.pickAt('[class*="animate-"]');
+await page.locator('[data-testid=animation-row]', { hasText: 'pulse' }).waitFor();
+await page.locator('[data-testid=edit-in-timeline]').click();
 await settle(500);
 await page.locator('[data-testid=motion-track]', { hasText: 'pulse' }).locator('button.label').click();
 await page.locator('.motion-bar [data-testid=easing-editor]').first().locator('[data-preset=expo-in-out]').click();
@@ -176,6 +194,9 @@ await settle(1800);
 assert.match(read(APP_JSX), /animate-\[pulse_\d+ms_cubic-bezier\(0\.87,_0,_0\.13,_1\)_infinite\]/);
 await snap('18-tailwind-curve');
 
+await page.locator('[data-testid=close-timeline]').click();
+assert.equal(await page.locator('[data-testid=motion-panel]').count(), 0);
+await shot('19-timeline-closed-back-to-style');
 await page.locator('[data-testid=changes-tab]').click();
 await snap('12-changes');
 
