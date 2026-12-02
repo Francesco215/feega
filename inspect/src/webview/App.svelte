@@ -1832,7 +1832,15 @@
   const COMMENT_KEY = 'c';
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
+  let escapeHeldByPopover = false;
+
+  const noteEscape = (e: KeyboardEvent) => (escapeHeldByPopover = e.key === 'Escape' && Boolean(document.querySelector('.anim-popover')));
+
   function onKey(e: KeyboardEvent) {
+    if (escapeHeldByPopover) {
+      escapeHeldByPopover = false;
+      return;
+    }
     if (canvasShown) {
       return;
     }
@@ -1893,7 +1901,7 @@
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>

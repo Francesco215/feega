@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EASING_PRESETS, EasingKind, parseEasing, sampleEasing, serializeEasing, springEasing, withBezier } from './motion-easing';
+import { EASING_PRESETS, EasingKind, easingLabel, parseEasing, sampleEasing, serializeEasing, springEasing, withBezier } from './motion-easing';
 
 const ROUND_TRIPS = [
   'linear',
@@ -94,5 +94,32 @@ describe('presets', () => {
     expect(spring.kind).toBe(EasingKind.Linear);
     expect(peak).toBeGreaterThan(1);
     expect(sampleEasing(spring, 1)).toBeCloseTo(1, 2);
+  });
+});
+
+describe('easingLabel', () => {
+  const CASES: [string, string][] = [
+    ['linear', 'Linear'],
+    ['ease-in-out', 'Ease in out'],
+    ['cubic-bezier(0.87, 0, 0.13, 1)', 'Expo in out'],
+    ['cubic-bezier(0.34, 1.56, 0.64, 1)', 'Back'],
+    ['cubic-bezier(0.2, 0.7, 0.3, 1)', 'Custom'],
+    ['steps(4)', 'Steps'],
+    ['steps(7, jump-start)', 'Steps 7'],
+    ['not-an-easing', 'not-an-easing']
+  ];
+
+  for (const [text, label] of CASES) {
+    it(`names ${text}`, () => {
+      expect(easingLabel(text)).toBe(label);
+    });
+  }
+
+  it('names the generated spring', () => {
+    expect(easingLabel(serializeEasing(springEasing()))).toBe('Spring');
+  });
+
+  it('names any other linear() as custom', () => {
+    expect(easingLabel('linear(0, 0.2, 1)')).toBe('Custom');
   });
 });

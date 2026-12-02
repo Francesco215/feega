@@ -190,3 +190,24 @@ export const EASING_PRESETS: Preset[] = [
   { id: 'steps', label: 'Steps', easing: { kind: EasingKind.Steps, count: 4, jump: 'jump-end' } },
   { id: 'spring', label: 'Spring', easing: springEasing() }
 ];
+
+const CUSTOM_LABEL = 'Custom';
+const DEFAULT_STEPS_LABEL = 4;
+
+export function easingLabel(text: string): string {
+  const parsed = parseEasing(text);
+  if (!parsed) {
+    return text;
+  }
+
+  const serialized = serializeEasing(parsed);
+  const preset = EASING_PRESETS.find((p) => serializeEasing(p.easing) === serialized);
+  if (preset) {
+    return preset.label;
+  }
+  if (parsed.kind === EasingKind.Steps) {
+    return parsed.count === DEFAULT_STEPS_LABEL ? 'Steps' : `Steps ${parsed.count}`;
+  }
+
+  return CUSTOM_LABEL;
+}

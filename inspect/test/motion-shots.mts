@@ -63,9 +63,11 @@ console.log('time after scrub', await page.locator('[data-testid=motion-time]').
 const badge = page.locator('[data-testid=motion-track]', { hasText: 'pop' });
 await badge.locator('button.label').click();
 await page.locator('[data-testid=motion-title]').waitFor();
-await shot('04-track-selected-keyframes');
+await shot('04-compact-section-selected');
 
 const before = read(MOTION_CSS);
+await page.locator('[data-testid=keyframes-button]').click();
+await page.locator('[data-testid=keyframes-popover]').waitFor();
 const opacity = page.locator('[data-testid=motion-value][data-prop=opacity]').first();
 await opacity.fill('0.25');
 await opacity.press('Enter');
@@ -75,6 +77,8 @@ const afterKeyframe = read(MOTION_CSS);
 assert.notEqual(afterKeyframe, before);
 assert.match(afterKeyframe, /from \{\s*opacity: 0\.25;/);
 await snap('05-keyframe-value-edited');
+await page.keyboard.press('Escape');
+await settle(300);
 await record();
 
 const stop = badge.locator('[data-testid=motion-stop]').last();
@@ -141,14 +145,17 @@ await settle(800);
 const badgeRow = page.locator('[data-testid=motion-track]', { hasText: 'pop' });
 await badgeRow.locator('button.label').click();
 await badgeRow.locator('[data-testid=motion-stop]').first().click();
-const segment = page.locator('[data-testid=motion-segment] [data-testid=easing-editor]');
+await shot('12a-compact-section');
+assert.equal(await page.locator('[data-testid=easing-editor]').count(), 0);
+await page.locator('[data-testid=segment-chip]').click();
+const segment = page.locator('[data-testid=segment-chip-popover] [data-testid=easing-editor]');
 await segment.waitFor();
-await shot('13-curve-editor-in-style');
+await snap('13-curve-popover-open');
 
 await segment.locator('[data-preset=expo-in-out]').click();
 await settle(1500);
 assert.match(read(MOTION_CSS), /animation-timing-function: cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
-await shot('14-preset-applied');
+await snap('14-preset-applied');
 await record();
 
 const handle = segment.locator('[data-testid=easing-handle-1]');
@@ -165,14 +172,49 @@ await settle(1500);
 const afterDrag = read(MOTION_CSS);
 assert.match(afterDrag, /animation-timing-function: cubic-bezier\(/);
 assert.doesNotMatch(afterDrag, /cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
-await shot('16-custom-curve-written');
+await snap('16-custom-curve-written');
 await record();
 
-const whole = page.locator('.motion-bar [data-testid=easing-editor]').first();
+await page.keyboard.press('Escape');
+await settle(300);
+assert.equal(await page.locator('[data-testid=segment-chip-popover]').count(), 0);
+
+await page.locator('[data-testid=curve-chip]').click();
+const whole = page.locator('[data-testid=curve-chip-popover] [data-testid=easing-editor]');
 await whole.locator('[data-preset=back]').click();
 await settle(1500);
 assert.match(read(MOTION_CSS), /animation: pop \d+ms cubic-bezier\(0\.34, 1\.56, 0\.64, 1\)/);
-await shot('17-whole-curve-back');
+await snap('17-whole-curve-back');
+await page.keyboard.press('Escape');
+await settle(300);
+
+await page.locator('[data-testid=keyframes-button]').click();
+await page.locator('[data-testid=keyframes-popover]').waitFor();
+await snap('20-keyframe-popover-open');
+await page.locator('[data-testid=stop-chip-0]').click();
+await page.locator('[data-testid=stop-chip-0-popover]').waitFor();
+assert.equal(await page.locator('[data-testid=keyframes-popover]').count(), 1);
+await snap('21-two-level-popover');
+await page.keyboard.press('Escape');
+await settle(300);
+assert.equal(await page.locator('[data-testid=stop-chip-0-popover]').count(), 0);
+assert.equal(await page.locator('[data-testid=keyframes-popover]').count(), 1);
+await page.keyboard.press('Escape');
+await settle(300);
+assert.equal(await page.locator('[data-testid=keyframes-popover]').count(), 0);
+
+await page.locator('[data-testid=keyframes-button]').click();
+await page.locator('[data-testid=stop-chip-0]').click();
+await page.locator('[data-testid=stop-chip-0-popover]').waitFor();
+await page.mouse.click(250, 900);
+await settle(400);
+assert.equal(await page.locator('[data-testid=stop-chip-0-popover]').count(), 0);
+assert.equal(await page.locator('[data-testid=keyframes-popover]').count(), 0);
+
+await page.locator('[data-testid=more-button]').click();
+await page.locator('[data-testid=more-popover]').waitFor();
+await snap('22-more-popover');
+await page.keyboard.press('Escape');
 
 const original = fileURLToPath(new URL('./fixtures/motion-app/src/motion.css', import.meta.url));
 let diff = '';
@@ -189,10 +231,13 @@ await page.locator('[data-testid=animation-row]', { hasText: 'pulse' }).waitFor(
 await page.locator('[data-testid=edit-in-timeline]').click();
 await settle(500);
 await page.locator('[data-testid=motion-track]', { hasText: 'pulse' }).locator('button.label').click();
-await page.locator('.motion-bar [data-testid=easing-editor]').first().locator('[data-preset=expo-in-out]').click();
+await page.locator('[data-testid=curve-chip]').click();
+await page.locator('[data-testid=curve-chip-popover] [data-preset=expo-in-out]').click();
 await settle(1800);
 assert.match(read(APP_JSX), /animate-\[pulse_\d+ms_cubic-bezier\(0\.87,_0,_0\.13,_1\)_infinite\]/);
 await snap('18-tailwind-curve');
+await page.keyboard.press('Escape');
+await settle(300);
 
 await page.locator('[data-testid=close-timeline]').click();
 assert.equal(await page.locator('[data-testid=motion-panel]').count(), 0);
