@@ -15,7 +15,7 @@ import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
 import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
-import { browserStore, depCache, depKeyOf } from './depcache';
+import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
@@ -241,6 +241,12 @@ async function restoreDeps(bytes: Uint8Array) {
   await syncFramework(await readJson(`${APP_DIR}/package.json`));
 }
 
+async function installFresh() {
+  await install();
+  mark('installed');
+  await afterInstall();
+}
+
 async function keepDeps(key: string) {
   const bytes = await vm.snapshot(NODE_MODULES, { exclude: DEV_CACHES });
   await deps.save(key, bytes);
@@ -318,12 +324,15 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   if (hit) {
     enter(Phase.Restoring);
     log('dependencies from the browser cache\n');
-    await restoreDeps(hit);
+    await restoredOrFresh({
+      restore: () => restoreDeps(hit),
+      forget: () => deps.forget(key as string),
+      install: installFresh,
+      log: (line) => log(`${line}\n`)
+    });
   } else {
     enter(Phase.Installing);
-    await install();
-    mark('installed');
-    await afterInstall();
+    await installFresh();
   }
   mark('dependencies ready');
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');

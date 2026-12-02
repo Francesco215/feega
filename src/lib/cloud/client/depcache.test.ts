@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { depCache, depKeyOf, evictionsOf, type DepStore } from './depcache';
+import { depCache, depKeyOf, evictionsOf, restoredOrFresh, type DepStore } from './depcache';
 
 const lock = (packages: object) => JSON.stringify({ lockfileVersion: 3, packages });
 const PLAIN = lock({ '': { name: 'a' }, 'node_modules/vite': { version: '7.0.0' } });
 
 function memory(initial: Record<string, Uint8Array> = {}) {
   const items = new Map(Object.entries(initial));
-  const store: DepStore = { get: async (key) => items.get(key) ?? null, put: async (key, bytes) => void items.set(key, bytes) };
+  const store: DepStore = { get: async (key) => items.get(key) ?? null, put: async (key, bytes) => void items.set(key, bytes), drop: async (key) => void items.delete(key) };
   return { items, store };
 }
 
@@ -65,11 +65,35 @@ describe('the browser dependency cache', () => {
       },
       put: async () => {
         throw new Error('quota');
+      },
+      drop: async () => {
+        throw new Error('quota');
       }
     };
     const cache = depCache(broken);
 
     expect(await cache.lookup('k')).toBeNull();
     await cache.save('k', new Uint8Array([1]));
+  });
+});
+
+describe('restoring from the cache', () => {
+  it('drops the entry and installs fresh when the restore fails', async () => {
+    const calls: string[] = [];
+    await restoredOrFresh({
+      restore: async () => {
+        throw new Error('bad bytes');
+      },
+      forget: async () => void calls.push('forget'),
+      install: async () => void calls.push('install'),
+      log: (line) => calls.push(line)
+    });
+    expect(calls).toEqual(['forget', 'cached dependencies were stale, installing fresh', 'install']);
+  });
+
+  it('does not install when the restore works', async () => {
+    const calls: string[] = [];
+    await restoredOrFresh({ restore: async () => void calls.push('restore'), forget: async () => void calls.push('forget'), install: async () => void calls.push('install'), log: () => undefined });
+    expect(calls).toEqual(['restore']);
   });
 });
