@@ -53,7 +53,8 @@ const covers = [
   { file: 'public/covers/feega-with-grok-bot.png', scene: 'dusk', lines: ['Your Grok Bot team can', 'finally do design seriously'], kicker: 'Feega with Grok Bot' },
   { file: 'public/covers/feega-with-rakazo.png', scene: 'forge', lines: ['Self-hosted bots, serious design:', 'Rakazo meets Feega'], kicker: 'Feega with Rakazo' },
   { file: 'public/covers/feega-with-dusk-bot.png', scene: 'sunset', lines: ['Give your dusk.bot agents', 'a designer\'s eye'], kicker: 'Feega with dusk.bot' },
-  { file: 'public/covers/figma-vs-penpot.png', scene: 'forge', lines: ['Figma or Penpot?', 'Or your code.'], kicker: 'Design tools in 2026' }
+  { file: 'public/covers/figma-vs-penpot.png', scene: 'forge', lines: ['Figma or Penpot?', 'Or your code.'], kicker: 'Design tools in 2026' },
+  { file: 'public/covers/lovable-vs-claude-design-vs-feega.png', scene: 'dusk', lines: ['Beyond Lovable', 'and Claude Design.'], kicker: 'Tools for vibe coders' }
 ];
 
 const CURSOR = [
