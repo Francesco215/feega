@@ -18,6 +18,7 @@ import { libraryInsert, type InsertItem } from '@feega/live-edit/library-insert'
 import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
 import { StructureOp, structure } from '@feega/live-edit/structure';
+import { editMany, type Planned } from '@feega/live-edit/edit-many';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
 import { ElementState } from '@feega/live-edit/element-state';
@@ -174,7 +175,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return { ok: true, path: changes[0]?.path ?? '', written: token, note, touched: moving };
   }
 
-  async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write): Promise<Written> {
+  async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = reader(root)): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? '') };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
@@ -188,11 +189,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const media = theme ? combinedMedia(breakpoint?.media, theme.media) : breakpoint?.media;
     const within = theme?.within;
     if (ask.cls) {
-      const out = await classRule(reader(root), ask.cls, ask.css ?? {}, ask.viewport, ask.state, media, within);
+      const out = await classRule(view, ask.cls, ask.css ?? {}, ask.viewport, ask.state, media, within);
       return out.ok ? written(out.changes, '') : out;
     }
     if (ask.page) {
-      const out = await pageRule(reader(root), ask.page, ask.css ?? {}, ask.viewport, media, within);
+      const out = await pageRule(view, ask.page, ask.css ?? {}, ask.viewport, media, within);
       if (!out.ok) {
         return out;
       }
@@ -204,7 +205,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const out = await literalText(reader(root), at, ask.value ?? '', ask.was, ask.instance);
+      const out = await literalText(view, at, ask.value ?? '', ask.was, ask.instance);
       if (!out.ok) {
         return out;
       }
@@ -213,7 +214,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
     if ((await stylingOf(root, choice())) === Styling.Css) {
       const writer = ask.family === ClassFamily.Hidden ? HIDING : cssWriterOf(at.file);
-      const out = await writer.write(reader(root), at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within);
+      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within);
       return out.ok ? written(out.changes, '', writer.note) : out;
     }
 
@@ -226,7 +227,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     const variant = theme ? [breakpoint?.variant, theme.variant].filter(Boolean).join(':') : breakpoint?.variant;
     const token = await tokenOf(root, ask);
-    const out = await stylePatch(reader(root), at, { prop: ask.prop, family: ask.family, value: token ?? ask.value ?? '', side: ask.side, viewport: ask.viewport, state: ask.state, variant });
+    const out = await stylePatch(view, at, { prop: ask.prop, family: ask.family, value: token ?? ask.value ?? '', side: ask.side, viewport: ask.viewport, state: ask.state, variant });
     if (out.skipped.length) {
       return { ok: false, reason: out.skipped[0] };
     }
@@ -257,6 +258,20 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function fontEdited(ask: EditAsk, google: boolean): Promise<Written> {
     const wiring = await fontWiring(reader(root), ask.value ?? '', google);
     const out = await edited(ask, wiring.changes);
+    return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
+  }
+
+  async function editedMany(asks: EditAsk[], google: boolean): Promise<Written> {
+    const planned = await editMany(reader(root), asks, async (view, ask): Promise<Planned> => {
+      const out = await edited(ask, [], Commit.Preview, view);
+      return out.ok ? { ok: true, changes: out.changes ?? [] } : out;
+    });
+    if (!planned.ok) {
+      return planned;
+    }
+    const wiring = await fontWiring(afterChanges(reader(root), planned.changes), asks[0].value ?? '', google);
+    meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '' };
+    const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
@@ -555,6 +570,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     structureMany: (ask: ManyAsk) => inTurn(() => restructuredMany(ask)),
     move: (from: string, to: string, place: Place) => inTurn(() => moved(from, to, place)),
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
+    editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

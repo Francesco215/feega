@@ -24,6 +24,7 @@
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
   import Properties from './Properties.svelte';
+  import { askOf as askOfTarget, multiAsksOf } from './multi-props';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
   import { DEFAULT as DEFAULT_THEME_ENTRY, DEFAULT_THEME, type Theme } from '@feega/live-edit/themes';
@@ -1126,23 +1127,24 @@
   }
 
   function preview(row: Row, value: string) {
-    if (picked) {
-      bridge.preview(picked.source, row.preview(value), picked.inner, writtenState);
+    for (const each of several ? selectedPicks() : picked ? [picked] : []) {
+      bridge.preview(each.source, row.preview(value), each.inner, writtenState);
     }
   }
 
-  const kebab = (style: Record<string, string>) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v]));
-
-  function askOf(row: Row, value: string, token?: string) {
-    const { prop, side, family, value: written } = row.change(value);
-    return { at: sourceText(picked!.source), prop, side, family, value: written, token, rem: picked!.rem, viewport: picked!.viewport, css: kebab(row.preview(value)), scope, cls: classTarget ?? undefined, inner: picked!.inner, page: picked!.page, state: writtenState, breakpoint: target, theme: writtenThemeName };
-  }
+  const askContext = $derived({ scope, state: writtenState, breakpoint: target, theme: writtenThemeName, cls: classTarget ?? undefined });
+  const askOf = (row: Row, value: string, token?: string) => askOfTarget(picked!, row, value, token, askContext);
+  const selectedPicks = () => (picked ? [...others, picked] : []);
 
   function change(row: Row, value: string, token?: string) {
     if (!picked) {
       return;
     }
     preview(row, value);
+    if (several) {
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, value, token, askContext), google: false });
+      return;
+    }
     toHost({ kind: ToHost.Edit, ask: askOf(row, value, token) });
   }
 
@@ -1720,6 +1722,12 @@
     }
     const css = fontCss(font.family);
     bridge.preview(picked.source, { fontFamily: css });
+    if (several) {
+      const row = ROWS.find((r) => r.name === 'font-family')!;
+      selectedPicks().forEach((each) => bridge.preview(each.source, { fontFamily: css }));
+      toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks(), row, font.family, undefined, askContext), google: font.google });
+      return;
+    }
     toHost({ kind: ToHost.Font, google: font.google, ask: { at: sourceText(picked.source), prop: LiveProp.Class, family: ClassFamily.FontFamily, value: `font-['${font.family.replace(/\s+/g, '_')}']`, css: { 'font-family': css }, rem: picked.rem, viewport: picked.viewport, scope, breakpoint: target, theme: writtenThemeName } });
   }
 
@@ -2035,7 +2043,7 @@
         {#if several}
           <div class="what" data-testid="multi-selection">
             <strong>{selection.refs.length} elements selected</strong>
-            <span class="where">Editing styles works on one element at a time. <button type="button" class="link" data-testid="multi-keep-primary" onclick={() => picked && setSingle(picked)}>Keep only &lt;{picked?.tag}&gt;</button></span>
+            <span class="where">Edits apply to every selected element. <button type="button" class="link" data-testid="multi-keep-primary" onclick={() => picked && setSingle(picked)}>Keep only &lt;{picked?.tag}&gt;</button></span>
             <div class="multi-actions" data-testid="multi-actions">
               <button type="button" data-action="duplicate" onclick={() => restructure(StructureOp.Duplicate)}>Duplicate</button>
               <button type="button" data-action="wrap" onclick={() => wrapWith(WrapTag.Div)}>Wrap</button>
@@ -2044,6 +2052,9 @@
               <button type="button" data-action="copy" onclick={copyForAgent}>Copy for agent</button>
             </div>
           </div>
+          {#if picked}
+            <Properties pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} />
+          {/if}
         {:else if picked}
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
