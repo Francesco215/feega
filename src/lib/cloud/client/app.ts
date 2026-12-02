@@ -17,6 +17,7 @@ import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf,
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
+import { browserHost, saveWhenIdle } from './idle-save';
 import { vmSlot } from './vm-slot';
 import { mountFresh } from './fresh-mount';
 
@@ -243,10 +244,6 @@ async function startFeega(room: string) {
   editor.src = framedPreviewOf(await ready);
 }
 
-const IDLE_TIMEOUT_MS = 10_000;
-
-const whenIdle = () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS }) : setTimeout(resolve, IDLE_TIMEOUT_MS)));
-
 const once = <T>(start: () => Promise<T>) => {
   let started: Promise<T> | undefined;
   return () => (started ??= start());
@@ -319,7 +316,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
   if (key && !hit) {
-    whenIdle().then(() => keepDeps(key)).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
+    saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
   $<HTMLButtonElement>('export').disabled = false;
   $<HTMLButtonElement>('local').disabled = false;
