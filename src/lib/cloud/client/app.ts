@@ -9,11 +9,12 @@ import { changesOf, patchOf } from './patch';
 import { editingOf, othersOf, selectionOf, type Room } from './presence';
 import { shared, writesLedger } from './coedit';
 import { vmLockfile } from './lockfile';
+import { EXIT_EVENT, watchExit } from './dev-exit';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
+import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
 import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
@@ -50,7 +51,8 @@ const Phase = {
   Restoring: 'restoring dependencies',
   Starting: 'starting Feega',
   Ready: 'ready',
-  Failed: 'failed'
+  Failed: 'failed',
+  Exited: 'exited'
 };
 
 const $ = byId;
@@ -167,9 +169,17 @@ async function run(command: string, args: string[], cwd: string, env: Record<str
   return proc;
 }
 
+const INSTALL_ARGS = ['install', '--no-audit', '--no-fund', '--ignore-scripts'];
+
 async function install() {
-  const proc = await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], APP_DIR);
-  const code = await proc.exit;
+  const logged = $('log').textContent ?? '';
+  let code = await (await run('npm', INSTALL_ARGS, APP_DIR)).exit;
+  const output = ($('log').textContent ?? '').slice(logged.length);
+  if (code !== 0 && peerConflictIn(output)) {
+    log('\npeer dependency conflict, retrying with --legacy-peer-deps\n');
+    code = await (await run('npm', [...INSTALL_ARGS, '--legacy-peer-deps'], APP_DIR)).exit;
+  }
+
   if (code !== 0) {
     throw new Error(`npm install exited with ${code}`);
   }
@@ -240,8 +250,17 @@ const lockOf = (files: Bytes) => files[NPM_LOCKFILE] && new TextDecoder().decode
 
 async function startFeega(room: string) {
   const ready = new Promise<string>((resolve) => vm.on('server-ready', (port: number, url: string) => port === EDITOR_PORT && resolve(url)));
-  await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
+  const proc = await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
   editor.src = framedPreviewOf(await ready);
+
+  return proc;
+}
+
+function watchDevServer(proc: Awaited<ReturnType<typeof run>>) {
+  watchExit(proc, () => $('log').textContent ?? '', (exit) => {
+    window.dispatchEvent(new CustomEvent(EXIT_EVENT, { detail: exit }));
+    enter(Phase.Exited);
+  });
 }
 
 const once = <T>(start: () => Promise<T>) => {
@@ -313,8 +332,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
   }
   enter(Phase.Starting);
-  await startFeega(joined?.id ?? '');
+  const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
+  watchDevServer(feegaProc);
   if (key && !hit) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }

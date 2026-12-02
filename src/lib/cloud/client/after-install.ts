@@ -5,6 +5,8 @@ const SYNC_STEPS = [
   { pkg: 'nuxt', bin: 'nuxi', args: ['prepare'] }
 ];
 
+export const peerConflictIn = (output: string) => output.includes('ERESOLVE');
+
 export const CJS_BROKEN = ['vite'];
 export const PATCHES_VERSION = 2;
 export const KIT_SYNC_UTILS = '@sveltejs/kit/src/core/sync/utils.js';
