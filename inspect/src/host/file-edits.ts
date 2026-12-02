@@ -19,6 +19,7 @@ import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
 import { StructureOp, structure } from '@feega/live-edit/structure';
 import { editMany, type Planned } from '@feega/live-edit/edit-many';
+import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
 import { ElementState } from '@feega/live-edit/element-state';
@@ -126,6 +127,7 @@ const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
+const DESIGN_SCOPE = 'design system';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
 export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
@@ -281,6 +283,16 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const read = reader(root);
     const files = await Promise.all(paths.map(async (path) => ({ path, text: await read(path) })));
     return files.filter((f): f is { path: string; text: string } => f.text !== null);
+  }
+
+  async function designApplied(edit: DesignEdit): Promise<Written> {
+    const planned = await planDesign(reader(root), scanDesign(await projectSources()), edit);
+    if (!planned.ok) {
+      return planned;
+    }
+    const [kind] = edit.id.split(':');
+    meta = { at: '', prop: kind, value: edit.value ?? Object.values(edit.parts ?? {}).join(' '), scope: DESIGN_SCOPE };
+    return writtenAll(planned.changes, '');
   }
 
   async function fontReplaced(from: string, to: string, google: boolean): Promise<Written> {
@@ -571,6 +583,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     move: (from: string, to: string, place: Place) => inTurn(() => moved(from, to, place)),
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
+    designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),
+    designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),
