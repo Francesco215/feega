@@ -19,6 +19,7 @@ import { browserStore, depCache, depKeyOf } from './depcache';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
+import { startedLine } from './phase-log';
 import { vmSlot } from './vm-slot';
 import { mountFresh } from './fresh-mount';
 
@@ -293,6 +294,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
   const booted = vms.take();
+  log(startedLine(Phase.Booting, Math.round(performance.now() - started)));
   const feega = feegaBundle();
   const ticket = roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
