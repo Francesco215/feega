@@ -6,6 +6,8 @@ export const MOTION_SEEK = 'feega:motion:seek';
 export const MOTION_PLAY = 'feega:motion:play';
 export const MOTION_REPLAY = 'feega:motion:replay';
 export const MOTION_CATCH = 'feega:motion:catch';
+export const MOTION_EASE = 'feega:motion:ease';
+const OFFSET_EPSILON = 0.0001;
 
 const HELD_KEY = 'feega:motion:held';
 const HOLD_MS = 1500;
@@ -112,6 +114,24 @@ export function motionBridge(win, send) {
     send(state());
   }
 
+  function ease(request) {
+    const animation = own().find((a, index) => describe(a, index)?.id === request.id);
+    if (!animation) {
+      return;
+    }
+    if (request.offset === null) {
+      animation.effect.updateTiming({ easing: request.easing });
+    } else {
+      const frames = animation.effect.getKeyframes();
+      const frame = frames.find((f) => Math.abs((f.computedOffset ?? f.offset) - request.offset) < OFFSET_EPSILON);
+      if (frame) {
+        frame.easing = request.easing;
+        animation.effect.setKeyframes(frames);
+      }
+    }
+    send(state());
+  }
+
   function replay() {
     try {
       win.sessionStorage.setItem(HELD_KEY, '1');
@@ -161,6 +181,7 @@ export function motionBridge(win, send) {
     [MOTION_SEEK]: (request) => seek(request.time),
     [MOTION_PLAY]: (request) => play(request.playing),
     [MOTION_REPLAY]: replay,
+    [MOTION_EASE]: ease,
     [MOTION_CATCH]: (request) => ((watched = request.source ?? null), catchNew())
   };
 }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { openPanel } from './harness.mts';
 
@@ -118,6 +120,61 @@ await snap('11-tailwind-animate-edited');
 
 const tailwindLink = page.locator('[data-testid=motion-track]', { hasText: 'App.jsx' });
 console.log('tailwind rows', await tailwindLink.count());
+
+
+const badgeRow = page.locator('[data-testid=motion-track]', { hasText: 'pop' });
+await badgeRow.locator('button.label').click();
+await badgeRow.locator('[data-testid=motion-stop]').first().click();
+const segment = page.locator('[data-testid=motion-segment] [data-testid=easing-editor]');
+await segment.waitFor();
+await snap('13-curve-editor');
+
+await segment.locator('[data-preset=expo-in-out]').click();
+await settle(1500);
+assert.match(read(MOTION_CSS), /animation-timing-function: cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
+await snap('14-preset-applied');
+await record();
+
+const handle = segment.locator('[data-testid=easing-handle-1]');
+const handleBox = (await handle.boundingBox())!;
+await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+await page.mouse.down();
+await page.mouse.move(handleBox.x + 40, handleBox.y - 50, { steps: 10 });
+const previewText = await segment.locator('[data-testid=easing-text]').innerText();
+const liveEasing = await page.frames()[1].evaluate(() => document.getAnimations().find((a) => (a as CSSAnimation).animationName === 'pop')!.effect!.getKeyframes()[0].easing);
+assert.equal(liveEasing, previewText);
+await snap('15-custom-curve-dragging');
+await page.mouse.up();
+await settle(1500);
+const afterDrag = read(MOTION_CSS);
+assert.match(afterDrag, /animation-timing-function: cubic-bezier\(/);
+assert.doesNotMatch(afterDrag, /cubic-bezier\(0\.87, 0, 0\.13, 1\)/);
+await snap('16-custom-curve-written');
+await record();
+
+const whole = page.locator('.motion-bar [data-testid=easing-editor]').first();
+await whole.locator('[data-preset=back]').click();
+await settle(1500);
+assert.match(read(MOTION_CSS), /animation: pop \d+ms cubic-bezier\(0\.34, 1\.56, 0\.64, 1\)/);
+await snap('17-whole-curve-back');
+
+const original = fileURLToPath(new URL('./fixtures/motion-app/src/motion.css', import.meta.url));
+let diff = '';
+try {
+  execSync(`diff -u "${original}" "${MOTION_CSS}"`);
+} catch (error) {
+  diff = String((error as { stdout: Buffer }).stdout);
+}
+writeFileSync(join(SHOTS, 'easing-edits.diff'), diff);
+assert.match(diff, /animation-timing-function/);
+
+await panel.pickAt('[class*="animate-"]');
+await settle(500);
+await page.locator('[data-testid=motion-track]', { hasText: 'pulse' }).locator('button.label').click();
+await page.locator('.motion-bar [data-testid=easing-editor]').first().locator('[data-preset=expo-in-out]').click();
+await settle(1800);
+assert.match(read(APP_JSX), /animate-\[pulse_\d+ms_cubic-bezier\(0\.87,_0,_0\.13,_1\)_infinite\]/);
+await snap('18-tailwind-curve');
 
 await page.locator('[data-testid=changes-tab]').click();
 await snap('12-changes');

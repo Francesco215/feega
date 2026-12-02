@@ -1,5 +1,5 @@
 import { openTagEnd } from './class-patch';
-import { isEasing, isTime, parseTime, wordsOf } from './motion-css';
+import { entriesOf, isEasing, isTime, parseTime, wordsOf } from './motion-css';
 import { DEFAULT_EASING, type Keyframes, type TailwindAnimation, type Timing } from './motion-model';
 
 export type Tag = { start: number; end: number; line: number; col: number; classes: string; classStart: number };
@@ -31,7 +31,7 @@ export const TAILWIND_KEYFRAMES: Keyframes[] = [
 export const underscored = (value: string) => value.replace(/_/g, ' ');
 
 export function parseAnimation(value: string): TailwindAnimation | null {
-  const words = wordsOf(value.split(',')[0]);
+  const words = wordsOf(entriesOf(value)[0]);
   const name = words.find((w) => !isTime(w) && !isEasing(w) && !ANIMATION_KEYWORDS.has(w) && !/^\d+$/.test(w));
   if (!name) {
     return null;

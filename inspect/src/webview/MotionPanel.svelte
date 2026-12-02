@@ -7,6 +7,7 @@
   import { MotionOp, TimingField } from '@feega/live-edit/motion-edit';
   import { UseKind } from '@feega/live-edit/motion-model';
   import { driver, motion, motionTotal, motionTracks, openMotion } from './motion-state.svelte';
+  import { curvePath, segmentsOf } from './motion-curves';
   import { Grab, positionOf, rulerTicks, stopTimes, timeAt, type Track } from './motion-timeline';
 
   const LABEL_PX = 190;
@@ -14,6 +15,7 @@
   const OFFSET_STEP = 0.01;
   const POLL_MS = 100;
   const MIN_DURATION_MS = 50;
+  const CURVE_H = 16;
 
   type Drag = { grab: Grab; track?: Track; stop?: number; startX: number; delay?: number; duration?: number; offset?: number };
 
@@ -131,6 +133,10 @@
         </button>
         <div class="lane" role="presentation" onpointerdown={startScrub} onpointermove={moveDrag} onpointerup={endDrag}>
           <div class="span" class:locked={!track.editable} style={`left:${x(delayOf(track))}px;width:${Math.max(4, x(durationOf(track)))}px`} role="presentation" onpointerdown={(e) => track.editable && startGrab(e, Grab.Move, track)} onpointermove={moveDrag} onpointerup={endDrag}>
+            {#each segmentsOf(track) as seg (seg.from)}
+              {@const w = Math.max(2, x((seg.to - seg.from) * durationOf(track)))}
+              <svg class="seg" class:own={seg.own} data-testid="motion-segment-curve" width={w} height={CURVE_H} viewBox={`0 0 ${w} ${CURVE_H}`} style={`left:${x(seg.from * durationOf(track))}px`}><path d={curvePath(seg.easing, w, CURVE_H - 4, 24)} transform="translate(0 2)" /></svg>
+            {/each}
             {#each stopTimes(track) as stop (stop.offset)}
               <button type="button" class="stop" class:on={motion.selected === track.id && motion.stop === stop.offset} data-testid="motion-stop" aria-label={`Keyframe at ${Math.round(stop.offset * 100)}%`} style={`left:${x(offsetOf(track, stop.offset) * durationOf(track))}px`} onpointerdown={(e) => track.editable && track.rule && !track.rule.builtin ? startGrab(e, Grab.Stop, track, stop.offset) : ((motion.selected = track.id), (motion.stop = stop.offset), e.stopPropagation())} onpointermove={moveDrag} onpointerup={endDrag}></button>
             {/each}
@@ -278,6 +284,23 @@
     background: color-mix(in srgb, var(--ui-text) 18%, transparent);
     box-shadow: inset 0 0 0 1px var(--ui-divider);
     cursor: default;
+  }
+
+  .seg {
+    position: absolute;
+    top: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .seg path {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.75);
+    stroke-width: 1.25;
+  }
+
+  .seg.own path {
+    stroke: #ffb020;
   }
 
   .stop {

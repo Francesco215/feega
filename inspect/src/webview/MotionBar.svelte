@@ -3,14 +3,15 @@
   import { UseKind } from '@feega/live-edit/motion-model';
   import { offsetHead } from '@feega/live-edit/motion-css';
   import { driver, motion, selectedTrack } from './motion-state.svelte';
+  import EasingEditor from './EasingEditor.svelte';
+  import { SEGMENT_PROP, segmentsOf } from './motion-curves';
 
-  const EASINGS = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'];
   const TIME_STEP_MS = 50;
 
   const track = $derived(selectedTrack());
   const stops = $derived(track?.rule?.stops ?? []);
   const writable = $derived(Boolean(track?.use) && !track?.rule?.builtin);
-  const customEasing = $derived(track && !EASINGS.includes(track.easing) ? track.easing : null);
+  const segment = $derived(track && track.kind === 'animation' && motion.stop !== null ? (segmentsOf(track).find((s) => s.from === motion.stop) ?? null) : null);
   let adding = $state({ prop: '', value: '' });
 
   const timing = (field: TimingField, value: string) => track?.use && driver.edit({ op: MotionOp.Timing, use: track.use, field, value });
@@ -45,14 +46,26 @@
         <input type="number" min="0" step={TIME_STEP_MS} disabled={!track.use} value={track.delay} data-testid="motion-delay" onchange={(e) => commit(e, (v) => timing(TimingField.Delay, `${v}ms`))} />
         <span class="unit">ms</span>
       </label>
-      <label>Easing
-        <select disabled={!track.use} value={customEasing ?? track.easing} data-testid="motion-easing" onchange={(e) => commit(e, (v) => timing(TimingField.Easing, v))}>
-          {#each EASINGS as easing (easing)}<option value={easing}>{easing}</option>{/each}
-          {#if customEasing}<option value={customEasing}>{customEasing}</option>{/if}
-        </select>
-      </label>
+
       {#if track.use?.kind === UseKind.Tailwind && track.use.animation}<p class="hint">Written as an arbitrary <code>animate-[…]</code> class.</p>{/if}
     </section>
+
+    <section>
+      <h4>Curve</h4>
+      <EasingEditor label="Whole curve" value={track.easing} onpreview={(easing) => driver.ease(track.id, null, easing)} oncommit={(easing) => timing(TimingField.Easing, easing)} />
+    </section>
+
+    {#if segment}
+      <section data-testid="motion-segment">
+        <h4>Segment {offsetHead(segment.from)} to {offsetHead(segment.to)}</h4>
+        {#if writable}
+          <EasingEditor label="Segment curve" value={segment.easing} onpreview={(easing) => driver.ease(track.id, segment.from, easing)} oncommit={(easing) => keyframe(segment.from, SEGMENT_PROP, easing)} />
+          {#if segment.own}<button type="button" class="reset" data-testid="segment-reset" onclick={() => keyframe(segment.from, SEGMENT_PROP, '')}>Use the whole curve</button>{/if}
+        {:else}
+          <p class="hint">Read only.</p>
+        {/if}
+      </section>
+    {/if}
 
     {#if track.kind === 'animation'}
       <section>
@@ -157,6 +170,17 @@
   .prop {
     grid-template-columns: 96px minmax(0, 1fr);
     margin: 4px 0 0;
+  }
+
+  .reset {
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .add {

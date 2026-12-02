@@ -688,6 +688,7 @@ export const MOTION_SEEK = 'feega:motion:seek';
 export const MOTION_PLAY = 'feega:motion:play';
 export const MOTION_REPLAY = 'feega:motion:replay';
 export const MOTION_CATCH = 'feega:motion:catch';
+export const MOTION_EASE = 'feega:motion:ease';
 
 export type LiveStop = { offset: number; props: Record<string, string> };
 

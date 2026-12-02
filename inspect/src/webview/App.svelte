@@ -1810,6 +1810,7 @@
     seek: (time) => bridge.motionSeek(time),
     play: (playing) => bridge.motionPlay(playing),
     replay: () => bridge.motionReplay(),
+    ease: (id, offset, easing) => bridge.motionEase(id, offset, easing),
     scan: () => toHost({ kind: ToHost.MotionScan }),
     trigger: () => {
       if (!picked) {
