@@ -192,6 +192,7 @@ export enum ToHost {
   ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
   Edit = 'edit',
+  EditMany = 'edit-many',
   Impact = 'impact',
   Undo = 'undo',
   Open = 'open',
@@ -469,6 +470,7 @@ export enum AccountState {
 export type HostMessage =
   | { kind: ToHost.Ready }
   | { kind: ToHost.Edit; ask: EditAsk; gate?: Gate }
+  | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.Open; at: Source }
