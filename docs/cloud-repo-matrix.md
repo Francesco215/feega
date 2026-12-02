@@ -55,6 +55,8 @@ Open `react-crash-2024`, then `vue-crash-2024` in the same tab without reloading
 - WebKit never restored dependencies on the warm open (always `install`). Since #2919, `keepDeps` waits for `requestIdleCallback`, which Safari lacks, so it falls back to a 10 s timer. The harness closes the page about 9 s after `ready`, so nothing is saved. On Safari and iOS, reloading within 10 s of `ready` means a full install next time. Chromium restores (warm 5 to 25 s versus cold 10 to 38 s).
 - Phase `ready` does not mean the app runs: on react-crash-2024 the editor is up and the app dev server has exited. Nothing in `timings` or the phase says so.
 
+- Phase `ready` does not mean the editor drew: on 2026-12-02 a bad import (`badgeOf`) left the editor frame blank on every cell while the matrix stayed green. Check the editor frame for content, not only the phase.
+
 ## Screenshots
 
 All in `/private/tmp/claude-501/-Users-andreabuttarelli-Documents-GitHub-dazero/1ef646a9-66cd-4872-b3d2-4ba2df96ee08/scratchpad/matrix/`, named `<owner>__<repo>__<browser>__<cold|warm>.png` (last run of each cell), plus `sametab-A-then-B.png`.

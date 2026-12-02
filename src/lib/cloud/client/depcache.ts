@@ -1,10 +1,10 @@
-export type DepStore = { get: (key: string) => Promise<Uint8Array | null>; put: (key: string, bytes: Uint8Array) => Promise<void> };
+export type DepStore = { get: (key: string) => Promise<Uint8Array | null>; put: (key: string, bytes: Uint8Array) => Promise<void>; drop: (key: string) => Promise<void> };
 
 type Entry = { key: string; size: number; usedAt: number };
 type Row = Entry & { bytes: Uint8Array };
 type LockEntry = { link?: boolean; resolved?: string };
 
-const DB_NAME = 'feega-depcache';
+export const DEPCACHE_DB = 'feega-depcache';
 const SNAPSHOTS = 'snapshots';
 const BROWSER_CAP_BYTES = 300 * 1024 * 1024;
 const QUOTA_SHARE = 0.5;
@@ -49,13 +49,15 @@ export function depCache(store: DepStore) {
 
   const save = (key: string, bytes: Uint8Array) => store.put(key, bytes).catch(() => undefined);
 
-  return { lookup, save };
+  const forget = (key: string) => store.drop(key).catch(() => undefined);
+
+  return { lookup, save, forget };
 }
 
 const requested = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => Object.assign(request, { onsuccess: () => resolve(request.result), onerror: () => reject(request.error) }));
 
 function opened(): Promise<IDBDatabase> {
-  const request = indexedDB.open(DB_NAME, 1);
+  const request = indexedDB.open(DEPCACHE_DB, 1);
   request.onupgradeneeded = () => request.result.createObjectStore(SNAPSHOTS, { keyPath: 'key' });
   return requested(request);
 }
@@ -92,5 +94,26 @@ export function browserStore(): DepStore {
     await requested(writable.put({ key, bytes, size: bytes.byteLength, usedAt: Date.now() }));
   }
 
-  return { get, put };
+  async function drop(key: string) {
+    await requested((await store('readwrite')).delete(key));
+  }
+
+  return { get, put, drop };
+}
+
+export type RestoreSteps = {
+  restore: () => Promise<void>;
+  forget: () => Promise<void>;
+  install: () => Promise<void>;
+  log: (line: string) => void;
+};
+
+export async function restoredOrFresh({ restore, forget, install, log }: RestoreSteps): Promise<void> {
+  try {
+    await restore();
+  } catch {
+    await forget();
+    log('cached dependencies were stale, installing fresh');
+    await install();
+  }
 }

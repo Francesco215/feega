@@ -14,11 +14,12 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
-import { CJS_BROKEN, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withoutAwaitedVersion } from './after-install';
-import { browserStore, depCache, depKeyOf } from './depcache';
+import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
+import { CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
+import { startedLine } from './phase-log';
 import { vmSlot } from './vm-slot';
 import { mountFresh } from './fresh-mount';
 
@@ -206,6 +207,14 @@ async function awaitNoVersion() {
   }
 }
 
+async function loadPluginsFromFile() {
+  const path = `${APP_DIR}/node_modules/${INLANG_IMPORT_PLUGINS}`;
+  const patched = withPluginsFromFile(await vm.fs.readFile(path, 'utf-8').catch(() => ''));
+  if (patched) {
+    await vm.fs.writeFile(path, patched);
+  }
+}
+
 async function syncFramework(app: Pkg) {
   for (const step of syncStepsOf(app)) {
     const installed = await readJson(installedPath(step.pkg));
@@ -221,6 +230,7 @@ async function afterInstall() {
   const app = await readJson(`${APP_DIR}/package.json`);
   await useEsmEntries();
   await awaitNoVersion();
+  await loadPluginsFromFile();
   await syncFramework(app);
 }
 
@@ -238,6 +248,12 @@ function keepAppPrefix() {
 async function restoreDeps(bytes: Uint8Array) {
   await vm.restore(bytes, { mountPoint: NODE_MODULES });
   await syncFramework(await readJson(`${APP_DIR}/package.json`));
+}
+
+async function installFresh() {
+  await install();
+  mark('installed');
+  await afterInstall();
 }
 
 async function keepDeps(key: string) {
@@ -293,6 +309,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   const { repo, ref } = repoOf(input);
   enter(Phase.Fetching);
   const booted = vms.take();
+  log(startedLine(Phase.Booting, Math.round(performance.now() - started)));
   const feega = feegaBundle();
   const ticket = roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
@@ -316,12 +333,15 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   if (hit) {
     enter(Phase.Restoring);
     log('dependencies from the browser cache\n');
-    await restoreDeps(hit);
+    await restoredOrFresh({
+      restore: () => restoreDeps(hit),
+      forget: () => deps.forget(key as string),
+      install: installFresh,
+      log: (line) => log(`${line}\n`)
+    });
   } else {
     enter(Phase.Installing);
-    await install();
-    mark('installed');
-    await afterInstall();
+    await installFresh();
   }
   mark('dependencies ready');
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');

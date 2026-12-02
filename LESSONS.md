@@ -1460,7 +1460,27 @@ non solo con la build.
 - **Signal:** the e2e matrix fails at `inspect/build.mjs` with `"normalize" is not exported by "__vite-browser-external"`, while unit tests are green.
 - **Move:** the webview bundle may import only modules free of Node built-ins. A value (an enum) imported from a `live-edit` module that itself imports `css-tokens` drags `node:path` in. Keep the enum in its own file (`design-kind.ts`) and `node inspect/build.mjs` before pushing a webview change.
 
+## "Dev server stopped" with a server that printed its Local URL
+
+- **Signal:** the editor shows `Dev server stopped` and the log tail holds a warning with `Cannot find module` (paraglide `PluginImportError`), yet the dev server printed `Local:` and kept running.
+- **Move:** the start loop in `inspect/src/host/ready.ts` gives up on a failure line only when the process has exited or never listens: a matching warning on a live server is not a crash. In Cloud the VM cannot `import()` a data URL, so `after-install.ts` makes `@inlang/sdk` load plugins from a file; otherwise no messages compile and every page is a 500.
+
 ## A new docs page needs its cover
 
 - **Signal:** the `web-docs` job fails with `missing .../covers/<page>.png`.
 - **Move:** run `node --experimental-transform-types landing/scripts/docs-covers.ts`, then `git checkout -- web-docs/public/covers` for every cover that is not the new page: the generator rewrites all of them.
+
+## An editor bundle with an unresolved import builds green and renders blank
+
+- **Signal:** Cloud opens, the log reaches `ready`, the editor frame stays empty (no bottom bar on a phone), and the page console says `Can't find variable: badgeOf`. `inspect/build.mjs` only warns `"x" is not exported by "y"`, and unit tests never load the `.svelte` files.
+- **Move:** `inspect/src/webview/svelte-imports.test.ts` checks every named import a component takes from a sibling `.ts`. When a rename "fixes the build", re-read the import line: the rename of a helper had also rewritten the import of an unrelated one.
+
+## Tailwind 4 in Cloud renders unstyled: the VM's WASI readdir loses entries
+
+- **Signal:** a Tailwind 4 project in Cloud shows plain HTML. The dev server is fine and `app.css` is injected, but it ends in an empty `@layer utilities;`. In the VM, `new Scanner({ sources: [{ base: '/app', pattern: '**/*' }] }).scan()` from `@tailwindcss/oxide` lists 3 files instead of hundreds.
+- **Move:** Vivari's `node:wasi` `fd_readdir` writes whole entries only, so a buffer that is not full reads as end of directory to Rust `std::fs::read_dir` (128-byte first buffer). `scripts/cloud-vm-assets.mjs` patches the copied process worker through `scripts/vivari-wasi-patch.mjs` (and renames it, as `/assets` is cached a day). The patch throws when Vivari's text changes: drop it once a Vivari release fills the buffer.
+
+## `node npx/build.mjs` fails with a wall of `Cannot find base config file`
+
+- **Signal:** `inspect/build.mjs` dies in a Svelte step in a fresh worktree.
+- **Move:** `npx svelte-kit sync` first, as `prebuild` does; then `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`.
