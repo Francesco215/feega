@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DesignEdit } from '@feega/live-edit/design-system';
-  import { Kind } from '@feega/live-edit/design-system';
+  import { Kind } from '@feega/live-edit/design-kind';
   import type { DesignItem } from '../messages';
   import { affectedOf, editOf, groupsOf, placeOf, placesLabel, type Draft } from './design-groups';
 

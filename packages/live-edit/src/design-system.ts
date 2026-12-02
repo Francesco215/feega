@@ -1,22 +1,16 @@
 import { LIGHT, fromPage, parseSheets, type DeclAt, type Sheet } from './css-tokens';
+import { Kind } from './design-kind';
 import type { Planned } from './edit-many';
 import type { ReadFile } from './files';
 import { colourOf } from './token-colour';
-
-export enum Kind {
-  Font = 'font',
-  TextStyle = 'text-style',
-  Colour = 'colour',
-  Radius = 'radius',
-  Spacing = 'spacing',
-  Shadow = 'shadow'
-}
 
 export enum Rewrite {
   Css = 'css',
   Class = 'class',
   Token = 'token'
 }
+
+export { Kind };
 
 export type Use = { file: string; line: number; col: number; text: string; rewrite: Rewrite; prefix: string; part: string };
 

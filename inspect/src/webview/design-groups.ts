@@ -1,4 +1,5 @@
-import { Kind, type DesignEdit } from '@feega/live-edit/design-system';
+import { Kind } from '@feega/live-edit/design-kind';
+import type { DesignEdit } from '@feega/live-edit/design-system';
 import type { DesignItem, DesignUse } from '../messages';
 
 export type Group = { kind: Kind; title: string; items: DesignItem[] };
