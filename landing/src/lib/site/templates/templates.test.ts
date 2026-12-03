@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PAGE_TITLES, llmsFullTxt, llmsTxt } from '../llms';
 import { SITE_PATHS } from '../paths';
-import { sitemapXml } from '../sitemap';
+import { allSitemapsXml } from '../sitemap';
 import { wordsIn } from '../topics/topic';
 import { CATEGORY_COPY, FRAMEWORK_COPY, HUB_COPY } from './copy';
 import { factsOf, relatedTo, tokensUsed } from './guide';
@@ -108,14 +108,14 @@ describe('search and discovery', () => {
   it('puts every template page in the site paths, the sitemap, llms.txt and llms-full', () => {
     for (const path of TEMPLATE_PATHS) {
       expect(SITE_PATHS).toContain(path);
-      expect(sitemapXml()).toContain(`https://www.feega.app${path}</loc>`);
+      expect(allSitemapsXml()).toContain(`https://www.feega.app${path}</loc>`);
       expect(llmsTxt()).toContain(`https://www.feega.app${path}`);
       expect(llmsFullTxt()).toContain(`https://www.feega.app${path}`);
     }
   });
 
   it('keeps the preview frames out of the sitemap', () => {
-    expect(sitemapXml()).not.toContain('/templates/preview/');
+    expect(allSitemapsXml()).not.toContain('/templates/preview/');
   });
 
   it('titles every template page for breadcrumbs', () => {

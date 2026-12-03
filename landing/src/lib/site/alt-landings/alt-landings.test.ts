@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES, alternativePath } from '../alternatives';
 import { llmsFullTxt, llmsTxt, trailOf } from '../llms';
 import { SITE_PATHS } from '../paths';
-import { sitemapXml } from '../sitemap';
+import { allSitemapsXml } from '../sitemap';
 import { altLandingJsonLd } from '../structured-data';
 import { SITE_URL } from '../links';
 import { lower } from '../lower';
@@ -97,7 +97,7 @@ describe('discovery', () => {
   it('lists every landing in the sitemap with its check date', () => {
     for (const path of ALT_LANDING_PATHS) {
       expect(SITE_PATHS).toContain(path);
-      expect(sitemapXml()).toContain(`<loc>${SITE_URL}${path}</loc><lastmod>2026-11-22</lastmod>`);
+      expect(allSitemapsXml()).toContain(`<loc>${SITE_URL}${path}</loc><lastmod>2026-11-22</lastmod>`);
     }
   });
 
