@@ -47,9 +47,9 @@ export function shareHost({ api, relayUrl, send, heartbeatMs = HEARTBEAT_MS, onP
     beats.set(id, setInterval(beat, heartbeatMs));
   }
 
-  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit, visibility = DEFAULT_VISIBILITY }: ShareRequest): Promise<ShareInfo> {
+  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit, visibility = DEFAULT_VISIBILITY, teamProjectId }: ShareRequest): Promise<ShareInfo> {
     const role = visitorsCanEdit ? VisitorRole.Editor : VisitorRole.Viewer;
-    const session = await api.startSession(projectName ?? basename(dir), role, visibility);
+    const session = await api.startSession(projectName ?? basename(dir), role, visibility, teamProjectId);
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,

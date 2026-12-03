@@ -44,6 +44,10 @@ export const PRESENCE_WINDOW_MS = 3 * 60 * 1000;
 
 type Presence = { status: 'live' | 'closed'; expires_at: string; last_seen_at?: string | null };
 
+export function isFresh(seenAt: string | null | undefined, now: Date): boolean {
+  return Boolean(seenAt) && now.getTime() - new Date(seenAt as string).getTime() < PRESENCE_WINDOW_MS;
+}
+
 export function statusOf(session: Presence, now: Date): LinkStatus {
   if (session.status === 'closed') {
     return LinkStatus.Ended;
@@ -52,9 +56,7 @@ export function statusOf(session: Presence, now: Date): LinkStatus {
     return LinkStatus.Expired;
   }
 
-  const seen = session.last_seen_at ? new Date(session.last_seen_at).getTime() : null;
-
-  return seen !== null && now.getTime() - seen < PRESENCE_WINDOW_MS ? LinkStatus.Live : LinkStatus.Offline;
+  return isFresh(session.last_seen_at, now) ? LinkStatus.Live : LinkStatus.Offline;
 }
 
 export function isEnded(session: Presence, now: Date): boolean {

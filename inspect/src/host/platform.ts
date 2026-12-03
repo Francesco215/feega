@@ -7,6 +7,7 @@ import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
 import type { CommentsCloud } from './comments';
 import type { SharePort } from './share/share-port-factory';
+import type { ProjectsApi } from './projects-sync';
 import type { OnboardingStore } from './onboarding';
 import type { SupportStore } from './support';
 import type { PluginsHost } from './plugins-session';
@@ -72,6 +73,7 @@ export type Platform = Transport & {
   localBridge?: (projectRoot: string, state: BridgeState) => Promise<PublishedBridge>;
   account: AccountStore;
   cloud?: CommentsCloud;
+  projects?: ProjectsApi;
   share?: SharePort;
   onboarding: OnboardingStore;
   notices?: NoticeHost;

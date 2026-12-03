@@ -11,6 +11,8 @@ import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
 import { signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
+import { projectIdIn } from '$lib/server/projects/store';
+import { isProjectId } from '$lib/server/projects/validate';
 
 const PROJECT_NAME_MAX_CHARS = 200;
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
@@ -39,6 +41,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('invalid_visibility', Http.BadRequest);
   }
 
+  const teamProjectId = body.teamProjectId ?? null;
+  if (teamProjectId !== null && (typeof teamProjectId !== 'string' || !isProjectId(teamProjectId))) {
+    return reject('invalid_project', Http.BadRequest);
+  }
+
   const role = await orgRoleOf(supabase, orgId, user.id);
   if (!role || !can(role, OrgAction.Edit)) {
     return reject('view_only', Http.Forbidden);
@@ -55,7 +62,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('relay_not_configured', Http.ServerError);
   }
 
-  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, now: new Date() });
+  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: teamProjectId && (await projectIdIn(supabase, orgId, teamProjectId)), now: new Date() });
   const hostToken = await signToken(
     { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND) },
     secret
