@@ -3,6 +3,7 @@ import { json, text } from '@sveltejs/kit';
 import { AccessError, Readability, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
 import type { PreviewStore } from './previews';
+import { bootFailure } from './boot-failure';
 import { channelOf, codeOf, previewTokenOf, roomIdOf, roomOfCode } from './signed';
 
 export enum SignIn {
@@ -59,6 +60,7 @@ export type CloudCall = {
   gate: RoomGate;
   store: PreviewStore;
   send: typeof fetch;
+  log: (entry: Record<string, unknown>) => void;
 };
 
 const REPO = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/;
@@ -271,4 +273,4 @@ async function revokePreview(call: CloudCall, url: URL): Promise<Response> {
   return done ? json({ revoked: true }) : text('not found', { status: Http.NotFound });
 }
 
-export const cloudApi = { me, access, branches, repo, pull, connect, room, computerRoom, publishPreview, finishPreview, revokePreview };
+export const cloudApi = { me, access, branches, repo, pull, connect, room, computerRoom, publishPreview, finishPreview, revokePreview, bootFailure };

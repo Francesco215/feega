@@ -8,6 +8,7 @@ import { vercelAnalyticsDefine } from './scripts/vercel-analytics';
 import { devCrons } from './scripts/dev-crons';
 import { changelogEntries } from './scripts/changelog-entries';
 import { cloudVmHeaders } from './scripts/cloud-vm-headers';
+import { cloudAssetVersionDefine } from './scripts/cloud-asset-version';
 
 const nodeModulesReal = (() => {
   try {
@@ -30,7 +31,7 @@ export default defineConfig({
     watch: { ignored: [AGENT_WORKTREES] }
   },
   optimizeDeps: { include: ['@sentry/sveltekit'] },
-  define: vercelAnalyticsDefine(process.env),
+  define: { ...vercelAnalyticsDefine(process.env), ...cloudAssetVersionDefine() },
   plugins: [
     sentrySvelteKit({
       org: '021-6z',

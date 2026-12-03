@@ -9,7 +9,8 @@ export const CLOUD_API = {
   previews: '/api/cloud/previews',
   previewsFinish: '/api/cloud/previews/finish',
   signIn: '/api/cloud/github',
-  signOut: '/api/cloud/github/logout'
+  signOut: '/api/cloud/github/logout',
+  bootFailure: '/api/cloud/boot-failure'
 };
 
 export const FEEGA_BUNDLE = '/cloud-vm/feega.json';

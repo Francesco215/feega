@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { version } from '$app/environment';
   import { browserStorage, clearedForBuild } from './client/stale-storage';
   import '../../../desktop/src/renderer/fonts.css';
   import tokens from '../../../desktop/src/renderer/tokens.css?inline';
@@ -29,7 +28,7 @@
     }
 
     mountShell(host as HTMLElement, shadowCss(tokens, tabBar, desktop, cloud), SHELL_MARKUP);
-    void clearedForBuild(browserStorage(), version)
+    void clearedForBuild(browserStorage(), import.meta.env.VITE_CLOUD_ASSET_VERSION)
       .then(() => import('./client/app'))
       .then(() => import('./client/shell'));
   });
