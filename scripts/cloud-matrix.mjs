@@ -2,6 +2,8 @@ import { execSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import http from 'node:http';
 import { chromium, devices, webkit } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+import { homeShown } from './cloud-matrix-home.mjs';
 
 const OUT = process.env.OUT ?? 'cloud-matrix-out';
 const BASE = process.env.BASE ?? 'http://localhost:5177';
@@ -14,6 +16,8 @@ const MIN_EDITOR_TEXT = 20;
 const MIN_EDITOR_RULES = 10;
 const MIN_APP_RULES = 5;
 const MIN_STYLED_ELEMENTS = 2;
+const HOME_WAIT_MS = 15000;
+const MAX_CONTENT = 20000;
 const BROWSER_MARGIN = '8px';
 const LOG_TAIL = 2500;
 const INJECT = process.env.INJECT ?? '';
@@ -78,6 +82,8 @@ const PROFILES = {
 
 const BOOTSTRAP = { user: { id: 'u', email: 'm@x.dev' }, shell: { profile: { name: 'M', email: 'm@x.dev', avatarUrl: null }, org: { id: 'o', name: 'M', slug: 'm', role: 'owner' }, workspaces: [{ id: 'o', name: 'M' }], creditBalance: 0, projects: [] }, flags: { termsNoticeVersion: null, name: 'M' } };
 
+const TEST_EMAIL = 'test@dazero.co';
+
 const token = () => execSync('gh auth token').toString().trim();
 
 async function privateTarball(repo) {
@@ -85,7 +91,7 @@ async function privateTarball(repo) {
   return Buffer.from(await response.arrayBuffer());
 }
 
-const measureFrame = () => {
+const measureFrame = (maxContent) => {
   const body = document.body;
   if (!body) {
     return { ok: false };
@@ -105,7 +111,7 @@ const measureFrame = () => {
     return c.display !== 'inline' || c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.position !== 'static';
   }).length;
 
-  return { ok: true, children: body.children.length, text: body.innerText.trim().length, margin: computed.margin, rules, styledEls, els: elements.length };
+  return { ok: true, children: body.children.length, text: body.innerText.trim().length, content: body.innerText.slice(0, maxContent), margin: computed.margin, rules, styledEls, els: elements.length };
 };
 
 const framesOf = (page) => page.frames().filter((f) => /\/preview\/\d+\//.test(f.url()));
@@ -113,10 +119,10 @@ const portOf = (frame) => frame.url().match(/\/preview\/(\d+)\//)?.[1];
 
 async function measure(page) {
   const editor = framesOf(page).find((f) => portOf(f) === EDITOR_PORT);
-  const editorInfo = editor ? await editor.evaluate(measureFrame).catch(() => null) : null;
+  const editorInfo = editor ? await editor.evaluate(measureFrame, MAX_CONTENT).catch(() => null) : null;
   let appInfo = null;
   for (const frame of framesOf(page).filter((f) => portOf(f) !== EDITOR_PORT)) {
-    const info = await frame.evaluate(measureFrame).catch(() => null);
+    const info = await frame.evaluate(measureFrame, MAX_CONTENT).catch(() => null);
     if (info?.ok && (!appInfo || info.els > appInfo.els)) {
       appInfo = info;
     }
@@ -171,7 +177,7 @@ async function proxyTo(base, repo) {
   return { server, origin: `http://localhost:${server.address().port}` };
 }
 
-async function waitSettled(page, t0) {
+async function waitSettled(page, t0, repo) {
   const result = { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
   const deadline = Date.now() + APP_WAIT_MS;
   while (Date.now() < deadline) {
@@ -180,8 +186,11 @@ async function waitSettled(page, t0) {
       result.editorAt = (Date.now() - t0) / 1000;
     }
     if (appOk(result.measured.appInfo) && editorOk(result.measured.editorInfo)) {
-      result.appAt = (Date.now() - t0) / 1000;
-      break;
+      result.appAt ??= (Date.now() - t0) / 1000;
+      const home = homeShown(repo, result.measured.appInfo.content);
+      if (home !== false || Date.now() - t0 > (result.appAt + HOME_WAIT_MS / 1000) * 1000) {
+        break;
+      }
     }
     await page.waitForTimeout(2000);
   }
@@ -217,7 +226,7 @@ async function openOnce(context, origin, repo, tag) {
     await page.waitForTimeout(MEMORY_SAMPLES * MEMORY_SAMPLE_MS);
     clearInterval(sampler);
   }
-  const settled = state === 'ready' ? await waitSettled(page, t0) : { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
+  const settled = state === 'ready' ? await waitSettled(page, t0, repo) : { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
   const info = await page
     .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
     .catch((e) => ({ phase: null, log: String(e) }));
@@ -225,7 +234,7 @@ async function openOnce(context, origin, repo, tag) {
   await page.close();
   const { editorInfo, appInfo } = settled.measured;
 
-  return { state, readyAt, editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
+  return { state, readyAt, editorAt: settled.editorAt, appAt: settled.appAt, editor: editorOk(editorInfo), app: appOk(appInfo), styled: appStyled(appInfo), home: homeShown(repo, appInfo?.content), log: info.log.slice(-LOG_TAIL), errors: errors.slice(0, 5), failedRequests: failedRequests.slice(0, 8), badResponses: badResponses.slice(0, 8) };
 }
 
 const [repo, profile] = process.argv.slice(2);
@@ -236,6 +245,19 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 if (MEMORY) {
   await context.addInitScript(instrument);
 }
+async function signIn(context, origin) {
+  const { PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
+  const admin = createClient(url, service, { auth: { persistSession: false } });
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: TEST_EMAIL });
+  if (error || !data?.properties?.hashed_token) {
+    throw new Error(`generateLink failed: ${error?.message}`);
+  }
+  const page = await context.newPage();
+  await page.goto(`${origin}/auth/confirm?type=magiclink&token_hash=${data.properties.hashed_token}`);
+  await page.close();
+}
+
+await signIn(context, origin);
 const slug = `${repo.replace('/', '__')}__${profile}`;
 const results = {};
 for (const run of RUNS) {
@@ -249,7 +271,7 @@ server.closeAllConnections();
 server.close();
 appendFileSync(`${OUT}/results.jsonl`, `${JSON.stringify({ repo, profile, results })}\n`);
 for (const [run, r] of Object.entries(results)) {
-  console.log(profile, repo, run, r.state, `ready ${r.readyAt}s editor ${r.editor}@${r.editorAt} app ${r.app}@${r.appAt} styled ${r.styled}`);
+  console.log(profile, repo, run, r.state, `ready ${r.readyAt}s editor ${r.editor}@${r.editorAt} app ${r.app}@${r.appAt} styled ${r.styled} home ${r.home}`);
   if (r.state !== 'ready') {
     console.log(r.log, r.errors, r.failedRequests, r.badResponses);
   }

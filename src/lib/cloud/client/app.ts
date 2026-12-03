@@ -13,6 +13,7 @@ import { shared, writesLedger } from './coedit';
 import { vmLockfile } from './lockfile';
 import { EXIT_EVENT, watchExit } from './dev-exit';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
+import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { cloudProjectSync } from './project-sync';
@@ -374,7 +375,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   vm.attachPreview(editor);
 
   const served = sveltekitInVm(nextInVm(files));
-  if (served.prefix === PrefixKept.Yes) {
+  if (served.prefix === PrefixKept.Yes || prefixOf(files) === PrefixKept.Yes) {
     keepAppPrefix();
   }
   await Promise.all([feega.then((bundle) => vm.mount(treeOf(bytesByPath(bundle)), { mountPoint: FEEGA_DIR })), mountFresh(vm, treeOf(served.files), APP_DIR)]);
