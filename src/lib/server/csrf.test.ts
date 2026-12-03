@@ -40,6 +40,10 @@ describe('isCsrfForbidden', () => {
     expect(isCsrfForbidden(req({ type: FORM }), url('/oauth/token'))).toBe(false);
   });
 
+  it('exempts /oauth/revoke, which also takes a bare form post from a client', () => {
+    expect(isCsrfForbidden(req({ type: FORM }), url('/oauth/revoke'))).toBe(false);
+  });
+
   it('does not exempt anything else under /oauth', () => {
     expect(isCsrfForbidden(req({ type: FORM }), url('/oauth/authorize'))).toBe(true);
   });

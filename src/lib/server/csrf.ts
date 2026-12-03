@@ -11,7 +11,7 @@
 // Unlike kit's version this also runs in dev — kit skips the check entirely when DEV, which is
 // why a full local run of the OAuth flow passed while production 403'd.
 
-const EXEMPT_PATHS = new Set(['/oauth/token']);
+const EXEMPT_PATHS = new Set(['/oauth/token', '/oauth/revoke']);
 const FORM_CONTENT_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
 const MUTATING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 

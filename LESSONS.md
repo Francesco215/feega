@@ -1509,3 +1509,8 @@ non solo con la build.
 
 - **Signal:** the Cloud error screen of an iPhone shows `fetched@...` lines and no sentence. `log(error.stack)` printed the message on Chrome only.
 - **Move:** `causeOf` (`boot-error.ts`) keeps the message apart from the frames; the screen shows `causeLine` first. A boot failure is also POSTed to `/api/cloud/boot-failure` and logged as `cloud boot failure` in the Vercel runtime logs.
+
+## `docs-covers.ts` rewrites every cover, so one new docs page shows 100 changed PNGs
+
+- **Signal:** after adding a docs page and running `node --experimental-transform-types landing/scripts/docs-covers.ts`, `git status` lists every `web-docs/public/covers/**` file as modified.
+- **Move:** keep only the new page's `.png` and `.webp`; `git checkout -- web-docs/public/covers` restores the rest, and untracked files survive it.
