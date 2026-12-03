@@ -1,0 +1,9 @@
+{
+  "name": "@feega/project-sync",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

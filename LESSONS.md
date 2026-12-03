@@ -1509,3 +1509,8 @@ non solo con la build.
 
 - **Signal:** the Cloud error screen of an iPhone shows `fetched@...` lines and no sentence. `log(error.stack)` printed the message on Chrome only.
 - **Move:** `causeOf` (`boot-error.ts`) keeps the message apart from the frames; the screen shows `causeLine` first. A boot failure is also POSTed to `/api/cloud/boot-failure` and logged as `cloud boot failure` in the Vercel runtime logs.
+
+## A spec named a table and a column the old product already owned
+
+- **Signal:** a spec says "new `projects` table" and "`share_sessions.project_id` nullable"; `src/lib/database.types.ts` already has `projects` (slug, mode, brand_id, used by the dashboard shell) and `share_sessions.project_id` is `not null` pointing at `cloud_projects`.
+- **Move:** grep `database.types.ts` and `supabase/migrations` for every name a spec introduces before writing the migration. The team projects live in `team_projects` and `project_presence`; share sessions link through `share_sessions.team_project_id`.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
@@ -73,7 +74,8 @@ import { listRoutes, listedFiles } from './project-routes';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
-import { hereLinkOf } from './review-link';
+import { execGit, hereLinkOf } from './review-link';
+import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -237,6 +239,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;
   let projectSeen = false;
+  const projects = projectsSync({
+    api: platform.projects,
+    signedIn: async () => Boolean(await platform.account.read()),
+    facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
+    device: deviceNameOf(hostname())
+  });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;
   usage?.begin();
@@ -274,6 +282,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   function agentEdited(out: Written & { ok: true }) {
+    projects.edited();
     const id = edits.latest();
     if (id !== null) {
       aiWrites.add(id);
@@ -291,6 +300,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   async function edited(out: Written, ask: EditAsk | null, replay = Replay.Fresh) {
     if (out.ok) {
+      projects.edited();
       usage?.edit(editKind, usage ? await editDetails(out, ask, replay) : {});
     }
     const written = edits.latest();
@@ -502,7 +512,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, answers: pageAnswers, post });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -787,6 +797,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function adopt(started: Running, current: () => boolean) {
     running = started;
+    projects.start();
     started.exited(() => {
       if (started.pid) {
         forget(pids, started.pid);
@@ -939,6 +950,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   function close() {
+    projects.stop();
     cancel?.abort();
     starts++;
     if (running && !running.attached && kept) {
