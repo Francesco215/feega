@@ -4,8 +4,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import Page from '../../../routes/templates/[id=template]/+page.svelte';
 import { load } from '../../../routes/templates/[id=template]/+page.server';
+import { TEMPLATES } from './library';
+import { folded } from './paths';
 
-const PRO_IDS = readdirSync(resolve(import.meta.dirname, '../../../../../packages/library/pro'));
+const PRO_IDS = readdirSync(resolve(import.meta.dirname, '../../../../../packages/library/pro')).filter((id) => !folded(TEMPLATES.find((t) => t.id === id)!));
 const CLOUD = 'Included in Feega Cloud';
 
 async function pageOf(id: string) {

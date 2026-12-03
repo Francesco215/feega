@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PLUGINS, pluginPath } from './plugins';
+import { ICONS_PATH, ICON_PACKS, PLUGINS, pluginHref, pluginPage, pluginPath } from './plugins';
+import { SITE_PATHS } from '../paths';
 import { permissionWords } from './permissions';
 
 describe('permission words', () => {
@@ -54,5 +55,28 @@ describe('plugins', () => {
 
   it('gives each plugin its own pixel icon', () => {
     expect(new Set(PLUGINS.map((p) => p.icon)).size).toBe(PLUGINS.length);
+  });
+});
+
+describe('the icon packs', () => {
+  it('are the four plugins that insert an icon or a logo', () => {
+    expect(ICON_PACKS.map((p) => p.id)).toEqual(['lucide-icons', 'brand-logos', 'phosphor-icons', 'heroicons']);
+  });
+
+  it('are listed under one page, so the four never compete as near copies', () => {
+    expect(ICONS_PATH).toBe('/plugins/icons');
+    expect(SITE_PATHS).toContain(ICONS_PATH);
+    for (const pack of ICON_PACKS) {
+      expect(SITE_PATHS).not.toContain(pluginPath(pack.id));
+      expect(pluginHref(pack.id)).toBe(`${ICONS_PATH}#${pack.id}`);
+    }
+  });
+
+  it('leave every other plugin on a page of its own', () => {
+    for (const plugin of PLUGINS.filter((p) => !ICON_PACKS.includes(p))) {
+      expect(pluginHref(plugin.id)).toBe(pluginPath(plugin.id));
+      expect(pluginPage(plugin.id)).toBe(true);
+      expect(SITE_PATHS).toContain(pluginPath(plugin.id));
+    }
   });
 });

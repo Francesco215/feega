@@ -22,6 +22,10 @@ export type PluginView = {
 
 export const pluginPath = (id: string): string => `${PLUGINS_PATH}/${id}`;
 
+export const ICONS_PATH = `${PLUGINS_PATH}/icons`;
+
+const ICON_PACK_IDS: readonly string[] = ['lucide-icons', 'brand-logos', 'phosphor-icons', 'heroicons'];
+
 export const PLUGINS: readonly PluginView[] = SOURCES.map((source) => ({
   id: source.id,
   name: source.name,
@@ -34,3 +38,9 @@ export const PLUGINS: readonly PluginView[] = SOURCES.map((source) => ({
   icon: COPY[source.id].icon as PixelIcon,
   credit: source.credit
 }));
+
+export const ICON_PACKS: readonly PluginView[] = PLUGINS.filter((p) => ICON_PACK_IDS.includes(p.id));
+
+export const pluginPage = (id: string): boolean => !ICON_PACK_IDS.includes(id);
+
+export const pluginHref = (id: string): string => (pluginPage(id) ? pluginPath(id) : `${ICONS_PATH}#${id}`);

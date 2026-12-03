@@ -33,6 +33,7 @@ export type Hub = {
   readonly heading: string;
   readonly menuLabel: string;
   readonly intro: string;
+  readonly body: readonly string[];
   readonly topics: Readonly<Record<string, Topic>>;
 };
 

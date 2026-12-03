@@ -6,7 +6,7 @@
   let { template, theme, framework }: { template: Template; theme: Theme; framework?: Framework } = $props();
 </script>
 
-<a class="tpl-card" href={itemHref(template.id, framework)}>
+<a class="tpl-card" href={itemHref(template, framework)}>
   <span class="shot-box">
     <img src={shotPath(template.id, theme)} alt="{template.name} template preview, {theme} theme" width="640" height="400" loading="lazy" decoding="async" />
     {#if template.tier === Tier.Pro}<span class="badge">pro</span>{/if}

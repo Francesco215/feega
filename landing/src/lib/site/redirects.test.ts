@@ -30,7 +30,8 @@ const OLD_PRODUCT_URLS: [string, string][] = [
   ['/80s-retro-video', '/'],
   ['/anime-video-generator', '/'],
   ['/spotify-canvas-maker', '/'],
-  ['/ai-node-editor', '/design-in-your-codebase'],
+  ['/ai-node-editor', '/'],
+  ['/design-in-your-codebase', '/'],
   ['/ai-video-upscaler', '/'],
   ['/guides', '/alternatives'],
   ['/guides/can-claude-code-make-videos', '/alternatives'],
@@ -45,6 +46,19 @@ describe('the old video product URLs', () => {
 
   it.each(OLD_PRODUCT_URLS)('%s lands in one hop', (from) => {
     expect(redirect(redirect(from)!.to)).toBeUndefined();
+  });
+});
+
+const FOLDED_PLUGINS = ['lucide-icons', 'phosphor-icons', 'heroicons', 'brand-logos'];
+
+describe('the icon plugins folded into one page', () => {
+  it.each(FOLDED_PLUGINS)('/plugins/%s → /plugins/icons#%s, permanently, in one hop', (id) => {
+    expect(redirect(`/plugins/${id}`)).toEqual({ to: `/plugins/icons#${id}`, status: PERMANENT });
+    expect(redirect('/plugins/icons')).toBeUndefined();
+  });
+
+  it('leaves the other plugins alone', () => {
+    expect(redirect('/plugins/mesh-gradient')).toBeUndefined();
   });
 });
 

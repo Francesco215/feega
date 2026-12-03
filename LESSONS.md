@@ -1524,3 +1524,11 @@ non solo con la build.
 
 - **Signal:** every URL of the landing sitemap is 200, self-canonical and indexable, yet pages go "Discovered, currently not indexed" and "Page with redirect". The cause was elsewhere: the docs sidebar linked three pages that a stale `vercel.json` redirect rule sent to another page, `feega.app` (no www) answered 200 with the same pages, and IndexNow was submitting under a host no sitemap URL carries.
 - **Move:** audit the live site per host (sitemap, robots, status without following redirects, canonical, robots meta, internal links), not only the sitemap. A redirect rule must never match a page that exists (`web-docs/test/redirects.test.mjs`), and every link of the built site must resolve (`landing/src/lib/site/built-links.test.ts`, `web-docs/test/links.test.mjs`).
+
+## Un testo che descrive il codice senza un test che lo legga invecchia in silenzio
+
+### Le pagine framework della landing dicevano "quattro item con comportamento" e il codice ne aveva sette
+Segnale: la copy di `/templates/react` nomina `useState` e `useId`, che nessun item usa, e conta
+quattro item con script quando sono sette. Nessun test la leggeva, quindi ha retto mesi. Mossa:
+una tabella accanto alla copy (`BEHAVIOUR_IDS`) e un test che la confronta con i sorgenti di ogni
+framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i falsi noti.

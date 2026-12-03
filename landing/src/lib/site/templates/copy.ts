@@ -1,3 +1,5 @@
+import { Collection } from '../../../../../packages/library/src/collections';
+import type { HubCollection } from './paths';
 import { TEMPLATES } from './library';
 import { Category, Framework, type Faq, type HubFramework } from './template';
 
@@ -60,7 +62,7 @@ export const CATEGORY_COPY: Readonly<Record<Category, CategoryCopy>> = {
     lead: `${countOf(Category.Component)} small interface parts, each in Svelte, React, Vue, Astro and HTML.`,
     paragraphs: [
       'A component is a small, reusable part of an interface: a badge, a set of form inputs, a tab list, a modal, a toast. These are the pieces you place inside sections and screens, and they are the ones people tend to get subtly wrong, so each one is built on the platform where it can be.',
-      'The modal uses the native dialog element, the dropdown menu and the FAQ lean on details and summary, and the tab list follows the ARIA tabs pattern with arrow-key navigation. Where behaviour is simple, there is no script at all. The few items that need state keep it in the framework you picked.',
+      'The modal uses the native dialog element, the dropdown menu and the FAQ lean on details and summary, and the tab list follows the ARIA tabs pattern with arrow-key navigation. Where behaviour is simple, there is no script at all. The few items that need behaviour wire it with the lifecycle of the framework you picked.',
       'Components share the same --feega-* tokens as the sections, so changing the accent colour, radius or font in one place restyles everything on the page, in light and dark. Every item includes focus styles that follow the focus token and respects reduced motion.',
       'Use them as a starting point rather than a black box: the code is short, readable and yours to edit once copied. Form inputs include labels, hints and an error state, which is the part most quick implementations leave out.'
     ],
@@ -104,6 +106,10 @@ export const HUB_COPY = {
   ] satisfies readonly Faq[]
 };
 
+export const BEHAVIOUR_IDS: readonly string[] = ['command-palette', 'glass-button', 'image-tunnel', 'modal', 'scroll-reveal-text', 'tabs', 'toast'];
+
+export const EXCERPT_ID = 'modal';
+
 export type FrameworkSection = { readonly heading: string; readonly paragraphs: readonly string[] };
 
 export type FrameworkCopy = {
@@ -117,29 +123,6 @@ export type FrameworkCopy = {
   readonly faq: readonly Faq[];
   readonly guides: readonly { readonly label: string; readonly path: string }[];
 };
-
-const TOKENS_AND_FONTS = (where: string, fontTag: string): FrameworkSection => ({
-  heading: 'Tokens and fonts',
-  paragraphs: [
-    `Every item reads its colours, radii, spacing and fonts from --feega-* custom properties. Add the shared tokens file once, ${where}, and override any token on :root (or on any ancestor) to retheme everything. Dark follows prefers-color-scheme, and data-theme="light" or data-theme="dark" on an element forces a theme for that subtree.`,
-    `Items use two Google Fonts families, Inter Tight and Fragment Mono. Add one stylesheet link ${fontTag}, with the weights listed on each item page. Without it, the font tokens fall back to a system stack, so nothing breaks.`
-  ]
-});
-
-const CUSTOMIZING = (unit: string): FrameworkSection => ({
-  heading: 'Changing the content and the look',
-  paragraphs: [
-    `Each file is short and readable. Copy, links and lists sit in the markup or at the top of the ${unit}, so replacing the placeholder content is a find and replace. Class names start with fl- and are plain selectors, so you can restyle one item by editing its CSS, or override a token to change all of them at once.`,
-    'Placeholder content is marked as such: testimonials, team members and logos use obvious stand-ins, so nothing invented ships by accident. Replace them before you publish.'
-  ]
-});
-
-const FEEGA_EDITS = (file: string, style: string): FrameworkSection => ({
-  heading: 'Editing them with Feega',
-  paragraphs: [
-    `Once an item is in your project it is ordinary ${file}, so the Feega extension edits it like any other component: click it in your running app, change spacing, colour or radius in the panel, and the change is written ${style}. Nothing is generated at runtime and no AI is involved. You review every edit as a diff.`
-  ]
-});
 
 export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
   [Framework.Svelte]: {
@@ -161,13 +144,24 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
       {
         heading: 'Svelte 5, the way you would write it',
         paragraphs: [
-          'Each item is one .svelte file with TypeScript in a script block, plain markup and a scoped style block. Items that hold state use runes: the tab list and the toast use $state, and the command palette adds $derived for its filtered list. The modal uses bind:this with the native dialog element. Items that need no state have no script at all.',
-          'No item touches window or document, and none registers a global listener, so they render the same on the server and in the browser and work with SvelteKit prerendering. There are no stores, no context and no props to learn: insert the item with Feega, or copy the file, import it, and replace the placeholder text.',
+          'Each item is one .svelte file with TypeScript in a script block, plain markup and a scoped style block. Items without behaviour have no script at all. The seven with behaviour, the command palette, glass button, image tunnel, modal, scroll reveal text, tabs and toast, take a reference to their root element with bind:this. Six of them attach their listeners inside $effect, which returns its cleanup, so everything is removed when the component unmounts. The modal needs only the reference, to call showModal() on a native dialog.',
+          'None of that code runs on the server, because $effect only runs in the browser, so prerendering in SvelteKit produces plain markup first. There are no stores, no context and no props to learn: insert the item with Feega, or copy the file, import it, and replace the placeholder text.',
           'Place files in src/lib/components and import them in a route, for example import HeroSplit from "$lib/components/HeroSplit.svelte". Styles are scoped by Svelte and written with plain class selectors, so overriding them from your own CSS is straightforward.'
         ]
       },
-      TOKENS_AND_FONTS('in src/app.css or a root +layout.svelte import', 'in the head of src/app.html'),
-      FEEGA_EDITS('.svelte', "into the component's style block, or into the class if the project uses Tailwind"),
+      {
+        heading: 'How the modal is wired',
+        paragraphs: [
+          'The Modal file is the shortest way to see the pattern. It declares one variable typed as HTMLDialogElement, attaches it to the native dialog with bind:this, and opens it from an onclick handler with showModal(). There is no open flag to keep in sync, because the dialog element holds that state itself.'
+        ]
+      },
+      {
+        heading: 'Tokens, fonts and edits',
+        paragraphs: [
+          'Import the shared tokens file once, from src/app.css or a root +layout.svelte, and override any --feega-* token on :root to retheme every item at once. Dark follows prefers-color-scheme, and data-theme on an element forces a theme for that subtree.',
+          'The two Google Fonts families, Inter Tight and Fragment Mono, need one stylesheet link in the head of src/app.html. Without it the font tokens fall back to a system stack. Once an item is in the project it is an ordinary .svelte file, so Feega edits it like any other component, writing changes into its style block, or into the class if the project uses Tailwind.'
+        ]
+      },
       {
         heading: 'Fit with SvelteKit',
         paragraphs: [
@@ -194,22 +188,38 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
         heading: 'What you get in React',
         paragraphs: [
           'Each item is a function component in a .tsx file with a sibling .css file imported at the top. There is no CSS-in-JS, no context provider and no dependency, so you can drop one into a Next.js app, a Vite project or React Router without changing your build.',
-          'Items without behaviour are server-friendly markup. The four that hold state, the tab list, the modal, the toast and the command palette, use useState, useRef and useId, and keep ids unique so you can render the same item twice.'
+          'Items without behaviour are server-friendly markup. The seven with behaviour, the command palette, glass button, image tunnel, modal, scroll reveal text, tabs and toast, keep a ref to their root and attach their listeners in useEffect, returning the cleanup. The modal needs only the ref, to call showModal() on a native dialog. None of them keeps React state, so there is nothing to lift or sync.'
         ]
       },
       {
         heading: 'Next.js App Router',
         paragraphs: [
-          'Hooks need a client component. Add "use client" at the top of Tabs, Modal, Toast and CommandPalette when you use them in the App Router; every other item renders as a server component. Import the CSS file next to the component, which the App Router supports from any component, and import the tokens file once in your root layout.',
+          'Hooks need a client component, and the files do not carry the "use client" directive. Add it at the top of the seven items above when you use them in the App Router; every other item renders as a server component. Import the CSS file next to the component, which the App Router supports from any component, and import the tokens file once in your root layout.',
           'In the Pages Router, global CSS can only be imported from _app.tsx, so import the tokens file and each item stylesheet there.'
         ]
       },
-      TOKENS_AND_FONTS('in your root layout or entry file', 'in the head, or with next/font if you prefer'),
-      CUSTOMIZING('component'),
-      FEEGA_EDITS('React code', 'to the CSS file next to the component, or to the className if the project uses Tailwind')
+      {
+        heading: 'Imports and props',
+        paragraphs: [
+          'Every component is a named export, so import it with braces, as in import { HeroSplit } from "./HeroSplit", and not as a default. None of them takes props: the copy sits in the JSX, so you edit the markup rather than pass values in. Each file stays a complete picture of its section, and a click on it in the running app lands on a line of that same file.'
+        ]
+      },
+      {
+        heading: 'How the modal is wired',
+        paragraphs: [
+          'The Modal file is the shortest way to see the pattern. It imports useRef, holds the native dialog in a ref, and opens it from an onClick handler with showModal(). The sibling Modal.css is imported on the first line, so the item brings its own styles into any bundler that handles CSS imports.'
+        ]
+      },
+      {
+        heading: 'Tokens, fonts and edits',
+        paragraphs: [
+          'Import the tokens file once in your root layout or entry file. Add the Google Fonts link for Inter Tight and Fragment Mono in the head, or load the two families with next/font. Override a --feega-* token on :root and every item follows, in light and dark.',
+          'Copy, links and lists sit in the JSX, and class names start with fl- and live in the sibling CSS file. Feega edits that CSS file when you change an item in the running app, or the className if the project uses Tailwind. Every edit is a diff you review.'
+        ]
+      }
     ],
     faq: [
-      { q: 'Does it work with Next.js?', a: 'Yes. Add "use client" to the four stateful items in the App Router. The others are plain markup.' },
+      { q: 'Does it work with Next.js?', a: 'Yes. Add "use client" to the seven items with behaviour in the App Router. The others are plain markup.' },
       { q: 'Is there a TypeScript version?', a: 'Every React item is TSX. Rename to .jsx and drop the type annotations if you use plain JavaScript.' },
       { q: 'Does it use Tailwind or CSS modules?', a: 'Neither. Each item has a plain CSS file. Move it into a CSS module if you prefer.' }
     ],
@@ -226,8 +236,8 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
       {
         heading: 'What you get in Vue',
         paragraphs: [
-          'Each item is one single-file component with a template and a scoped style block. Items that hold state use script setup with lang="ts" and the ref function; the rest are template and style only. There is no Options API, no plugin and no dependency.',
-          'Scoped styles keep each item from leaking into your app, and the selectors are plain class selectors, so overriding them from your own CSS is straightforward. Interactive items such as tabs, toast and the command palette use ref and a keydown handler, with no external library.'
+          'Each item is one single-file component with a template and a scoped style block. The seven with behaviour, the command palette, glass button, image tunnel, modal, scroll reveal text, tabs and toast, use script setup with lang="ts" and a ref to their root element, attach listeners in onMounted and remove them in onBeforeUnmount. The modal needs only the ref, to call showModal() on a native dialog. The rest are template and style only. There is no Options API, no plugin and no dependency.',
+          'Scoped styles keep each item from leaking into your app, and the selectors are plain class selectors, so overriding them from your own CSS is straightforward. The interactive items rely on the platform and need no external library.'
         ]
       },
       {
@@ -237,9 +247,25 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
           'In a Vite project, import the component where you use it and import the tokens file in main.ts.'
         ]
       },
-      TOKENS_AND_FONTS('in nuxt.config (css) or main.ts', 'in the head of index.html or through Nuxt app.head'),
-      CUSTOMIZING('component'),
-      FEEGA_EDITS('Vue code', "into the component's scoped style block, or into the class if the project uses Tailwind")
+      {
+        heading: 'Props and style scope',
+        paragraphs: [
+          'No item declares props or emits, so there is nothing to wire up: the text lives in the template and you change it there. Styles are scoped, which keeps a class name in one item from reaching another. The one exception is the glass button, whose style block is global and keyed on its own fl-glass-button class.'
+        ]
+      },
+      {
+        heading: 'How the modal is wired',
+        paragraphs: [
+          'The Modal file declares a ref typed as HTMLDialogElement, binds it with ref="dialog" on the native dialog element, and opens it from an @click handler with showModal(). The template carries every piece of copy, so replacing the placeholder text is an edit to the markup.'
+        ]
+      },
+      {
+        heading: 'Tokens, fonts and edits',
+        paragraphs: [
+          'Add the tokens file to the css array in nuxt.config, or import it in main.ts, and set --feega-* tokens on :root to change every item. The Google Fonts link for Inter Tight and Fragment Mono goes in the head of index.html, or under app.head in Nuxt.',
+          'Class names start with fl- and sit in the scoped style block. When you change an item in the running app, Feega writes into that block, or into the class if the project uses Tailwind, and shows the change as a diff.'
+        ]
+      }
     ],
     faq: [
       { q: 'Does it work with Nuxt 3?', a: 'Yes. Components auto-import from the components folder, and there is nothing to register.' },
@@ -259,30 +285,84 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
       {
         heading: 'What you get in Astro',
         paragraphs: [
-          'Each item is one .astro component: markup on top, a style block at the bottom. Most items ship no JavaScript at all, which suits Astro. The four with behaviour, the tab list, the modal, the toast and the command palette, include a small TypeScript script that Astro bundles and runs once per page, even if you use the item twice.',
+          'Each item is one .astro component: markup on top, a style block at the bottom. Most items ship no JavaScript at all, which suits Astro. The seven with behaviour, the command palette, glass button, image tunnel, modal, scroll reveal text, tabs and toast, include a small TypeScript script that Astro bundles and loads once per page, even if you use the item twice. Most mark each instance with a data-ready attribute, so a script that runs again never wires the same element twice.',
           'Nothing needs a framework integration. You do not need React, Vue or Svelte installed to use these, and there are no islands to hydrate.'
         ]
       },
       {
         heading: 'Using them in a page',
         paragraphs: [
-          'Place files in src/components and import them in a page or layout: import HeroSplit from "../components/HeroSplit.astro". Import the tokens file once in your base layout, and add the Google Fonts link in its head.'
+          'Place files in src/components and import them in a page or layout: import HeroSplit from "../components/HeroSplit.astro".'
         ]
       },
-      TOKENS_AND_FONTS('in your base layout', 'in the layout head'),
+      {
+        heading: 'Global styles, three times',
+        paragraphs: [
+          'Astro scopes a style block to the elements its own template renders, so it does not reach elements a script creates. The scroll reveal text builds its own spans at runtime, and it, the glass button and the image tunnel use a global style block, keyed on their own fl- class so nothing else is affected. Every other item keeps scoped styles.'
+        ]
+      },
+      {
+        heading: 'How the modal is wired',
+        paragraphs: [
+          'The Modal file has an empty frontmatter and plain markup, with a data-open attribute on the button. A script at the end finds each modal not yet marked data-ready, marks it, and opens its dialog on click with showModal(). Because of the mark, two modals on one page each get their own button and a second run of the script changes nothing.'
+        ]
+      },
+      {
+        heading: 'Tokens, fonts and edits',
+        paragraphs: [
+          'Import the tokens file once in your base layout, and put the Google Fonts link for Inter Tight and Fragment Mono in that layout head. Override a --feega-* token on :root and every item follows, in light and dark.',
+          'Class names start with fl- and sit in the component style block, which Astro scopes. Feega edits that block when you change an item in the running app, or the class if the project uses Tailwind, and every edit shows up as a diff.'
+        ]
+      },
       {
         heading: 'Static output and scoped styles',
         paragraphs: [
           "Items work with Astro's static output and with server rendering alike. Styles are scoped by Astro, so nothing leaks into other components, and the tokens file is the only global CSS they need."
         ]
-      },
-      CUSTOMIZING('component'),
-      FEEGA_EDITS('Astro code', "into the component's style block, or into the class if the project uses Tailwind")
+      }
     ],
     faq: [
-      { q: 'Do these add client JavaScript?', a: 'Only the four stateful items, with a few lines each. The rest are static HTML and CSS.' },
+      { q: 'Do these add client JavaScript?', a: 'Only the seven items with behaviour, with a few lines each. The rest are static HTML and CSS.' },
       { q: 'Do I need another framework for Astro?', a: 'No. They are plain .astro components with no framework integration.' }
     ],
     guides: []
+  }
+};
+
+const itemsIn = (collection: Collection) => TEMPLATES.filter((t) => t.collection === collection).length;
+
+export type CollectionCopy = {
+  readonly label: string;
+  readonly heading: string;
+  readonly title: string;
+  readonly description: string;
+  readonly lead: string;
+  readonly paragraphs: readonly string[];
+};
+
+export const COLLECTION_COPY: Readonly<Record<HubCollection, CollectionCopy>> = {
+  [Collection.Glitch]: {
+    label: 'Glitch',
+    heading: 'Glitch templates',
+    title: 'Glitch templates: a dark Y2K landing page kit | Feega',
+    description: `${itemsIn(Collection.Glitch)} dark Y2K templates in Feega Cloud: a glitch-art hero, window features, setup-dialog pricing and a full landing page built from them.`,
+    lead: `${itemsIn(Collection.Glitch)} dark, 90s-flavoured templates: seven page sections, one window frame and the landing page that stacks them.`,
+    paragraphs: [
+      'Glitch is a dark, 90s-flavoured collection for marketing pages. The hero and the closing call to action sit on a seeded glitch-art canvas that fades to black at the edges, with a huge lowercase title and bevelled buttons. Everything else stays on black: a logo strip of placeholder wordmarks, numbered steps in hot pink and a one-line footer.',
+      'Where other collections use cards, Glitch uses windows. The features section is three dark windows with pixel window controls, holding a drag canvas, a data table and a deploy progress bar. Pricing is a 90s setup dialog with a gradient title bar, monthly and yearly tabs, plan rows with pixel radios and back and next buttons. The Glitch window is the same frame on its own, with a hard white border, an offset shadow and square bevelled minimise, maximise and close buttons, so you can reuse it anywhere.',
+      'The seven sections stack into the Glitch landing page: hero, logos, features, steps, pricing, call to action and footer. Insert the page to get all of them in order, or insert one section to drop it into a page you already have. Glitch is included in Feega Cloud, with a live preview of each item below and the code available to Cloud teams.'
+    ]
+  },
+  [Collection.RetroDesktop]: {
+    label: 'Retro desktop',
+    heading: 'Retro desktop templates',
+    title: 'Retro desktop templates: windows, dialogs, web 1.0 | Feega',
+    description: `${itemsIn(Collection.RetroDesktop)} retro templates in Feega Cloud: bevelled desktop windows, dialogs, menus and a taskbar, plus a hand-coded early-web homepage.`,
+    lead: `${itemsIn(Collection.RetroDesktop)} templates from two eras of the early computer: a bevelled desktop and a personal homepage from the guestbook years.`,
+    paragraphs: [
+      'Retro desktop covers two eras of the early computer. The desktop half is a window manager in miniature: a bevelled window with a gradient title bar and a file well, an alert dialog over a dithered desktop, a menu bar with an open File menu, a copy dialog with raised tabs and a segmented progress bar, a preferences window with every form control, and a taskbar with a launcher menu, open window buttons, a tray and a clock.',
+      'The web half is a personal homepage from the guestbook years, set on parchment and a dithered night sky. It has a navigation bar of underlined serif links with pipe separators, a hero with 88x31-style badges, a hit counter and a framed photo, and a blog post with a double gold border and a red drop cap.',
+      'Two composed pages put the halves to work. Retro desktop stacks the desktop scene, the copy dialog and the settings form into one screen. Retro web stacks the link bar, the welcome hero and the article into a homepage. Every item is included in Feega Cloud, with a live preview you can open full screen below.'
+    ]
   }
 };

@@ -6,7 +6,6 @@
   import { PRICING_PATH } from './paths';
   import { DOWNLOAD_PATH } from './links';
   import { ALTERNATIVES_PATH } from './alternatives';
-  import { CODEBASE_PATH } from './codebase';
   import { HUBS } from './topics';
   import { TEMPLATES_PATH } from './templates/paths';
   import { eventAttrs } from './analytics/attrs';
@@ -35,7 +34,6 @@
       <a href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'footer' })}>download</a>
       <a href={PRICING_PATH}>pricing</a>
       <a href={TEMPLATES_PATH}>templates</a>
-      <a href={CODEBASE_PATH}>codebase</a>
       <a href="/changelog">changelog</a>
       <a href={GITHUB_URL} {...eventAttrs('github_click', { place: 'footer' })}>star on github</a>
       <a href={COFFEE_URL}>support with a coffee</a>

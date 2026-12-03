@@ -8,7 +8,9 @@ import { load } from '../../../routes/templates/[id=template]/+page.server';
 import { allSitemapsXml } from '../sitemap';
 import Gallery from './Gallery.svelte';
 import { PREVIEWABLE, TEMPLATES, templateById } from './library';
-import { VideoFormat, proPosterPath, proVideoPath, shotPath, templatePath } from './paths';
+import Hub from '../../../routes/templates/[slug=templatehub]/+page.svelte';
+import { load as loadHub } from '../../../routes/templates/[slug=templatehub]/+page.server';
+import { VideoFormat, proPosterPath, proVideoPath, shotPath, templateHref } from './paths';
 import { previewDocument } from './preview';
 import { TOKENS_CSS, previewParts } from './sources';
 import { Category, Theme, Tier } from './template';
@@ -26,7 +28,7 @@ describe('composed pages on the site', () => {
     for (const id of PAGE_IDS) {
       expect(templateById(id)?.category).toBe(Category.Page);
     }
-    expect(render(Gallery, { props: { templates: TEMPLATES } }).body).toContain(`href="${templatePath('glitch-landing')}"`);
+    expect(render(Gallery, { props: { templates: TEMPLATES } }).body).toContain(`href="${templateHref(templateById('glitch-landing')!)}"`);
   });
 
   it('is pro when any part is pro', () => {
@@ -53,10 +55,11 @@ describe('composed pages on the site', () => {
     expect(html.indexOf('fl-navbar')).toBeLessThan(html.indexOf('fl-footer'));
   });
 
-  it('shows a pro page live from the public preview, never from the static site', async () => {
+  it('links a pro page to its live preview on the public host, never to the static site', async () => {
     expect(PREVIEWABLE.map((t) => t.id)).not.toContain('glitch-landing');
-    const body = await pageOf('glitch-landing');
-    expect(body).toContain('src="https://oh.feega.app/api/v1/library/pro/glitch-landing/preview#dark"');
+    const data = await (loadHub as unknown as (event: { params: { slug: string } }) => Promise<Record<string, unknown>>)({ params: { slug: 'glitch' } });
+    const body = render(Hub, { props: { data } as never }).body;
+    expect(body).toContain('href="https://oh.feega.app/api/v1/library/pro/glitch-landing/preview"');
   });
 
   it('has its shots and, when pro, its poster and video', () => {
@@ -67,7 +70,8 @@ describe('composed pages on the site', () => {
     }
   });
 
-  it('is in the sitemap', () => {
-    expect(allSitemapsXml()).toContain('/templates/glitch-landing');
+  it('is in the sitemap through the hub of its collection', () => {
+    expect(allSitemapsXml()).toContain('/templates/glitch</loc>');
+    expect(allSitemapsXml()).not.toContain('/templates/glitch-landing');
   });
 });
