@@ -1,6 +1,5 @@
 export const SHELL_MARKUP = `
 <header id="bar" class="tab-bar"></header>
-<main id="main"></main>
 <section id="project" hidden>
   <iframe id="editor" title="Feega editor"></iframe>
 </section>

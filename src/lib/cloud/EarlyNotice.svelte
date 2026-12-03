@@ -28,8 +28,8 @@
       <h2 id="early-title">{EARLY_NOTICE.title}</h2>
       <p id="early-body">{EARLY_NOTICE.body}</p>
       <div class="actions">
-        <button type="button" class="primary" onclick={dismiss} data-testid="cloud-early-continue">{EARLY_NOTICE.continueLabel}</button>
-        <a href={EARLY_NOTICE.downloadUrl} target="_blank" rel="noopener noreferrer" data-testid="cloud-early-download">{EARLY_NOTICE.downloadLabel}</a>
+        <button type="button" class="fd-pill primary" onclick={dismiss} data-testid="cloud-early-continue">{EARLY_NOTICE.continueLabel}</button>
+        <a class="fd-pill" href={EARLY_NOTICE.downloadUrl} target="_blank" rel="noopener noreferrer" data-testid="cloud-early-download">{EARLY_NOTICE.downloadLabel}</a>
       </div>
     </div>
   </div>
@@ -42,48 +42,37 @@
     z-index: 100;
     display: grid;
     place-items: center;
-    padding: 16px;
-    background: rgba(0, 0, 0, 0.6);
+    padding: var(--sx-s4);
+    background: rgb(0 0 0 / 0.7);
   }
 
   .dialog {
-    max-width: 460px;
-    padding: 24px;
-    border-radius: 14px;
-    background: #1a1a1a;
-    color: #f2f2f2;
-    font: 15px/1.5 system-ui, sans-serif;
+    max-width: 520px;
+    padding: var(--sx-s6);
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
+    color: #fff;
   }
 
   h2 {
-    margin: 0 0 8px;
-    font-size: 20px;
-    letter-spacing: -0.02em;
+    margin: 0 0 var(--sx-s3);
+    font-size: 26px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1.1;
   }
 
   p {
-    margin: 0 0 20px;
-    color: #bdbdbd;
+    margin: 0 0 var(--sx-s5);
+    line-height: 1.5;
+    color: var(--sx-ink-2);
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px 20px;
-  }
-
-  .primary {
-    padding: 10px 16px;
-    border: 0;
-    border-radius: 999px;
-    background: #ff5a00;
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  a {
-    color: #f2f2f2;
+    gap: var(--sx-s3);
   }
 </style>

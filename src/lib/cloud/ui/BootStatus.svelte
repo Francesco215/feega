@@ -1,0 +1,125 @@
+<script lang="ts">
+  import { _ } from 'svelte-i18n';
+  import AppHead from '$lib/components/app/AppHead.svelte';
+  import { DASHBOARD_PATH } from '$lib/settings/paths';
+  import type { Refusal } from '../client/account';
+  import { BootView, bootViewOf } from '../client/boot-view';
+  import type { DevExit } from '../client/dev-exit';
+
+  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; log: () => string };
+
+  let { repo, phase, failure, exit, refused, log }: Props = $props();
+
+  const view = $derived(bootViewOf(phase));
+  const name = $derived(repo.split('/').pop() ?? repo);
+  const here = typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
+</script>
+
+{#if view === BootView.Failed}
+  <AppHead title={$_('app.cloud.boot.failedTitle')} lead={repo} />
+  <section class="fd-card" data-testid="boot-failed">
+    <p class="cause">{refused ? refused.error : failure}</p>
+    <div class="actions">
+      {#if refused}
+        <a class="fd-pill primary" href={refused.installUrl} target="_blank" rel="noopener">{$_('app.cloud.boot.giveAccess')}</a>
+      {:else}
+        <a class="fd-pill primary" href={here} data-sveltekit-reload>{$_('app.cloud.boot.retry')}</a>
+      {/if}
+      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+    </div>
+    <details>
+      <summary>{$_('app.cloud.boot.showLog')}</summary>
+      <pre>{log()}</pre>
+    </details>
+  </section>
+{:else if view === BootView.Exited}
+  <AppHead title={$_('app.cloud.boot.exitedTitle')} lead={`${repo} · ${$_('app.cloud.boot.exitCode', { values: { code: exit?.code ?? '' } })}`} />
+  <section class="fd-card" data-testid="boot-exited">
+    <pre>{exit?.tail ?? ''}</pre>
+    <div class="actions">
+      <a class="fd-pill primary" href={here} data-sveltekit-reload>{$_('app.cloud.boot.restart')}</a>
+      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+    </div>
+  </section>
+{:else}
+  <AppHead title={name} lead={repo} />
+  <section class="fd-card" data-testid="boot-starting">
+    <div class="track" aria-hidden="true"></div>
+    <p class="phase" data-testid="boot-phase" aria-live="polite">{phase}</p>
+  </section>
+{/if}
+
+<style>
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .cause {
+    color: #fff;
+  }
+
+  pre {
+    max-height: 320px;
+    margin: 0;
+    overflow: auto;
+    font-family: var(--sx-mono);
+    font-size: 12px;
+    color: var(--sx-ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  details {
+    width: 100%;
+    color: var(--sx-ink-3);
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  .track {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--sx-pill);
+  }
+
+  .track::after {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 30%;
+    border-radius: inherit;
+    background: var(--sx-accent);
+    content: '';
+    animation: slide 1.4s var(--fd-ease) infinite;
+  }
+
+  .phase {
+    min-height: 1.5em;
+    font-family: var(--sx-mono);
+    font-size: var(--sx-fs-mono);
+  }
+
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+
+    to {
+      transform: translateX(340%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .track::after {
+      animation: none;
+      width: 100%;
+      opacity: 0.4;
+    }
+  }
+</style>

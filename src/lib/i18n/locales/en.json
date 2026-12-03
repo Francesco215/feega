@@ -342,6 +342,50 @@
         "billing_only": "Only the team owner can add an editor. You can invite viewers for free.",
         "past_due": "Payment is past due. Editors can be added again once it is paid."
       }
+    },
+    "cloud": {
+      "picker": {
+        "title": "Open repo",
+        "connectTitle": "Connect GitHub",
+        "connectBody": "Feega reads the repos you choose and opens them in a browser VM. Connect to open private repos and send pull requests.",
+        "connect": "Connect GitHub",
+        "unavailable": "GitHub is not set up on this server. Public repos still open.",
+        "accessTitle": "Give Feega access to your repos",
+        "accessBody": "Feega sees only the repos you pick on GitHub.",
+        "giveAccess": "Give access",
+        "addRepos": "Add repos or orgs",
+        "search": "Search your repositories",
+        "loading": "Loading your repositories",
+        "noMatch": "No repository matches",
+        "private": "private",
+        "publicTitle": "Open a public repo",
+        "publicBody": "Paste owner/repo or a GitHub URL. No GitHub account needed.",
+        "publicPlaceholder": "owner/repo or a GitHub URL",
+        "open": "Open"
+      },
+      "branch": {
+        "back": "Back",
+        "open": "Open repo",
+        "search": "Search branches",
+        "default": "default branch",
+        "noMatch": "No branch matches"
+      },
+      "boot": {
+        "failedTitle": "Could not start",
+        "exitedTitle": "Dev server stopped",
+        "exitCode": "exit {code}",
+        "giveAccess": "Give access",
+        "back": "Back to projects",
+        "retry": "Retry",
+        "restart": "Restart",
+        "showLog": "Show log"
+      },
+      "gate": {
+        "seatsTitle": "Feega Cloud needs seats",
+        "seatsBody": "Your team has {editors} editors. Feega Cloud is free for one editor. From two, the team subscribes for every editor. Viewers are always free.",
+        "seatsAsk": "Ask the owner of your team to subscribe.",
+        "reload": "Reload"
+      }
     }
   },
   "cookie": {

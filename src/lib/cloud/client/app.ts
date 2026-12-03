@@ -2,6 +2,7 @@ import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER, FEEGA_BUNDLE } from './api-paths';
+import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
@@ -114,7 +115,7 @@ function mark(step: string) {
 function enter(phase: string) {
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
-  window.dispatchEvent(new CustomEvent('feega-phase', { detail: phase }));
+  window.dispatchEvent(new CustomEvent(PHASE_EVENT, { detail: phase }));
   log(`\n[${phase}] +${timings[phase]}ms\n`);
 }
 
@@ -153,7 +154,7 @@ const HTTP_UNAVAILABLE = 503;
 async function refusal(response: Response) {
   const text = await response.text();
   if (response.status === HTTP_FORBIDDEN) {
-    window.dispatchEvent(new CustomEvent('feega-access', { detail: JSON.parse(text) }));
+    window.dispatchEvent(new CustomEvent(ACCESS_EVENT, { detail: JSON.parse(text) }));
   }
 
   return text;
