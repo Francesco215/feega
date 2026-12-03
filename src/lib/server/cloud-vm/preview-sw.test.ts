@@ -45,6 +45,17 @@ describe('the Cloud VM service worker', () => {
     expect(body.length).toBeGreaterThan(SOURCE.length);
   });
 
+  it('tells Vivari which referrers are the Feega page, not a preview module', () => {
+    const owned = workerOf().self.vvPageOwnedReferrer as (pathname: string) => boolean;
+
+    expect(owned('/app/cloud/open')).toBe(true);
+    expect(owned('/_app/immutable/entry/app.js')).toBe(true);
+    expect(owned('/.vite-deps/deps/chunk-1.js')).toBe(true);
+    expect(owned('/src/js/main.js')).toBe(false);
+    expect(owned('/app/routes/home.tsx')).toBe(false);
+    expect(owned('/node_modules/.vite/deps/react.js')).toBe(false);
+  });
+
   it('answers a revalidated preview 304 without a body', () => {
     const Answer = workerOf().self.Response as typeof Response;
 

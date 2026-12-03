@@ -8,6 +8,9 @@ self.Response = class extends Response {
 };
 
 const PREVIEW_PATH = /^\/preview\/(\d+)\//;
+const PAGE_OWNED = /^\/(app\/cloud|_app|\.vite-deps)\//;
+
+self.vvPageOwnedReferrer = (pathname) => PAGE_OWNED.test(pathname);
 const framePorts = new Map();
 
 function portOfPath(path) {
