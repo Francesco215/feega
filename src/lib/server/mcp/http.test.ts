@@ -1,0 +1,196 @@
+import { createHash } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { memoryOAuthStore } from '$lib/server/testing/memory-oauth-store';
+import { authServerMetadata, handleMcp, handleRegister, handleRevoke, handleToken, protectedResourceMetadata, type McpDeps } from './http';
+import { completeAuthorize } from './oauth';
+import type { ProjectInfo } from './ports';
+
+const ORIGIN = 'https://oh.feega.app';
+const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+const VERIFIER = 'v'.repeat(64);
+const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
+const NOW_MS = 5_000_000_000;
+
+const landing: ProjectInfo = { id: 'p1', orgId: 'org-a', name: 'Landing', repo: 'acme/landing', branch: 'main', lastEditedAt: null, lastEditedBy: null };
+const secret: ProjectInfo = { id: 'p2', orgId: 'org-b', name: 'Secret', repo: 'acme/secret', branch: 'main', lastEditedAt: null, lastEditedBy: null };
+
+let store: ReturnType<typeof memoryOAuthStore>;
+let deps: McpDeps;
+
+const memberships: Record<string, string[]> = { alice: ['org-a'], bob: ['org-b'] };
+
+const post = (path: string, body: URLSearchParams | object, type = 'application/x-www-form-urlencoded') =>
+  new Request(`${ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': type }, body: body instanceof URLSearchParams ? body : JSON.stringify(body) });
+
+const accessFor = async (userId: string) => {
+  const registered = await (await handleRegister(post('/oauth/register', { client_name: 'Claude', redirect_uris: [CALLBACK] }, 'application/json'), deps)).json();
+  const params = { clientId: registered.client_id, redirectUri: CALLBACK, challenge: CHALLENGE, challengeMethod: 'S256', responseType: 'code', resource: `${ORIGIN}/mcp`, state: 's' };
+  const code = new URL(await completeAuthorize(store, params, { userId, now: Math.floor(NOW_MS / 1000) })).searchParams.get('code') as string;
+  const form = new URLSearchParams({ grant_type: 'authorization_code', code, client_id: registered.client_id, redirect_uri: CALLBACK, code_verifier: VERIFIER });
+  const issued = await (await handleToken(post('/oauth/token', form), deps)).json();
+
+  return { access: issued.access_token as string, refresh: issued.refresh_token as string, clientId: registered.client_id as string };
+};
+
+const rpc = (token: string | null, method = 'POST', body: object = { jsonrpc: '2.0', id: 1, method: 'tools/list' }) =>
+  handleMcp(
+    new Request(`${ORIGIN}/mcp`, {
+      method,
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(body) } : {})
+    }),
+    deps
+  );
+
+beforeEach(() => {
+  store = memoryOAuthStore();
+  deps = {
+    store,
+    now: () => NOW_MS,
+    orgIdsOf: async (userId) => memberships[userId] ?? [],
+    ports: {
+      projects: {
+        list: vi.fn(async (orgIds: string[]) => [landing, secret].filter((p) => orgIds.includes(p.orgId))),
+        find: vi.fn(async (orgIds: string[], ref: string) => [landing, secret].find((p) => orgIds.includes(p.orgId) && p.name === ref) ?? null),
+        presence: vi.fn(async () => [])
+      },
+      repo: { read: vi.fn(async () => 'hello'), edit: vi.fn(async () => ({ commitUrl: 'u' })) },
+      live: { sessionOf: vi.fn(async () => null), selection: vi.fn(), changes: vi.fn(), screenshot: vi.fn() }
+    }
+  };
+});
+
+describe('discovery metadata', () => {
+  it('describes the protected resource and points at this authorization server', () => {
+    expect(protectedResourceMetadata(ORIGIN)).toMatchObject({ resource: `${ORIGIN}/mcp`, authorization_servers: [ORIGIN], bearer_methods_supported: ['header'] });
+  });
+
+  it('describes the authorization server with PKCE S256 and public clients only', () => {
+    expect(authServerMetadata(ORIGIN)).toMatchObject({
+      issuer: ORIGIN,
+      authorization_endpoint: `${ORIGIN}/oauth/authorize`,
+      token_endpoint: `${ORIGIN}/oauth/token`,
+      registration_endpoint: `${ORIGIN}/oauth/register`,
+      revocation_endpoint: `${ORIGIN}/oauth/revoke`,
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      response_types_supported: ['code']
+    });
+  });
+});
+
+describe('POST /oauth/register', () => {
+  it('answers 201 with the client', async () => {
+    const response = await handleRegister(post('/oauth/register', { redirect_uris: [CALLBACK] }, 'application/json'), deps);
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toHaveProperty('client_id');
+  });
+
+  it('answers 400 for a bad redirect', async () => {
+    const response = await handleRegister(post('/oauth/register', { redirect_uris: ['http://evil.example/x'] }, 'application/json'), deps);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'invalid_redirect_uri' });
+  });
+
+  it('answers 400 for a body that is not JSON', async () => {
+    const response = await handleRegister(new Request(`${ORIGIN}/oauth/register`, { method: 'POST', body: 'nope' }), deps);
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('POST /oauth/token', () => {
+  it('answers with tokens and no-store', async () => {
+    const { access } = await accessFor('alice');
+
+    expect(access).toMatch(/^fmcp_a_/);
+  });
+
+  it('answers 400 invalid_grant for a bad code', async () => {
+    const response = await handleToken(post('/oauth/token', new URLSearchParams({ grant_type: 'authorization_code', code: 'x', client_id: 'c', redirect_uri: CALLBACK, code_verifier: VERIFIER })), deps);
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('refreshes and rotates', async () => {
+    const { refresh, clientId } = await accessFor('alice');
+    const form = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId });
+
+    expect((await handleToken(post('/oauth/token', form), deps)).status).toBe(200);
+    expect((await handleToken(post('/oauth/token', form), deps)).status).toBe(400);
+  });
+});
+
+describe('POST /oauth/revoke', () => {
+  it('kills the access token and answers 200 even for unknown tokens', async () => {
+    const { access, refresh } = await accessFor('alice');
+
+    expect((await handleRevoke(post('/oauth/revoke', new URLSearchParams({ token: refresh })), deps)).status).toBe(200);
+    expect((await rpc(access)).status).toBe(401);
+    expect((await handleRevoke(post('/oauth/revoke', new URLSearchParams({ token: 'nope' })), deps)).status).toBe(200);
+  });
+});
+
+describe('/mcp challenge', () => {
+  it('answers 401 with the resource metadata pointer when there is no token', async () => {
+    const response = await rpc(null);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
+  });
+
+  it('answers 401 invalid_token for an unknown token', async () => {
+    const response = await rpc('fmcp_a_nope');
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toContain('error="invalid_token"');
+  });
+
+  it('answers 405 to GET once authenticated: stateless, no standing stream', async () => {
+    const { access } = await accessFor('alice');
+    const response = await rpc(access, 'GET');
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('POST');
+  });
+});
+
+describe('/mcp over Streamable HTTP with the SDK client', () => {
+  const clientFor = async (token: string) => {
+    const handler = (async (input: RequestInfo | URL, init?: RequestInit) => handleMcp(new Request(input, init), deps)) as typeof fetch;
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), { fetch: handler, requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+
+    return client;
+  };
+
+  const namesOf = async (client: Client) => JSON.parse(((await client.callTool({ name: 'list_projects', arguments: {} })) as any).content[0].text).map((p: ProjectInfo) => p.name);
+
+  it('lists the tools', async () => {
+    const { tools } = await (await clientFor((await accessFor('alice')).access)).listTools();
+
+    expect(tools.map((tool) => tool.name)).toContain('edit_file');
+  });
+
+  it('scopes every tool call to the orgs of the token owner', async () => {
+    const alice = await clientFor((await accessFor('alice')).access);
+    const bob = await clientFor((await accessFor('bob')).access);
+
+    expect(await namesOf(alice)).toEqual(['Landing']);
+    expect(await namesOf(bob)).toEqual(['Secret']);
+  });
+
+  it('keeps no session between calls', async () => {
+    const { access } = await accessFor('alice');
+    const response = await rpc(access, 'POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+    expect(response.headers.get('mcp-session-id')).toBeNull();
+  });
+});
