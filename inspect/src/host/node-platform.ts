@@ -39,7 +39,7 @@ type Step = [command: string, args: string[]];
 
 export type Launch = (command: string, args: string[]) => Promise<boolean>;
 
-export type NodeHost = { root: string; launcher: string; version: string; transport: Transport; print: (line: string) => void; launch?: Launch; env?: NodeJS.ProcessEnv; account?: AccountStore; onboarding?: OnboardingStore; support?: SupportStore; install?: InstallStore; firstEdit?: FirstEditFlag; cloud?: Platform['cloud']; share?: Platform['share']; plugins?: PluginsHost };
+export type NodeHost = { root: string; launcher: string; version: string; transport: Transport; print: (line: string) => void; launch?: Launch; env?: NodeJS.ProcessEnv; account?: AccountStore; onboarding?: OnboardingStore; support?: SupportStore; install?: InstallStore; firstEdit?: FirstEditFlag; cloud?: Platform['cloud']; share?: Platform['share']; projects?: Platform['projects']; plugins?: PluginsHost };
 
 export const launchDetached: Launch = (command, args) =>
   new Promise((resolve) => {
@@ -83,7 +83,7 @@ const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
   return { ...base, fetchLatest: npmLatest(), updateHow: NPX_UPDATE_HOW };
 };
 
-export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = fileOnboardingStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
+export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding = fileOnboardingStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
   const dir = join(root, FEEGA_DIR);
   const settingsPath = env[SETTINGS_FILE_ENV] || join(dir, SETTINGS_FILE);
   const stateDir = stateDirFor(root, env);
@@ -202,6 +202,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     account,
     cloud,
     share,
+    projects,
     plugins,
     onboarding,
     notices: nodeNotices(launcher, env),
