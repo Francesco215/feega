@@ -11,11 +11,13 @@ import { accountOfSession, nextHop, shareIdOf } from './relay-e2e-lib.mjs';
 const TEST_EMAIL = 'test@dazero.co';
 const WEB_ORIGIN = process.env.FEEGA_WEB_URL ?? 'https://oh.feega.app';
 const KEEP_ALIVE_MS = Number(process.env.RELAY_E2E_KEEP_MS ?? 0);
+const FRAMED_DEST = 'iframe';
 const APP_MARKER = 'Plan your launch in an afternoon';
 const MAX_HOPS = 10;
 const TEST_NAME = 'Test Account';
 const TEST_ORG_NAME = 'Test Team';
-const DEFAULT_ORG_NAMES = ['my workspace', `${TEST_EMAIL.split('@')[0]}'s workspace`];
+const TEST_HANDLE = TEST_EMAIL.split('@')[0];
+const DEFAULT_ORG_NAMES = ['my workspace', TEST_HANDLE, `${TEST_HANDLE}'s workspace`];
 const HTTP_REDIRECT_MIN = 300;
 const HTTP_REDIRECT_MAX = 399;
 const SHARE_TIMEOUT_MS = 180_000;
@@ -71,6 +73,8 @@ async function visitShare(shareUrl, bearer) {
     const headers = { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') };
     if (host === new URL(WEB_ORIGIN).hostname) {
       headers.authorization = `Bearer ${bearer}`;
+    } else {
+      headers['sec-fetch-dest'] = FRAMED_DEST;
     }
     const response = await fetch(hop, { redirect: 'manual', headers });
     for (const line of response.headers.getSetCookie()) {
@@ -106,7 +110,7 @@ try {
   console.log(`share url: ${url}`);
 
   const visit = await visitShare(url, session.access_token);
-  assert.equal(visit.status, 200, `visitor got ${visit.status} at ${visit.at}`);
+  assert.equal(visit.status, 200, `visitor got ${visit.status} at ${visit.at}: ${visit.body.slice(0, 200)}`);
   assert.ok(visit.body.includes(APP_MARKER), 'the shared app html did not come back');
   console.log('relay e2e ok');
 
