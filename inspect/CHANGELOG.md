@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.5
+
+Feega Cloud repairs itself: when a project fails to open, it clears its saved data and tries again, and old data is cleared after every update. The error screen now shows the cause first, also on Safari.
+
 ## 0.5.4
 
 Feega Cloud is live: free for one editor, and from the second editor the Team plan at €15 per editor a month, with the code EARLY for 40% off forever. A Team page to invite people by email, set roles and manage the team. Share a Live link with anyone who signs in, or only with your collaborators. The dashboard lists your links, Live or Offline. Feega Cloud in the browser opens to everyone as a beta. A new editor layout with a full-width top bar and icon tabs, a blue Share button, and Cmd+Z that works in the preview. Visitors see Pages, Components and Design. `npx feega` in an empty folder offers to make a new app. Fixed share links that returned 404 for people outside your team, and more projects starting in Cloud.
