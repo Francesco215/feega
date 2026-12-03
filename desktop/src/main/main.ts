@@ -29,7 +29,8 @@ import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
 import { httpAccountProjects } from './account-projects';
-import { homeRows, localMatch, type AccountProject } from './home-projects';
+import { OpenStep, requestStep } from './open-plan';
+import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
@@ -225,9 +226,9 @@ app.whenReady().then(() => {
   });
   const openRequested = async ({ repo }: OpenRequest) => {
     focusWindow();
-    const local = localMatch(recentsWithRepo(), repo);
-    if (local) {
-      openDir(local.dir);
+    const plan = requestStep(recentsWithRepo(), repo);
+    if (plan.step === OpenStep.OpenDir) {
+      openDir(plan.dir);
       return;
     }
     const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: 'Clone it to open it here.', buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
