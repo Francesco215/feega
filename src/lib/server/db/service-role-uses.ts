@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/cloud/visitor-db.ts — visitorDb (page /s/[id], its verdict action and /s/[id]/snapshot/[...path])',
+    why: "A share link is opened by a signed-in visitor who is usually outside the host's org, so RLS (auth_org_ids) hides the session row from them and every visit would be a 404. The routes require a signed-in user, then read the one share_sessions row of the id in the URL, resolve the visitor's role (a removed member gets none and is refused), and write only that user's share_members row and verdict for that session. org_id is copied from the session row, never from the request.",
+    tables: ['share_sessions', 'share_members', 'share_revisions', 'share_verdicts', 'share_comments', 'profiles', 'storage.objects']
+  },
+  {
     path: 'src/lib/server/cloud-vm/preview-bucket.ts — previewBucket (routes /api/cloud/previews and /p/[id])',
     why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the Cloud invite and the caller's GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
     tables: ['storage.objects']

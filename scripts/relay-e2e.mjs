@@ -11,8 +11,13 @@ import { accountOfSession, nextHop, shareIdOf } from './relay-e2e-lib.mjs';
 const TEST_EMAIL = 'test@dazero.co';
 const WEB_ORIGIN = process.env.FEEGA_WEB_URL ?? 'https://oh.feega.app';
 const KEEP_ALIVE_MS = Number(process.env.RELAY_E2E_KEEP_MS ?? 0);
+const FRAMED_DEST = 'iframe';
 const APP_MARKER = 'Plan your launch in an afternoon';
 const MAX_HOPS = 10;
+const TEST_NAME = 'Test Account';
+const TEST_ORG_NAME = 'Test Team';
+const TEST_HANDLE = TEST_EMAIL.split('@')[0];
+const DEFAULT_ORG_NAMES = ['my workspace', TEST_HANDLE, `${TEST_HANDLE}'s workspace`];
 const HTTP_REDIRECT_MIN = 300;
 const HTTP_REDIRECT_MAX = 399;
 const SHARE_TIMEOUT_MS = 180_000;
@@ -27,11 +32,30 @@ for (const name of ['PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE
   }
 }
 
+async function completeOnboarding(admin, userId) {
+  const { data: profile } = await admin.from('profiles').select('name').eq('id', userId).maybeSingle();
+  if (!profile?.name) {
+    const { error } = await admin.from('profiles').update({ name: TEST_NAME }).eq('id', userId);
+    assert.ok(!error, `profile name failed: ${error?.message}`);
+  }
+
+  const { data: owned } = await admin.from('orgs_members').select('orgs!inner(id, name)').eq('user_id', userId).eq('role', 'owner');
+  for (const { orgs } of owned ?? []) {
+    if (!DEFAULT_ORG_NAMES.includes(orgs.name.trim().toLowerCase())) {
+      continue;
+    }
+    const { error } = await admin.from('orgs').update({ name: TEST_ORG_NAME }).eq('id', orgs.id);
+    assert.ok(!error, `org rename failed: ${error?.message}`);
+  }
+}
+
 async function signedInSession() {
   const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
   const admin = createClient(url, service, { auth: { persistSession: false } });
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: TEST_EMAIL });
   assert.ok(!linkError && link?.properties?.hashed_token, `generateLink failed: ${linkError?.message}`);
+
+  await completeOnboarding(admin, link.user.id);
 
   const anonClient = createClient(url, anon, { auth: { persistSession: false } });
   const { data, error } = await anonClient.auth.verifyOtp({ type: 'magiclink', token_hash: link.properties.hashed_token });
@@ -49,6 +73,8 @@ async function visitShare(shareUrl, bearer) {
     const headers = { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') };
     if (host === new URL(WEB_ORIGIN).hostname) {
       headers.authorization = `Bearer ${bearer}`;
+    } else {
+      headers['sec-fetch-dest'] = FRAMED_DEST;
     }
     const response = await fetch(hop, { redirect: 'manual', headers });
     for (const line of response.headers.getSetCookie()) {
@@ -84,7 +110,7 @@ try {
   console.log(`share url: ${url}`);
 
   const visit = await visitShare(url, session.access_token);
-  assert.equal(visit.status, 200, `visitor got ${visit.status} at ${visit.at}`);
+  assert.equal(visit.status, 200, `visitor got ${visit.status} at ${visit.at}: ${visit.body.slice(0, 200)}`);
   assert.ok(visit.body.includes(APP_MARKER), 'the shared app html did not come back');
   console.log('relay e2e ok');
 

@@ -1,6 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RequestHandler } from './$types';
 import { snapshotFile, SNAPSHOT_CSP } from '$lib/server/cloud/snapshot';
+import { visitorDb, visitorSession } from '$lib/server/cloud/visitor-db';
 
 const UNAUTHORIZED = 401;
 const NOT_FOUND = 404;
@@ -12,7 +12,12 @@ export const GET: RequestHandler = async ({ params, locals: { safeGetSession, db
     return new Response('Unauthorized', { status: UNAUTHORIZED });
   }
 
-  const file = await snapshotFile(client as unknown as SupabaseClient, params.id, params.path);
+  const service = visitorDb();
+  if (!(await visitorSession(service, params.id, user.id))) {
+    return new Response('Not found', { status: NOT_FOUND });
+  }
+
+  const file = await snapshotFile(service, params.id, params.path);
   if (!file) {
     return new Response('Not found', { status: NOT_FOUND });
   }
