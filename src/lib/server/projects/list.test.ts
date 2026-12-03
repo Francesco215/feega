@@ -92,6 +92,8 @@ describe('projectsOf', () => {
 
     expect(list.find((entry) => entry.id === 'shop')?.links).toEqual({ live: 2, viewers: 2 });
     expect(list.find((entry) => entry.id === 'other')?.links).toEqual({ live: 0, viewers: 0 });
+    expect(list.find((entry) => entry.id === 'shop')?.liveLinkId).toBe('s1');
+    expect(list.find((entry) => entry.id === 'other')?.liveLinkId).toBeNull();
   });
 
   it('reports who edited last and hides other orgs', async () => {
