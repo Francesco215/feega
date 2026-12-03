@@ -203,4 +203,4 @@ after you approve the permissions they ask for.
 
 A plugin declares contributions in `feega-plugin.json`: a **Properties** section, a preview
 overlay, **Add** menu items (with a category, and optionally a popover they open), context menu items for Layers and the preview, a
-top-bar button, a command (listed in the Feega menu) and a side panel (a tab beside Properties).
+top-bar button, a command (listed in the Feega menu) and a side panel (a tab beside Style).

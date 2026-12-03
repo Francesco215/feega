@@ -65,7 +65,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   await page.goto(launched.url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
-  await page.getByText('Click an element to edit it').waitFor({ timeout: READY_MS });
+  await page.frameLocator('[data-testid="app-frame"]').locator('h1').first().waitFor({ timeout: READY_MS });
+  await page.getByText('Loading the page').waitFor({ state: 'detached', timeout: READY_MS });
   await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => page.getByTestId('onboarding-close').click(), () => undefined);
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   await page.waitForTimeout(SETTLE_MS);

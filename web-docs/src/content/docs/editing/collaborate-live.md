@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Share the app you are editing and teammates open it in their browser, see the same page and edit it from the same Properties bar. Their changes land in your files, so you keep one copy of the code and one history.
+Share the app you are editing and teammates open it in their browser, see the same page and edit it from the same right bar. Their changes land in your files, so you keep one copy of the code and one history.
 
 ## Start a session
 

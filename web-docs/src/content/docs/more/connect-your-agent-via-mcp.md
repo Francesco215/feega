@@ -48,7 +48,7 @@ They need no sign-in. Open Feega in the project first, with `npx feega` or the V
 |---|---|
 | `feega_selection` | The selected element: source file and line, selector, component and view. The same text as **Copy for agent**. |
 | `feega_screenshot` | A screenshot of the tab you are looking at, as an image. Pass `selection` to crop it to the selected element. |
-| `feega_context` | The block the AI tab attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
+| `feega_context` | The block the Agent tab attaches: selection, page, preview width, breakpoint, theme, state and focused component. Answers even with nothing selected. |
 | `feega_changes` | The visual edits made in this session: property, value, scope and the files each one touched. |
 | `feega_review_link` | A link that opens the change in Feega Cloud on any device: the pushed branch, or the [live room](/more/cloud-with-local-agent/#send-a-review-link). Says the `git push` to run when the branch is not on GitHub. |
 | `feega_session` | Where you edit: `local`, or `cloud` with the repo, branch, folder and people of a [Feega Cloud session](/more/cloud-with-local-agent/). |

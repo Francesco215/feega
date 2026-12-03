@@ -119,7 +119,8 @@
   }
 
   .scroll-tabs :global(.scrolling .tab) {
-    flex: none;
+    flex: 1 0 0;
+    min-width: max-content;
     white-space: nowrap;
   }
 
@@ -130,7 +131,7 @@
     display: flex;
     align-items: center;
     width: 26px;
-    height: var(--top-row);
+    height: 42px;
     padding: 0;
     border: 0;
     color: var(--ui-text-2);
