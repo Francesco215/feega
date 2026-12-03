@@ -114,7 +114,7 @@
     const input = e.currentTarget as HTMLInputElement;
     if (e.key === 'Enter') {
       typed.commit(input.value);
-      input.blur();
+      input.select();
       return;
     }
     const dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;

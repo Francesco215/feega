@@ -174,6 +174,31 @@ describe('a preview made in an element state', () => {
   });
 });
 
+describe('settling a style on an element that transitions', () => {
+  it('measures with transitions off, so a radius that landed is not reported', () => {
+    const win = domOf();
+    const h1 = win.document.querySelector('h1')!;
+    h1.style.transition = 'all 1s';
+    previewEdit(win.document, { source: SOURCE, style: { borderRadius: '12px' } });
+    const sheet = win.document.createElement('style');
+    sheet.textContent = '.cta{border-radius:12px}';
+    win.document.head.append(sheet);
+    h1.className = 'cta';
+    const real = win.getComputedStyle.bind(win);
+    win.getComputedStyle = ((el: Element) => {
+      const style = real(el);
+      const midTransition = (el as HTMLElement).style.transition !== 'none';
+      const previewShown = Boolean(win.document.getElementById('feega-preview')!.textContent);
+      const read = (name: string) => (midTransition && !previewShown && name === 'border-radius' ? '0px' : style.getPropertyValue(name));
+
+      return { getPropertyValue: read } as CSSStyleDeclaration;
+    }) as typeof win.getComputedStyle;
+
+    expect(settlePreview(win.document, SOURCE)).toEqual([]);
+    expect(h1.style.transition).toBe('all 1s');
+  });
+});
+
 describe('clearing every preview', () => {
   it('drops the overrides of all elements, as after an undo', () => {
     const win = domOf();
