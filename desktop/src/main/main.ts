@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
 import { CLOUD_BASE } from '../../../inspect/src/host/cloud-api';
-import { SCHEME, acceptDeepLink, linkOfArgv } from './deep-link';
+import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
@@ -29,7 +29,7 @@ import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
 import { httpAccountProjects } from './account-projects';
-import { homeRows, type AccountProject } from './home-projects';
+import { homeRows, localMatch, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
@@ -102,6 +102,8 @@ app.whenReady().then(() => {
   let accountProjects: AccountProject[] | null = null;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
+  const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
+
   const state = (): ShellState => ({
     tabs: tabs.list(),
     active: tabs.active(),
@@ -109,7 +111,7 @@ app.whenReady().then(() => {
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
-    home: homeRows({ recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) })), projects: accountProjects, now: Date.now() }),
+    home: homeRows({ recents: recentsWithRepo(), projects: accountProjects, now: Date.now() }),
     preferences: settings.get().preferences,
     update: updates.info(),
     node,
@@ -201,22 +203,38 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.RefreshProjects, refreshProjects);
   ipcMain.handle(Channel.OpenInBrowser, (_event, id: string) => {
     const found = projectById(id);
-    return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.id}`) : undefined;
+    return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.repo.replace('/', '--')}`) : undefined;
   });
-  ipcMain.handle(Channel.CloneProject, async (_event, id: string) => {
-    const found = projectById(id);
-    const picked = found?.repo ? await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') }) : null;
-    if (!found?.repo || !picked || picked.canceled || !picked.filePaths[0]) {
+  const cloneRepo = async (repo: string) => {
+    const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') });
+    if (picked.canceled || !picked.filePaths[0]) {
       return;
     }
-    const target = join(picked.filePaths[0], basename(found.repo));
-    execFile('git', ['clone', `https://github.com/${found.repo}.git`, target], (failure, _out, errors) => {
+    const target = join(picked.filePaths[0], basename(repo));
+    execFile('git', ['clone', `https://github.com/${repo}.git`, target], (failure, _out, errors) => {
       if (failure) {
         dialog.showErrorBox('Clone failed', errors || failure.message);
         return;
       }
       openDir(target);
     });
+  };
+  ipcMain.handle(Channel.CloneProject, (_event, id: string) => {
+    const found = projectById(id);
+    return found?.repo ? cloneRepo(found.repo) : undefined;
+  });
+  const openRequested = async ({ repo }: OpenRequest) => {
+    focusWindow();
+    const local = localMatch(recentsWithRepo(), repo);
+    if (local) {
+      openDir(local.dir);
+      return;
+    }
+    const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: 'Clone it to open it here.', buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
+    if (asked.response === 0) {
+      await cloneRepo(repo);
+    }
+  };
   });
   ipcMain.handle(Channel.SignIn, async () => {
     await account.start(publish);
@@ -327,6 +345,11 @@ app.whenReady().then(() => {
   void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
   deliverLink = (url) => {
+    const open = openRequestOf(url);
+    if (open) {
+      void openRequested(open);
+      return;
+    }
     if (acceptDeepLink(url)) {
       focusWindow();
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { httpAccountProjects } from './account-projects';
 
-const body = { projects: [{ id: 'p1', name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main', presence: [], liveLinks: 0, lastEditedBy: null, lastEditedAt: null }] };
+const body = { projects: [{ id: 'p1', name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main', lastOpenedAt: '2026-12-03T10:00:00Z', presence: [], links: { live: 0, viewers: 0 }, lastEditedBy: null, lastEditedAt: null }] };
 
 describe('httpAccountProjects', () => {
   it('asks GET /api/v1/projects with the bearer token', async () => {
