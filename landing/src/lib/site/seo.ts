@@ -23,6 +23,11 @@ export const PLUGINS_META = {
   description: 'Browse the plugins for Feega: mesh gradients, 3D objects and more. You choose which ones are on, and each lists the permissions it asks for.'
 } as const;
 
+export const ICONS_META = {
+  title: 'Icon and logo plugins: Lucide, Phosphor, Heroicons | Feega',
+  description: 'Four Feega plugins for icons and brand logos: Lucide, Phosphor, Heroicons and over 3,000 brand logos. What each holds and what it can touch.'
+} as const;
+
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',
   description: 'Download Feega for VS Code, Cursor, Windsurf and VSCodium, or run npx feega. Free, open source, no account.'

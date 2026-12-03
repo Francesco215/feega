@@ -2,7 +2,7 @@
   import Pixel from '$lib/site/alternatives/Pixel.svelte';
   import LabelBadges from '$lib/site/plugins/LabelBadges.svelte';
   import TierBadge from '$lib/site/plugins/TierBadge.svelte';
-  import { PLUGINS, PLUGINS_PATH, pluginPath } from '$lib/site/plugins/plugins';
+  import { PLUGINS, PLUGINS_PATH, pluginHref } from '$lib/site/plugins/plugins';
   import { primaryCta } from '$lib/site/install';
   import { lower } from '$lib/site/lower';
   import { eventAttrs } from '$lib/site/analytics/attrs';
@@ -50,7 +50,7 @@
     <section>
       <h2>more plugins</h2>
       <ul class="others">
-        {#each others as other (other.id)}<li><a href={pluginPath(other.id)}>{lower(other.name)}</a></li>{/each}
+        {#each others as other (other.id)}<li><a href={pluginHref(other.id)}>{lower(other.name)}</a></li>{/each}
       </ul>
     </section>
   </main>

@@ -1,7 +1,6 @@
 import { FAQ } from './home';
-import { CODEBASE, CODEBASE_PATH } from './codebase';
 import { DOWNLOAD_META, HOME_META, PLUGINS_META, PRICING_META } from './seo';
-import { PLUGINS, PLUGINS_PATH, pluginPath } from './plugins/plugins';
+import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plugins/plugins';
 import { COFFEE_URL, DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, SITE_URL } from './links';
 import { PRICING_PATH, SITE_PATHS } from './paths';
 import { LEGAL_DOCS } from './legal';
@@ -51,9 +50,9 @@ export const PAGE_TITLES: Record<string, string> = {
   [PRICING_PATH]: PRICING_META.title,
   [DOWNLOAD_PATH]: DOWNLOAD_META.title,
   [PLUGINS_PATH]: PLUGINS_META.title,
-  ...Object.fromEntries(PLUGINS.map((p) => [pluginPath(p.id), `${p.name} plugin`])),
+  [ICONS_PATH]: 'Icon and logo plugins',
+  ...Object.fromEntries(PLUGINS.filter((p) => pluginPage(p.id)).map((p) => [pluginPath(p.id), `${p.name} plugin`])),
   '/changelog': 'Changelog',
-  [CODEBASE_PATH]: CODEBASE.title,
   [ALTERNATIVES_PATH]: ALTERNATIVES_INDEX.title,
   ...TEMPLATE_TITLES,
   ...Object.fromEntries(HUBS.map((h) => [h.path, h.title])),

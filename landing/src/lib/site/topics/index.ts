@@ -1,5 +1,4 @@
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from '../alternatives';
-import { CODEBASE, CODEBASE_PATH } from '../codebase';
 import { DOWNLOAD_PATH } from '../links';
 import { topicPath, type Hub } from './topic';
 import { TEMPLATE_TITLES } from '../templates';
@@ -40,7 +39,6 @@ const FIXED_LABELS: Readonly<Record<string, string>> = {
   [DOWNLOAD_PATH]: 'Download Feega',
   '/pricing': 'Pricing',
   '/changelog': 'Changelog',
-  [CODEBASE_PATH]: CODEBASE.heading,
   [ALTERNATIVES_PATH]: ALTERNATIVES_INDEX.heading
 };
 

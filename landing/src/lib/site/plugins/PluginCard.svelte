@@ -2,14 +2,14 @@
   import Pixel from '../alternatives/Pixel.svelte';
   import { eventAttrs } from '../analytics/attrs';
   import { lower } from '../lower';
-  import { creditLine, pluginPath, type PluginView } from './plugins';
+  import { creditLine, pluginHref, type PluginView } from './plugins';
   import LabelBadges from './LabelBadges.svelte';
   import TierBadge from './TierBadge.svelte';
 
   let { plugin }: { plugin: PluginView } = $props();
 </script>
 
-<a class="card" href={pluginPath(plugin.id)} {...eventAttrs('plugin_open', { id: plugin.id })}>
+<a class="card" href={pluginHref(plugin.id)} {...eventAttrs('plugin_open', { id: plugin.id })}>
   <div class="head">
     <span class="icon"><Pixel icon={plugin.icon} size={4} /></span>
     <h2>{lower(plugin.name)}</h2>

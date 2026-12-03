@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CODEBASE } from './codebase';
 import { LEGAL_DOCS } from './legal';
 import { AI_CRAWLERS } from './crawlers';
 import { GET as robots } from '../../routes/robots.txt/+server';
@@ -17,7 +16,6 @@ const MAX_DESCRIPTION = 160;
 
 const metas = [
   ['home', HOME_META],
-  ['codebase', CODEBASE],
   ...Object.entries(LEGAL_DOCS)
 ] as const;
 
