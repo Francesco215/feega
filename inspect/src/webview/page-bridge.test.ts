@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_READY, CAPTURED, FOCUSED, LINKS, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
+import { BRIDGE_READY, CAPTURED, FOCUSED, KEY, LINKS, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
 import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -224,5 +224,18 @@ describe('a text edit that ends without a change', () => {
     post({ type: TEXT_CANCEL });
 
     expect(ended).toHaveBeenCalledOnce();
+  });
+});
+
+describe('undo keys from the page', () => {
+  it('reach the editor as a keydown on its window', () => {
+    const send = pageWindow();
+    const heard: Record<string, unknown>[] = [];
+    (window as unknown as EventTarget).addEventListener('keydown', (e) => heard.push({ key: (e as KeyboardEvent).key, meta: (e as KeyboardEvent).metaKey, shift: (e as KeyboardEvent).shiftKey }));
+    pageBridge(() => null, {} as never);
+
+    send({ type: KEY, key: 'z', code: 'KeyZ', shiftKey: true, metaKey: true, ctrlKey: false });
+
+    expect(heard).toEqual([{ key: 'z', meta: true, shift: true }]);
   });
 });
