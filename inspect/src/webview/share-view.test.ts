@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyLabel, expiryLabel, otherRole, roleLabel, roleToggleLabel } from './share-view';
+import { copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
 const NOW = Date.parse('2026-11-21T10:00:00Z');
 
@@ -31,5 +31,17 @@ describe('share view labels', () => {
   it('labels the copy button', () => {
     expect(copyLabel(false)).toBe('Copy');
     expect(copyLabel(true)).toBe('Copied');
+  });
+});
+
+describe('share visibility labels', () => {
+  it('names who can open the link', () => {
+    expect(visibilityLabel('link')).toBe('Anyone with the link');
+    expect(visibilityLabel('org')).toBe('Only collaborators');
+  });
+
+  it('says what a visitor needs to open it', () => {
+    expect(openedBy('link')).toBe('Anyone with the link can open it after signing in to Feega with a free account.');
+    expect(openedBy('org')).toBe('Only members of your team can open it, after signing in to Feega.');
   });
 });

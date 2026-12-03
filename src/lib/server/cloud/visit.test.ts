@@ -30,6 +30,46 @@ function session(over: Record<string, unknown> = {}) {
 
 const run = (db: ReturnType<typeof fakeDb>, userId: string, next: string | null = '/dashboard', hostOffline = false) => visit(db, { sid: SID, userId, next, secret: SECRET, now: NOW, hostOffline });
 
+describe('visit of a collaborators-only session', () => {
+  const orgSession = () => session({ visibility: 'org' });
+  const members = [{ org_id: 'org-1', user_id: 'ada', role: 'member' }];
+
+  it('lets a member of the host org in', async () => {
+    const db = fakeDb({ share_sessions: [orgSession()], orgs_members: members });
+
+    expect((await run(db, 'ada')).kind).toBe(VisitKind.Enter);
+  });
+
+  it('lets the host in', async () => {
+    const db = fakeDb({ share_sessions: [orgSession()] });
+
+    expect((await run(db, 'host-1')).kind).toBe(VisitKind.Enter);
+  });
+
+  it('turns a signed-in stranger away without recording them', async () => {
+    const db = fakeDb({ share_sessions: [orgSession()], orgs_members: members });
+
+    expect((await run(db, 'stranger')).kind).toBe(VisitKind.OrgOnly);
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('still lets a stranger into a link session', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link' })], orgs_members: members });
+
+    expect((await run(db, 'stranger')).kind).toBe(VisitKind.Enter);
+  });
+
+  it('keeps a removed org member out', async () => {
+    const db = fakeDb({
+      share_sessions: [orgSession()],
+      orgs_members: members,
+      share_members: [{ session_id: SID, org_id: 'org-1', user_id: 'ada', role: 'viewer', removed_at: '2026-11-21T09:30:00Z' }]
+    });
+
+    expect((await run(db, 'ada')).kind).toBe(VisitKind.Removed);
+  });
+});
+
 describe('visit', () => {
   it('sends a member to the session origin with a signed visitor token and the path to open', async () => {
     const db = fakeDb({ share_sessions: [session()] });
