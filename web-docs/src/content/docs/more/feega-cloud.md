@@ -1,11 +1,15 @@
 ---
-title: Feega Cloud (invite only)
+title: Feega Cloud
 description: Open a GitHub repo in the browser and design it in the Feega editor, with nothing installed.
 sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, at [oh.feega.app/app/cloud](https://oh.feega.app/app/cloud). Nothing is installed on your computer. It is invite only for now.
+Feega Cloud runs your app and the Feega editor in a browser tab, at [oh.feega.app/app/cloud](https://oh.feega.app/app/cloud). Nothing is installed on your computer. Any signed-in user can open it.
+
+## Price
+
+Free while your team has one editor. From the second editor on, the team subscribes for every editor, €15 per editor per month or €12 on the annual plan, and promotion codes work at checkout. Viewers are always free. Until a team with several editors subscribes, only its owner can use Feega Cloud, and the other editors see a screen asking the owner to subscribe. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
 
 ## Open a repo
 
