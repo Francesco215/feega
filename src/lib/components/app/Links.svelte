@@ -1,7 +1,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import { Button } from '$lib/components/ui/button';
-  import { isOpenable, LinkAccess, LinkFilter, LinkRelation, LinkStatus, matches, sharePathOf, type Link } from '$lib/cloud/links';
+  import { isOpenable, isRunning, LinkAccess, LinkFilter, LinkRelation, LinkStatus, matches, sharePathOf, type Link } from '$lib/cloud/links';
 
   const COPIED_MS = 1500;
   const FILTERS = [
@@ -62,13 +62,13 @@
               {$_(`app.links.visibility.${link.visibility}`)} · {when(link.startedAt)}
             </span>
           </div>
-          <span class="status" class:live={isOpenable(link)}>{$_(statusLabel(link))}</span>
+          <span class="status" class:live={link.status === LinkStatus.Live && isOpenable(link)}>{$_(statusLabel(link))}</span>
           <div class="actions">
-            {#if link.relation === LinkRelation.Hosted && link.status === LinkStatus.Live}
+            {#if link.relation === LinkRelation.Hosted && isRunning(link)}
               <Button variant="ghost" size="sm" onclick={() => copy(link.id)}>{copiedId === link.id ? $_('app.links.copied') : $_('app.links.copy')}</Button>
             {/if}
             {#if isOpenable(link)}
-              <Button variant="secondary" size="sm" href={sharePathOf(link.id)}>{$_('app.links.open')}</Button>
+              <Button variant="secondary" size="sm" href={sharePathOf(link.id)}>{$_(link.status === LinkStatus.Offline ? 'app.links.openSnapshot' : 'app.links.open')}</Button>
             {/if}
           </div>
         </li>
@@ -147,7 +147,8 @@
     background: var(--ui-wash);
   }
 
-  li:not([data-status='live']) .name,
+  li[data-status='ended'] .name,
+  li[data-status='expired'] .name,
   li[data-access='unavailable'] .name {
     color: var(--ui-text-tertiary);
   }

@@ -24,15 +24,59 @@ async function relay(accept: boolean) {
 }
 
 function apiStub(over: Partial<ShareApi> = {}) {
-  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][] } = { started: [], closed: [], members: [] };
+  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][]; beats: string[] } = { started: [], closed: [], members: [], beats: [] };
   const api: ShareApi = {
     startSession: async (name, role, visibility) => (calls.started.push([name, role, visibility]), { id: 'sess-1', url: 'https://abcdefghij.sessions.test', hostToken: 'host-jwt', expiresAt: '2026-11-22T00:00:00Z' }),
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
+    heartbeat: async (id) => (calls.beats.push(id), {}),
     ...over
   };
   return { api, calls };
 }
+
+describe('shareHost heartbeat', () => {
+  const BEAT_MS = 20;
+  const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('beats right after the tunnel is up and then on every interval', async () => {
+    const { url } = await relay(true);
+    const { api, calls } = apiStub();
+    const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await settle(BEAT_MS * 4);
+
+    expect(calls.beats.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(calls.beats)).toEqual(new Set(['sess-1']));
+    await host.stop('sess-1');
+  });
+
+  it('stops beating once the session is stopped', async () => {
+    const { url } = await relay(true);
+    const { api, calls } = apiStub();
+    const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.stop('sess-1');
+    const count = calls.beats.length;
+
+    await settle(BEAT_MS * 4);
+
+    expect(calls.beats.length).toBe(count);
+  });
+
+  it('keeps sharing when a beat fails', async () => {
+    const { url } = await relay(true);
+    const { api, calls } = apiStub({ heartbeat: async () => Promise.reject(new Error('offline')) });
+    const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+
+    await settle(BEAT_MS * 3);
+
+    await host.stop('sess-1');
+    expect(calls.closed).toEqual(['sess-1']);
+  });
+});
 
 describe('shareHost', () => {
   it('opens a cloud session, connects the tunnel and returns the link', async () => {

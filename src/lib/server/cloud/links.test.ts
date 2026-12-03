@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from './testing/fake-db';
-import { LinkAccess, LinkRelation, LinkStatus, LINKS_LIMIT } from '$lib/cloud/links';
+import { LinkAccess, LinkRelation, LinkStatus, LINKS_LIMIT, PRESENCE_WINDOW_MS, statusOf } from '$lib/cloud/links';
 import { linksOf } from './links';
 
 const NOW = new Date('2026-12-03T12:00:00Z');
 const HOUR_MS = 3_600_000;
 const ME = 'me';
+const SEEN_MS = 30_000;
 
 function session(id: string, over: Record<string, unknown> = {}) {
   return {
@@ -21,6 +22,7 @@ function session(id: string, over: Record<string, unknown> = {}) {
     closed_at: null,
     expires_at: new Date(NOW.getTime() + HOUR_MS).toISOString(),
     snapshot_path: null,
+    last_seen_at: new Date(NOW.getTime() - SEEN_MS).toISOString(),
     ...over
   };
 }
@@ -133,5 +135,52 @@ describe('linksOf', () => {
     const rows = Array.from({ length: LINKS_LIMIT + 5 }, (_, index) => session(`m${String(index).padStart(9, '0')}`, { host_user_id: ME }));
 
     expect(await linksOf(fakeDb({ share_sessions: rows }), ME, NOW)).toHaveLength(LINKS_LIMIT);
+  });
+});
+
+describe('statusOf', () => {
+  const open = { status: 'live' as const, expires_at: new Date(NOW.getTime() + HOUR_MS).toISOString() };
+  const seen = (msAgo: number) => new Date(NOW.getTime() - msAgo).toISOString();
+
+  it('is live while the host was seen within the presence window', () => {
+    expect(statusOf({ ...open, last_seen_at: seen(PRESENCE_WINDOW_MS - 1) }, NOW)).toBe(LinkStatus.Live);
+  });
+
+  it('is offline once the host was not seen for the whole window', () => {
+    expect(statusOf({ ...open, last_seen_at: seen(PRESENCE_WINDOW_MS) }, NOW)).toBe(LinkStatus.Offline);
+  });
+
+  it('treats a missing last seen as offline', () => {
+    expect(statusOf({ ...open, last_seen_at: null }, NOW)).toBe(LinkStatus.Offline);
+    expect(statusOf(open, NOW)).toBe(LinkStatus.Offline);
+  });
+
+  it('keeps ended and expired above presence', () => {
+    expect(statusOf({ ...open, status: 'closed', last_seen_at: seen(0) }, NOW)).toBe(LinkStatus.Ended);
+    expect(statusOf({ ...open, expires_at: seen(1), last_seen_at: seen(0) }, NOW)).toBe(LinkStatus.Expired);
+  });
+});
+
+describe('linksOf and presence', () => {
+  it('lists a host that stopped sending heartbeats as offline, still openable', async () => {
+    const db = fakeDb({ share_sessions: [session('pppppppppp', { host_user_id: ME, last_seen_at: null })] });
+
+    const [link] = await linksOf(db, ME, NOW);
+
+    expect(link).toMatchObject({ status: LinkStatus.Offline, access: LinkAccess.Open });
+  });
+
+  it('ranks live, then offline, then the rest', async () => {
+    const db = fakeDb({
+      share_sessions: [
+        session('qqqqqqqqqq', { host_user_id: ME, status: 'closed', started_at: '2026-12-03T11:59:00Z' }),
+        session('rrrrrrrrrr', { host_user_id: ME, last_seen_at: null, started_at: '2026-12-03T11:00:00Z' }),
+        session('ssssssssss', { host_user_id: ME, started_at: '2026-12-01T09:00:00Z' })
+      ]
+    });
+
+    const ids = (await linksOf(db, ME, NOW)).map((link) => link.id);
+
+    expect(ids).toEqual(['ssssssssss', 'rrrrrrrrrr', 'qqqqqqqqqq']);
   });
 });

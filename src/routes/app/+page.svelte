@@ -1,6 +1,9 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import Links from '$lib/components/app/Links.svelte';
+  import { Button } from '$lib/components/ui/button';
+  import { CLOUD_PATH } from '$lib/cloud/access';
+  import { TEAM_PATH } from '$lib/settings/paths';
 
   const EXTENSION_URL = 'https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega';
   const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
@@ -15,6 +18,10 @@
 <div class="home" data-testid="home-hero">
   <h1>{first ? $_('app.dashboard.greeting', { values: { name: first } }) : $_('app.dashboard.greetingAnon')}</h1>
   <p class="lead">{$_('app.dashboard.cloud')}</p>
+  <p class="cta">
+    <Button href={CLOUD_PATH}>{$_('app.dashboard.openCloud')}</Button>
+    <Button href={TEAM_PATH} variant="secondary">{$_('app.dashboard.team')}</Button>
+  </p>
   <p class="aside">
     <a href={EXTENSION_URL}>{$_('app.dashboard.extension')}</a>
     <a href={GITHUB_URL}>{$_('app.dashboard.github')}</a>
@@ -48,6 +55,12 @@
     margin: 0;
     font-size: var(--ui-text-lg);
     line-height: var(--ui-leading);
+  }
+
+  .cta {
+    display: flex;
+    gap: var(--ui-space-2);
+    margin-top: var(--ui-space-2);
   }
 
   .aside {

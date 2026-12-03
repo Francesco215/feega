@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isEnded } from '$lib/cloud/links';
 import { newSid } from './sid';
 
 export type VisitorRole = 'viewer' | 'editor';
@@ -22,6 +23,7 @@ export type SessionRow = {
   closed_at: string | null;
   expires_at: string;
   snapshot_path: string | null;
+  last_seen_at?: string | null;
 };
 
 export type LiveSession = { row: SessionRow; hostName: string };
@@ -29,7 +31,8 @@ export type LiveSession = { row: SessionRow; hostName: string };
 export enum Outcome {
   Done = 'done',
   NotHost = 'not_host',
-  NotMember = 'not_member'
+  NotMember = 'not_member',
+  Ended = 'ended'
 }
 
 export const SNAPSHOT_BUCKET = 'share-snapshots';
@@ -225,6 +228,22 @@ export async function editorsInLive(db: SupabaseClient, orgId: string, now: Date
   }
 
   return new Set(((members ?? []) as { user_id: string }[]).map((row) => row.user_id));
+}
+
+export async function heartbeat(db: SupabaseClient, session: SessionRow, hostId: string, now: Date): Promise<Outcome> {
+  if (session.host_user_id !== hostId) {
+    return Outcome.NotHost;
+  }
+  if (isEnded(session, now)) {
+    return Outcome.Ended;
+  }
+
+  const { error } = await db.from('share_sessions').update({ last_seen_at: now.toISOString() }).eq('id', session.id);
+  if (error) {
+    throw failure(error);
+  }
+
+  return Outcome.Done;
 }
 
 export function snapshotPathOf(session: Pick<SessionRow, 'org_id' | 'id'>): string {

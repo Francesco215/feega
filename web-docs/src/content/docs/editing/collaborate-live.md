@@ -30,7 +30,7 @@ The session ends when you stop sharing, after 30 minutes with nobody in it, or a
 
 ## Find your links again
 
-The dashboard at oh.feega.app lists the links you shared and the ones you opened, with live links first. Each row shows the project, your role, who can open it and its status: **Live**, **Ended** or **Expired**. **Open** reopens a live link, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
+The dashboard at oh.feega.app lists the links you shared and the ones you opened, with live links first. Each row shows the project, your role, who can open it and its status: **Live**, **Offline**, **Ended** or **Expired**. Your editor tells Feega every minute that it is still sharing. A link is **Offline** when it has not been heard from for three minutes: visitors see the last snapshot until you are back. **Open** reopens a live link, **Open last snapshot** an offline one, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
 
 ## What everyone sees
 

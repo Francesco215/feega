@@ -197,7 +197,9 @@
     "dashboard": {
       "greeting": "hi, {name}!",
       "greetingAnon": "hi!",
-      "cloud": "Feega Cloud is coming. For now, Feega lives in your editor.",
+      "cloud": "Feega Cloud is here. Design in your codebase from the browser, or from your editor.",
+      "openCloud": "Open Feega Cloud",
+      "team": "Team",
       "extension": "Get the extension",
       "github": "Star on GitHub"
     },
@@ -211,6 +213,8 @@
       "copy": "Copy link",
       "copied": "Copied",
       "live": "Live",
+      "offline": "Offline",
+      "openSnapshot": "Open last snapshot",
       "ended": "Ended",
       "expired": "Expired",
       "unavailable": "Unavailable",

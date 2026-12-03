@@ -1,8 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isOpenable, LinkAccess, LinkRelation, LINKS_LIMIT, statusOf, type Link } from '$lib/cloud/links';
+import { isOpenable, LinkAccess, LinkRelation, LinkStatus, LINKS_LIMIT, statusOf, type Link } from '$lib/cloud/links';
 import { namesOf, Visibility, type SessionRow } from './sessions';
 
 const FETCH_CAP = 200;
+
+enum Rank {
+  Live,
+  Offline,
+  Rest
+}
 
 type Membership = { session_id: string; role: 'viewer' | 'editor'; removed_at: string | null };
 
@@ -10,8 +16,16 @@ function failure(error: { message: string }): Error {
   return new Error(`cloud links: ${error.message}`);
 }
 
+function rank(link: Link): number {
+  if (!isOpenable(link)) {
+    return Rank.Rest;
+  }
+
+  return link.status === LinkStatus.Live ? Rank.Live : Rank.Offline;
+}
+
 function byValidThenRecent(a: Link, b: Link): number {
-  const validity = Number(isOpenable(b)) - Number(isOpenable(a));
+  const validity = rank(a) - rank(b);
   if (validity !== 0) {
     return validity;
   }

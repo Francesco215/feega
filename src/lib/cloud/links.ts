@@ -11,6 +11,7 @@ export enum LinkFilter {
 
 export enum LinkStatus {
   Live = 'live',
+  Offline = 'offline',
   Ended = 'ended',
   Expired = 'expired'
 }
@@ -36,20 +37,35 @@ export type Link = {
 
 export const LINKS_LIMIT = 50;
 
-export function statusOf(session: { status: 'live' | 'closed'; expires_at: string }, now: Date): LinkStatus {
+export const PRESENCE_WINDOW_MS = 3 * 60 * 1000;
+
+type Presence = { status: 'live' | 'closed'; expires_at: string; last_seen_at?: string | null };
+
+export function statusOf(session: Presence, now: Date): LinkStatus {
   if (session.status === 'closed') {
     return LinkStatus.Ended;
   }
+  if (new Date(session.expires_at).getTime() <= now.getTime()) {
+    return LinkStatus.Expired;
+  }
 
-  return new Date(session.expires_at).getTime() <= now.getTime() ? LinkStatus.Expired : LinkStatus.Live;
+  const seen = session.last_seen_at ? new Date(session.last_seen_at).getTime() : null;
+
+  return seen !== null && now.getTime() - seen < PRESENCE_WINDOW_MS ? LinkStatus.Live : LinkStatus.Offline;
 }
 
-export function isEnded(session: { status: 'live' | 'closed'; expires_at: string }, now: Date): boolean {
-  return statusOf(session, now) !== LinkStatus.Live;
+export function isEnded(session: Presence, now: Date): boolean {
+  const status = statusOf(session, now);
+
+  return status === LinkStatus.Ended || status === LinkStatus.Expired;
 }
 
 export function isOpenable(link: Pick<Link, 'status' | 'access'>): boolean {
-  return link.status === LinkStatus.Live && link.access === LinkAccess.Open;
+  return isRunning(link) && link.access === LinkAccess.Open;
+}
+
+export function isRunning(link: Pick<Link, 'status'>): boolean {
+  return link.status === LinkStatus.Live || link.status === LinkStatus.Offline;
 }
 
 export function matches(link: Pick<Link, 'relation'>, filter: LinkFilter): boolean {

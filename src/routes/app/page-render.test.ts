@@ -16,10 +16,13 @@ describe('the /app dashboard: minimal page', () => {
     expect(page(null)).toMatch(/<h1[^>]*>hi!<\/h1>/);
   });
 
-  it('says Feega Cloud is coming and links the extension and GitHub', () => {
+  it('says Feega Cloud is here and links Cloud, Team, the extension and GitHub', () => {
     const body = page('Ada');
 
-    expect(body).toContain('Feega Cloud is coming. For now, Feega lives in your editor.');
+    expect(body).not.toContain('is coming');
+    expect(body).toContain('href="/app/cloud"');
+    expect(body).toContain('Open Feega Cloud');
+    expect(body).toContain('href="/app/team"');
     expect(body).toContain('href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega"');
     expect(body).toContain('Get the extension');
     expect(body).toContain('href="https://github.com/andreabuttarelli/feega"');
@@ -38,6 +41,15 @@ describe('the /app dashboard: minimal page', () => {
     expect(body.match(/href="\/s\/aaaaaaaaaa"/g)).toHaveLength(1);
     expect(body).not.toContain('href="/s/bbbbbbbbbb"');
     expect(body).not.toContain('Copy link');
+  });
+
+  it('labels Open as the last snapshot when the host is offline, and keeps Copy link on a hosted one', () => {
+    const offline = { id: 'cccccccccc', name: 'Landing', relation: 'hosted', hostName: null, role: 'host', visibility: 'link', status: 'offline', access: 'open', startedAt: '2026-12-03T10:00:00Z' };
+    const body = render(Page, { props: { data: { name: 'Ada', links: [offline] }, form: null } as never }).body;
+
+    expect(body).toContain('Offline');
+    expect(body).toContain('Open last snapshot');
+    expect(body).toContain('Copy link');
   });
 
   it('lists no projects and offers no create action', () => {
