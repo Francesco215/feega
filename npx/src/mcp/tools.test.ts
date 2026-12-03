@@ -23,7 +23,7 @@ function rig(over: { comments?: CloudComment[]; api?: Partial<CloudApi>; shareFa
     stop: async (id) => void log.push(`stop ${id}`)
   };
   const editors: Editors = {
-    ensure: async (dir) => (log.push(`ensure ${dir}`), { url: 'http://127.0.0.1:4100/' }),
+    ensure: async (dir) => (log.push(`ensure ${dir}`), { url: 'http://127.0.0.1:4100/', appUrl: 'http://127.0.0.1:5180/' }),
     release: async (dir) => void log.push(`release ${dir}`)
   };
   const api = {
@@ -67,7 +67,7 @@ describe('feega mcp tools', () => {
 
     expect(jsonOf(result)).toEqual({ url: 'https://s1.s.feega.app', id: 's1', expiresAt: '2026-11-21T22:00:00Z' });
     expect(log).toEqual(['ensure /work/shop']);
-    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', visitorsCanEdit: false, visibility: 'link' }]);
+    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', appUrl: 'http://127.0.0.1:5180/', visitorsCanEdit: false, visibility: 'link' }]);
   });
 
   it('shares a given folder and lets visitors edit when asked', async () => {

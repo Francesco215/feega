@@ -36,9 +36,10 @@ describe('background editors', () => {
 
     const ready = editors.ensure('/work/shop');
     children[0].stdout.emit('data', Buffer.from('feega: editing /work/shop\n'));
+    children[0].stdout.emit('data', Buffer.from('feega: preview of http://127.0.0.1:5173/ on http://127.0.0.1:5180/\n'));
     children[0].stdout.emit('data', Buffer.from('feega: editor ready on http://127.0.0.1:4100/  (Ctrl+C to stop)\n'));
 
-    expect(await ready).toEqual({ url: 'http://127.0.0.1:4100/' });
+    expect(await ready).toEqual({ url: 'http://127.0.0.1:4100/', appUrl: 'http://127.0.0.1:5180/' });
     expect(argv[0]).toEqual(['/dist/cli.cjs', '/work/shop', '--no-open']);
   });
 

@@ -83,8 +83,8 @@ export function cloudTools({ api, share, editors, cwd }: CloudDeps): Record<stri
         visibility: z.enum(['link', 'org']).optional().describe('link: anyone with the link who signs in to Feega. org: only members of the team, needs a Feega Cloud team')
       },
       run: async ({ dir = cwd, url, visitorsCanEdit = false, visibility = 'link' }: { dir?: string; url?: string; visitorsCanEdit?: boolean; visibility?: ShareVisibility }) => {
-        const editorUrl = url ?? (await editors.ensure(dir)).url;
-        const info = await share.start({ dir, editorUrl, visitorsCanEdit, visibility });
+        const editor = url ? { url } : await editors.ensure(dir);
+        const info = await share.start({ dir, editorUrl: editor.url, ...(editor.appUrl ? { appUrl: editor.appUrl } : {}), visitorsCanEdit, visibility });
         shared.set(info.id, { dir, ownsEditor: url === undefined });
         return { url: info.url, id: info.id, expiresAt: info.expiresAt };
       }
