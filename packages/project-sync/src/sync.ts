@@ -19,12 +19,13 @@ export type ProjectSyncDeps = {
   facts: () => Promise<ProjectFacts | null>;
   device: string | null;
   isGone: (failure: unknown) => boolean;
+  edits?: () => Promise<boolean>;
   intervalMs?: number;
 };
 
 export const BEAT_MS = 60_000;
 
-export function projectSync({ api, surface, signedIn, facts, device, isGone, intervalMs = BEAT_MS }: ProjectSyncDeps) {
+export function projectSync({ api, surface, signedIn, facts, device, isGone, edits, intervalMs = BEAT_MS }: ProjectSyncDeps) {
   let timer: ReturnType<typeof setInterval> | null = null;
   let id: string | null = null;
   let dirty = false;
@@ -46,6 +47,7 @@ export function projectSync({ api, surface, signedIn, facts, device, isGone, int
       id = (await api.seen(known)).id;
     }
 
+    dirty = (await edits?.()) === true || dirty;
     const edited = dirty;
     try {
       await api.presence(id, { surface, device, edited });
