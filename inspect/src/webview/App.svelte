@@ -58,7 +58,7 @@
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, tabsOf } from './views';
+  import { Chrome, Embedding, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -403,7 +403,7 @@
   let rowH = $state(0);
   let tabRow = $state(TabRow.Shown);
   const viewsAt = presentationOf(hostKind);
-  const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs));
+  const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs, inCloud ? Embedding.Cloud : Embedding.Standalone));
   const rowPx = $derived(rowShown ? rowH : 0);
   let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);

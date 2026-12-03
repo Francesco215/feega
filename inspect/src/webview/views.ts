@@ -30,6 +30,11 @@ export enum Presentation {
   ShellTabs = 'shell-tabs'
 }
 
+export enum Embedding {
+  Standalone = 'standalone',
+  Cloud = 'cloud'
+}
+
 export enum FocusControl {
   Zoom = 'zoom',
   Transparent = 'transparent'
@@ -89,7 +94,7 @@ export function tabsOf(open: OpenViews, active: ViewKind): ViewTab[] {
 
 export const rowTabsOf = (project: string, tabs: ViewTab[]): ViewTab[] => tabs.map((tab) => (tab.kind === ViewKind.Editor ? { ...tab, title: project } : tab));
 
-export const rowShownOf = (presentation: Presentation, row: TabRow, tabs: ViewTab[]): boolean => presentation === Presentation.TopRow && row === TabRow.Shown && tabs.length > 1;
+export const rowShownOf = (presentation: Presentation, row: TabRow, tabs: ViewTab[], embedding: Embedding): boolean => presentation === Presentation.TopRow && row === TabRow.Shown && embedding === Embedding.Standalone && tabs.length > 1;
 
 export const shellTabsOf =(tabs: ViewTab[]): ViewTab[] => tabs.filter((tab) => tab.kind !== ViewKind.Editor);
 
