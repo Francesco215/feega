@@ -4,6 +4,7 @@ export const NEW_PROJECT_PATH = `${PROJECT_PATH}/${NEW_PROJECT}`;
 export const LINKS_PATH = '/app/links';
 export const LEGACY_OPEN_PATH = '/app/cloud/open';
 
+const DESKTOP_LINK = 'feega://open';
 const SLUG_SEPARATOR = '--';
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const PROJECT_PAGE = /^\/app\/p\/[^/]+\/?$/;
@@ -22,6 +23,19 @@ export function repoOfSlug(slug: string): string | null {
 
 export function projectPathOf(repo: string): string {
   return `${PROJECT_PATH}/${slugOfRepo(repo)}`;
+}
+
+export function desktopLinkOf(repo: string | null, branch: string | null): string {
+  if (!repo) {
+    return DESKTOP_LINK;
+  }
+
+  const params = new URLSearchParams({ repo });
+  if (branch) {
+    params.set('branch', branch);
+  }
+
+  return `${DESKTOP_LINK}?${params}`;
 }
 
 export function isProjectPath(pathname: string): boolean {

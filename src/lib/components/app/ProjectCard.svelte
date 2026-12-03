@@ -2,7 +2,7 @@
   import { _ } from 'svelte-i18n';
   import { sharePathOf } from '$lib/cloud/links';
   import { PresenceKind, type ProjectCard } from '$lib/projects/card';
-  import { projectPathOf } from '$lib/projects/paths';
+  import { desktopLinkOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
 
   const COPIED_MS = 1500;
@@ -12,6 +12,7 @@
   let copied = $state(false);
 
   const browserHref = $derived(project.repo ? `${projectPathOf(project.repo)}${project.branch ? `?${new URLSearchParams({ ref: project.branch })}` : ''}` : null);
+  const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
   const where = $derived([project.repo, project.branch].filter(Boolean).join(' · '));
 
   async function copyLive() {
@@ -44,6 +45,7 @@
     {:else}
       <span class="hint">{$_('app.projects.pushToOpen')}</span>
     {/if}
+    <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
     {#if project.liveLinkId}
       <button type="button" class="action" onclick={copyLive}>{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</button>
     {/if}

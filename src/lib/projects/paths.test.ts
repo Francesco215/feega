@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isProjectPath, projectLocationOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
+import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isProjectPath, projectLocationOf, desktopLinkOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
+
+describe('desktop link', () => {
+  it('names the repo and the branch', () => {
+    expect(desktopLinkOf('ada/site', 'dev')).toBe('feega://open?repo=ada%2Fsite&branch=dev');
+    expect(desktopLinkOf('ada/site', null)).toBe('feega://open?repo=ada%2Fsite');
+  });
+
+  it('only opens the app for a project with no repo', () => {
+    expect(desktopLinkOf(null, null)).toBe('feega://open');
+  });
+});
 
 describe('project paths', () => {
   it('turns a repo into a slug and back', () => {

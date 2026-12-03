@@ -96,6 +96,7 @@
       "openRepo": "Open a GitHub repo in the browser",
       "openBrowser": "Open in browser",
       "pushToOpen": "Push to GitHub to open in browser",
+      "openDesktop": "Open on desktop",
       "copyLive": "Copy Live link"
     },
     "settings": {

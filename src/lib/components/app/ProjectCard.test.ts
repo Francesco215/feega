@@ -49,6 +49,12 @@ describe('project card', () => {
     expect(body).not.toContain('/app/p/');
   });
 
+  it('always offers to open on desktop, naming the repo and branch', () => {
+    expect(draw({})).toContain('href="feega://open?repo=ada%2Fsite&amp;branch=main"');
+    expect(draw({})).toContain('Open on desktop');
+    expect(draw({ repo: null, branch: null })).toContain('href="feega://open"');
+  });
+
   it('offers Copy Live link only when a Live link exists', () => {
     expect(draw({})).not.toContain('Copy Live link');
     expect(draw({ liveLinkId: 'aaaaaaaaaa' })).toContain('Copy Live link');
