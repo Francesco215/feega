@@ -67,7 +67,7 @@ describe('feega mcp tools', () => {
 
     expect(jsonOf(result)).toEqual({ url: 'https://s1.s.feega.app', id: 's1', expiresAt: '2026-11-21T22:00:00Z' });
     expect(log).toEqual(['ensure /work/shop']);
-    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', visitorsCanEdit: false }]);
+    expect(started).toEqual([{ dir: '/work/shop', editorUrl: 'http://127.0.0.1:4100/', visitorsCanEdit: false, visibility: 'link' }]);
   });
 
   it('shares a given folder and lets visitors edit when asked', async () => {
@@ -77,6 +77,15 @@ describe('feega mcp tools', () => {
     await call(client, 'feega_share', { dir: '/work/other', visitorsCanEdit: true });
 
     expect(started[0]).toMatchObject({ dir: '/work/other', visitorsCanEdit: true });
+  });
+
+  it('shares with collaborators only when asked', async () => {
+    const { connect: ready, started } = rig();
+    const client = await ready;
+
+    await call(client, 'feega_share', { visibility: 'org' });
+
+    expect(started[0]).toMatchObject({ visibility: 'org' });
   });
 
   it('uses an editor that already runs when given its url', async () => {
@@ -106,6 +115,25 @@ describe('feega mcp tools', () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain(BILLING_URL);
+  });
+
+  it('tells the agent the team must subscribe when it has more than one editor', async () => {
+    const client = await rig({ shareFails: new CloudError(CloudFailure.SeatsRequired, 'x', 402) }).connect;
+
+    const result = await call(client, 'feega_share');
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('more than one editor');
+    expect(textOf(result)).toContain(BILLING_URL);
+  });
+
+  it('tells the agent to share by link when the team plan is missing', async () => {
+    const client = await rig({ shareFails: new CloudError(CloudFailure.TeamRequired, 'x', 402) }).connect;
+
+    const result = await call(client, 'feega_share');
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('visibility link');
   });
 
   it('reports other failures with their message', async () => {

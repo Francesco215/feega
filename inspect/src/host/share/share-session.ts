@@ -1,7 +1,8 @@
 import { basename } from 'node:path';
 import { HOST_PEER, type Point, type Present, type VisitorRole } from '../../../../packages/share-protocol/src/frame';
 import { ShareState, ToView, type Source, type ViewMessage } from '../../messages';
-import { CloudError, CloudFailure } from '../cloud-api';
+import { CLOUD_BASE, CloudError, CloudFailure } from '../cloud-api';
+import type { ShareVisibility } from '../share-port';
 import { Stored, type Platform } from '../platform';
 import { Ended } from './client';
 
@@ -25,9 +26,14 @@ const ENDED_TEXT: Record<Ended, string> = {
 const FAILURE_TEXT: Record<CloudFailure, string | null> = {
   [CloudFailure.PlanRequired]: 'Feega Cloud needs a paid plan',
   [CloudFailure.SeatsExhausted]: 'All editor seats are in use. Add seats in your Feega plan.',
+  [CloudFailure.SeatsRequired]: 'Your team has more than one editor. Ask the owner to subscribe in Feega, then share again.',
+  [CloudFailure.TeamRequired]: 'Sharing with collaborators only needs a Feega Cloud team. Share by link, or subscribe.',
   [CloudFailure.NotSignedIn]: 'Sign in to Feega to share',
   [CloudFailure.Http]: null
 };
+
+const TEAM_PATH = '/app/team';
+const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 
 const NO_EDITOR = 'The editor is not running';
 
@@ -43,6 +49,8 @@ export function shareSession({ platform, workspace, appUrl, answers, post }: Sha
   let state = ShareState.Idle;
   let name = basename(workspace);
   let canEdit = false;
+  let visibility: ShareVisibility = DEFAULT_VISIBILITY;
+  let orgSharing = false;
   let live: { id: string; url: string; expiresAt: string } | null = null;
   let visitors: Present[] = [];
   let error: string | undefined;
@@ -58,6 +66,9 @@ export function shareSession({ platform, workspace, appUrl, answers, post }: Sha
     available: Boolean(port),
     name,
     canEdit,
+    visibility,
+    orgSharing,
+    teamUrl: `${CLOUD_BASE}${TEAM_PATH}`,
     url: live?.url,
     expiresAt: live?.expiresAt,
     visitors,
@@ -73,14 +84,27 @@ export function shareSession({ platform, workspace, appUrl, answers, post }: Sha
 
   const hostPointed = (at: Point | null) => ((hostSignal = { ...hostSignal, cursor: at ?? undefined }), showPeers());
 
-  const show = async () => void (await post(view()));
+  const planAllowsOrg = async () => (await control?.plan().catch(() => ({ shareOrg: false })))?.shareOrg ?? false;
 
-  async function start(projectName: string, visitorsCanEdit: boolean) {
+  const show = async () => {
+    await post(view());
+    if (state !== ShareState.Idle) {
+      return;
+    }
+    const allowed = await planAllowsOrg();
+    if (allowed !== orgSharing) {
+      orgSharing = allowed;
+      await post(view());
+    }
+  };
+
+  async function start(projectName: string, visitorsCanEdit: boolean, chosen: ShareVisibility = DEFAULT_VISIBILITY) {
     if (!port || !control || state !== ShareState.Idle) {
       return;
     }
     name = projectName;
     canEdit = visitorsCanEdit;
+    visibility = chosen;
     error = undefined;
     state = ShareState.Starting;
     await show();
@@ -93,7 +117,7 @@ export function shareSession({ platform, workspace, appUrl, answers, post }: Sha
       if (app && !(await answers(app))) {
         throw new Error(NO_APP);
       }
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visitorsCanEdit });
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visitorsCanEdit, visibility });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {

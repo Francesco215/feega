@@ -19,10 +19,10 @@ describe('cloud api client', () => {
   it('starts a session with the bearer token and the visitor role', async () => {
     const { api, calls } = recorder(201, { id: 's1', url: 'https://s1.sessions.test', hostToken: 'h', expiresAt: '2026-11-21T22:00:00Z' });
 
-    const started = await api.startSession('shop', VisitorRole.Editor);
+    const started = await api.startSession('shop', VisitorRole.Editor, 'org');
 
     expect(started.id).toBe('s1');
-    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/sessions', method: 'POST', auth: 'Bearer jwt-1', body: { projectName: 'shop', visitorRole: 'editor' } }]);
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/sessions', method: 'POST', auth: 'Bearer jwt-1', body: { projectName: 'shop', visitorRole: 'editor', visibility: 'org' } }]);
   });
 
   it('publishes a revision of the editor changes', async () => {
@@ -111,7 +111,26 @@ describe('cloud api client', () => {
   it('maps 402 to plan required', async () => {
     const { api } = recorder(402, { error: 'plan_required' });
 
-    await expect(api.startSession('shop', VisitorRole.Viewer)).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+  });
+
+  it('maps a 402 seats_required to its own failure', async () => {
+    const { api } = recorder(402, { error: 'seats_required', editors: 3, seats: 0 });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toMatchObject({ failure: CloudFailure.SeatsRequired, status: 402 });
+  });
+
+  it('maps a 402 team_required to its own failure', async () => {
+    const { api } = recorder(402, { error: 'team_required', editors: 1, seats: 0 });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'org')).rejects.toMatchObject({ failure: CloudFailure.TeamRequired });
+  });
+
+  it('reads what the plan lets this editor share', async () => {
+    const { api, calls } = recorder(200, { state: 'solo_free', editors: 1, seats: 0, shareLink: true, shareOrg: false });
+
+    expect(await api.cloudPlan()).toEqual({ state: 'solo_free', editors: 1, seats: 0, shareLink: true, shareOrg: false });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/cloud/plan', method: 'GET' });
   });
 
   it('maps a 402 seats_exhausted to its own failure', async () => {

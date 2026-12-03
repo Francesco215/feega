@@ -36,7 +36,8 @@ export function cloudShare({ api, relayUrl, send, editorUrl }: CloudShareDeps): 
         await inner.stop(id);
       },
       kick: inner.kick,
-      setRole: inner.setRole
+      setRole: inner.setRole,
+      plan: inner.plan
     };
   };
 

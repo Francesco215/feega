@@ -30,7 +30,7 @@ function setup(live = false) {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     watchFiles: () => ({ dispose: () => undefined }),
-    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => ({ id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined }) } : undefined
+    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => ({ id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
   } as unknown as Platform;
   inspectSession(platform, root);
   const text = (file: string) => readFileSync(join(root, file), 'utf8');
@@ -114,7 +114,7 @@ describe('guest edits in the host session', () => {
 
   it('shows the host selection and pointer to the guests while live', async () => {
     const { send, sent } = setup(true);
-    await send({ kind: ToHost.ShareStart, name: 'x', canEdit: true });
+    await send({ kind: ToHost.ShareStart, name: 'x', canEdit: true, visibility: 'link' });
 
     await send({ kind: ToHost.Selected, at: { file: 'a.tsx', line: 1, col: 2 } });
     await send({ kind: ToHost.Cursor, at: { x: 3, y: 4 } });

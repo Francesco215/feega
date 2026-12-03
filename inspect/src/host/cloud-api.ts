@@ -1,9 +1,13 @@
+import type { ShareVisibility } from './share-port';
+
 export const CLOUD_BASE = 'https://oh.feega.app';
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_PAYMENT_REQUIRED = 402;
 const PLAN_REQUIRED = 'plan_required';
 const SEATS_EXHAUSTED = 'seats_exhausted';
+const SEATS_REQUIRED = 'seats_required';
+const TEAM_REQUIRED = 'team_required';
 
 export enum VisitorRole {
   Viewer = 'viewer',
@@ -14,6 +18,8 @@ export enum CloudFailure {
   NotSignedIn = 'not-signed-in',
   PlanRequired = 'plan-required',
   SeatsExhausted = 'seats-exhausted',
+  SeatsRequired = 'seats-required',
+  TeamRequired = 'team-required',
   Http = 'http'
 }
 
@@ -60,6 +66,8 @@ export type CloudReview = { status: ReviewStatus; revision: CloudRevision | null
 
 export type ProFile = { path: string; content: string };
 
+export type CloudPlan = { state: string; editors: number; seats: number; shareLink: boolean; shareOrg: boolean };
+
 export type StartedSession = { id: string; url: string; hostToken: string; expiresAt: string };
 
 export type LiveSession = { id: string; url: string; projectName: string; hostName: string; startedAt: string; expiresAt: string; status: string };
@@ -89,6 +97,12 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     if (payload.error === SEATS_EXHAUSTED) {
       throw new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', response.status);
     }
+    if (payload.error === SEATS_REQUIRED) {
+      throw new CloudError(CloudFailure.SeatsRequired, 'Feega Cloud needs seats for every editor', response.status);
+    }
+    if (payload.error === TEAM_REQUIRED) {
+      throw new CloudError(CloudFailure.TeamRequired, 'Sharing with collaborators only needs a Feega Cloud team', response.status);
+    }
     if (response.status === HTTP_PAYMENT_REQUIRED || payload.error === PLAN_REQUIRED) {
       throw new CloudError(CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan', response.status);
     }
@@ -104,7 +118,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   const commentsPath = (id: string) => `/sessions/${id}/comments`;
 
   return {
-    startSession: (projectName: string, visitorRole: VisitorRole) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole }),
+    startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility }),
+    cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     liveSessions: async () => (await call<{ sessions: LiveSession[] }>(Verb.Get, '/sessions?status=live')).sessions,
     snapshot: (id: string, name: string) => call<{ url: string }>(Verb.Post, `/sessions/${id}/snapshots`, { name }),

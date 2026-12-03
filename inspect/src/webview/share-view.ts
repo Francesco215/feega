@@ -1,4 +1,5 @@
 import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
+import type { ShareVisibility } from '../host/share-port';
 
 const MINUTE_MS = 60_000;
 const MINUTES_PER_HOUR = 60;
@@ -27,3 +28,14 @@ export const copyLabel = (copied: boolean) => (copied ? 'Copied' : 'Copy');
 export const otherRole = (role: VisitorRole): VisitorRole => (role === 'editor' ? 'viewer' : 'editor');
 
 export const roleToggleLabel = (role: VisitorRole) => `Make ${otherRole(role)}`;
+
+const VISIBILITY_LABEL: Record<ShareVisibility, string> = { link: 'Anyone with the link', org: 'Only collaborators' };
+
+const OPENED_BY: Record<ShareVisibility, string> = {
+  link: 'Anyone with the link can open it after signing in to Feega with a free account.',
+  org: 'Only members of your team can open it, after signing in to Feega.'
+};
+
+export const visibilityLabel = (visibility: ShareVisibility) => VISIBILITY_LABEL[visibility];
+
+export const openedBy = (visibility: ShareVisibility) => OPENED_BY[visibility];
