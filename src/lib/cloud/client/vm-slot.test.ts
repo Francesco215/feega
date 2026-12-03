@@ -45,6 +45,30 @@ describe('vmSlot', () => {
     expect(boot).toHaveBeenCalledOnce();
   });
 
+  it('discarding tears down the spare and the open VM', async () => {
+    const slot = vmSlot(counting());
+
+    const open = await slot.take();
+    slot.warm();
+    const spare = await slot.take();
+    slot.warm();
+    await slot.discard();
+
+    expect(open.teardown).toHaveBeenCalled();
+    expect(spare.teardown).toHaveBeenCalled();
+  });
+
+  it('boots a fresh VM after a discard', async () => {
+    const boot = counting();
+    const slot = vmSlot(boot);
+
+    await slot.take();
+    await slot.discard();
+    await slot.take();
+
+    expect(boot).toHaveBeenCalledTimes(2);
+  });
+
   it('warming while a VM is open boots no second one', async () => {
     const boot = counting();
     const slot = vmSlot(boot);

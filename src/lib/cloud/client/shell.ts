@@ -1,4 +1,5 @@
 import { EXIT_EVENT, type DevExit } from './dev-exit';
+import { FAILURE_EVENT } from './boot-error';
 import { CLOUD_API } from './api-paths';
 import { byId, clickedIn, shellHost, shellRoot } from './root';
 import { pixelSvg as slideSvg } from '@feega/pixel-icons/pixel';
@@ -376,6 +377,7 @@ const pickerView = (): View => ({
 const failed = () => phase === Phase.Failed;
 const exited = () => phase === Phase.Exited;
 let lastExit: DevExit | null = null;
+let lastFailure = '';
 
 const exitView = (name: string) =>
   el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: `${EXIT_TITLE} (exit ${lastExit?.code})` })), el('h1', { class: 'display load-name', text: name }), el('pre', { class: 'err-msg', text: lastExit?.tail ?? '' }), el('div', { class: 'actions' }, pill('restart', 'primary', () => window.location.reload())));
@@ -389,7 +391,7 @@ const loadingView = (): View => ({
     }
     if (failed()) {
       const log = el('details', {}, el('summary', { text: 'show log' }), el('pre', { text: byId('log')?.textContent ?? '' }));
-      const why = refused ? [el('p', { class: 'err-msg', text: refused.error })] : [];
+      const why = refused ? [el('p', { class: 'err-msg', text: refused.error })] : [el('p', { class: 'err-msg err-cause', text: lastFailure })];
       const grant = refused ? [pill('give access', 'primary', link(refused.installUrl))] : [];
       return el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: 'could not start' })), el('h1', { class: 'display load-name', text: name }), ...why, el('div', { class: 'actions' }, ...grant, pill('back to projects', refused ? 'outline' : 'primary', () => window.location.reload())), log);
     }
@@ -509,6 +511,10 @@ window.addEventListener(ACCESS_EVENT, (event) => {
   shownKey = '';
   render();
   renderRefusal();
+});
+
+window.addEventListener(FAILURE_EVENT, (event) => {
+  lastFailure = (event as CustomEvent<string>).detail;
 });
 
 window.addEventListener(EXIT_EVENT, (event) => {

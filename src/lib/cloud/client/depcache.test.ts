@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { depCache, depKeyOf, evictionsOf, restoredOrFresh, type DepStore } from './depcache';
+import { depCache, depKeyOf, evictionsOf, releasedOnDelete, restoredOrFresh, type DepStore } from './depcache';
+
+describe('the dependency cache connection', () => {
+  it('closes when another page deletes the database, so the delete is not blocked', () => {
+    let closed = false;
+    const db = { close: () => void (closed = true), onversionchange: null as (() => void) | null };
+
+    releasedOnDelete(db);
+    db.onversionchange?.();
+
+    expect(closed).toBe(true);
+  });
+});
 
 const lock = (packages: object) => JSON.stringify({ lockfileVersion: 3, packages });
 const PLAIN = lock({ '': { name: 'a' }, 'node_modules/vite': { version: '7.0.0' } });

@@ -22,5 +22,12 @@ export function vmSlot<T extends Disposable>(boot: () => Promise<T>) {
     return next;
   }
 
-  return { warm, take };
+  async function discard() {
+    const stale = [spare, open];
+    spare = null;
+    open = null;
+    await Promise.all(stale.map((vm) => vm?.then((ready) => ready.teardown()).catch(() => undefined)));
+  }
+
+  return { warm, take, discard };
 }

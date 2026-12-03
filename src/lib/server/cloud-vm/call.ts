@@ -72,7 +72,8 @@ async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
     sessionToken: session?.access_token ?? '',
     gate: roomGate,
     store: previewStoreOf(previewBucket()),
-    send: fetch
+    send: fetch,
+    log: (entry) => console.error('cloud boot failure', JSON.stringify(entry))
   };
 }
 
