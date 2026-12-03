@@ -32,7 +32,7 @@
   };
 
   let switching = $state(false);
-  let shell = $state<HTMLElement | null>(null);
+  let menuHost = $state<HTMLElement | null>(null);
 
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
@@ -49,7 +49,7 @@
   }
 </script>
 
-<div class="shell fd" bind:this={shell}>
+<div class="shell fd">
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
   {#if workspaces.length > 1}
@@ -58,7 +58,7 @@
         <span class="team-name">{org.name}</span>
         <ChevronsUpDownIcon size={14} />
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: shell ?? undefined }}>
+      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
         <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
         {#each workspaces as workspace (workspace.id)}
           <DropdownMenu.Item onSelect={() => switchTeam(workspace.id)}>{workspace.name}</DropdownMenu.Item>
@@ -81,7 +81,7 @@
 
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="account" data-testid="account-menu"><span class="avatar">{label[0]}</span><span class="account-name">{label}</span></DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: shell ?? undefined }}>
+    <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
       <DropdownMenu.Label>
         <span class="who">{profile.name?.trim() ?? ''}</span>
         <span class="email">{profile.email}</span>
@@ -103,6 +103,8 @@
       {@render children()}
     </div>
   </main>
+
+  <div class="menu-host" bind:this={menuHost}></div>
 </div>
 
 <style>
@@ -256,7 +258,13 @@
     overflow-y: auto;
   }
 
+  .menu-host {
+    display: contents;
+  }
+
   .dash {
+    position: static;
+    z-index: auto;
     width: min(1040px, 100%);
     margin: 0 auto;
     padding: 48px 40px 80px;
@@ -264,8 +272,20 @@
 
   .shell :global(.fd-menu) {
     padding: var(--sx-s2);
+    background: #161616;
     border: 1px solid rgb(255 255 255 / 0.1);
     border-radius: var(--sx-radius-xl);
+  }
+
+  .shell :global(.fd-menu [data-slot='dropdown-menu-item']) {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  .shell :global(.fd-menu [data-slot='dropdown-menu-item'][data-highlighted]) {
+    background: var(--sx-pill);
   }
 
   .who,

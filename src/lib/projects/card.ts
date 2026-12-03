@@ -19,4 +19,5 @@ export type ProjectCard = {
   branch: string | null;
   presence: Presence[];
   liveLinkId: string | null;
+  at: string;
 };
