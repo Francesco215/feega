@@ -499,6 +499,7 @@ describe('createSubscriptionCheckout', () => {
 			mode: 'subscription',
 			customer: 'cus_1',
 			line_items: [{ price: 'price_sub_5', quantity: 3 }],
+			allow_promotion_codes: true,
 			success_url: 'https://app/return?ok=1',
 			cancel_url: 'https://app/return?cancel=1',
 			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', credits: '500' } },

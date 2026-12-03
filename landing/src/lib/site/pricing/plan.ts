@@ -23,6 +23,8 @@ export const priceUnit = (plan: CloudPlan): string => `/ ${plan.per} / month`;
 export const annualLine = (plan: CloudPlan): string =>
   `or ${plan.currency}${plan.annualMonthly} a month billed annually, ${plan.currency}${plan.annualTotal} a year. Viewers are free.`;
 
+export const earlyLine = (): string => 'Early users: code EARLY, 40% off forever, until 3 March 2027.';
+
 export const EXTENSION_FOR = 'Click an element of your running app, edit it, ship the diff.';
 
 export const EXTENSION_NOTE = 'No account, no card, no AI.';
