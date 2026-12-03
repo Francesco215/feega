@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Refusal } from './boot-error';
 import { Outcome } from './boot-repair';
-import { bootReportOf, Temperature, temperatureOf, markOpened } from './boot-report';
+import { bootReportOf, crashReportOf, Temperature, temperatureOf, markOpened } from './boot-report';
 
 const context = { stage: 'fetching the repository', repo: 'ada/site', engine: 'Safari', assetVersion: 'v1', temperature: Temperature.Warm };
 
@@ -9,6 +9,24 @@ function memory(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
   return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) };
 }
+
+describe('the report of a killed tab', () => {
+  it('names the last stage the dead page reached and the build it ran', () => {
+    const trail = { stage: 'starting Feega', repo: 'ada/site', at: 5, assetVersion: 'old', attempt: 2 };
+
+    expect(crashReportOf(trail, 'Safari', Temperature.Cold)).toMatchObject({
+      stage: 'starting Feega',
+      attempt: 2,
+      outcome: 'crashed',
+      temperature: 'cold',
+      message: 'the tab was killed after starting Feega',
+      name: 'TabKilled',
+      repo: 'ada/site',
+      engine: 'Safari',
+      assetVersion: 'old'
+    });
+  });
+});
 
 describe('the report of a boot failure', () => {
   it('names the stage, the attempt, the first cause and the first frames', () => {

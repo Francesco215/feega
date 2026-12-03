@@ -1,5 +1,6 @@
 import { EXIT_EVENT, type DevExit } from './dev-exit';
 import { FAILURE_EVENT } from './boot-error';
+import { CRASH_EVENT, CrashAction, crashScreenOf, type Explained } from './crash-screen';
 import { CLOUD_API } from './api-paths';
 import { byId, clickedIn, shellHost, shellRoot } from './root';
 import { pixelSvg as slideSvg } from '@feega/pixel-icons/pixel';
@@ -21,7 +22,7 @@ type Repo = { name: string; private: boolean; branch: string; updated?: string }
 type Chosen = { name: string; branch: string };
 type Recent = { repo: string; ref: string; at: number };
 type Link = { room: string };
-type Cloud = { open: (input: string, link?: Link) => void; prefetch: (input: string) => void; account?: Account };
+type Cloud = { open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void; account?: Account };
 
 enum SignIn {
   Unavailable = 'unavailable',
@@ -41,7 +42,8 @@ enum Route {
 enum Phase {
   Ready = 'ready',
   Failed = 'failed',
-  Exited = 'exited'
+  Exited = 'exited',
+  Crashed = 'crashed'
 }
 
 const PHASE_EVENT = 'feega-phase';
@@ -196,7 +198,10 @@ const onboardingView = (): View => ({
   }
 });
 
+let lastOpen: { target: string; link?: Link } | null = null;
+
 const openRepo = (target: string, link?: Link) => {
+  lastOpen = { target, link };
   const { repo, ref } = repoOf(target);
   writeRecents(store, recentsAfter(readRecents(store), { repo, ref }, Date.now()));
   opened = { repo, ref, at: Date.now() };
@@ -375,6 +380,8 @@ const pickerView = (): View => ({
 });
 
 const failed = () => phase === Phase.Failed;
+const crashed = () => phase === Phase.Crashed;
+let lastCrash: Explained | null = null;
 const exited = () => phase === Phase.Exited;
 let lastExit: DevExit | null = null;
 let lastFailure = '';
@@ -382,10 +389,30 @@ let lastFailure = '';
 const exitView = (name: string) =>
   el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: `${EXIT_TITLE} (exit ${lastExit?.code})` })), el('h1', { class: 'display load-name', text: name }), el('pre', { class: 'err-msg', text: lastExit?.tail ?? '' }), el('div', { class: 'actions' }, pill('restart', 'primary', () => window.location.reload())));
 
+const retryOpen = () => {
+  if (!lastOpen) {
+    return;
+  }
+
+  phase = '';
+  cloud().retry(lastOpen.target, lastOpen.link);
+  render();
+};
+
+const crashAction = (button: { kind: CrashAction; label: string; url?: string }) => (button.kind === CrashAction.Retry ? pill(button.label, 'outline', retryOpen) : pill(button.label, button.kind === CrashAction.Computer ? 'primary' : 'outline', link(button.url as string)));
+
+const crashView = (name: string, entry: Explained) => {
+  const screen = crashScreenOf(entry);
+  return el('div', { class: 'screen' }, art('help', 8), el('div', { class: 'err-title' }, el('span', { class: 'dot failed' }), el('span', { text: screen.title })), el('h1', { class: 'display load-name', text: name }), el('p', { class: 'err-msg', text: screen.body }), el('div', { class: 'actions' }, ...screen.actions.map(crashAction), pill('back to projects', 'ghost', () => window.location.reload())));
+};
+
 const loadingView = (): View => ({
-  key: `loading:${opened?.repo}:${failed()}:${exited()}`,
+  key: `loading:${opened?.repo}:${failed()}:${exited()}:${crashed()}:${lastCrash}`,
   build: () => {
     const name = shortName(opened?.repo ?? '');
+    if (crashed() && lastCrash) {
+      return crashView(name, lastCrash);
+    }
     if (exited()) {
       return exitView(name);
     }
@@ -437,7 +464,7 @@ const tabChip = () => {
   if (!opened) {
     return [];
   }
-  const state = failed() ? 'failed' : phase === Phase.Ready ? 'ready' : 'starting';
+  const state = failed() || crashed() ? 'failed' : phase === Phase.Ready ? 'ready' : 'starting';
   return [el('button', { class: `tab${route === Route.Project ? ' on' : ''}`, on: () => go(Route.Project) }, el('span', { class: `dot ${state}` }), el('span', { class: 'name', text: shortName(opened.repo) }))];
 };
 
@@ -515,6 +542,10 @@ window.addEventListener(ACCESS_EVENT, (event) => {
 
 window.addEventListener(FAILURE_EVENT, (event) => {
   lastFailure = (event as CustomEvent<string>).detail;
+});
+
+window.addEventListener(CRASH_EVENT, (event) => {
+  lastCrash = (event as CustomEvent<Explained>).detail;
 });
 
 window.addEventListener(EXIT_EVENT, (event) => {

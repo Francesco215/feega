@@ -7,7 +7,8 @@ export enum Verdict {
 
 export enum Outcome {
   Repairing = 'repairing',
-  Failed = 'failed'
+  Failed = 'failed',
+  Crashed = 'crashed'
 }
 
 export type Report = { attempt: number; outcome: Outcome; error: unknown };
