@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4
+
+Feega Cloud is live: free for one editor, and from the second editor the Team plan at €15 per editor a month, with the code EARLY for 40% off forever. A Team page to invite people by email, set roles and manage the team. Share a Live link with anyone who signs in, or only with your collaborators. The dashboard lists your links, Live or Offline. Feega Cloud in the browser opens to everyone as a beta. A new editor layout with a full-width top bar and icon tabs, a blue Share button, and Cmd+Z that works in the preview. Visitors see Pages, Components and Design. `npx feega` in an empty folder offers to make a new app. Fixed share links that returned 404 for people outside your team, and more projects starting in Cloud.
+
 ## 0.5.0
 
 Component collections: Feega, Retro desktop and Glitch, with a Retro desktop scene and animated glitch backgrounds. Library pages built from other library items start a new route with every section in its own file. The Library opens as a large dialog with kind, collection and plan filters, a live detail view with device sizes and light or dark, and live previews of Pro items too. The Add row gets its own Library button and a grouped menu for graphics, icons and logos. A Device option makes the preview follow the system theme. Apps behind a login keep you signed in across pages and tabs, and logging out applies everywhere. Open and Show diff in Changes open VS Code even when the `code` command isn't installed. The desktop marketplace opens components, pages and plugins in place. Fixed fragment and multi-root components showing as several rows in Layers, and onboarding showing twice after the desktop tour.
