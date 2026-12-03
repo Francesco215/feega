@@ -79,7 +79,7 @@ const ROOM_SEAT_MS = 8 * 60 * 60 * 1000;
 const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
-  [Verdict.SignIn]: { status: Http.Unauthorized, message: 'sign in to join this session' },
+  [Verdict.SignIn]: { status: Http.Unauthorized, message: 'connect GitHub to join this session' },
   [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' },
   [Verdict.Unavailable]: { status: Http.Unavailable, message: 'GitHub is not responding, retry' }
 };
