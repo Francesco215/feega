@@ -86,6 +86,12 @@ describe('room', () => {
     expect(seats[0].until).toBeGreaterThan(Date.now());
   });
 
+  it('tells a signed in Feega user without a GitHub grant to connect GitHub, not to sign in', async () => {
+    const response = await cloudApi.room(callOf({ hub: null, gate: gateOf().gate }), at('/api/cloud/room?repo=ada/site'));
+
+    expect(await response.text()).toBe('connect GitHub to join this session');
+  });
+
   it('refuses and admits no one without a GitHub grant, or who cannot read the repo', async () => {
     const { seats, gate } = gateOf();
 

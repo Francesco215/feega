@@ -2,7 +2,6 @@
   padding: 0 14px;
 }
 
-#main[hidden],
 #project[hidden],
 .project-tools[hidden],
 .project-tools [hidden] {
@@ -70,87 +69,6 @@
 
 img.avatar {
   object-fit: cover;
-}
-
-.pill.with-icon {
-  gap: 10px;
-}
-
-.picker-search {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 32px 0 14px;
-}
-
-.picker-search .text-input {
-  width: 100%;
-}
-
-.repo-list {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-xl);
-  overflow: hidden;
-}
-
-.repo-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 52px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--sx-line);
-  background: var(--card);
-  text-align: left;
-  text-transform: none;
-}
-
-.repo-row:last-child {
-  border-bottom: 0;
-}
-
-.repo-row:hover {
-  background: var(--card-hover);
-}
-
-.repo-row.on {
-  background: var(--sx-tint-accent);
-  color: var(--sx-accent);
-}
-
-.repo-row .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.repo-row .owner,
-.repo-row .when {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--sx-ink-3);
-  font-size: 13px;
-}
-
-.repo-row .when {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.repo-list .line {
-  margin: 16px 20px;
-}
-
-.screen .page-title {
-  margin-bottom: 0;
-}
-
-.screen .onb-body {
-  max-width: 520px;
 }
 
 .connect {
