@@ -13,7 +13,7 @@
   <AppHead title={$_('app.projects.title')}>
     {#snippet actions()}
       {#if data.projects.length}
-        <a class="fd-pill" href={NEW_PROJECT_PATH} aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
+        <a class="fd-pill" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
       {/if}
     {/snippet}
   </AppHead>
@@ -27,7 +27,7 @@
   {:else}
     <div class="empty" data-testid="projects-empty">
       <p>{$_('app.projects.empty')}</p>
-      <a class="fd-pill primary" href={NEW_PROJECT_PATH} aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
+      <a class="fd-pill primary" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
     </div>
   {/if}
 </div>
