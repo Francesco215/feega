@@ -9,7 +9,7 @@ import { allSitemapsXml } from '../sitemap';
 import Gallery from './Gallery.svelte';
 import { PREVIEWABLE, TEMPLATES, templateById } from './library';
 import Hub from '../../../routes/templates/[slug=templatehub]/+page.svelte';
-import { load as loadHub } from '../../../routes/templates/[slug=templatehub]/+page';
+import { load as loadHub } from '../../../routes/templates/[slug=templatehub]/+page.server';
 import { VideoFormat, proPosterPath, proVideoPath, shotPath, templateHref } from './paths';
 import { previewDocument } from './preview';
 import { TOKENS_CSS, previewParts } from './sources';
@@ -55,9 +55,9 @@ describe('composed pages on the site', () => {
     expect(html.indexOf('fl-navbar')).toBeLessThan(html.indexOf('fl-footer'));
   });
 
-  it('links a pro page to its live preview on the public host, never to the static site', () => {
+  it('links a pro page to its live preview on the public host, never to the static site', async () => {
     expect(PREVIEWABLE.map((t) => t.id)).not.toContain('glitch-landing');
-    const data = (loadHub as unknown as (event: { params: { slug: string } }) => Record<string, unknown>)({ params: { slug: 'glitch' } });
+    const data = await (loadHub as unknown as (event: { params: { slug: string } }) => Promise<Record<string, unknown>>)({ params: { slug: 'glitch' } });
     const body = render(Hub, { props: { data } as never }).body;
     expect(body).toContain('href="https://oh.feega.app/api/v1/library/pro/glitch-landing/preview"');
   });

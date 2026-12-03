@@ -2,7 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { Collection } from '../../../../../packages/library/src/collections';
 import Hub from '../../../routes/templates/[slug=templatehub]/+page.svelte';
-import { load } from '../../../routes/templates/[slug=templatehub]/+page';
+import { load } from '../../../routes/templates/[slug=templatehub]/+page.server';
 import { isTemplateId } from './library';
 import Gallery from './Gallery.svelte';
 import { COLLECTION_COPY } from './copy';
@@ -21,8 +21,8 @@ const HUBS = [Collection.Glitch, Collection.RetroDesktop] as const;
 
 const itemsOf = (collection: Collection) => TEMPLATES.filter((t) => t.collection === collection);
 
-const hubPage = (slug: string) => {
-  const data = (load as unknown as (event: { params: { slug: string } }) => Record<string, unknown>)({ params: { slug } });
+const hubPage = async (slug: string) => {
+  const data = await (load as unknown as (event: { params: { slug: string } }) => Promise<Record<string, unknown>>)({ params: { slug } });
   return render(Hub, { props: { data } as never }).body;
 };
 
@@ -81,32 +81,32 @@ describe.each(HUBS)('the %s hub page', (collection) => {
   const slug = COLLECTION_HUB_SLUG[collection]!;
   const items = itemsOf(collection);
 
-  it('lists every item with its own anchor and its own description', () => {
-    const body = hubPage(slug);
+  it('lists every item with its own anchor and its own description', async () => {
+    const body = await hubPage(slug);
     for (const t of items) {
       expect(body).toContain(`id="${t.id}"`);
       expect(body).toContain(t.description);
     }
   });
 
-  it('shows no item of the other collection', () => {
-    const body = hubPage(slug);
+  it('shows no item of the other collection', async () => {
+    const body = await hubPage(slug);
     for (const t of TEMPLATES.filter((x) => x.collection !== collection)) {
       expect(body).not.toContain(`id="${t.id}"`);
     }
   });
 
-  it('says what the collection is in words of its own', () => {
+  it('says what the collection is in words of its own', async () => {
     const { paragraphs } = COLLECTION_COPY[collection];
     expect(paragraphs.join(' ').split(/\s+/).length).toBeGreaterThanOrEqual(120);
-    const body = hubPage(slug);
+    const body = await hubPage(slug);
     for (const p of paragraphs) {
       expect(body).toContain(p);
     }
   });
 
-  it('links each item to its live preview and never ships a source', () => {
-    const body = hubPage(slug);
+  it('links each item to its live preview and never ships a source', async () => {
+    const body = await hubPage(slug);
     for (const t of items) {
       expect(body).toContain(`/api/v1/library/pro/${t.id}/preview`);
     }
