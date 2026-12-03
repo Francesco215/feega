@@ -24,8 +24,15 @@ describe('cross-origin isolation', () => {
     expect(headers.get(COEP)).toBe('require-corp');
   });
 
+  it.each(['/app/p/new', '/app/p/ada--site', '/app/p/ada--site/__data.json'])('isolates the project page %s', async (path) => {
+    const headers = await headersAt(path);
+
+    expect(headers.get(COOP)).toBe('same-origin');
+    expect(headers.get(COEP)).toBe('require-corp');
+  });
+
   it('leaves the dashboard and look-alike paths alone', async () => {
-    for (const path of ['/app', '/app/settings/profile', '/app/cloudy']) {
+    for (const path of ['/app', '/app/links', '/app/settings/profile', '/app/cloudy', '/app/pricing']) {
       const headers = await headersAt(path);
 
       expect(headers.get(COOP)).toBeNull();
