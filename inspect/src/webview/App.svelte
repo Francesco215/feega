@@ -82,6 +82,9 @@
   import TabChanges from '@lucide/svelte/icons/diff';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
+  import MotionPanel from './MotionPanel.svelte';
+  import AnimationsSection from './AnimationsSection.svelte';
+  import { motion, motionLiveHeard, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
@@ -315,6 +318,7 @@
   const pins = $derived(pinsOf(threadsOf(cloud.comments, false)));
   const openComments = $derived(pins.length);
   const cloudOn = $derived(Boolean(share?.available));
+  const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
@@ -449,6 +453,7 @@
         bridge.preview(injected.source, injected.css, injected.inner, injected.state);
       }
       toHost({ kind: ToHost.PreviewReady });
+      untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(motion.focus)));
       server = ServerState.Running;
       restarting = false;
       visited(routeOf(path, url));
@@ -456,6 +461,7 @@
       untrack(() => viewing === View.Page && syncView());
     },
     focusReady: () => untrack(() => viewing === View.Focus && syncView()),
+    motion: motionLiveHeard,
     moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
     tree: (tree) => ((layers = tree), askPalette()),
@@ -997,6 +1003,7 @@
     [ToView.IconPreview]: (m) => iconDrawn(m.name, m.svg),
     [ToView.ImageSaved]: (m) => (imageSaved.url = m.url),
     [ToView.Classes]: (m) => (classesState.view = m.view),
+    [ToView.Motion]: (m) => (motion.model = m.model),
     [ToView.Wiring]: (m) => Object.assign(wiringState, { at: m.at, instance: m.instance, wiring: m.wiring }),
     [ToView.Pick]: (m) => bridge.at(m.x, m.y).then((pick) => (setSingle(pick), toHost({ kind: ToHost.Picked, id: m.id, pick }))),
     [ToView.Change]: (m) => {
@@ -1789,10 +1796,51 @@
     setTimeout(() => bridge.palette(), FONT_RECHECK_MS);
   }
 
+  $effect(() => {
+    if (!motionOn || !bridged || !picked) {
+      return;
+    }
+    const at = sourceText(picked.source);
+    untrack(() => (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(at)));
+  });
+
+  const MOTION_SETTLE_MS = 700;
+  const MOTION_READ_GAP_MS = 120;
+
+  const motionAfterWrite = () => {
+    const at = motion.live.time;
+    setTimeout(() => (bridge.motionRead(), setTimeout(() => bridge.motionSeek(at), MOTION_READ_GAP_MS)), MOTION_SETTLE_MS);
+  };
+
+  wireMotion({
+    read: (source) => bridge.motionRead(source),
+    seek: (time) => bridge.motionSeek(time),
+    play: (playing) => bridge.motionPlay(playing),
+    replay: () => bridge.motionReplay(),
+    ease: (id, offset, easing) => bridge.motionEase(id, offset, easing),
+    scan: () => toHost({ kind: ToHost.MotionScan }),
+    trigger: () => {
+      if (!picked) {
+        return;
+      }
+      bridge.motionCatch(sourceText(picked.source));
+      bridge.force(picked.source, ElementState.Hover);
+    },
+    edit: (edit) => (toHost({ kind: ToHost.MotionEdit, edit }), motionAfterWrite())
+  });
+
   const COMMENT_KEY = 'c';
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
+  let escapeHeldByPopover = false;
+
+  const noteEscape = (e: KeyboardEvent) => (escapeHeldByPopover = e.key === 'Escape' && Boolean(document.querySelector('.anim-popover')));
+
   function onKey(e: KeyboardEvent) {
+    if (escapeHeldByPopover) {
+      escapeHeldByPopover = false;
+      return;
+    }
     if (canvasShown) {
       return;
     }
@@ -1853,7 +1901,7 @@
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
@@ -2036,6 +2084,7 @@
         </div>
       {/if}
     </div>
+    {#if motionOn && motion.open}<MotionPanel />{/if}
   </section>
 
   <aside class="right" class:closed={barClosed}>
@@ -2093,6 +2142,7 @@
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+          <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
         {:else}
           <p class="empty">{emptyText(previewState)}</p>
         {/if}

@@ -144,6 +144,11 @@
           "default": true,
           "description": "Run route generators (entries, getStaticPaths) through the dev server to find example pages of dynamic routes. SvelteKit and Astro. This runs your project code."
         },
+        "feegaInspect.motion": {
+          "type": "boolean",
+          "default": false,
+          "description": "Experimental. Show a motion timeline for the animations and transitions of the page, and write changes back to CSS or Tailwind classes."
+        },
         "feegaInspect.cloud.enabled": {
           "type": "boolean",
           "default": false,
