@@ -3,7 +3,7 @@
   import { page } from '$app/stores';
   import { browserStorage, clearedForBuild } from './client/stale-storage';
   import '../../../desktop/src/renderer/fonts.css';
-  import tokens from '../../../desktop/src/renderer/tokens.css?inline';
+  import tokens from '../../../packages/desktop-ui/tokens.css?inline';
   import tabBar from '../../../inspect/src/webview/tab-bar.css?inline';
   import desktop from '../../../desktop/src/renderer/style.css?inline';
   import cloud from './client/cloud.css?inline';
