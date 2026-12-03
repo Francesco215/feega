@@ -297,6 +297,16 @@ export function clearPreviews(doc) {
   render(doc);
 }
 
+function withoutTransitions(element, read) {
+  const { value, priority } = { value: element.style.getPropertyValue('transition'), priority: element.style.getPropertyPriority('transition') };
+  element.style.setProperty('transition', 'none', 'important');
+  try {
+    return read();
+  } finally {
+    element.style.setProperty('transition', value, priority);
+  }
+}
+
 export function settlePreview(doc, source, state) {
   const all = previewsOf(doc);
   const key = keyOf(source, undefined, state);
@@ -310,7 +320,7 @@ export function settlePreview(doc, source, state) {
   const wanted = Object.fromEntries(Object.keys(css).map((name) => [name, computed(name)]));
   all.delete(key);
   render(doc);
-  const left = Object.fromEntries(Object.entries(css).filter(([name]) => computed(name) !== wanted[name]));
+  const left = withoutTransitions(element, () => Object.fromEntries(Object.entries(css).filter(([name]) => computed(name) !== wanted[name])));
 
   if (Object.keys(left).length) {
     all.set(key, left);
