@@ -80,6 +80,7 @@
   import TabComponents from '@lucide/svelte/icons/blocks';
   import TabProperties from '@lucide/svelte/icons/sliders-horizontal';
   import TabChanges from '@lucide/svelte/icons/diff';
+  import TabComments from '@lucide/svelte/icons/message-square';
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import MotionPanel from './MotionPanel.svelte';
@@ -159,7 +160,7 @@
   import PluginPopover from './PluginPopover.svelte';
 
   const SETTLE_MS = 1200;
-  const BAR_DEFAULT_PX = 300;
+  const BAR_DEFAULT_PX = 340;
   const BAR_MIN_PX = 240;
   const BAR_MAX_SHARE = 0.5;
 
@@ -369,7 +370,7 @@
     queueMicrotask(() => document.querySelector(`[data-layer="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
   });
 
-  const LEFT_DEFAULT_PX = 260;
+  const LEFT_DEFAULT_PX = 300;
   let leftWidth = $state(LEFT_DEFAULT_PX);
   let leftClosed = $state(false);
   let leftSizing = $state<{ x: number; width: number } | null>(null);
@@ -2101,7 +2102,7 @@
         <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />Style</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
-        {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab">Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
+        {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab"><TabComments size={14} />Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
       <Tabs.Content value={Tab.Properties}>
@@ -2672,24 +2673,30 @@
     align-items: center;
     gap: 2px;
     box-sizing: border-box;
-    height: var(--top-row);
+    height: 52px;
     padding: 0 8px;
     border-bottom: 1px solid var(--ui-divider);
   }
 
   .right :global(.tab),
   .left :global(.tab) {
+    position: relative;
     display: inline-flex;
+    flex: 1 0 0;
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
-    height: 26px;
-    padding: 0 10px;
+    justify-content: center;
+    gap: 2px;
+    min-width: 56px;
+    height: 44px;
+    padding: 0 6px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 11px;
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -2700,6 +2707,9 @@
   }
 
   .count {
+    position: absolute;
+    top: 2px;
+    right: 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
