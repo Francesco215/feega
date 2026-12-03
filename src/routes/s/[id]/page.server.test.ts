@@ -160,7 +160,8 @@ describe('/s/[id] load of a collaborators-only session', () => {
   it('is a 403 that says the link is for collaborators only', async () => {
     const error = await thrown(run(fakeDb(), '', orgOnly()));
 
-    expect(isHttpError(error, 403, 'This link is for collaborators only')).toBe(true);
+    expect(isHttpError(error, 403)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe('This link is for collaborators only');
   });
 
   it('lets a member of the host org through', async () => {

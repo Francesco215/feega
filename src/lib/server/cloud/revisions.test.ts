@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addRevision, listRevisions, readRevisionInput, readVerdictInput, ReviewStatus, reviewOf, RevisionCheck, setVerdict, statusOf, Verdict, VerdictOutcome } from './revisions';
-import type { SessionRow } from './sessions';
+import { Visibility, type SessionRow } from './sessions';
 import { fakeDb } from './testing/fake-db';
 
 const SESSION: SessionRow = {
@@ -10,6 +10,7 @@ const SESSION: SessionRow = {
   host_user_id: 'host-1',
   project_name: 'Landing',
   visitor_role: 'viewer',
+  visibility: Visibility.Link,
   status: 'live',
   started_at: '2026-11-21T10:00:00Z',
   closed_at: null,
