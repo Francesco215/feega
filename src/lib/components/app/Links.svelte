@@ -38,16 +38,15 @@
 </script>
 
 <section class="links" data-testid="links">
-  <header>
-    <h2>{$_('app.links.title')}</h2>
-    {#if links.length}
+  {#if links.length}
+    <header>
       <nav>
         {#each FILTERS as item (item.id)}
           <button type="button" class:active={filter === item.id} onclick={() => (filter = item.id)}>{$_(item.label)}</button>
         {/each}
       </nav>
-    {/if}
-  </header>
+    </header>
+  {/if}
 
   <p class="kinds" data-testid="link-kinds"><strong>{LINK_KIND_NAME[LinkKind.Live]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Live]}<br /><strong>{LINK_KIND_NAME[LinkKind.Cloud]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Cloud]}</p>
 
@@ -101,8 +100,7 @@
   .links {
     width: 100%;
     max-width: 720px;
-    margin: 0 auto;
-    padding: 0 var(--ui-space-4) var(--ui-space-8);
+    margin: var(--ui-space-6) 0 0;
     color: var(--ui-text);
   }
 
@@ -112,13 +110,6 @@
     justify-content: space-between;
     gap: var(--ui-space-3);
     margin-bottom: var(--ui-space-3);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--ui-text-xl);
-    font-weight: 600;
-    letter-spacing: -0.02em;
   }
 
   nav {

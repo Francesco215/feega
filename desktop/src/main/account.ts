@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { type Account } from '../../../inspect/src/host/account';
 import { SignInClient, SignInEnd, signIn } from '../../../inspect/src/host/sign-in';
 
+const MS_PER_SECOND = 1000;
+
 export function accountStore(userData: string) {
   const path = join(userData, 'account.bin');
   let signing: AbortController | null = null;
@@ -29,6 +31,7 @@ export function accountStore(userData: string) {
 
   return {
     email: () => held?.user.email ?? null,
+    token: async () => (held && held.expires_at > Date.now() / MS_PER_SECOND ? held.access_token : null),
     waiting: () => waiting,
     cancel: () => signing?.abort(),
     start: async (changed: () => void): Promise<boolean> => {

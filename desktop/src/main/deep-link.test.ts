@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SignInEnd, signIn } from '../../../inspect/src/host/sign-in';
-import { acceptDeepLink, linkOfArgv, signInQueryOf } from './deep-link';
+import { acceptDeepLink, linkOfArgv, openRequestOf, signInQueryOf } from './deep-link';
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const jwt = `${encode({ alg: 'none' })}.${encode({ sub: 'user-1', email: 'me@example.com' })}.sig`;
@@ -19,6 +19,18 @@ describe('feega deep links', () => {
     expect(signInQueryOf('feega://other?state=app.1')).toBeNull();
     expect(signInQueryOf('https://oh.feega.app/signin?state=app.1')).toBeNull();
     expect(signInQueryOf('not a url')).toBeNull();
+  });
+
+  it('reads the repo and branch of an open link', () => {
+    expect(openRequestOf('feega://open?repo=acme/shop&branch=dev')).toEqual({ repo: 'acme/shop', branch: 'dev' });
+    expect(openRequestOf('feega://open?repo=acme%2Fshop')).toEqual({ repo: 'acme/shop', branch: null });
+  });
+
+  it('rejects an open link without a valid repo and any other link', () => {
+    expect(openRequestOf('feega://open')).toBeNull();
+    expect(openRequestOf('feega://open?repo=../../etc')).toBeNull();
+    expect(openRequestOf('feega://signin?repo=acme/shop')).toBeNull();
+    expect(openRequestOf('not a url')).toBeNull();
   });
 
   it('finds the link among the arguments of a second launch', () => {

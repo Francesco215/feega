@@ -1,12 +1,13 @@
 import type { PageServerLoad } from './$types';
-import { linksOf } from '$lib/server/cloud/links';
-import { visitorDb } from '$lib/server/cloud/visitor-db';
+import { projectsHome } from '$lib/server/dashboard/projects-home';
+import { ORG_COOKIE } from '$lib/server/tenancy/context';
 
-export const load: PageServerLoad = async ({ locals: { safeGetSession } }) => {
+export const load: PageServerLoad = async ({ cookies, locals: { safeGetSession, db } }) => {
   const { user } = await safeGetSession();
-  if (!user) {
-    return { links: [] };
+  const client = user ? await db() : null;
+  if (!user || !client) {
+    return { projects: [] };
   }
 
-  return { links: await linksOf(visitorDb(), user.id, new Date()) };
+  return projectsHome(client, user.id, cookies.get(ORG_COOKIE) ?? null);
 };

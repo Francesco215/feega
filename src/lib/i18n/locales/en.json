@@ -85,7 +85,19 @@
   },
   "app": {
     "nav": {
+      "projects": "Projects",
+      "links": "Links",
+      "team": "Team",
       "settings": "Settings"
+    },
+    "projects": {
+      "title": "Projects",
+      "empty": "No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.",
+      "openRepo": "Open a GitHub repo in the browser",
+      "openBrowser": "Open in browser",
+      "pushToOpen": "Push to GitHub to open in browser",
+      "openDesktop": "Open on desktop",
+      "copyLive": "Copy Live link"
     },
     "settings": {
       "save": "Save",
@@ -193,14 +205,6 @@
       "signOut": "Sign out",
       "billing": "Billing",
       "team": "Team"
-    },
-    "dashboard": {
-      "greeting": "hi, {name}!",
-      "greetingAnon": "hi!",
-      "cloud": "Feega Cloud is live. Share your app with a link, comment together and work as a team.",
-      "team": "Team",
-      "extension": "Get the extension",
-      "github": "Star on GitHub"
     },
     "links": {
       "title": "Links",

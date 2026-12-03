@@ -1,51 +1,59 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ service: { current: null as unknown } }));
+const mocks = vi.hoisted(() => ({
+  memberships: [] as { org: { id: string }; role: string }[],
+  asked: [] as string[],
+  dbs: [] as unknown[]
+}));
 
-vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => mocks.service.current }));
+vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => mocks.memberships }));
+vi.mock('$lib/server/projects/list', () => ({
+  projectsOf: async (orgId: string, db: unknown) => {
+    mocks.asked.push(orgId);
+    mocks.dbs.push(db);
+    return [{ id: `p-of-${orgId}`, name: 'n', framework: null, repo: null, branch: null, lastEditedAt: null, lastEditedBy: null, presence: [], links: { live: 0, viewers: 0 }, liveLinkId: null }];
+  }
+}));
 
-import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { load } from './+page.server';
+const { load } = await import('./+page.server');
 
-const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
+const DB = { tag: 'callers-rls-db' };
 
-function row(id: string, host: string) {
-  return {
-    id,
-    org_id: 'org-1',
-    project_id: 'p',
-    host_user_id: host,
-    project_name: id,
-    visitor_role: 'viewer',
-    visibility: 'link',
-    status: 'live',
-    started_at: '2026-12-03T10:00:00Z',
-    closed_at: null,
-    expires_at: FUTURE,
-    snapshot_path: null
-  };
-}
-
-const run = (user: { id: string } | null) =>
-  (load as never as (event: unknown) => Promise<{ links: { id: string }[] }>)({
-    locals: { safeGetSession: async () => ({ user }) }
+const run = (user: { id: string } | null, cookie?: string) =>
+  (load as any)({
+    cookies: { get: () => cookie },
+    locals: { safeGetSession: async () => ({ user }), db: async () => DB }
   });
+
+beforeEach(() => {
+  mocks.memberships = [{ org: { id: 'org-1' }, role: 'owner' }, { org: { id: 'org-2' }, role: 'member' }];
+  mocks.asked = [];
+  mocks.dbs = [];
+});
 
 describe('/app load', () => {
-  it('returns the links of the signed-in user only', async () => {
-    mocks.service.current = fakeDb({
-      share_sessions: [row('aaaaaaaaaa', 'ada'), row('bbbbbbbbbb', 'grace'), row('cccccccccc', 'grace')],
-      share_members: [{ session_id: 'cccccccccc', org_id: 'org-1', user_id: 'ada', role: 'viewer', joined_at: '2026-12-03T11:00:00Z', removed_at: null }]
-    });
+  it('lists the projects of the team picked by the dz-org cookie', async () => {
+    const { projects } = await run({ id: 'u1' }, 'org-2');
 
-    const { links } = await run({ id: 'ada' });
-
-    expect(links.map((link) => link.id).sort()).toEqual(['aaaaaaaaaa', 'cccccccccc']);
+    expect(projects.map((card: { id: string }) => card.id)).toEqual(['p-of-org-2']);
+    expect(mocks.dbs).toEqual([DB]);
   });
 
-  it('returns nothing and reads nothing for a signed-out visitor', async () => {
-    mocks.service.current = null;
+  it('falls back to the first team when no team is picked', async () => {
+    await run({ id: 'u1' });
 
-    await expect(run(null)).resolves.toEqual({ links: [] });
+    expect(mocks.asked).toEqual(['org-1']);
+  });
+
+  it('lists nothing for a user who belongs to no team', async () => {
+    mocks.memberships = [];
+
+    await expect(run({ id: 'u1' })).resolves.toEqual({ projects: [] });
+    expect(mocks.asked).toEqual([]);
+  });
+
+  it('lists nothing for a signed-out visitor', async () => {
+    await expect(run(null)).resolves.toEqual({ projects: [] });
+    expect(mocks.asked).toEqual([]);
   });
 });

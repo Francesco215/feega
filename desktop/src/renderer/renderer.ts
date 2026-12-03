@@ -15,7 +15,8 @@ import { ago, mark } from './brand';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, inEditorTab, shellTitleOf } from '../../../inspect/src/webview/views';
-import { Link, NodeStatus, TabStatus, UpdateState, type RecentInfo, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { HomeAction, type HomeRow } from '../main/home-projects';
+import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
@@ -28,6 +29,9 @@ type Bridge = {
   signOut: () => Promise<void>;
   skip: () => Promise<void>;
   pickFolder: () => Promise<void>;
+  refreshProjects: () => Promise<void>;
+  openInBrowser: (projectId: string) => Promise<void>;
+  cloneProject: (projectId: string) => Promise<void>;
   openDir: (dir: string) => Promise<void>;
   closeTab: (id: string) => Promise<void>;
   retryTab: (id: string) => Promise<void>;
@@ -330,13 +334,37 @@ const badge = (framework: string) => {
   return el('span', { class: 'badge', html: `${icon}<span>${framework}</span>` });
 };
 
-const recentCard = (recent: RecentInfo, index: number) => {
-  const card = el(
+const PROJECT_REFRESH_MS = 60_000;
+const PUSH_NOTE = 'Push to GitHub to open in browser';
+
+const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map((line) => el('div', { class: 'presence-line', text: line })));
+
+const rowActions = (row: HomeRow) => {
+  if (row.action === HomeAction.PushToGitHub) {
+    return [el('span', { class: 'note', text: PUSH_NOTE })];
+  }
+  const id = row.projectId ?? '';
+  return [el('button', { class: 'row-action', text: 'Open in browser', on: run(() => bridge.openInBrowser(id)) }), el('button', { class: 'row-action', text: 'Clone', on: run(() => bridge.cloneProject(id)) })];
+};
+
+const localCard = (row: HomeRow) =>
+  el(
     'button',
-    { class: 'card', on: run(() => bridge.openDir(recent.dir)) },
-    el('div', {}, el('div', { class: 'name', text: recent.name }), el('div', { class: 'path', text: tidyPath(recent.dir) })),
-    el('div', { class: 'meta' }, badge(recent.framework), el('span', { text: ago(recent.at) }))
+    { class: 'card', on: run(() => bridge.openDir(row.dir ?? '')) },
+    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), presenceBlock(row)),
+    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
   );
+
+const accountCard = (row: HomeRow) =>
+  el(
+    'div',
+    { class: 'card account' },
+    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), presenceBlock(row), el('div', { class: 'row-actions' }, ...rowActions(row))),
+    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
+  );
+
+const homeCard = (row: HomeRow, index: number) => {
+  const card = row.dir ? localCard(row) : accountCard(row);
   card.style.setProperty('animation-delay', `${(index + 1) * STAGGER_MS}ms`);
   return card;
 };
@@ -371,7 +399,7 @@ const dashboardView = (state: ShellState): View => ({
       'div',
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, el('p', { class: 'kicker', text: 'feega desktop' }), el('h1', { class: 'display page-title', text: 'projects' })), el('div', { class: 'actions' }, pill('open folder', 'outline', run(() => bridge.pickFolder())), pill('new project', 'primary', () => showRoute(Route.NewProject)))),
-      el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(state.recents.length === 0), openCard(state.recents.length === 0)), ...state.recents.map(recentCard))
+      el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(state.home.length === 0), openCard(state.home.length === 0)), ...state.home.map(homeCard))
     )
 });
 
@@ -823,7 +851,10 @@ const startMenuLayer = () => {
   bridge.onState(renderMenu);
 };
 
+const homeVisible = () => !document.hidden && route === Route.Home && lastState?.active === null && lastState.email !== null;
+
 const startShell = () => {
+  setInterval(() => homeVisible() && void bridge.refreshProjects(), PROJECT_REFRESH_MS);
   document.addEventListener('keydown', shellKeys);
   bridge.onSettings(() => showRoute(Route.Settings));
   bridge.onState(render);

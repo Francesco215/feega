@@ -1,13 +1,11 @@
-export const DEEP_LINK_PATH = '/app/cloud/open';
-
-const REPO = /^[\w.-]+\/[\w.-]+$/;
+import { isProjectPath, repoOfSlug } from '$lib/projects/paths';
 
 export function deepLinkOf(pathname: string, search: string) {
-  const params = new URLSearchParams(search);
-  const repo = params.get('repo') ?? '';
-  if (pathname !== DEEP_LINK_PATH || !REPO.test(repo)) {
+  const repo = isProjectPath(pathname) ? repoOfSlug(pathname.replace(/\/$/, '').split('/').pop() ?? '') : null;
+  if (!repo) {
     return null;
   }
 
+  const params = new URLSearchParams(search);
   return { repo, ref: params.get('ref') ?? '', room: params.get('room') ?? '', path: params.get('path') ?? '' };
 }
