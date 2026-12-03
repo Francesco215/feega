@@ -12,7 +12,8 @@ import {
   revokeInvite,
   type Invite
 } from '$lib/server/repos/invites';
-import { BILLING_ONLY_DETAIL, editorSeatsLeft, needsSeat, PAST_DUE_DETAIL, seatLimitDetail, SeatPlan } from '$lib/server/team/seats';
+import { isBypassOrg } from '$lib/server/cloud/plan';
+import { BILLING_ONLY_DETAIL, editorSeatsLeft, editorsUsed, needsSeat, PAST_DUE_DETAIL, seatLimitDetail, SeatPlan } from '$lib/server/team/seats';
 import { INVITE_PARAM } from '$lib/server/tenancy/landing';
 import { editorSeatGate, SeatGate, seatStatus, syncedOrLogged, type SeatStatus } from '$lib/server/team/seat-billing';
 
@@ -106,10 +107,11 @@ export async function listTeam(ctx: TeamCtx): Promise<Team | null> {
 async function freeSeatRefusal(ctx: TeamCtx): Promise<TeamResult | null> {
   const [members, invites] = await Promise.all([listMembers(ctx.db, ctx.orgId), listInvites(ctx.db, ctx.orgId)]);
   const pendingInviteRoles = invites.filter((i) => i.status === 'pending' && i.email !== LINK_INVITE_EMAIL).map((i) => i.role);
-  if (editorSeatsLeft(SeatPlan.Free, { members: members.map((m) => m.role), pendingInviteRoles }) > 0) {
+  const use = { members: members.map((m) => m.role), pendingInviteRoles };
+  if (editorSeatsLeft(SeatPlan.Free, use) > 0) {
     return null;
   }
-  return { ok: false, refusal: TeamRefusal.SeatLimit, detail: seatLimitDetail(SeatPlan.Free) };
+  return { ok: false, refusal: TeamRefusal.SeatLimit, detail: seatLimitDetail(SeatPlan.Free, editorsUsed(use) + 1) };
 }
 
 const SEAT_REFUSAL: Record<SeatGate, (ctx: TeamCtx, actor: OrgRole) => Promise<TeamResult | null>> = {
@@ -120,7 +122,7 @@ const SEAT_REFUSAL: Record<SeatGate, (ctx: TeamCtx, actor: OrgRole) => Promise<T
 };
 
 async function seatRefusal(ctx: TeamCtx, actor: OrgRole, role: string): Promise<TeamResult | null> {
-  if (!needsSeat(role)) {
+  if (!needsSeat(role) || isBypassOrg(ctx.orgId)) {
     return null;
   }
   return SEAT_REFUSAL[await editorSeatGate(ctx.db, ctx.orgId)](ctx, actor);

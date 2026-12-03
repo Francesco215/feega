@@ -16,14 +16,16 @@ export type SeatUse = { members: string[]; pendingInviteRoles: string[] };
 
 const isEditor = (role: string) => EDITOR_ROLES.includes(role as OrgRole);
 
+export const editorsUsed = (use: SeatUse): number => [...use.members, ...use.pendingInviteRoles].filter(isEditor).length;
+
 export function editorSeatsLeft(plan: SeatPlan, use: SeatUse): number {
-  const used = [...use.members, ...use.pendingInviteRoles].filter(isEditor).length;
-  return SEAT_LIMITS[plan] - used;
+  return SEAT_LIMITS[plan] - editorsUsed(use);
 }
 
-export function seatLimitDetail(plan: SeatPlan) {
+export function seatLimitDetail(plan: SeatPlan, editorsNeeded: number) {
   return {
     limit: SEAT_LIMITS[plan],
+    editors_needed: editorsNeeded,
     upgrade_path: BILLING_PATH,
     message: `Free teams have ${SEAT_LIMITS[plan]} editor. Subscribe (€${PLAN.price} per editor per month, ${BILLING_PATH}) to add editors, or invite as a viewer: viewers are free.`
   };

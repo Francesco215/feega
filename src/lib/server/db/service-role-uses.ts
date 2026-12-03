@@ -30,12 +30,12 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/cloud-vm/preview-bucket.ts — previewBucket (routes /api/cloud/previews and /p/[id])',
-    why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the Cloud invite and the caller's GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
+    why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the caller is signed in and has GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
     tables: ['storage.objects']
   },
   {
     path: 'src/lib/server/cloud-vm/room-gate.ts — roomGate (route /api/cloud/room)',
-    why: "A Feega Cloud room is a private Realtime channel whose RLS admits only rows of cloud_room_members, and that table grants no write to anon/authenticated: a user must never seat themselves. The route upserts one (room, user_id, expires_at) row only after it checked the Cloud invite and the caller's GitHub read access to the repo, or a connect code signed by the server; room is the server-derived channel name, user_id the session user or a fresh seat id, never a request value. It reads nothing.",
+    why: "A Feega Cloud room is a private Realtime channel whose RLS admits only rows of cloud_room_members, and that table grants no write to anon/authenticated: a user must never seat themselves. The route upserts one (room, user_id, expires_at) row only after it checked the caller is signed in and has GitHub read access to the repo, or a connect code signed by the server; room is the server-derived channel name, user_id the session user or a fresh seat id, never a request value. It reads nothing.",
     tables: ['cloud_room_members']
   },
   {
