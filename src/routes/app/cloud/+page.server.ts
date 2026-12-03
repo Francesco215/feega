@@ -1,15 +1,17 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { cloudAccessOf } from '$lib/server/cloud/invites';
+import { cloudEntry } from '$lib/server/cloud/entry';
+import { ORG_COOKIE } from '$lib/server/tenancy/context';
 import { loginPathFor } from '$lib/return-path';
 
 const SEE_OTHER = 303;
 
-export const load: PageServerLoad = async ({ url, locals: { safeGetSession } }) => {
+export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSession, db } }) => {
   const { user } = await safeGetSession();
-  if (!user) {
+  const client = user ? await db() : null;
+  if (!user || !client) {
     throw redirect(SEE_OTHER, loginPathFor(url));
   }
 
-  return { access: cloudAccessOf(user.email) };
+  return cloudEntry(client, user.id, cookies.get(ORG_COOKIE) ?? null);
 };

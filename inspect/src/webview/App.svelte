@@ -1930,7 +1930,7 @@
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
-    {#if share?.available}<SharePanel view={share} onstart={(name, canEdit) => toHost({ kind: ToHost.ShareStart, name, canEdit })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
+    {#if share?.available}<SharePanel view={share} onstart={(name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
     <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} cloud={inCloud} preview={clientPreview} onpreview={(days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days }))} onrevoke={(id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))} />
     <button type="button" class="icon" class:on={!barClosed} title="Sidebar (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
   </header>

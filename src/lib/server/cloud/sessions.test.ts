@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from './testing/fake-db';
 import { isSid, newSid } from './sid';
-import { closeSession, joinSession, liveSessions, Outcome, roleIn, sessionFor, setMemberRole, startSession, SESSION_MAX_MS, type SessionRow } from './sessions';
+import { closeSession, joinSession, liveSessions, Outcome, roleIn, sessionFor, setMemberRole, startSession, SESSION_MAX_MS, Visibility, type SessionRow } from './sessions';
 
 const NOW = new Date('2026-11-21T10:00:00Z');
 const ORG = 'org-1';
@@ -15,6 +15,7 @@ function row(over: Partial<SessionRow> = {}): SessionRow {
     host_user_id: HOST,
     project_name: 'Landing',
     visitor_role: 'editor',
+    visibility: Visibility.Link,
     status: 'live',
     started_at: NOW.toISOString(),
     closed_at: null,
@@ -43,8 +44,8 @@ describe('startSession', () => {
   it('creates the project once and a live session that expires in 12 hours', async () => {
     const db = fakeDb({}, { unique: { cloud_projects: ['org_id', 'name'] } });
 
-    const first = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'Landing', visitorRole: 'viewer', now: NOW });
-    const second = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'Landing', visitorRole: 'editor', now: NOW });
+    const first = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'Landing', visitorRole: 'viewer', visibility: Visibility.Link, now: NOW });
+    const second = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'Landing', visitorRole: 'editor', visibility: Visibility.Link, now: NOW });
 
     expect(db.tables.cloud_projects).toHaveLength(1);
     expect(first).toMatchObject({ org_id: ORG, host_user_id: HOST, status: 'live', visitor_role: 'viewer', expires_at: '2026-11-21T22:00:00.000Z' });
@@ -58,7 +59,7 @@ describe('startSession', () => {
     const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce((array) => (array as Uint8Array).fill(0) as never);
     spy.mockImplementation(real as never);
 
-    const started = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'P', visitorRole: 'viewer', now: NOW });
+    const started = await startSession(db, { orgId: ORG, hostId: HOST, projectName: 'P', visitorRole: 'viewer', visibility: Visibility.Link, now: NOW });
 
     expect(started.id).not.toBe('aaaaaaaaaa');
     expect(db.tables.share_sessions).toHaveLength(2);

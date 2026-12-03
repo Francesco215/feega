@@ -16,6 +16,7 @@ const repo = vi.hoisted(() => ({
   renewInvite: vi.fn(),
   revokeInvite: vi.fn(),
   seatStatus: vi.fn(),
+  planOf: vi.fn(),
   editorSeatGate: vi.fn(),
   syncedOrLogged: vi.fn(),
   mail: vi.fn(async () => true)
@@ -46,6 +47,11 @@ vi.mock('$lib/server/team/seat-billing', () => ({
   seatStatus: repo.seatStatus,
   editorSeatGate: repo.editorSeatGate,
   syncedOrLogged: repo.syncedOrLogged
+}));
+vi.mock('$lib/server/cloud/plan', () => ({
+  PlanState: { SoloFree: 'solo_free', TeamUnpaid: 'team_unpaid', TeamPaid: 'team_paid', Bypass: 'bypass' },
+  planOf: repo.planOf,
+  isBypassOrg: () => false
 }));
 vi.mock('$lib/server/team/writer', () => ({ teamWriter: () => ({ tag: 'writer' }) }));
 vi.mock('$lib/server/team/invite-mail', () => ({ inviteMailer: () => repo.mail }));
@@ -90,6 +96,7 @@ beforeEach(() => {
   repo.listMembers.mockResolvedValue(MEMBERS);
   repo.listInvites.mockResolvedValue([]);
   repo.seatStatus.mockResolvedValue(FREE_SEATS);
+  repo.planOf.mockResolvedValue({ state: 'solo_free', editors: 1, seats: 0 });
   repo.editorSeatGate.mockResolvedValue('included');
   repo.orgName.mockResolvedValue('Acme Design');
   repo.createInvite.mockResolvedValue({ invite: { id: 'i1' }, token: 'tok' });
@@ -144,16 +151,16 @@ describe('team page load', () => {
   });
 
   it.each([
-    ['one editor and no subscription', { ...FREE_SEATS, editors: 1 }, 'solo'],
-    ['two editors on a subscription', { ...FREE_SEATS, editors: 2, paid: true, billing: 'per_editor' }, 'team'],
-    ['two editors and no subscription', { ...FREE_SEATS, editors: 2 }, 'needs_payment'],
-    ['two grandfathered editors and no subscription', { ...FREE_SEATS, editors: 2, grandfathered: true }, 'solo']
-  ])('shows the plan for %s', async (_name, seats, plan) => {
-    repo.seatStatus.mockResolvedValue(seats);
+    ['one editor and no subscription', { state: 'solo_free', editors: 1, seats: 0 }, 'solo'],
+    ['two editors on a subscription', { state: 'team_paid', editors: 2, seats: 2 }, 'team'],
+    ['two editors and no subscription', { state: 'team_unpaid', editors: 2, seats: 0 }, 'needs_payment'],
+    ['an org on the Cloud bypass list', { state: 'bypass', editors: 3, seats: 0 }, 'team']
+  ])('shows the plan for %s', async (_name, plan, expected) => {
+    repo.planOf.mockResolvedValue(plan);
 
     const data = (await (load as (e: never) => Promise<any>)(event())) as any;
 
-    expect(data.plan.plan).toBe(plan);
+    expect(data.plan.plan).toBe(expected);
   });
 
   it('keeps the page up when the seat state cannot be read', async () => {

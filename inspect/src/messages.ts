@@ -1,3 +1,4 @@
+import type { ShareVisibility } from './host/share-port';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
@@ -542,7 +543,7 @@ export type HostMessage =
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string }
   | { kind: ToHost.RevisionPublish; summary: string }
-  | { kind: ToHost.ShareStart; name: string; canEdit: boolean }
+  | { kind: ToHost.ShareStart; name: string; canEdit: boolean; visibility: ShareVisibility }
   | { kind: ToHost.ShareStop }
   | { kind: ToHost.ShareKick; userId: string }
   | { kind: ToHost.ShareRole; userId: string; role: VisitorRole }
@@ -610,7 +611,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
-  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
+  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }

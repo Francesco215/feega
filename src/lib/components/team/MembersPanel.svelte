@@ -35,7 +35,7 @@
     {#each data.members as member (member.userId)}
       <li data-testid="member-row" data-role={member.role}>
         <div class="who">
-          <span class="name">{member.name?.trim() || member.email}{#if isSelf(member.userId)} <em>{$_('app.team.members.you')}</em>{/if}</span>
+          <span class="name">{member.name?.trim() || member.email}{#if isSelf(member.userId)}{' '}<em>{$_('app.team.members.you')}</em>{/if}</span>
           {#if member.name?.trim()}<span class="email">{member.email}</span>{/if}
         </div>
 

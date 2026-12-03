@@ -1,14 +1,14 @@
 import { redirect, type RequestEvent } from '@sveltejs/kit';
-import type { User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Db } from '$lib/server/db/client';
-import { assignableRoles, can, EDITOR_ROLES, OrgAction, type OrgRole } from '$lib/org-roles';
-import { FREE_EDITOR_SEATS } from '$lib/credit-ladder';
+import { assignableRoles, can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { HOME_PATH } from '$lib/home-path';
 import { listMemberships, type Membership } from '$lib/server/repos/orgs';
 import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
-import { TeamPlan, type PlanView } from '$lib/team/plan';
+import type { PlanView } from '$lib/team/plan';
+import { planOf } from '$lib/server/cloud/plan';
+import { planViewOf } from '$lib/server/team/plan-view';
 import { listTeam, type Team } from '$lib/server/team/team';
-import type { SeatStatus } from '$lib/server/team/seat-billing';
 
 const SEE_OTHER = 303;
 
@@ -26,20 +26,6 @@ export type TeamPageData = {
 };
 
 export type CurrentTeam = { membership: Membership; memberships: Membership[] };
-
-export function planOf(seats: SeatStatus | null, editorsInList: number): PlanView {
-  if (!seats) {
-    return { plan: TeamPlan.Solo, editors: editorsInList, pastDue: false };
-  }
-
-  const pastDue = seats.pastDue || seats.unpaid;
-  if (seats.paid) {
-    return { plan: TeamPlan.Team, editors: seats.editors, pastDue };
-  }
-
-  const unpaidTeam = seats.editors > FREE_EDITOR_SEATS && !seats.grandfathered;
-  return { plan: unpaidTeam ? TeamPlan.NeedsPayment : TeamPlan.Solo, editors: seats.editors, pastDue };
-}
 
 export async function signedInUser(event: Pick<RequestEvent, 'locals'>): Promise<{ db: Db; user: User }> {
   const { session, user } = await event.locals.safeGetSession();
@@ -69,7 +55,7 @@ export async function loadTeamPage(event: Pick<RequestEvent, 'locals' | 'cookies
     throw redirect(SEE_OTHER, HOME_PATH);
   }
 
-  const editorsInList = team.members.filter((m) => EDITOR_ROLES.includes(m.role)).length;
+  const plan = await planOf(db as unknown as SupabaseClient, org.id);
 
   return {
     org: { id: org.id, name: org.name },
@@ -88,6 +74,6 @@ export async function loadTeamPage(event: Pick<RequestEvent, 'locals' | 'cookies
       leave: can(team.role, OrgAction.Leave),
       billing: can(team.role, OrgAction.Billing)
     },
-    plan: planOf(team.seats, editorsInList)
+    plan: planViewOf(plan, Boolean(team.seats?.pastDue || team.seats?.unpaid))
   };
 }

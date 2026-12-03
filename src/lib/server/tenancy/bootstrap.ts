@@ -13,6 +13,7 @@ import { orgIdentify } from '$lib/server/core-usage';
 const FREE_PLAN = 'free';
 import { editorSeatGate, SeatGate, SeatSync, syncedOrLogged } from '$lib/server/team/seat-billing';
 import { tellOwnerOfSeat } from '$lib/server/team/seat-mail';
+import { isBypassOrg } from '$lib/server/cloud/plan';
 
 /**
  * I DUE MOMENTI IN CUI L'APPARTENENZA STA NASCENDO.
@@ -220,7 +221,7 @@ export async function acceptInviteWith(
 const SEATED: ReadonlySet<SeatGate> = new Set([SeatGate.Charged, SeatGate.Included]);
 
 async function seatedRole(db: Db, orgId: string, role: string): Promise<string> {
-  if (!needsSeat(role)) {
+  if (!needsSeat(role) || isBypassOrg(orgId)) {
     return role;
   }
   const gate = await editorSeatGate(db, orgId).catch((e) => {

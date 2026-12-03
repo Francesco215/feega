@@ -67,17 +67,11 @@ Vercel functions cannot hold WebSockets. Rooms move to the Cloudflare relay as a
 `/api/v1/cloud/room-ticket` that carries the user's name and the room key, so the relay trusts
 the name without reading Supabase.
 
-## Invite gating
+## Access
 
-1. `cloud_invites (email, invited_by, created_at)`: a new migration. `post_sources` is the only
-   table without `org_id`; this is account-level, so it gets `org_id` of the inviting org and RLS
-   like the others, or the check lives behind the service role (declared in
-   `src/lib/server/db/service-role-uses.ts`).
-2. `src/routes/cloud/+page.server.ts` `load`: no session → redirect to `/login?next=/cloud`;
-   session but email not invited → a "Feega Cloud is invite-only" page. The API routes check the
-   same function, one place (`src/lib/server/cloud/invited.ts`).
-3. Until the table exists, an env allowlist `CLOUD_INVITES` (comma-separated emails) read by
-   that same function.
+Any signed-in user opens `/app/cloud`. An org with one editor uses Cloud free; from the second
+editor on, the org subscribes per editor. The rules live in one table, `PLAN_RULES` in
+`src/lib/server/cloud/plan.ts`. `CLOUD_ORG_IDS` lists orgs that bypass billing with unlimited seats.
 
 ## Checklist
 

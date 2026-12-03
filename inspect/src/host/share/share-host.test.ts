@@ -24,9 +24,9 @@ async function relay(accept: boolean) {
 }
 
 function apiStub(over: Partial<ShareApi> = {}) {
-  const calls: { started: [string, VisitorRole][]; closed: string[]; members: [string, string, VisitorRole][] } = { started: [], closed: [], members: [] };
+  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][] } = { started: [], closed: [], members: [] };
   const api: ShareApi = {
-    startSession: async (name, role) => (calls.started.push([name, role]), { id: 'sess-1', url: 'https://abcdefghij.sessions.test', hostToken: 'host-jwt', expiresAt: '2026-11-22T00:00:00Z' }),
+    startSession: async (name, role, visibility) => (calls.started.push([name, role, visibility]), { id: 'sess-1', url: 'https://abcdefghij.sessions.test', hostToken: 'host-jwt', expiresAt: '2026-11-22T00:00:00Z' }),
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
     ...over
@@ -43,8 +43,19 @@ describe('shareHost', () => {
     const info = await host.start({ dir: '/work/My App', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: true });
 
     expect(info).toEqual({ id: 'sess-1', url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
-    expect(calls.started).toEqual([['My App', VisitorRole.Editor]]);
+    expect(calls.started).toEqual([['My App', VisitorRole.Editor, 'link']]);
     expect(tokens).toEqual(['host-jwt']);
+    await host.stop('sess-1');
+  });
+
+  it('shares with collaborators only when asked', async () => {
+    const { url } = await relay(true);
+    const { api, calls } = apiStub();
+    const host = shareHost({ api, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, visibility: 'org' });
+
+    expect(calls.started[0][2]).toBe('org');
     await host.stop('sess-1');
   });
 

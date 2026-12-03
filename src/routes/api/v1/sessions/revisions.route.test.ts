@@ -70,14 +70,29 @@ describe('session revisions', () => {
     expect((await publish({ summary: 'R1', changes: CHANGES })).status).toBe(401);
   });
 
-  it('answers 402 plan_required when the org has no Cloud plan', async () => {
-    as('host-1', seedDb());
-    mocks.env.CLOUD_ORG_IDS = 'another-org';
+  it('answers 402 seats_required to an editor of an unpaid team', async () => {
+    const db = seedDb();
+    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'member' });
+    as('eve', db);
+    delete mocks.env.CLOUD_ORG_IDS;
 
-    const response = await publish({ summary: 'R1', changes: CHANGES });
+    const response = await review();
 
     expect(response.status).toBe(402);
-    expect(await response.json()).toEqual({ error: 'plan_required' });
+    expect(await response.json()).toEqual({ error: 'seats_required', editors: 2, seats: 0 });
+  });
+
+  it('lets the owner of an unpaid team and any viewer through', async () => {
+    delete mocks.env.CLOUD_ORG_IDS;
+
+    const db = seedDb();
+    db.tables.orgs_members.push({ org_id: ORG, user_id: 'eve', role: 'member' });
+
+    as('host-1', db);
+    expect((await review()).status).toBe(200);
+
+    as('ada', db);
+    expect((await review()).status).toBe(200);
   });
 
   it('lets only the host publish a revision', async () => {

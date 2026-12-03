@@ -43,8 +43,9 @@ export const REQUESTS = {
 export type TeamActionName = keyof typeof REQUESTS;
 
 async function neededEditors(ctx: TeamCtx, detail: Detail): Promise<number> {
-  if (typeof detail?.needed === 'number') {
-    return detail.needed;
+  const given = detail?.editors_needed ?? detail?.needed;
+  if (typeof given === 'number') {
+    return given;
   }
   const members = await listMembers(ctx.db, ctx.orgId);
   return members.filter((m) => EDITOR_ROLES.includes(m.role)).length + 1;

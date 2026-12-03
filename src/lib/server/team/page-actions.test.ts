@@ -36,6 +36,16 @@ describe('seats_required from the plan rule', () => {
   });
 });
 
+describe('seat_limit from the free seat rule', () => {
+  it('reads the editors needed from the detail and answers seats_required', async () => {
+    team.runTeamOp.mockResolvedValue({ ok: false, refusal: 'seat_limit', detail: { limit: 1, editors_needed: 2, message: 'Free teams have 1 editor' } });
+
+    const result = await runTeamAction(REQUESTS.invite)(event({ email: 'a@b.co', role: 'member' }));
+
+    expect(result).toMatchObject({ status: 402, data: { error: 'seats_required', op: 'invite', needed: 2 } });
+  });
+});
+
 describe('form to request', () => {
   it('reads the invite fields', () => {
     const form = new FormData();
