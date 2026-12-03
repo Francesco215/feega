@@ -68,8 +68,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(url);
   const frame = page.frameLocator('[data-testid="app-frame"]');
-  await page.getByTestId('style-tab').click({ timeout: READY_MS });
-  await page.getByText('Click an element to edit it').waitFor({ timeout: READY_MS });
+  await page.getByTestId('layers-tab').waitFor({ timeout: READY_MS });
   await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => page.keyboard.press('Escape'), () => undefined);
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   await shot(page, '1-open');
