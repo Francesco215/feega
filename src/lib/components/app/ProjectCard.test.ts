@@ -43,6 +43,10 @@ describe('project card', () => {
     expect(draw({})).toContain('href="/app/p/ada--site?ref=main"');
   });
 
+  it('opens the browser editor with a full page load, which the VM isolation needs', () => {
+    expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*data-sveltekit-reload/);
+  });
+
   it('asks to push a project with no repo, and offers no browser link', () => {
     const body = draw({ repo: null, branch: null });
 

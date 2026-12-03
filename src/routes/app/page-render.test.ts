@@ -29,6 +29,7 @@ describe('the /app projects page', () => {
 
     expect(body).toContain('No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.');
     expect(body).toContain('href="/app/p/new"');
+    expect(body).toMatch(/<a[^>]*href="\/app\/p\/new"[^>]*data-sveltekit-reload/);
     expect(body).toContain('>Open repo<');
     expect(body).toContain('aria-label="Open a GitHub repo in the browser"');
   });
