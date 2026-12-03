@@ -9,7 +9,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { accountOfSession, nextHop, shareIdOf } from './relay-e2e-lib.mjs';
 
 const TEST_EMAIL = 'test@dazero.co';
-const WEB_ORIGIN = 'https://oh.feega.app';
+const WEB_ORIGIN = process.env.FEEGA_WEB_URL ?? 'https://oh.feega.app';
+const KEEP_ALIVE_MS = Number(process.env.RELAY_E2E_KEEP_MS ?? 0);
 const APP_MARKER = 'Plan your launch in an afternoon';
 const MAX_HOPS = 10;
 const HTTP_REDIRECT_MIN = 300;
@@ -86,6 +87,11 @@ try {
   assert.equal(visit.status, 200, `visitor got ${visit.status} at ${visit.at}`);
   assert.ok(visit.body.includes(APP_MARKER), 'the shared app html did not come back');
   console.log('relay e2e ok');
+
+  if (KEEP_ALIVE_MS > 0) {
+    console.log(`keeping share alive for ${KEEP_ALIVE_MS} ms`);
+    await new Promise((resolve) => setTimeout(resolve, KEEP_ALIVE_MS));
+  }
 
   await client.callTool({ name: 'feega_stop', arguments: { sessionId: id } }).catch(() => undefined);
 } finally {
