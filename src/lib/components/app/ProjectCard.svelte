@@ -1,19 +1,28 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
+  import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { sharePathOf } from '$lib/cloud/links';
   import { PresenceKind, type ProjectCard } from '$lib/projects/card';
+  import { CardAction, actionsOf } from '$lib/projects/card-actions';
   import { desktopLinkOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
+  import { agoAt } from '../../../../packages/desktop-ui/src/ago';
+  import { frameworkIconPath } from '../../../../packages/desktop-ui/src/framework-logo';
 
   const COPIED_MS = 1500;
 
   let { project, now = new Date() }: { project: ProjectCard; now?: Date } = $props();
 
   let copied = $state(false);
+  let card = $state<HTMLElement | null>(null);
 
   const browserHref = $derived(project.repo ? `${projectPathOf(project.repo)}${project.branch ? `?${new URLSearchParams({ ref: project.branch })}` : ''}` : null);
   const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
   const where = $derived([project.repo, project.branch].filter(Boolean).join(' · '));
+  const actions = $derived(actionsOf(project));
+  const icon = $derived(project.framework ? frameworkIconPath(project.framework) : null);
+  const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
   async function copyLive() {
     await navigator.clipboard.writeText(`${location.origin}${sharePathOf(project.liveLinkId ?? '')}`);
@@ -22,74 +31,94 @@
   }
 </script>
 
-<article class="card" data-testid="project-card">
-  <header>
+<article class="card" data-testid="project-card" bind:this={card}>
+  <div class="top">
     <h2>{project.name}</h2>
-    {#if project.framework}<span class="framework">{project.framework}</span>{/if}
-  </header>
+    {#if where}<p class="where">{where}</p>{/if}
 
-  {#if where}<p class="where">{where}</p>{/if}
+    <ul class="presence">
+      {#each project.presence as presence, i (i)}
+        <li data-kind={presence.kind}>
+          <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
+          {presenceText(presence, now)}
+        </li>
+      {/each}
+    </ul>
 
-  <ul class="presence">
-    {#each project.presence as presence, i (i)}
-      <li data-kind={presence.kind}>
-        <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
-        {presenceText(presence, now)}
-      </li>
-    {/each}
-  </ul>
+    {#if !browserHref}<p class="hint">{$_('app.projects.pushToOpen')}</p>{/if}
 
-  <footer>
-    {#if browserHref}
-      <a class="action primary" href={browserHref}>{$_('app.projects.openBrowser')}</a>
-    {:else}
-      <span class="hint">{$_('app.projects.pushToOpen')}</span>
+    <div class="actions">
+      {#if actions.primary === CardAction.OpenBrowser}
+        <a class="action" href={browserHref}>{$_('app.projects.openBrowser')}</a>
+      {:else}
+        <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
+      {/if}
+
+      {#if actions.overflow.length}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
+          <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost }}>
+            {#each actions.overflow as action (action)}
+              {#if action === CardAction.OpenDesktop}
+                <DropdownMenu.Item><a class="entry" href={desktopHref}>{$_('app.projects.openDesktop')}</a></DropdownMenu.Item>
+              {:else}
+                <DropdownMenu.Item onSelect={copyLive}><span class="entry">{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</span></DropdownMenu.Item>
+              {/if}
+            {/each}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      {/if}
+    </div>
+  </div>
+
+  <div class="meta">
+    {#if project.framework}
+      <span class="badge">
+        {#if icon}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icon} /></svg>{/if}
+        <span>{project.framework}</span>
+      </span>
     {/if}
-    <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
-    {#if project.liveLinkId}
-      <button type="button" class="action" onclick={copyLive}>{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</button>
-    {/if}
-  </footer>
+    <span>{agoAt(Date.parse(project.at), now.getTime())}</span>
+  </div>
 </article>
 
 <style>
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-4);
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-panel);
-    color: var(--ui-text);
+    justify-content: space-between;
+    gap: 40px;
+    min-width: 0;
+    min-height: 192px;
+    padding: 24px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
+    color: #fff;
   }
 
-  header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--ui-space-2);
+  .top {
+    min-width: 0;
   }
 
   h2 {
     margin: 0;
     overflow: hidden;
-    font-size: var(--ui-text-lg);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 26px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1.05;
     text-overflow: ellipsis;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .framework,
   .where {
-    font-family: var(--ui-mono);
-    font-size: var(--ui-text-sm);
-    color: var(--ui-text-tertiary);
-  }
-
-  .where {
-    margin: 0;
+    margin: 10px 0 0;
     overflow: hidden;
+    font-family: var(--sx-mono);
+    font-size: 12px;
+    color: var(--sx-ink-3);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -97,72 +126,124 @@
   .presence {
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-1);
-    min-height: 2.6em;
-    margin: var(--ui-space-2) 0;
+    gap: 4px;
+    margin: 12px 0 0;
     padding: 0;
     list-style: none;
-    font-size: var(--ui-text-md);
-    color: var(--ui-text-secondary);
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--sx-ink-2);
   }
 
   .presence li {
     display: flex;
     align-items: center;
-    gap: var(--ui-space-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .dot {
     flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-ok);
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #3ecf6e;
   }
 
   .dot.idle {
-    background: var(--ui-text-disabled);
+    background: var(--sx-ink-3);
   }
 
-  footer {
+  .actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    flex-wrap: wrap;
-    gap: var(--ui-space-2);
-    margin-top: auto;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .actions :global(.more) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 999px;
+    background: none;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .actions :global(.more:hover) {
+    border-color: #fff;
+  }
+
+  .entry {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    text-transform: lowercase;
   }
 
   .action {
     display: inline-flex;
     align-items: center;
-    height: 28px;
-    padding: 0 var(--ui-space-3);
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
+    min-height: 30px;
+    padding: 0 14px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 999px;
+    background: none;
+    color: #fff;
     font: inherit;
-    font-size: var(--ui-text-md);
+    font-size: 13px;
     text-decoration: none;
+    text-transform: lowercase;
+    white-space: nowrap;
     cursor: pointer;
+    transition: border-color 150ms var(--fd-ease);
   }
 
   .action:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .action.primary {
-    background: var(--ui-accent-solid);
-    color: var(--ui-on-accent);
+    border-color: #fff;
   }
 
   .action:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 
   .hint {
-    font-size: var(--ui-text-sm);
-    color: var(--ui-text-tertiary);
+    margin: 12px 0 0;
+    font-size: 12px;
+    color: var(--sx-ink-3);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 26px;
+    font-size: 13px;
+    color: var(--sx-ink-3);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 9px 3px 7px;
+    border-radius: var(--sx-radius-md);
+    background: var(--sx-pill);
+    color: #fff;
+    font-size: 13px;
+    text-transform: lowercase;
+  }
+
+  .badge svg {
+    width: 14px;
+    height: 14px;
   }
 </style>

@@ -19,6 +19,16 @@ const entry = (over: Partial<ProjectEntry> = {}): ProjectEntry => ({
   ...over
 });
 
+describe('cardOf activity time', () => {
+  it('uses the last edit when there is one', () => {
+    expect(cardOf(entry({ lastEditedAt: '2026-12-03T11:00:00Z' })).at).toBe('2026-12-03T11:00:00Z');
+  });
+
+  it('falls back to the last open', () => {
+    expect(cardOf(entry()).at).toBe('2026-12-03T09:00:00Z');
+  });
+});
+
 describe('cardOf', () => {
   it('keeps the identity of the project', () => {
     expect(cardOf(entry())).toMatchObject({ id: 'p1', name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main', liveLinkId: null });

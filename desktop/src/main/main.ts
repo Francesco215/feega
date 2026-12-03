@@ -235,7 +235,6 @@ app.whenReady().then(() => {
       await cloneRepo(repo);
     }
   };
-  });
   ipcMain.handle(Channel.SignIn, async () => {
     await account.start(publish);
     publish();

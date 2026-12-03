@@ -84,6 +84,7 @@
     }
   },
   "app": {
+    "kicker": "feega cloud",
     "nav": {
       "projects": "Projects",
       "links": "Links",
@@ -93,7 +94,9 @@
     "projects": {
       "title": "Projects",
       "empty": "No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.",
-      "openRepo": "Open a GitHub repo in the browser",
+      "openRepo": "Open repo",
+      "openRepoLabel": "Open a GitHub repo in the browser",
+      "more": "More actions",
       "openBrowser": "Open in browser",
       "pushToOpen": "Push to GitHub to open in browser",
       "openDesktop": "Open on desktop",

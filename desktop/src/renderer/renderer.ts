@@ -1,4 +1,4 @@
-import { LOGO_PATHS, type Logo } from '../../../landing/src/lib/site/codebase/logos';
+import { LOGO_PATHS, type Logo } from '../../../packages/desktop-ui/src/logos';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
 import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
@@ -7,6 +7,7 @@ import { MARKETPLACE_PLUGINS, Shelf, componentItems, type MarketItem } from '../
 import { platformRow } from '../main/platform';
 import { DETAIL_SECTIONS, DEVICE_WIDTH, Device, DetailKind, DetailSection, PreviewTheme, UseState, findItem, marketKey, previewSrc, useStateOf } from '../main/market-detail';
 import { PIXELS, pixelSvg } from './pixel';
+import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
 import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
 import { Step } from '../../../cli/lib/scaffold/step';
@@ -316,21 +317,9 @@ const renderBar = (state: ShellState) => {
 
 const art = (name: string, size: number, extra = '') => el('span', { class: `art ${extra}`.trim(), html: pixelSvg(PIXELS[name], size) });
 
-const FRAMEWORK_LOGO: Record<string, Logo> = {
-  next: 'Next',
-  nuxt: 'Nuxt',
-  sveltekit: 'Svelte',
-  svelte: 'Svelte',
-  astro: 'Astro',
-  react: 'React',
-  'react router': 'ReactRouter',
-  vue: 'Vue',
-  vite: 'Vite'
-};
-
 const badge = (framework: string) => {
-  const logo = FRAMEWORK_LOGO[framework];
-  const icon = logo ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>` : '';
+  const path = frameworkIconPath(framework);
+  const icon = path ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg>` : '';
   return el('span', { class: 'badge', html: `${icon}<span>${framework}</span>` });
 };
 

@@ -11,7 +11,8 @@ const CARD: ProjectCard = {
   repo: 'ada/site',
   branch: 'main',
   presence: [{ kind: PresenceKind.Cloud, who: 'Marco' }],
-  liveLinkId: null
+  liveLinkId: null,
+  at: '2026-12-03T10:00:00Z'
 };
 
 function page(projects: ProjectCard[]) {
@@ -28,7 +29,8 @@ describe('the /app projects page', () => {
 
     expect(body).toContain('No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.');
     expect(body).toContain('href="/app/p/new"');
-    expect(body).toContain('Open a GitHub repo in the browser');
+    expect(body).toContain('>Open repo<');
+    expect(body).toContain('aria-label="Open a GitHub repo in the browser"');
   });
 
   it('draws one card per project and no empty state', () => {

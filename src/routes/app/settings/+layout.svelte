@@ -2,7 +2,7 @@
   import type { OrgRole } from '$lib/org-roles';
   import { page } from '$app/stores';
   import { _ } from 'svelte-i18n';
-  import PageTitle from '$lib/components/PageTitle.svelte';
+  import AppHead from '$lib/components/app/AppHead.svelte';
   import PageHead from '$lib/components/PageHead.svelte';
   import { Notice } from '$lib/components/ui/notice';
   import { TEAM_PATH } from '$lib/settings/paths';
@@ -22,8 +22,7 @@
 <div class="settings-frame">
   <div class="content settings-shell">
     <PageHead {title} subtitle={null} />
-    <PageTitle text={title} />
-    {#if subtitleKey}<p class="subtitle">{$_(subtitleKey)}</p>{/if}
+    <AppHead {title} lead={subtitleKey ? $_(subtitleKey) : null} />
     <nav class="tabs" aria-label={$_('app.nav.settings')}>
       {#each SETTINGS_NAV as entry (entry.section)}
         <a href={entry.href} aria-current={entry.section === activeSection ? 'page' : undefined}>{$_(entry.labelKey)}</a>
@@ -38,41 +37,28 @@
 </div>
 
 <style>
-  .content {
-    width: 100%;
-    max-width: var(--content-max);
-    margin-inline: auto;
-    padding: var(--content-pad-top) var(--content-pad-x) var(--content-pad-bottom);
-  }
-
-  .subtitle {
-    margin: var(--ui-space-2) 0 0;
-    font-size: var(--ui-text-lg);
-    color: var(--ui-text-secondary);
-  }
-
   .tabs {
     display: flex;
     gap: var(--ui-space-2);
-    margin: 20px 0 var(--ui-space-6) -16px;
+    margin: 0 0 var(--ui-space-6);
     overflow-x: auto;
   }
 
   .tabs a {
-    padding: 8px 16px;
+    padding: 8px 14px;
     border-radius: 999px;
-    font-size: var(--ui-text-lg);
     color: var(--ui-text-secondary);
+    text-transform: lowercase;
     text-decoration: none;
     white-space: nowrap;
   }
 
   .tabs a:hover {
-    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+    background: var(--sx-hover);
   }
 
   .tabs a[aria-current='page'] {
-    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+    background: var(--sx-pill);
     color: var(--ui-text);
   }
 

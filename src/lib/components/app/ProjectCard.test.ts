@@ -11,7 +11,8 @@ const CARD: ProjectCard = {
   repo: 'ada/site',
   branch: 'main',
   presence: [],
-  liveLinkId: null
+  liveLinkId: null,
+  at: '2026-12-03T10:00:00Z'
 };
 
 const draw = (card: Partial<ProjectCard>) => render(ProjectCardView, { props: { project: { ...CARD, ...card }, now: new Date('2026-12-03T12:00:00Z') } }).body;
@@ -49,14 +50,23 @@ describe('project card', () => {
     expect(body).not.toContain('/app/p/');
   });
 
-  it('always offers to open on desktop, naming the repo and branch', () => {
-    expect(draw({})).toContain('href="feega://open?repo=ada%2Fsite&amp;branch=main"');
-    expect(draw({})).toContain('Open on desktop');
+  it('leads with a single primary action', () => {
+    expect(draw({}).match(/class="action [^"]*"/g)).toHaveLength(1);
     expect(draw({ repo: null, branch: null })).toContain('href="feega://open"');
   });
 
-  it('offers Copy Live link only when a Live link exists', () => {
-    expect(draw({})).not.toContain('Copy Live link');
-    expect(draw({ liveLinkId: 'aaaaaaaaaa' })).toContain('Copy Live link');
+  it('keeps the other actions behind a more menu, only when there are any', () => {
+    expect(draw({})).toContain('data-testid="card-more"');
+    expect(draw({ repo: null, branch: null })).not.toContain('data-testid="card-more"');
+    expect(draw({ repo: null, branch: null, liveLinkId: 'aaaaaaaaaa' })).toContain('data-testid="card-more"');
+  });
+
+  it('shows how long ago the project was touched', () => {
+    expect(draw({})).toContain('2h ago');
+  });
+
+  it('draws the framework icon in the badge', () => {
+    expect(draw({})).toMatch(/class="badge[^"]*">(<!--[^>]*-->)*<svg/);
+    expect(draw({ framework: 'cobol' })).not.toMatch(/class="badge[^"]*">(<!--[^>]*-->)*<svg/);
   });
 });
