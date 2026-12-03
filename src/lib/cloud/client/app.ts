@@ -2,7 +2,8 @@ import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER, FEEGA_BUNDLE } from './api-paths';
-import { DEEP_LINK_PATH } from './deeplink';
+import { deepLinkOf } from './deeplink';
+import { projectPathOf } from '$lib/projects/paths';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
@@ -13,6 +14,7 @@ import { EXIT_EVENT, watchExit } from './dev-exit';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
+import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { envNoticeOf } from './env-notice';
@@ -48,7 +50,6 @@ const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
 const NODE_MODULES = `${APP_DIR}/node_modules`;
 const DEV_CACHES = ['.vite', '.cache'];
 const MB = 1024 * 1024;
-const OPEN_PATH = DEEP_LINK_PATH;
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
 
 const Phase = {
@@ -371,7 +372,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   mark('dependencies ready');
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
-  Object.entries(original).forEach(([path, content]) => writes.took(path, content));
+  Object.entries(original).forEach(([path, content]) => (writes.took(path, content), syncedWrites.took(path, content)));
   const joined = await joinCloudRoom(await ticket, repo, ref);
   if (joined && room) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
@@ -379,6 +380,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
+  projectSync?.stop();
+  projectSync = cloudProjectSync({ repo, ref, edits: editedInVm });
+  projectSync.start();
   if (key && !hit) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
@@ -402,11 +406,22 @@ function showRoom(room: PeersMessage) {
 }
 
 const writes = writesLedger();
+const syncedWrites = writesLedger();
+let projectSync: ReturnType<typeof cloudProjectSync> | null = null;
 
 async function takeWrite({ from, path, content }: WriteMessage) {
   writes.took(path, content);
   await vm.fs.writeFile(`${APP_DIR}/${path}`, content);
   log(`\n${from} wrote ${path}\n`);
+}
+
+async function editedInVm() {
+  let edited = false;
+  for (const [path, content] of Object.entries(await current())) {
+    edited = (shared(path) && syncedWrites.isNew(path, content)) || edited;
+  }
+
+  return edited;
 }
 
 async function shareWrites(link: RoomLink) {
@@ -424,7 +439,7 @@ async function shareWrites(link: RoomLink) {
 }
 
 function linkBack(repo: string, ref: string) {
-  const open = location.pathname === OPEN_PATH ? location.pathname + location.search : `${OPEN_PATH}?${new URLSearchParams({ repo, ref })}`;
+  const open = deepLinkOf(location.pathname, location.search) ? location.pathname + location.search : `${projectPathOf(repo)}?${new URLSearchParams({ ref })}`;
   return `${CLOUD_API.signIn}?${new URLSearchParams({ next: open })}`;
 }
 

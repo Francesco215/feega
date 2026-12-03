@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
+import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, rowShownOf } from './views';
 import { TabRow } from '../messages';
 
 const NONE = { focus: null, pages: false, components: false };
@@ -139,18 +139,22 @@ describe('rowShownOf', () => {
   const several = tabsOf({ focus: null, pages: true, components: false }, ViewKind.Editor);
 
   it('never draws a row holding the editor tab alone', () => {
-    expect(rowShownOf(Presentation.TopRow, TabRow.Shown, alone)).toBe(false);
+    expect(rowShownOf(Presentation.TopRow, TabRow.Shown, alone, Embedding.Standalone)).toBe(false);
   });
 
   it('draws the row once another view is open', () => {
-    expect(rowShownOf(Presentation.TopRow, TabRow.Shown, several)).toBe(true);
+    expect(rowShownOf(Presentation.TopRow, TabRow.Shown, several, Embedding.Standalone)).toBe(true);
   });
 
   it('stays hidden when the host hides it', () => {
-    expect(rowShownOf(Presentation.TopRow, TabRow.Hidden, several)).toBe(false);
+    expect(rowShownOf(Presentation.TopRow, TabRow.Hidden, several, Embedding.Standalone)).toBe(false);
   });
 
   it('stays hidden when the shell draws the tabs', () => {
-    expect(rowShownOf(Presentation.ShellTabs, TabRow.Shown, several)).toBe(false);
+    expect(rowShownOf(Presentation.ShellTabs, TabRow.Shown, several, Embedding.Standalone)).toBe(false);
+  });
+
+  it('stays hidden inside Cloud, which draws its own bar', () => {
+    expect(rowShownOf(Presentation.TopRow, TabRow.Shown, several, Embedding.Cloud)).toBe(false);
   });
 });

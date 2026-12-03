@@ -69,7 +69,7 @@ the name without reading Supabase.
 
 ## Access
 
-Any signed-in user opens `/app/cloud`. An org with one editor uses Cloud free; from the second
+Any signed-in user opens `/app/p/new` (`/app/cloud` redirects to `/app`). An org with one editor uses Cloud free; from the second
 editor on, the org subscribes per editor. The rules live in one table, `PLAN_RULES` in
 `src/lib/server/cloud/plan.ts`. `CLOUD_ORG_IDS` lists orgs that bypass billing with unlimited seats.
 

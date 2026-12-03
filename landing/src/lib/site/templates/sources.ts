@@ -46,3 +46,15 @@ export async function previewParts(template: Template): Promise<{ markup: string
 
   return { markup, css };
 }
+
+const ICON = /<svg[\s\S]*?<\/svg>/g;
+const STYLE_BLOCK = /\n*<style[\s\S]*$/;
+
+export type Excerpt = { readonly name: string; readonly code: string };
+
+export async function excerptOf(id: string, framework: Framework): Promise<Excerpt | undefined> {
+  const template = templateById(id);
+  const file = template && (await codeOf(template))[framework].find((f) => !f.name.endsWith('.css'));
+
+  return file && { name: file.name, code: file.code.replace(ICON, '<svg />').replace(STYLE_BLOCK, '').trimEnd() };
+}

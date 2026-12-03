@@ -1,6 +1,5 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
-  import { Button } from '$lib/components/ui/button';
   import { LINK_KIND_EXPLAINER, LINK_KIND_NAME, LinkKind } from '$lib/cloud/link-kind';
   import { isOpenable, isRunning, LinkAccess, LinkFilter, LinkRelation, LinkStatus, matches, sharePathOf, type Link } from '$lib/cloud/links';
 
@@ -38,16 +37,15 @@
 </script>
 
 <section class="links" data-testid="links">
-  <header>
-    <h2>{$_('app.links.title')}</h2>
-    {#if links.length}
+  {#if links.length}
+    <header>
       <nav>
         {#each FILTERS as item (item.id)}
           <button type="button" class:active={filter === item.id} onclick={() => (filter = item.id)}>{$_(item.label)}</button>
         {/each}
       </nav>
-    {/if}
-  </header>
+    </header>
+  {/if}
 
   <p class="kinds" data-testid="link-kinds"><strong>{LINK_KIND_NAME[LinkKind.Live]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Live]}<br /><strong>{LINK_KIND_NAME[LinkKind.Cloud]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Cloud]}</p>
 
@@ -68,10 +66,10 @@
           <span class="status" class:live={link.status === LinkStatus.Live && isOpenable(link)}>{$_(statusLabel(link))}</span>
           <div class="actions">
             {#if link.relation === LinkRelation.Hosted && isRunning(link)}
-              <Button variant="ghost" size="sm" onclick={() => copy(link.id)}>{copiedId === link.id ? $_('app.links.copied') : $_('app.links.copy')}</Button>
+              <button type="button" class="fd-pill compact" onclick={() => copy(link.id)}>{copiedId === link.id ? $_('app.links.copied') : $_('app.links.copy')}</button>
             {/if}
             {#if isOpenable(link)}
-              <Button variant="secondary" size="sm" href={sharePathOf(link.id)}>{$_(link.status === LinkStatus.Offline ? 'app.links.openSnapshot' : 'app.links.open')}</Button>
+              <a class="fd-pill compact" href={sharePathOf(link.id)}>{$_(link.status === LinkStatus.Offline ? 'app.links.openSnapshot' : 'app.links.open')}</a>
             {/if}
           </div>
         </li>
@@ -82,115 +80,112 @@
 
 <style>
   .kinds {
-    margin: 0 0 var(--ui-space-3);
-    font-size: var(--ui-type-body);
-    line-height: 1.5;
-    color: var(--ui-text-secondary);
+    margin: 0 0 var(--sx-s5);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--sx-ink-2);
   }
 
   .kind {
-    margin-left: var(--ui-space-2);
-    padding: 1px 8px;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-wash);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--ui-text-secondary);
+    margin-left: var(--sx-s2);
+    padding: 3px 9px;
+    border-radius: var(--sx-radius-md);
+    background: var(--sx-pill);
+    font-size: 13px;
+    color: #fff;
+    text-transform: lowercase;
   }
 
   .links {
     width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 0 var(--ui-space-4) var(--ui-space-8);
-    color: var(--ui-text);
+    color: #fff;
   }
 
   header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--ui-space-3);
-    margin-bottom: var(--ui-space-3);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--ui-text-xl);
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    margin-bottom: var(--sx-s4);
   }
 
   nav {
     display: flex;
-    gap: var(--ui-space-3);
+    gap: var(--sx-s1);
   }
 
   nav button {
-    padding: 0;
+    height: 34px;
+    padding: 0 14px;
     border: 0;
+    border-radius: 999px;
     background: none;
     font: inherit;
-    font-size: var(--ui-type-body);
-    color: var(--ui-text-tertiary);
+    color: var(--sx-ink-2);
+    text-transform: lowercase;
     cursor: pointer;
   }
 
+  nav button:hover {
+    background: var(--sx-hover);
+    color: #fff;
+  }
+
   nav button.active {
-    color: var(--ui-text);
+    background: var(--sx-pill);
+    color: #fff;
   }
 
   nav button:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
-    border-radius: var(--ui-radius-sm);
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 
   ul {
     display: flex;
     flex-direction: column;
-    gap: 2px;
     margin: 0;
     padding: 0;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
     list-style: none;
+    overflow: hidden;
   }
 
   li {
     display: flex;
     align-items: center;
-    gap: var(--ui-space-3);
-    padding: var(--ui-space-2) var(--ui-space-3);
-    border-radius: var(--ui-radius-sm);
+    gap: var(--sx-s3);
+    padding: 18px 26px;
   }
 
-  li:hover {
-    background: var(--ui-wash);
+  li + li {
+    border-top: 1px solid var(--sx-line);
   }
 
   li[data-status='ended'] .name,
   li[data-status='expired'] .name,
   li[data-access='unavailable'] .name {
-    color: var(--ui-text-tertiary);
+    color: var(--sx-ink-3);
   }
 
   .info {
     display: flex;
     flex: 1;
     flex-direction: column;
+    gap: 4px;
     min-width: 0;
   }
 
   .name {
     overflow: hidden;
-    font-size: var(--ui-type-body);
+    font-size: 18px;
+    letter-spacing: -0.02em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .meta {
     overflow: hidden;
-    font-size: var(--ui-text-xs);
-    color: var(--ui-text-tertiary);
+    font-size: 13px;
+    color: var(--sx-ink-3);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -198,25 +193,41 @@
   .status {
     min-width: 64px;
     text-align: right;
-    font-family: var(--ui-mono);
-    font-size: var(--ui-text-xs);
-    color: var(--ui-text-tertiary);
+    font-family: var(--sx-mono);
+    font-size: 12px;
+    color: var(--sx-ink-3);
   }
 
   .status.live {
-    color: var(--ui-accent-text);
+    color: #3ecf6e;
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
     min-width: 160px;
-    gap: var(--ui-space-1);
+    gap: var(--sx-s2);
   }
 
   .empty {
     margin: 0;
-    font-size: var(--ui-type-body);
-    color: var(--ui-text-tertiary);
+    padding: 36px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--sx-ink-2);
+  }
+
+  @media (max-width: 767px) {
+    li {
+      flex-wrap: wrap;
+      padding: 16px 18px;
+    }
+
+    .actions {
+      min-width: 0;
+    }
   }
 </style>

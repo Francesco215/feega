@@ -1,83 +1,63 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
-  import Links from '$lib/components/app/Links.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { TEAM_PATH } from '$lib/settings/paths';
-
-  const EXTENSION_URL = 'https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega';
-  const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
+  import AppHead from '$lib/components/app/AppHead.svelte';
+  import ProjectCard from '$lib/components/app/ProjectCard.svelte';
+  import { NEW_PROJECT_PATH } from '$lib/projects/paths';
 
   let { data } = $props();
-
-  const first = $derived(data.name?.trim().split(/\s+/)[0] ?? '');
 </script>
 
-<svelte:head><title>Dashboard · Feega</title></svelte:head>
+<svelte:head><title>Projects · Feega</title></svelte:head>
 
-<div class="home" data-testid="home-hero">
-  <h1>{first ? $_('app.dashboard.greeting', { values: { name: first } }) : $_('app.dashboard.greetingAnon')}</h1>
-  <p class="lead">{$_('app.dashboard.cloud')}</p>
-  <p class="cta">
-    <Button href={TEAM_PATH} variant="secondary">{$_('app.dashboard.team')}</Button>
-  </p>
-  <p class="aside">
-    <a href={EXTENSION_URL}>{$_('app.dashboard.extension')}</a>
-    <a href={GITHUB_URL}>{$_('app.dashboard.github')}</a>
-  </p>
+<div data-testid="projects">
+  <AppHead title={$_('app.projects.title')}>
+    {#snippet actions()}
+      {#if data.projects.length}
+        <a class="fd-pill" href={NEW_PROJECT_PATH} aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
+      {/if}
+    {/snippet}
+  </AppHead>
+
+  {#if data.projects.length}
+    <div class="grid">
+      {#each data.projects as project (project.id)}
+        <ProjectCard {project} />
+      {/each}
+    </div>
+  {:else}
+    <div class="empty" data-testid="projects-empty">
+      <p>{$_('app.projects.empty')}</p>
+      <a class="fd-pill primary" href={NEW_PROJECT_PATH} aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
+    </div>
+  {/if}
 </div>
 
-<Links links={data.links} />
-
 <style>
-  .home {
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+  }
+
+  .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: var(--ui-space-3);
-    max-width: 560px;
-    margin: 0 auto;
-    padding: clamp(64px, 12vh, 120px) var(--ui-space-4) var(--ui-space-8);
-    text-align: center;
-    color: var(--ui-text);
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 40px;
+    min-height: 300px;
+    padding: 36px;
+    border: 1px solid rgb(255 81 0 / 0.35);
+    border-radius: var(--sx-radius-xl);
+    background: var(--sx-tint-accent);
   }
 
-  h1 {
-    margin: 0 0 var(--ui-space-2);
-    font-size: clamp(40px, 6vw, 72px);
-    font-weight: 600;
-    line-height: 0.95;
-    letter-spacing: -0.04em;
-  }
-
-  p {
+  .empty p {
+    max-width: 640px;
     margin: 0;
-    font-size: var(--ui-text-lg);
-    line-height: var(--ui-leading);
-  }
-
-  .cta {
-    display: flex;
-    gap: var(--ui-space-2);
-    margin-top: var(--ui-space-2);
-  }
-
-  .aside {
-    display: flex;
-    gap: var(--ui-space-4);
-    font-size: var(--ui-type-body);
-    color: var(--ui-text-tertiary);
-  }
-
-  a {
-    color: var(--ui-text);
-    text-decoration: underline;
-    text-decoration-color: var(--ui-divider-strong);
-    text-underline-offset: 3px;
-  }
-
-  a:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
-    border-radius: var(--ui-radius-sm);
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--sx-ink-2);
+    text-wrap: balance;
   }
 </style>

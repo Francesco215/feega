@@ -86,6 +86,7 @@
     <h2>{lower('What it is')}</h2>
     <div class="body">
       <p>{data.facts.intro}</p>
+      {#each data.facts.notes as note (note)}<p>{note}</p>{/each}
       <p>{data.facts.behaviour}</p>
       <p>{sizesText(data.facts.sizes)}</p>
     </div>

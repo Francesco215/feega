@@ -35,6 +35,20 @@ function apiStub(over: Partial<ShareApi> = {}) {
   return { api, calls };
 }
 
+describe('shareHost project link', () => {
+  it('starts the session under the team project of the request', async () => {
+    const { url } = await relay(true);
+    const { api } = apiStub();
+    const started: unknown[][] = [];
+    const host = shareHost({ api: { ...api, startSession: async (...args) => (started.push(args), api.startSession(...args)) }, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, teamProjectId: 'p1' });
+
+    expect(started).toEqual([['a', 'viewer', 'link', 'p1']]);
+    await host.stop('sess-1');
+  });
+});
+
 describe('shareHost heartbeat', () => {
   const BEAT_MS = 20;
   const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

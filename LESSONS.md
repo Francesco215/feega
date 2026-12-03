@@ -1510,6 +1510,11 @@ non solo con la build.
 - **Signal:** the Cloud error screen of an iPhone shows `fetched@...` lines and no sentence. `log(error.stack)` printed the message on Chrome only.
 - **Move:** `causeOf` (`boot-error.ts`) keeps the message apart from the frames; the screen shows `causeLine` first. A boot failure is also POSTed to `/api/cloud/boot-failure` and logged as `cloud boot failure` in the Vercel runtime logs.
 
+## `docs-covers.ts` rewrites every cover, so one new docs page shows 100 changed PNGs
+
+- **Signal:** after adding a docs page and running `node --experimental-transform-types landing/scripts/docs-covers.ts`, `git status` lists every `web-docs/public/covers/**` file as modified.
+- **Move:** keep only the new page's `.png` and `.webp`; `git checkout -- web-docs/public/covers` restores the rest, and untracked files survive it.
+
 ## A spec named a table and a column the old product already owned
 
 - **Signal:** a spec says "new `projects` table" and "`share_sessions.project_id` nullable"; `src/lib/database.types.ts` already has `projects` (slug, mode, brand_id, used by the dashboard shell) and `share_sessions.project_id` is `not null` pointing at `cloud_projects`.
@@ -1519,3 +1524,11 @@ non solo con la build.
 
 - **Signal:** every URL of the landing sitemap is 200, self-canonical and indexable, yet pages go "Discovered, currently not indexed" and "Page with redirect". The cause was elsewhere: the docs sidebar linked three pages that a stale `vercel.json` redirect rule sent to another page, `feega.app` (no www) answered 200 with the same pages, and IndexNow was submitting under a host no sitemap URL carries.
 - **Move:** audit the live site per host (sitemap, robots, status without following redirects, canonical, robots meta, internal links), not only the sitemap. A redirect rule must never match a page that exists (`web-docs/test/redirects.test.mjs`), and every link of the built site must resolve (`landing/src/lib/site/built-links.test.ts`, `web-docs/test/links.test.mjs`).
+
+## Un testo che descrive il codice senza un test che lo legga invecchia in silenzio
+
+### Le pagine framework della landing dicevano "quattro item con comportamento" e il codice ne aveva sette
+Segnale: la copy di `/templates/react` nomina `useState` e `useId`, che nessun item usa, e conta
+quattro item con script quando sono sette. Nessun test la leggeva, quindi ha retto mesi. Mossa:
+una tabella accanto alla copy (`BEHAVIOUR_IDS`) e un test che la confronta con i sorgenti di ogni
+framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i falsi noti.

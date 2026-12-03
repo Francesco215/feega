@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { redirect, text, type Cookies, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
-import { CLOUD_PATH } from '$lib/cloud/access';
-import { DEEP_LINK_PATH } from '$lib/cloud/client/deeplink';
+import { NEW_PROJECT_PATH, projectReturnOf } from '$lib/projects/paths';
 import { cloudApi, failed, type CloudCall } from './api';
 import { cloudSecret, githubApp, realtimeOf, roomJwtSecret } from './config';
 import { authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
@@ -33,7 +32,7 @@ const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIE
 type Handler = (call: CloudCall, url: URL, body: Record<string, unknown>) => Response | Promise<Response>;
 
 export function returnOf(next: string | null): string {
-  return next?.startsWith(`${DEEP_LINK_PATH}?`) ? next : CLOUD_PATH;
+  return projectReturnOf(next);
 }
 
 function keepGrant(cookies: Cookies, held: HeldGrant, secret: string) {
@@ -130,7 +129,7 @@ export async function callback(event: RequestEvent): Promise<Response> {
   const { url, cookies } = event;
   const secret = cloudSecret();
   if (url.searchParams.has(SETUP_ACTION)) {
-    redirect(Http.Found, openGrant(cookies.get(GRANT_COOKIE), secret, user.id) ? CLOUD_PATH : SIGN_IN_PATH);
+    redirect(Http.Found, openGrant(cookies.get(GRANT_COOKIE), secret, user.id) ? NEW_PROJECT_PATH : SIGN_IN_PATH);
   }
 
   const pending = pendingOf(cookies);

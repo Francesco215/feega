@@ -17,6 +17,8 @@ const MAX_SHOT_KB = 160;
 const MAX_FIGURES = 5;
 const MIN_WORDS = 1000;
 const READ_NEXT = 6;
+const MIN_HUB_WORDS = 150;
+const MAX_SHARED_WORDS = 0.3;
 
 const pages: [string, Topic][] = HUBS.flatMap((hub) => Object.entries(hub.topics).map(([slug, t]) => [topicPath(hub, slug), t] as [string, Topic]));
 
@@ -120,6 +122,21 @@ describe('topic hubs', () => {
   it('the footer links every hub', () => {
     expect(FOOTER).toMatch(/\{#each HUBS as hub/);
     expect(FOOTER).toContain('href={hub.path}');
+  });
+
+  it.each(HUBS.map((h) => [h.path, h] as const))('%s explains itself in words of its own, beyond the cards', (_, hub) => {
+    const text = [hub.intro, ...hub.body].join(' ');
+    expect(wordsIn(text)).toBeGreaterThanOrEqual(MIN_HUB_WORDS);
+    for (const tell of AI_TELLS) {
+      expect(text).not.toMatch(tell);
+    }
+  });
+
+  it('the two hubs do not share their wording', () => {
+    const bag = (hub: (typeof HUBS)[number]) => new Set([hub.intro, ...hub.body].join(' ').toLowerCase().split(/\W+/).filter((w) => w.length > 4));
+    const [a, b] = HUBS.map(bag);
+    const shared = [...a].filter((w) => b.has(w)).length;
+    expect(shared / Math.min(a.size, b.size)).toBeLessThan(MAX_SHARED_WORDS);
   });
 
   it.each(HUBS.map((h) => [h.path, h] as const))('%s fits the meta limits', (_, hub) => {

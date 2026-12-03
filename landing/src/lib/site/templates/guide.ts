@@ -1,5 +1,6 @@
 import { CATEGORY_COPY } from './copy';
 import { FRAMEWORK_LABEL } from './labels';
+import { NOTES } from './notes';
 import { TEMPLATES } from './library';
 import { Framework, TIER_WORD, Tier, type FrameworkCode, type Template } from './template';
 
@@ -108,6 +109,7 @@ export function relatedTo(template: Template): readonly Template[] {
 
 export type ItemFacts = {
   readonly intro: string;
+  readonly notes: readonly string[];
   readonly behaviour: string;
   readonly fonts: string;
   readonly tokens: readonly TokenUse[];
@@ -134,6 +136,7 @@ export function factsOf(template: Template, parts: { markup: string; css: string
 
   return {
     intro: `${template.name} is ${INTRO[template.tier](noun)}. ${template.description} It is tagged ${list(template.tags)}.`,
+    notes: NOTES[template.id] ?? [],
     behaviour: interactive
       ? SCRIPT_BEHAVIOUR
       : 'It is markup and CSS only, with no script in any version.',

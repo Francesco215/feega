@@ -1,3 +1,4 @@
+import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
@@ -72,6 +73,7 @@ export type StartedSession = { id: string; url: string; hostToken: string; expir
 
 export type LiveSession = { id: string; url: string; projectName: string; hostName: string; startedAt: string; expiresAt: string; status: string };
 
+
 export type CloudDeps = { base?: string; token: () => Promise<string | null>; fetch?: typeof fetch };
 
 export type CloudApi = ReturnType<typeof cloudApi>;
@@ -118,7 +120,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   const commentsPath = (id: string) => `/sessions/${id}/comments`;
 
   return {
-    startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility }),
+    startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }) }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),
@@ -131,6 +133,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     publishRevision: (id: string, summary: string, changes: RevisionChange[]) => call<{ id: string; number: number }>(Verb.Post, `/sessions/${id}/revisions`, { summary, changes }),
     review: (id: string) => call<CloudReview>(Verb.Get, `/sessions/${id}/review`),
     setMember: (id: string, userId: string, role: VisitorRole) => call<unknown>(Verb.Post, `/sessions/${id}/members/${userId}`, { role }),
+    projectSeen: (facts: ProjectFacts) => call<{ id: string }>(Verb.Post, '/projects/seen', facts),
+    projectPresence: (id: string, body: PresenceBody) => call<{ ok: boolean }>(Verb.Post, `/projects/${id}/presence`, body),
     libraryPro: async (id: string, framework: string) => (await call<{ files: ProFile[] }>(Verb.Get, `/library/pro/${id}?framework=${framework}`)).files
   };
 }

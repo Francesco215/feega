@@ -50,6 +50,12 @@
   },
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "feega.app" }],
+      "destination": "https://www.feega.app/",
+      "statusCode": 301
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "feega.app" }],
       "destination": "https://www.feega.app/:path*",
@@ -66,13 +72,133 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(ai-video-generator|ai-video-styles|claymation-ai|3d-animation-maker|ai-commercial-maker|paper-cutout-animation|80s-retro-video|anime-video-generator|spotify-canvas-maker|ai-video-upscaler)",
+      "source": "/:page(ai-video-generator|ai-video-styles|claymation-ai|3d-animation-maker|ai-commercial-maker|paper-cutout-animation|80s-retro-video|anime-video-generator|spotify-canvas-maker|ai-video-upscaler|ai-node-editor|design-in-your-codebase)",
       "destination": "/",
       "statusCode": 301
     },
     {
-      "source": "/ai-node-editor",
-      "destination": "/design-in-your-codebase",
+      "source": "/plugins/lucide-icons",
+      "destination": "/plugins/icons#lucide-icons",
+      "statusCode": 301
+    },
+    {
+      "source": "/plugins/phosphor-icons",
+      "destination": "/plugins/icons#phosphor-icons",
+      "statusCode": 301
+    },
+    {
+      "source": "/plugins/heroicons",
+      "destination": "/plugins/icons#heroicons",
+      "statusCode": 301
+    },
+    {
+      "source": "/plugins/brand-logos",
+      "destination": "/plugins/icons#brand-logos",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-cta",
+      "destination": "/templates/glitch#glitch-cta",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-features",
+      "destination": "/templates/glitch#glitch-features",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-footer",
+      "destination": "/templates/glitch#glitch-footer",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-hero",
+      "destination": "/templates/glitch#glitch-hero",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-landing",
+      "destination": "/templates/glitch#glitch-landing",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-logos",
+      "destination": "/templates/glitch#glitch-logos",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-pricing",
+      "destination": "/templates/glitch#glitch-pricing",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-steps",
+      "destination": "/templates/glitch#glitch-steps",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/glitch-window",
+      "destination": "/templates/glitch#glitch-window",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-alert-dialog",
+      "destination": "/templates/retro#retro-alert-dialog",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-desktop",
+      "destination": "/templates/retro#retro-desktop",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-desktop-scene",
+      "destination": "/templates/retro#retro-desktop-scene",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-form-controls",
+      "destination": "/templates/retro#retro-form-controls",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-menu-bar",
+      "destination": "/templates/retro#retro-menu-bar",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-tabs-progress-status",
+      "destination": "/templates/retro#retro-tabs-progress-status",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-taskbar",
+      "destination": "/templates/retro#retro-taskbar",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-web",
+      "destination": "/templates/retro#retro-web",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-web-article",
+      "destination": "/templates/retro#retro-web-article",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-web-hero",
+      "destination": "/templates/retro#retro-web-hero",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-web-nav",
+      "destination": "/templates/retro#retro-web-nav",
+      "statusCode": 301
+    },
+    {
+      "source": "/templates/retro-window",
+      "destination": "/templates/retro#retro-window",
       "statusCode": 301
     },
     {
