@@ -69,6 +69,7 @@ try {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(first.url);
+  await page.getByTestId('style-tab').click({ timeout: READY_MS });
   await page.getByText('Click an element to edit it').waitFor({ timeout: READY_MS });
   await page.getByRole('alertdialog').waitFor({ timeout: 3000 }).then(() => page.keyboard.press('Escape'), () => undefined);
 
