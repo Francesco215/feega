@@ -32,7 +32,7 @@ A working example is in the repository at
 - `main`: the script, relative to the folder. Defaults to `plugin.js`.
 - `permissions`: see below. An unknown permission, or a manifest that does not parse, is refused
   and nothing is installed.
-- `contributions`: where the plugin shows up. Points are `rightBar` (a **Properties** section),
+- `contributions`: where the plugin shows up. Points are `rightBar` (a **Style** section),
   `overlay` (handles over the preview), `addMenu`, `contextMenu` (with `where`: `layers`,
   `preview` or `both`), `topBar`, `command` (listed in the Feega menu) and `sidePanel` (with
   `html`) and `popover` (a panel an `addMenu` entry opens, named by its `popover` field; the
