@@ -27,8 +27,12 @@ import { vmSlot } from './vm-slot';
 import { mountFresh } from './fresh-mount';
 import { causeLine, causeOf, FAILURE_EVENT, Refusal } from './boot-error';
 import { bootWithRepair, type Report } from './boot-repair';
-import { bootReportOf, browserMemory, markOpened, temperatureOf } from './boot-report';
+import { bootReportOf, browserMemory, crashReportOf, markOpened, temperatureOf } from './boot-report';
+import { CRASH_EVENT, type Explained } from './crash-screen';
+import { Entry, browserTrailMemory, clearTrail, entryFor, grantRetry, leaveTrail, settled, takeStaleTrail } from './crash-trail';
 import { firstStart } from './first-start';
+import { browserBudget, keepsDeps } from './memory-budget';
+import { detached, onlyText } from './text-files';
 import { tailOf } from './dev-exit';
 import { browserStorage, wipeStorage } from './stale-storage';
 
@@ -62,8 +66,13 @@ const Phase = {
   Starting: 'starting Feega',
   Ready: 'ready',
   Failed: 'failed',
-  Exited: 'exited'
+  Exited: 'exited',
+  Crashed: 'crashed'
 };
+
+const RESTING_PHASES = [Phase.Idle, Phase.Failed, Phase.Exited, Phase.Crashed];
+const IDLE_READY_MS = 60_000;
+const KEEPING_DEPS = 'keeping dependencies';
 
 const $ = byId;
 const editor = $<HTMLIFrameElement>('editor');
@@ -97,6 +106,7 @@ const cloud: {
   patch?: string;
   account?: Account;
   open?: (input: string, link?: { room?: string }) => Promise<void>;
+  retry?: (input: string, link?: { room?: string }) => Promise<void>;
   prefetch?: (input: string) => void;
 } = { timings, phase: () => $('phase').textContent, vm: () => vm, original: () => original };
 
@@ -111,7 +121,19 @@ function mark(step: string) {
   timings[step] = Math.round(performance.now() - started);
 }
 
+const trailMemory = browserTrailMemory();
+const booting = { repo: '', attempt: 1 };
+
+function leaveStage(stage: string) {
+  if (!booting.repo) {
+    return;
+  }
+
+  leaveTrail(trailMemory, { stage, repo: booting.repo, at: Date.now(), assetVersion: ASSET_VERSION, attempt: booting.attempt });
+}
+
 function enter(phase: string) {
+  RESTING_PHASES.includes(phase) ? clearTrail(trailMemory) : leaveStage(phase);
   timings[phase] = Math.round(performance.now() - started);
   $('phase').textContent = phase;
   window.dispatchEvent(new CustomEvent('feega-phase', { detail: phase }));
@@ -278,9 +300,11 @@ async function installFresh() {
 }
 
 async function keepDeps(key: string) {
+  leaveStage(KEEPING_DEPS);
   const bytes = await vm.snapshot(NODE_MODULES, { exclude: DEV_CACHES });
   await deps.save(key, bytes);
   log(`\nkept ${Math.round(bytes.byteLength / MB)} MB of dependencies\n`);
+  leaveStage(Phase.Ready);
 }
 
 const lockOf = (files: Bytes) => files[NPM_LOCKFILE] && new TextDecoder().decode(files[NPM_LOCKFILE]);
@@ -341,14 +365,14 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
     log(`\nnote: ${envNotice}\n`);
   }
   opened = { repo, ref, commit };
-  mounted = files;
+  mounted = detached(onlyText(files));
   original = textByPath(mounted);
 
   enter(Phase.Booting);
   vm = await booted;
   vm.attachPreview(editor);
 
-  const served = sveltekitInVm(nextInVm(mounted));
+  const served = sveltekitInVm(nextInVm(files));
   if (served.prefix === PrefixKept.Yes) {
     keepAppPrefix();
   }
@@ -380,10 +404,11 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
+  setTimeout(() => settled(trailMemory, repo), IDLE_READY_MS);
   projectSync?.stop();
   projectSync = cloudProjectSync({ repo, ref, edits: editedInVm });
   projectSync.start();
-  if (key && !hit) {
+  if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
   $<HTMLButtonElement>('export').disabled = false;
@@ -477,7 +502,7 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
 
 async function current() {
   const { files } = await vm.export(APP_DIR, { exclude: BUILD_OUTPUT });
-  return textByPath(nextOutOfVm(sveltekitOutOfVm(Object.fromEntries(files.map((f) => [f.path, f.contents]))), mounted));
+  return textByPath(nextOutOfVm(sveltekitOutOfVm(onlyText(Object.fromEntries(files.map((f) => [f.path, f.contents])))), mounted));
 }
 
 async function download() {
@@ -511,14 +536,40 @@ function reportBoot(repo: string, { attempt, outcome, error }: Report) {
   postJson(CLOUD_API.bootFailure, body).catch(() => undefined);
 }
 
-cloud.open = (input, link) =>
+addEventListener('pagehide', () => clearTrail(trailMemory));
+
+function explainCrash(entry: Explained) {
+  window.dispatchEvent(new CustomEvent(CRASH_EVENT, { detail: entry }));
+  enter(Phase.Crashed);
+}
+
+const bootRepo = (input: string, link?: { room?: string }) =>
   bootWithRepair({
     attempt: () => open(input, link),
-    repairing: () => enter(Phase.Repairing),
+    repairing: () => {
+      booting.attempt = 2;
+      enter(Phase.Repairing);
+    },
     wipe: repair,
     report: (report) => reportBoot(repoOf(input).repo, report),
     failed: showFailure
   });
+
+cloud.open = (input, link) => {
+  const { repo } = repoOf(input);
+  const entry = entryFor(trailMemory, repo);
+  if (entry !== Entry.Boot) {
+    return Promise.resolve(explainCrash(entry));
+  }
+
+  Object.assign(booting, { repo, attempt: 1 });
+  return bootRepo(input, link);
+};
+
+cloud.retry = (input, link) => {
+  grantRetry(trailMemory, repoOf(input).repo);
+  return cloud.open?.(input, link) ?? Promise.resolve();
+};
 
 async function openPull() {
   $<HTMLButtonElement>('pull').disabled = true;
@@ -631,4 +682,8 @@ $('copy').addEventListener('click', () => navigator.clipboard.writeText($('comma
 editor.addEventListener('load', tellEditor);
 $<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
+const crashedBefore = takeStaleTrail(trailMemory);
+if (crashedBefore) {
+  postJson(CLOUD_API.bootFailure, crashReportOf(crashedBefore, navigator.userAgent, warmth)).catch(() => undefined);
+}
 vms.warm();

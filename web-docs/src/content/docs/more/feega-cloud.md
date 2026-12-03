@@ -25,7 +25,9 @@ Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 - A review link opens the branch, or the live room, in the editor on any device.
 - A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
 
-On a phone the editor switches to a phone layout, with the settings in a sheet.
+On a phone the editor switches to a phone layout, with the settings in a sheet. A phone does not keep the installed dependencies for the next open, so a repeat open installs again.
+
+If the browser closes the tab because a project needs more memory than it gives, the next open says so and offers **open on your computer**, **share a Live link** and one **try again**.
 
 ## Teams
 
