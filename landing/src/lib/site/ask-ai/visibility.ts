@@ -36,3 +36,28 @@ export function inFrame(win: { self: unknown; top: unknown }): boolean {
     return true;
   }
 }
+
+export const HIDES_ASK_AI = 'data-hides-ask-ai';
+
+type Marked = Pick<Document, 'querySelectorAll'>;
+type Entry = { target: unknown; isIntersecting: boolean };
+type Observer = { observe(el: Element): void; disconnect(): void };
+type ObserverClass = new (callback: (entries: Entry[]) => void) => Observer;
+
+export function whileCovering(doc: Marked, Observe: ObserverClass, onChange: (covering: boolean) => void): () => void {
+  const onScreen = new Set<unknown>();
+  const observer = new Observe((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        onScreen.add(entry.target);
+      } else {
+        onScreen.delete(entry.target);
+      }
+    }
+    onChange(onScreen.size > 0);
+  });
+
+  doc.querySelectorAll(`[${HIDES_ASK_AI}]`).forEach((el) => observer.observe(el));
+
+  return () => observer.disconnect();
+}
