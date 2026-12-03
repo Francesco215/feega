@@ -176,6 +176,8 @@
   }
 
   .status {
+    min-width: 64px;
+    text-align: right;
     font-family: var(--ui-mono);
     font-size: var(--ui-text-xs);
     color: var(--ui-text-tertiary);
