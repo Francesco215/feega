@@ -50,6 +50,12 @@
   },
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "feega.app" }],
+      "destination": "https://www.feega.app/",
+      "statusCode": 301
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "feega.app" }],
       "destination": "https://www.feega.app/:path*",
