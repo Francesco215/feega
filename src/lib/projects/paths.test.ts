@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isProjectPath, projectLocationOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
+
+describe('project paths', () => {
+  it('turns a repo into a slug and back', () => {
+    expect(slugOfRepo('ada/site')).toBe('ada--site');
+    expect(repoOfSlug('ada--site')).toBe('ada/site');
+  });
+
+  it('keeps a double dash inside the repo name', () => {
+    expect(repoOfSlug(slugOfRepo('ada/my--site'))).toBe('ada/my--site');
+  });
+
+  it.each(['new', 'nodash', '--x', 'a--', 'a/b--c', ''])('%s is no repo slug', (slug) => {
+    expect(repoOfSlug(slug)).toBeNull();
+  });
+
+  it('puts a project under /app/p', () => {
+    expect(PROJECT_PATH).toBe('/app/p');
+    expect(projectPathOf('ada/site')).toBe('/app/p/ada--site');
+    expect(NEW_PROJECT_PATH).toBe('/app/p/new');
+    expect(LINKS_PATH).toBe('/app/links');
+  });
+
+  it('recognises project paths and nothing that only looks like one', () => {
+    expect(isProjectPath('/app/p/new')).toBe(true);
+    expect(isProjectPath('/app/p/ada--site')).toBe(true);
+    expect(isProjectPath('/app/p/ada--site/')).toBe(true);
+    expect(isProjectPath('/app/p')).toBe(false);
+    expect(isProjectPath('/app/pricing')).toBe(false);
+    expect(isProjectPath('/app/p/a/b')).toBe(false);
+  });
+
+  it('maps an old review link to its project page, keeping branch, room and page', () => {
+    const location = projectLocationOf(new URLSearchParams('repo=ada/site&ref=feat/x&room=r1&path=/pricing'));
+
+    expect(location).toBe('/app/p/ada--site?ref=feat%2Fx&room=r1&path=%2Fpricing');
+  });
+
+  it('maps an old review link with only a repo to the bare project page', () => {
+    expect(projectLocationOf(new URLSearchParams('repo=ada/site'))).toBe('/app/p/ada--site');
+  });
+
+  it('sends an old link without a valid repo to the repo picker', () => {
+    expect(projectLocationOf(new URLSearchParams(''))).toBe('/app/p/new');
+    expect(projectLocationOf(new URLSearchParams('repo=nope'))).toBe('/app/p/new');
+  });
+});

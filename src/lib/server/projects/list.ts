@@ -15,6 +15,7 @@ export type ProjectEntry = {
   lastEditedBy: { id: string; name: string } | null;
   presence: PresenceLine[];
   links: { live: number; viewers: number };
+  liveLinkId: string | null;
 };
 
 type ProjectRow = {
@@ -96,6 +97,7 @@ export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = 
       lastEditedAt: project.last_edited_at,
       lastEditedBy: project.last_edited_by ? { id: project.last_edited_by, name: project.last_edited_by_name ?? '' } : null,
       presence: (activeByProject.get(project.id) ?? []).map(lineOf),
+      liveLinkId: live[0]?.id ?? null,
       links: { live: live.length, viewers: live.reduce((total, session) => total + (viewersBySession.get(session.id)?.length ?? 0), 0) }
     };
   });

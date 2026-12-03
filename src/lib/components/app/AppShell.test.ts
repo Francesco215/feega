@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import { createRawSnippet } from 'svelte';
+import '$lib/i18n';
+import AppShell from './AppShell.svelte';
+
+const PROFILE = { name: 'Ada Lovelace', email: 'ada@example.com', avatarUrl: null };
+const ORG = { id: 'org-1', name: 'Analytical', slug: 'analytical', role: 'owner' };
+const WORKSPACES = [{ id: 'org-1', name: 'Analytical' }, { id: 'org-2', name: 'Babbage Co' }];
+const children = createRawSnippet(() => ({ render: () => '<p data-testid="page">hello</p>' }));
+
+const shell = (pathname: string, workspaces = WORKSPACES) => render(AppShell, { props: { profile: PROFILE, org: ORG, workspaces, pathname, children } }).body;
+
+describe('app shell', () => {
+  it('links Projects, Links, Team and Settings in one nav, the sidebar on a desktop and the bottom bar on a phone', () => {
+    const nav = shell('/app').match(/<nav[^>]*data-testid="app-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/team', '/app/settings/profile']);
+    expect([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Team', 'Settings']);
+  });
+
+  it('marks only the current section', () => {
+    const nav = shell('/app/links').match(/<nav[^>]*data-testid="app-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+
+    expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(nav).toMatch(/<a href="\/app\/links" aria-current="page"/);
+  });
+
+  it('keeps Projects marked inside a project', () => {
+    expect(shell('/app/p/ada--site')).toMatch(/<a href="\/app" aria-current="page"/);
+  });
+
+  it('renders the page inside the shell', () => {
+    expect(shell('/app')).toContain('data-testid="page"');
+  });
+
+  it('shows the current team and lets the user switch when there are several', () => {
+    const body = shell('/app');
+
+    expect(body).toContain('data-testid="team-switcher"');
+    expect(body).toContain('Analytical');
+  });
+
+  it('shows the account', () => {
+    expect(shell('/app')).toContain('data-testid="account-menu"');
+  });
+});

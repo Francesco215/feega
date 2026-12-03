@@ -2,7 +2,8 @@ import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER, FEEGA_BUNDLE } from './api-paths';
-import { DEEP_LINK_PATH } from './deeplink';
+import { deepLinkOf } from './deeplink';
+import { projectPathOf } from '$lib/projects/paths';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
@@ -49,7 +50,6 @@ const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
 const NODE_MODULES = `${APP_DIR}/node_modules`;
 const DEV_CACHES = ['.vite', '.cache'];
 const MB = 1024 * 1024;
-const OPEN_PATH = DEEP_LINK_PATH;
 const FEEGA_ENV = { FEEGA_VM_PREVIEW: `${location.origin}/preview/{port}/`, FEEGA_TELEMETRY: '0' };
 
 const Phase = {
@@ -439,7 +439,7 @@ async function shareWrites(link: RoomLink) {
 }
 
 function linkBack(repo: string, ref: string) {
-  const open = location.pathname === OPEN_PATH ? location.pathname + location.search : `${OPEN_PATH}?${new URLSearchParams({ repo, ref })}`;
+  const open = deepLinkOf(location.pathname, location.search) ? location.pathname + location.search : `${projectPathOf(repo)}?${new URLSearchParams({ ref })}`;
   return `${CLOUD_API.signIn}?${new URLSearchParams({ next: open })}`;
 }
 

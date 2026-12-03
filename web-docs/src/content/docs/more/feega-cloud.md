@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, at [oh.feega.app/app/cloud](https://oh.feega.app/app/cloud). Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. A link that opens an app in the browser is a **Cloud link**.
+Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. A link that opens an app in the browser is a **Cloud link**.
 
 ## Price
 
@@ -14,7 +14,7 @@ Free while your team has one editor. From the second editor on, the team subscri
 ## Open a repo
 
 1. Sign in to Feega, then sign in with GitHub, or continue without GitHub for public repos.
-2. Choose **open repo**, pick the repository, then the branch.
+2. On the projects page, choose **Open a GitHub repo in the browser**, pick the repository, then the branch. The old address `/app/cloud` and its links keep working.
 3. The app starts in the browser and opens in the editor.
 
 Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
