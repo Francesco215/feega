@@ -4,7 +4,7 @@ import type { RequestHandler } from './$types';
 import { openOrg } from '$lib/server/cli-auth';
 import { appOrigin } from '$lib/server/app-url';
 import { bodyOf, Http, mayEdit, reject } from '$lib/server/cloud/access';
-import { cloudEntitled } from '$lib/server/cloud/entitlement';
+import { cloudEntitled } from '$lib/server/cloud/plan';
 import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { dbNotifyStore } from '$lib/server/cloud/notify-db';
 import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';

@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { bodyOf, Http, openSessionCall, reject } from '$lib/server/cloud/access';
-import { cloudSeats } from '$lib/server/cloud/entitlement';
+import { cloudSeats } from '$lib/server/cloud/plan';
 import { editorsInLive, Outcome, setMemberRole, type VisitorRole } from '$lib/server/cloud/sessions';
 
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];

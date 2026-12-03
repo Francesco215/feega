@@ -9,7 +9,7 @@ vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 
 import { fakeDb } from './testing/fake-db';
-import { cloudEntitled, cloudSeats } from './entitlement';
+import { cloudEntitled, cloudSeats } from './plan';
 
 const ORG = 'org-1';
 

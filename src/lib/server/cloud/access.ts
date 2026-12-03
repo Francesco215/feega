@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
-import { cloudEntitled } from './entitlement';
+import { cloudEntitled } from './plan';
 import { isSid } from './sid';
 import { roleIn, sessionFor, type SessionRole, type SessionRow } from './sessions';
 
