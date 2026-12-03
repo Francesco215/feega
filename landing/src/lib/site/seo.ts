@@ -3,7 +3,7 @@ import { SITE_URL } from './links';
 
 export const HOME_META = {
   title: 'Feega: design in your codebase',
-  description: 'Feega is free, in VS Code or with npx feega: click an element of your running app, edit it like in Figma, and the change lands in your code.'
+  description: 'Feega lets you edit your running web app visually, like in Figma, and writes every change to your code. React, Next.js, Vue, Svelte. Free.'
 } as const;
 
 export const OG_IMAGE_ALT = `Feega: ${HERO_HEADLINE}. The Feega logo top left, a free and open source chip top right, and a large screenshot of the editor below with the Layers panel, a heading selected in the app and the Properties panel.`;
