@@ -1,7 +1,7 @@
 import type { Db } from '$lib/server/db/client';
 import { ProductEvent, track } from '$lib/server/product-events/track';
 import { assignableRoles, can, isOrgRole, OrgAction, OrgRoleName, type OrgRole } from '$lib/org-roles';
-import { handOverOrg, listMembers, memberRole, orgName, removeMember, setMemberRole } from '$lib/server/repos/orgs';
+import { handOverOrg, listMembers, memberRole, orgName, removeMember, setMemberRole, setOrgName } from '$lib/server/repos/orgs';
 import {
   createInvite,
   deleteLinkInvite,
@@ -17,7 +17,7 @@ import { BILLING_ONLY_DETAIL, editorSeatsLeft, editorsUsed, needsSeat, PAST_DUE_
 import { INVITE_PARAM } from '$lib/server/tenancy/landing';
 import { editorSeatGate, SeatGate, seatStatus, syncedOrLogged, type SeatStatus } from '$lib/server/team/seat-billing';
 
-export type InviteMail = { to: string; orgName: string; inviterId: string; acceptUrl: string };
+export type InviteMail = { to: string; orgName: string; role: OrgRole; inviterId: string; acceptUrl: string };
 
 export type TeamCtx = { db: Db; writer: Db; userId: string; orgId: string; origin: string; mail: (mail: InviteMail) => Promise<boolean> };
 
@@ -30,7 +30,8 @@ export enum TeamOp {
   SetRole = 'set_role',
   RemoveMember = 'remove_member',
   Leave = 'leave',
-  TransferOwnership = 'transfer_ownership'
+  TransferOwnership = 'transfer_ownership',
+  Rename = 'rename'
 }
 
 export enum TeamRefusal {
@@ -44,7 +45,8 @@ export enum TeamRefusal {
   OwnerProtected = 'owner_protected',
   Self = 'self',
   SeatLimit = 'seat_limit',
-  BillingOnly = 'billing_only'
+  BillingOnly = 'billing_only',
+  InvalidName = 'invalid_name'
 }
 
 export type TeamRequest =
@@ -52,7 +54,8 @@ export type TeamRequest =
   | { op: TeamOp.ResendInvite | TeamOp.RevokeInvite; inviteId: string }
   | { op: TeamOp.InviteLink | TeamOp.DisableInviteLink | TeamOp.Leave }
   | { op: TeamOp.SetRole; userId: string; role: string }
-  | { op: TeamOp.RemoveMember | TeamOp.TransferOwnership; userId: string };
+  | { op: TeamOp.RemoveMember | TeamOp.TransferOwnership; userId: string }
+  | { op: TeamOp.Rename; name: string };
 
 export type TeamResult = { ok: true; data: Record<string, unknown> } | { ok: false; refusal: TeamRefusal; detail?: Record<string, unknown> };
 
@@ -69,19 +72,21 @@ const OP_ACTION: Record<TeamOp, OrgAction> = {
   [TeamOp.SetRole]: OrgAction.ManageMembers,
   [TeamOp.RemoveMember]: OrgAction.ManageMembers,
   [TeamOp.Leave]: OrgAction.Leave,
-  [TeamOp.TransferOwnership]: OrgAction.TransferOwnership
+  [TeamOp.TransferOwnership]: OrgAction.TransferOwnership,
+  [TeamOp.Rename]: OrgAction.Rename
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UNIQUE_VIOLATION = '23505';
 const LINK_ROLE = OrgRoleName.Viewer;
+export const MAX_TEAM_NAME = 80;
 
 const done = (data: Record<string, unknown> = {}): TeamResult => ({ ok: true, data });
 const refused = (refusal: TeamRefusal): TeamResult => ({ ok: false, refusal });
 
 const acceptUrl = (ctx: TeamCtx, token: string) => `${ctx.origin}/login?${INVITE_PARAM}=${encodeURIComponent(token)}`;
 
-export async function listTeam(ctx: TeamCtx): Promise<Team | null> {
+export async function listTeam(ctx: Pick<TeamCtx, 'db' | 'userId' | 'orgId'>): Promise<Team | null> {
   const role = await memberRole(ctx.db, { userId: ctx.userId, orgId: ctx.orgId });
   if (!role) {
     return null;
@@ -89,14 +94,14 @@ export async function listTeam(ctx: TeamCtx): Promise<Team | null> {
 
   const members = await listMembers(ctx.db, ctx.orgId);
   const invites = can(role, OrgAction.Invite) ? await listInvites(ctx.db, ctx.orgId) : [];
-  const pending = invites.filter((i) => i.status === 'pending');
+  const open = invites.filter((i) => i.status !== 'accepted');
 
   return {
     orgId: ctx.orgId,
     role,
     members,
-    invites: pending.filter((i) => i.email !== LINK_INVITE_EMAIL),
-    linkActive: pending.some((i) => i.email === LINK_INVITE_EMAIL),
+    invites: open.filter((i) => i.email !== LINK_INVITE_EMAIL),
+    linkActive: open.some((i) => i.email === LINK_INVITE_EMAIL && i.status === 'pending'),
     seats: await seatStatus(ctx.db, ctx.orgId).catch((e) => {
       console.error('[seats] seat state unreadable on the team page', ctx.orgId, e);
       return null;
@@ -128,10 +133,10 @@ async function seatRefusal(ctx: TeamCtx, actor: OrgRole, role: string): Promise<
   return SEAT_REFUSAL[await editorSeatGate(ctx.db, ctx.orgId)](ctx, actor);
 }
 
-async function sendInvite(ctx: TeamCtx, to: string, token: string): Promise<Record<string, unknown>> {
+async function sendInvite(ctx: TeamCtx, to: string, role: OrgRole, token: string): Promise<Record<string, unknown>> {
   const url = acceptUrl(ctx, token);
   const name = (await orgName(ctx.db, ctx.orgId)) ?? 'feega';
-  const emailSent = await ctx.mail({ to, orgName: name, inviterId: ctx.userId, acceptUrl: url }).catch(() => false);
+  const emailSent = await ctx.mail({ to, orgName: name, role, inviterId: ctx.userId, acceptUrl: url }).catch(() => false);
   return { accept_url: url, email_sent: emailSent };
 }
 
@@ -157,7 +162,7 @@ async function invite(ctx: TeamCtx, actor: OrgRole, input: { email: string; role
   try {
     const { invite: created, token } = await createInvite(ctx.writer, { orgId: ctx.orgId, email, role: input.role, invitedBy: ctx.userId });
     await track(ProductEvent.TeamInviteSent, { userId: ctx.userId, orgId: ctx.orgId }, { role: input.role, via: 'email' });
-    return done({ invite_id: created.id, ...(await sendInvite(ctx, email, token)) });
+    return done({ invite_id: created.id, email, ...(await sendInvite(ctx, email, input.role, token)) });
   } catch (e) {
     if ((e as { code?: string } | null)?.code === UNIQUE_VIOLATION) {
       return refused(TeamRefusal.AlreadyInvited);
@@ -171,7 +176,7 @@ async function resend(ctx: TeamCtx, inviteId: string): Promise<TeamResult> {
   if (!renewed) {
     return refused(TeamRefusal.NotFound);
   }
-  return done(await sendInvite(ctx, renewed.email, renewed.token));
+  return done(await sendInvite(ctx, renewed.email, renewed.role, renewed.token));
 }
 
 async function inviteLink(ctx: TeamCtx): Promise<TeamResult> {
@@ -213,6 +218,16 @@ async function setRole(ctx: TeamCtx, actor: OrgRole, input: { userId: string; ro
     await syncedOrLogged(ctx.db, ctx.orgId);
   }
   return done({ user_id: input.userId, role: input.role });
+}
+
+async function rename(ctx: TeamCtx, input: { name: string }): Promise<TeamResult> {
+  const name = input.name.trim();
+  if (!name || name.length > MAX_TEAM_NAME) {
+    return refused(TeamRefusal.InvalidName);
+  }
+
+  await setOrgName(ctx.writer, { orgId: ctx.orgId, name });
+  return done({ name });
 }
 
 async function remove(ctx: TeamCtx, userId: string): Promise<TeamResult> {
@@ -286,5 +301,7 @@ export async function runTeamOp(ctx: TeamCtx, request: TeamRequest): Promise<Tea
       return done();
     case TeamOp.TransferOwnership:
       return transfer(ctx, actor, request.userId);
+    case TeamOp.Rename:
+      return rename(ctx, request);
   }
 }

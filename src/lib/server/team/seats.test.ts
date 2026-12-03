@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { editorSeatsLeft, SEAT_LIMITS, SeatPlan } from '$lib/server/team/seats';
+import { CLOUD_PRICES, CloudInterval } from '$lib/cloud-pricing';
+import { BILLING_ONLY_DETAIL, editorSeatsLeft, seatLimitDetail, SEAT_LIMITS, SeatPlan } from '$lib/server/team/seats';
 
 describe('i posti da editor', () => {
   it("un'org gratuita ha un numero di editor limitato, i viewer non contano", () => {
@@ -19,5 +20,17 @@ describe('i posti da editor', () => {
 
   it("un'org che paga non ha limite", () => {
     expect(editorSeatsLeft(SeatPlan.Paid, { members: Array(50).fill('member'), pendingInviteRoles: [] })).toBe(Infinity);
+  });
+});
+
+describe('the price in the seat messages', () => {
+  const monthly = CLOUD_PRICES[CloudInterval.Monthly].perMonth;
+  const annual = CLOUD_PRICES[CloudInterval.Annual].perMonth;
+
+  it('quotes the Cloud editor price, monthly and annual', () => {
+    expect(seatLimitDetail(SeatPlan.Free, 2).message).toContain(`€${monthly}`);
+    expect(seatLimitDetail(SeatPlan.Free, 2).message).toContain(`€${annual}`);
+    expect(BILLING_ONLY_DETAIL.message).toContain(`€${monthly}`);
+    expect(monthly).toBe(15);
   });
 });

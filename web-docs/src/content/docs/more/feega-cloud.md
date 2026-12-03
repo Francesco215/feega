@@ -26,3 +26,15 @@ Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 - A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
 
 On a phone the editor switches to a phone layout, with the settings in a sheet.
+
+## Teams
+
+Open [oh.feega.app/app/team](https://oh.feega.app/app/team), or choose **Team** in the account menu.
+
+- One editor uses Feega Cloud for free. From the second editor the team pays for every editor, €15 a month each, or €12 on the annual plan. Viewers are free and unlimited.
+- **Invite by email** with a role: **Viewer**, **Editor** or **Admin**. The invite expires in 7 days. **Resend** sends it again with a new link, **Revoke** cancels it.
+- **Invite link** lets anyone with the link join as a viewer. The link is shown once, when you create it. Create a new one or turn it off at any time.
+- Owners and admins rename the team, change roles and remove members. Only the owner can start the plan and make someone else the owner.
+- Anyone except the owner can leave a team.
+
+Inviting a second editor to a free team asks you to start the Team plan first. If an invite link is expired, revoked or already used, the sign-in page says which, and the person asks the team for a new one.

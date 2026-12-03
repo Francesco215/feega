@@ -14,6 +14,7 @@
   import { nativeBridge } from '$lib/native-bridge';
   import { nativeKeys } from '$lib/native-keys';
   import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
+  import { INVITE_ERROR_TEXT, type InviteError } from '$lib/team/invite-errors';
   let { form, data } = $props();
   let loading = $state(false);
   let showPassword = $state(false);
@@ -113,12 +114,8 @@
   const cliPort = $derived(data.cliPort ?? '');
   const cliState = $derived(data.cliState ?? '');
 
-  const INVITE_ERROR_TEXT: Record<string, string> = {
-    invalid: 'This invite link is invalid, expired or already used. Ask for a new one.',
-    wrong_email: 'This invite was sent to a different email. Sign in with the invited address.'
-  };
   const inviteToken = $derived(data.inviteToken ?? '');
-  const inviteError = $derived(data.inviteError ? INVITE_ERROR_TEXT[data.inviteError] : '');
+  const inviteError = $derived(data.inviteError ? INVITE_ERROR_TEXT[data.inviteError as InviteError] : '');
 
   function legalLink(href: string, label: string): string {
     return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;

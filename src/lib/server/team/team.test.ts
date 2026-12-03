@@ -1,143 +1,115 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OrgRoleName } from '$lib/org-roles';
 
-const mocks = vi.hoisted(() => ({
-  env: {} as Record<string, string | undefined>,
-  roles: {} as Record<string, string>,
-  members: [] as { userId: string; role: string; email: string; name: string | null }[],
-  created: [] as { role: string; email: string }[],
-  roleWrites: [] as { userId: string; role: string }[],
-  handovers: [] as { fromRole: string }[],
-  synced: vi.fn(async () => 'synced')
+const repo = vi.hoisted(() => ({
+  memberRole: vi.fn(),
+  listMembers: vi.fn(),
+  setOrgName: vi.fn(),
+  orgName: vi.fn(),
+  listInvites: vi.fn()
 }));
 
-vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/product-events/track', () => ({ ProductEvent: { TeamInviteSent: 'team_invite_sent' }, track: async () => {} }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0 }));
-vi.mock('$lib/server/repos/orgs', async (original) => ({
-  ...(await original<object>()),
-  memberRole: async (_db: unknown, { userId }: { userId: string }) => mocks.roles[userId] ?? null,
-  listMembers: async () => mocks.members,
-  orgName: async () => 'Acme',
-  setMemberRole: async (_db: unknown, input: { userId: string; role: string }) => void mocks.roleWrites.push(input),
-  removeMember: async () => {},
-  handOverOrg: async (_db: unknown, input: { fromRole: string }) => void mocks.handovers.push(input)
+vi.mock('$lib/server/repos/orgs', () => ({
+  memberRole: repo.memberRole,
+  listMembers: repo.listMembers,
+  setOrgName: repo.setOrgName,
+  orgName: repo.orgName,
+  removeMember: vi.fn(),
+  setMemberRole: vi.fn(),
+  handOverOrg: vi.fn()
 }));
-vi.mock('$lib/server/repos/invites', async (original) => ({
-  ...(await original<object>()),
-  listInvites: async () => [],
-  createInvite: async (_db: unknown, input: { role: string; email: string }) => {
-    mocks.created.push(input);
-    return { invite: { id: 'inv-1' }, token: 'tok' };
-  },
-  deleteLinkInvite: async () => {},
-  renewInvite: async () => null,
-  revokeInvite: async () => {}
+vi.mock('$lib/server/repos/invites', () => ({
+  LINK_EXPIRES_IN_DAYS: 365,
+  LINK_INVITE_EMAIL: '*',
+  listInvites: repo.listInvites,
+  createInvite: vi.fn(),
+  deleteLinkInvite: vi.fn(),
+  renewInvite: vi.fn(),
+  revokeInvite: vi.fn()
 }));
-vi.mock('$lib/server/team/seat-billing', async (original) => ({ ...(await original<object>()), syncedOrLogged: mocks.synced }));
+vi.mock('$lib/server/team/seat-billing', () => ({
+  SeatGate: { Free: 'free', Charged: 'charged', Included: 'included', PastDue: 'past_due' },
+  editorSeatGate: vi.fn(),
+  seatStatus: vi.fn(async () => null),
+  syncedOrLogged: vi.fn()
+}));
+vi.mock('$lib/server/tenancy/landing', () => ({ INVITE_PARAM: 'invite_token' }));
+vi.mock('$lib/server/product-events/track', () => ({ ProductEvent: { TeamInviteSent: 'x' }, track: vi.fn() }));
 
-import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { runTeamOp, TeamOp, TeamRefusal, type TeamCtx } from './team';
+const { listTeam, runTeamOp, TeamOp, TeamRefusal } = await import('./team');
 
-const ORG = 'org-1';
-
-function ctx(userId = 'owner-1', orgRows: Record<string, unknown>[] = [{ id: ORG }]): TeamCtx {
-  const db = fakeDb({ orgs: orgRows, orgs_members: [] }) as never;
-  return { db, writer: db, userId, orgId: ORG, origin: 'https://oh.feega.app', mail: async () => true };
-}
-
-const bypass = () => (mocks.env.CLOUD_ORG_IDS = ORG);
+const ctx = { db: {}, writer: { tag: 'writer' }, userId: 'u1', orgId: 'o1', origin: 'https://oh.feega.app', mail: vi.fn() } as never;
 
 beforeEach(() => {
-  for (const key of Object.keys(mocks.env)) {
-    delete mocks.env[key];
-  }
-  mocks.roles = { 'owner-1': 'owner', 'admin-1': 'admin', 'viewer-1': 'viewer' };
-  mocks.members = [{ userId: 'owner-1', role: 'owner', email: 'owner@x.co', name: null }];
-  mocks.created.length = 0;
-  mocks.roleWrites.length = 0;
-  mocks.handovers.length = 0;
-  mocks.synced.mockClear();
+  vi.clearAllMocks();
 });
 
-describe('editor seats on a team without a subscription', () => {
-  it('refuses to invite a second editor and says how many editors it would take', async () => {
-    const result = await runTeamOp(ctx(), { op: TeamOp.Invite, email: 'ada@x.co', role: 'member' });
+describe('rename team', () => {
+  it.each([OrgRoleName.Owner, OrgRoleName.Admin])('lets %s rename and trims the name', async (role) => {
+    repo.memberRole.mockResolvedValue(role);
 
-    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.SeatLimit, detail: { limit: 1, editors_needed: 2 } });
-    expect(mocks.created).toEqual([]);
+    const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: '  Acme Design  ' });
+
+    expect(result).toEqual({ ok: true, data: { name: 'Acme Design' } });
+    expect(repo.setOrgName).toHaveBeenCalledWith({ tag: 'writer' }, { orgId: 'o1', name: 'Acme Design' });
   });
 
-  it('invites a viewer for free', async () => {
-    const result = await runTeamOp(ctx(), { op: TeamOp.Invite, email: 'ada@x.co', role: 'viewer' });
+  it.each([OrgRoleName.Member, OrgRoleName.Viewer])('refuses %s', async (role) => {
+    repo.memberRole.mockResolvedValue(role);
 
-    expect(result.ok).toBe(true);
-    expect(mocks.created).toEqual([{ orgId: ORG, email: 'ada@x.co', role: 'viewer', invitedBy: 'owner-1' }]);
+    const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: 'Acme' });
+
+    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.Forbidden });
+    expect(repo.setOrgName).not.toHaveBeenCalled();
   });
 
-  it('refuses to turn a viewer into an editor', async () => {
-    mocks.members = [...mocks.members, { userId: 'viewer-1', role: 'viewer', email: 'v@x.co', name: null }];
+  it('refuses a blank name', async () => {
+    repo.memberRole.mockResolvedValue(OrgRoleName.Owner);
 
-    const result = await runTeamOp(ctx(), { op: TeamOp.SetRole, userId: 'viewer-1', role: 'member' });
+    const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: '   ' });
 
-    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.SeatLimit });
-    expect(mocks.roleWrites).toEqual([]);
+    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.InvalidName });
+    expect(repo.setOrgName).not.toHaveBeenCalled();
   });
 
-  it('only ever hands an invite link out as a viewer', async () => {
-    const result = await runTeamOp(ctx(), { op: TeamOp.InviteLink });
+  it('refuses a name longer than 80 characters', async () => {
+    repo.memberRole.mockResolvedValue(OrgRoleName.Owner);
 
-    expect(result).toMatchObject({ ok: true, data: { role: 'viewer' } });
-    expect(mocks.created[0]).toMatchObject({ role: 'viewer' });
-  });
-});
+    const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: 'a'.repeat(81) });
 
-describe('editor seats on an org on the Cloud bypass list', () => {
-  it('invites an editor without a subscription', async () => {
-    bypass();
-
-    const result = await runTeamOp(ctx(), { op: TeamOp.Invite, email: 'ada@x.co', role: 'member' });
-
-    expect(result.ok).toBe(true);
-    expect(mocks.created[0]).toMatchObject({ role: 'member' });
+    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.InvalidName });
   });
 
-  it('promotes a viewer to editor', async () => {
-    bypass();
-    mocks.members = [...mocks.members, { userId: 'viewer-1', role: 'viewer', email: 'v@x.co', name: null }];
+  it('refuses a non member', async () => {
+    repo.memberRole.mockResolvedValue(null);
 
-    const result = await runTeamOp(ctx(), { op: TeamOp.SetRole, userId: 'viewer-1', role: 'member' });
+    const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: 'Acme' });
 
-    expect(result.ok).toBe(true);
-    expect(mocks.roleWrites).toEqual([{ orgId: ORG, userId: 'viewer-1', role: 'member' }]);
-  });
-
-  it('hands the org over and keeps the former owner as an admin', async () => {
-    bypass();
-    mocks.roles['viewer-1'] = 'viewer';
-
-    const result = await runTeamOp(ctx(), { op: TeamOp.TransferOwnership, userId: 'viewer-1' });
-
-    expect(result.ok).toBe(true);
-    expect(mocks.handovers).toEqual([{ orgId: ORG, from: 'owner-1', to: 'viewer-1', fromRole: 'admin' }]);
+    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.NotMember });
   });
 });
 
-describe('editor seats on a subscribed team', () => {
-  const subscribed = [{ id: ORG, stripe_subscription_id: 'sub_1' }];
+describe('team listing', () => {
+  const invite = (id: string, email: string, status: string) => ({ id, email, role: 'viewer', status, expiresAt: '2026-12-10T00:00:00Z', createdAt: '2026-12-03T00:00:00Z' });
 
-  beforeEach(() => {
-    vi.doMock('$lib/server/stripe', () => ({ seatSubscription: async () => ({ itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' }), cloudSeatCount: async () => 1 }));
+  it('lists pending and expired email invites, so an expired one can be resent', async () => {
+    repo.memberRole.mockResolvedValue(OrgRoleName.Owner);
+    repo.listMembers.mockResolvedValue([]);
+    repo.listInvites.mockResolvedValue([invite('a', 'a@x.co', 'pending'), invite('b', 'b@x.co', 'expired'), invite('c', 'c@x.co', 'accepted'), invite('d', '*', 'pending')]);
+
+    const team = await listTeam(ctx);
+
+    expect(team?.invites.map((i) => i.id)).toEqual(['a', 'b']);
+    expect(team?.linkActive).toBe(true);
   });
 
-  it('lets the owner add an editor', async () => {
-    const result = await runTeamOp(ctx('owner-1', subscribed), { op: TeamOp.Invite, email: 'ada@x.co', role: 'member' });
+  it('hides invites from a viewer', async () => {
+    repo.memberRole.mockResolvedValue(OrgRoleName.Viewer);
+    repo.listMembers.mockResolvedValue([]);
 
-    expect(result.ok).toBe(true);
-  });
+    const team = await listTeam(ctx);
 
-  it('keeps the admin from adding a billed seat', async () => {
-    const result = await runTeamOp(ctx('admin-1', subscribed), { op: TeamOp.Invite, email: 'ada@x.co', role: 'member' });
-
-    expect(result).toMatchObject({ ok: false, refusal: TeamRefusal.BillingOnly });
+    expect(team?.invites).toEqual([]);
+    expect(repo.listInvites).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ export enum OrgAction {
   ManageApiKeys = 'manage_api_keys',
   Invite = 'invite',
   ManageMembers = 'manage_members',
+  Rename = 'rename',
   Billing = 'billing',
   TransferOwnership = 'transfer_ownership',
   Leave = 'leave'
@@ -28,6 +29,7 @@ const PERMISSIONS: Record<OrgAction, readonly OrgRole[]> = {
   [OrgAction.ManageApiKeys]: [Owner, Admin, Member],
   [OrgAction.Invite]: [Owner, Admin],
   [OrgAction.ManageMembers]: [Owner, Admin],
+  [OrgAction.Rename]: [Owner, Admin],
   [OrgAction.Billing]: [Owner],
   [OrgAction.TransferOwnership]: [Owner],
   [OrgAction.Leave]: [Admin, Member, Viewer]
