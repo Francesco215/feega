@@ -20,7 +20,17 @@ export function githubAppIdOf(env: Record<string, string | undefined>): string {
   return env.GITHUB_APP_ID ?? env.GITHUB_APP_CLIENT_ID ?? '';
 }
 
-const pkcs8Of = (pem: string): string => createPrivateKey(pem.replace(/\\n/g, '\n')).export({ type: 'pkcs8', format: 'pem' }).toString();
+function refuseKey(): never {
+  throw new ToolRefusal('The Feega GitHub App private key on this server is not valid.');
+}
+
+function pkcs8Of(pem: string): string {
+  try {
+    return createPrivateKey(pem.replace(/\\n/g, '\n')).export({ type: 'pkcs8', format: 'pem' }).toString();
+  } catch {
+    return refuseKey();
+  }
+}
 
 const encodedPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
@@ -30,7 +40,7 @@ export function githubAppRepo({ appId, privateKey, installUrl, send = fetch, now
       throw new ToolRefusal('The Feega GitHub App is not configured on this server.');
     }
 
-    const key = await importPKCS8(pkcs8Of(privateKey), RS256);
+    const key = await importPKCS8(pkcs8Of(privateKey), RS256).catch(refuseKey);
     const issued = Math.floor(now() / MS_PER_S);
 
     return new SignJWT({}).setProtectedHeader({ alg: RS256 }).setIssuer(appId).setIssuedAt(issued - JWT_BACKDATE_S).setExpirationTime(issued + JWT_TTL_S).sign(key);

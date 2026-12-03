@@ -46,7 +46,7 @@ beforeEach(() => {
   projects = {
     list: vi.fn(async (orgIds: string[]) => all.filter((p) => orgIds.includes(p.orgId))),
     find: vi.fn(async (orgIds: string[], ref: string) => all.find((p) => orgIds.includes(p.orgId) && (p.id === ref || p.name.toLowerCase() === ref.toLowerCase())) ?? null),
-    presence: vi.fn(async () => [{ name: 'Marco', surface: 'cloud' as const, device: null, lastSeenAt: '2026-12-03T10:05:00.000Z' }])
+    presence: vi.fn(async () => [{ name: 'Marco', surface: 'cloud' as const, device: null, since: '2026-12-03T10:05:00.000Z' }])
   };
   repo = {
     read: vi.fn(async () => 'export const a = 1;\nexport const b = 2;\n'),

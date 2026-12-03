@@ -8,7 +8,7 @@ export type ProjectInfo = {
   lastEditedBy: string | null;
 };
 
-export type Presence = { name: string; surface: 'local' | 'cloud'; device: string | null; lastSeenAt: string };
+export type Presence = { name: string; surface: 'local' | 'cloud'; device: string | null; since: string };
 
 export type ProjectsPort = {
   list: (orgIds: string[]) => Promise<ProjectInfo[]>;

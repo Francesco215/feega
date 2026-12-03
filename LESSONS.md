@@ -1514,9 +1514,8 @@ non solo con la build.
 
 - **Signal:** after adding a docs page and running `node --experimental-transform-types landing/scripts/docs-covers.ts`, `git status` lists every `web-docs/public/covers/**` file as modified.
 - **Move:** keep only the new page's `.png` and `.webp`; `git checkout -- web-docs/public/covers` restores the rest, and untracked files survive it.
-=======
+
 ## A spec named a table and a column the old product already owned
 
 - **Signal:** a spec says "new `projects` table" and "`share_sessions.project_id` nullable"; `src/lib/database.types.ts` already has `projects` (slug, mode, brand_id, used by the dashboard shell) and `share_sessions.project_id` is `not null` pointing at `cloud_projects`.
 - **Move:** grep `database.types.ts` and `supabase/migrations` for every name a spec introduces before writing the migration. The team projects live in `team_projects` and `project_presence`; share sessions link through `share_sessions.team_project_id`.
->>>>>>> origin/dev

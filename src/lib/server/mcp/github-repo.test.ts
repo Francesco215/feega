@@ -125,6 +125,13 @@ describe('GitHub App credentials', () => {
     expect(calls[0].auth).toMatch(/^Bearer /);
   });
 
+  it('refuses with a clear message when the key is not a private key', async () => {
+    const failure = await githubAppRepo({ appId: '123', privateKey: 'not a key', installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts').catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ToolRefusal);
+    expect(failure.message).toContain('private key');
+  });
+
   it('falls back to the client id when there is no app id', () => {
     expect(githubAppIdOf({ GITHUB_APP_CLIENT_ID: 'Iv1.abc' })).toBe('Iv1.abc');
     expect(githubAppIdOf({ GITHUB_APP_ID: '42', GITHUB_APP_CLIENT_ID: 'Iv1.abc' })).toBe('42');
