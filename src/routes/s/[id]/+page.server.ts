@@ -51,6 +51,9 @@ export const load: PageServerLoad = async ({ params, url, cookies, locals: { saf
   if (outcome.kind === VisitKind.NotFound) {
     throw error(NOT_FOUND, 'Session not found');
   }
+  if (outcome.kind === VisitKind.OrgOnly) {
+    throw error(FORBIDDEN, 'This link is for collaborators only');
+  }
   if (outcome.kind === VisitKind.Removed) {
     throw error(FORBIDDEN, 'You were removed from this session');
   }

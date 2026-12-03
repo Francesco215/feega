@@ -4,7 +4,7 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 
 import { notifySessionShared, pushToUsers, type NotifyStore, type StoredSubscription } from './notify';
 import { PushOutcome } from './push';
-import type { SessionRow } from './sessions';
+import { Visibility, type SessionRow } from './sessions';
 
 const KEYS = { publicKey: 'p', privateKey: 'k', subject: 'mailto:a@b.co' };
 
@@ -15,6 +15,7 @@ const SESSION: SessionRow = {
   host_user_id: 'host-1',
   project_name: 'Landing',
   visitor_role: 'editor',
+  visibility: Visibility.Link,
   status: 'live',
   started_at: '2026-11-21T10:00:00Z',
   closed_at: null,

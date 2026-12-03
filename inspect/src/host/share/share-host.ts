@@ -1,11 +1,11 @@
 import { basename } from 'node:path';
 import type { Present, VisitorRole as Role } from '../../../../packages/share-protocol/src/frame';
 import { VisitorRole, type CloudApi } from '../cloud-api';
-import type { ShareHost, ShareInfo, ShareRequest } from '../share-port';
+import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan'>;
 
 export type ShareHostDeps = {
   api: ShareApi;
@@ -15,10 +15,17 @@ export type ShareHostDeps = {
   onEnded?: (id: string, why: Ended) => void;
 };
 
-export type ShareControl = ShareHost & { kick: (id: string, userId: string) => void; setRole: (id: string, userId: string, role: Role) => Promise<void> };
+export type SharePlan = { shareOrg: boolean };
+
+export type ShareControl = ShareHost & {
+  kick: (id: string, userId: string) => void;
+  setRole: (id: string, userId: string, role: Role) => Promise<void>;
+  plan: () => Promise<SharePlan>;
+};
 
 export const RELAY_URL = 'wss://relay.feega.link/host';
 
+const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
@@ -26,9 +33,9 @@ const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, edito
 export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
 
-  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit }: ShareRequest): Promise<ShareInfo> {
+  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit, visibility = DEFAULT_VISIBILITY }: ShareRequest): Promise<ShareInfo> {
     const role = visitorsCanEdit ? VisitorRole.Editor : VisitorRole.Viewer;
-    const session = await api.startSession(projectName ?? basename(dir), role);
+    const session = await api.startSession(projectName ?? basename(dir), role, visibility);
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
@@ -67,5 +74,7 @@ export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHos
     held.get(id)?.setRole(userId, role);
   }
 
-  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole };
+  const plan = async (): Promise<SharePlan> => ({ shareOrg: (await api.cloudPlan()).shareOrg });
+
+  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole, plan };
 }

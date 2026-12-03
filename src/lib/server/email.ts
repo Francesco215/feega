@@ -84,34 +84,41 @@ export function passwordResetEmailText(locale: Locale, resetUrl: string): string
   ].join('\n');
 }
 
-// ── Brand invite email ──────────────────────────────────────────────────────
-// Sent when an owner shares a brand from Settings → Team. The link lands on the
-// invitee's /app?view=invites section, where the accept happens behind their login
-// (the invite is matched to their account email, so the email itself carries no secret).
+export type InviteCopy = { brandName: string; inviter: string; role: string; toEmail: string; acceptUrl: string };
+
+const inviteVars = (locale: Locale, { brandName, inviter, role }: InviteCopy, escape: (s: string) => string) => ({
+  brand: escape(brandName),
+  inviter: escape(inviter),
+  role: tEmail(locale, `invite.role.${role}`)
+});
 
 export function brandInviteEmailSubject(locale: Locale, brandName: string, inviter: string): string {
   return tEmail(locale, 'invite.subject', { brand: brandName, inviter });
 }
 
-export function brandInviteEmailHtml(locale: Locale, brandName: string, inviter: string, toEmail: string, acceptUrl: string, origin?: string): string {
+export function brandInviteEmailHtml(locale: Locale, copy: InviteCopy, origin?: string): string {
+  const vars = inviteVars(locale, copy, esc);
   return shell(
     origin,
     `
-    <h2 style="font-size:22px;letter-spacing:-0.02em;margin:14px 0 6px;">${tEmail(locale, 'invite.heading', { brand: esc(brandName) })}</h2>
-    <p style="color:#6e6e73;line-height:1.5;margin:0 0 18px;">${tEmail(locale, 'invite.intro', { brand: esc(brandName), inviter: esc(inviter) })}</p>
-    ${cta(acceptUrl, tEmail(locale, 'invite.cta'))}
-    <p style="color:#86868b;font-size:12px;margin-top:22px;">${tEmail(locale, 'invite.footer', { email: esc(toEmail) })}</p>`
+    <h2 style="font-size:22px;letter-spacing:-0.02em;margin:14px 0 6px;">${tEmail(locale, 'invite.heading', vars)}</h2>
+    <p style="color:#6e6e73;line-height:1.5;margin:0 0 6px;">${tEmail(locale, 'invite.intro', vars)}</p>
+    <p style="color:#6e6e73;line-height:1.5;margin:0 0 18px;">${tEmail(locale, `invite.roleNote.${copy.role}`)}</p>
+    ${cta(copy.acceptUrl, tEmail(locale, 'invite.cta'))}
+    <p style="color:#86868b;font-size:12px;margin-top:22px;">${tEmail(locale, 'invite.footer', { email: esc(copy.toEmail) })}</p>`
   );
 }
 
-export function brandInviteEmailText(locale: Locale, brandName: string, inviter: string, toEmail: string, acceptUrl: string): string {
+export function brandInviteEmailText(locale: Locale, copy: InviteCopy): string {
+  const vars = inviteVars(locale, copy, (s) => s);
   return [
-    tEmail(locale, 'invite.heading', { brand: brandName }),
+    tEmail(locale, 'invite.heading', vars),
     '',
-    tEmail(locale, 'invite.intro', { brand: brandName, inviter }),
+    tEmail(locale, 'invite.intro', vars),
+    tEmail(locale, `invite.roleNote.${copy.role}`),
     '',
-    `${tEmail(locale, 'invite.cta')} ${acceptUrl}`,
+    `${tEmail(locale, 'invite.cta')} ${copy.acceptUrl}`,
     '',
-    tEmail(locale, 'invite.footer', { email: toEmail })
+    tEmail(locale, 'invite.footer', { email: copy.toEmail })
   ].join('\n');
 }
