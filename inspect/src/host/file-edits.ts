@@ -19,6 +19,9 @@ import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
 import { StructureOp, structure } from '@feega/live-edit/structure';
 import { editMany, type Planned } from '@feega/live-edit/edit-many';
+import { planMotion, type MotionEdit } from '@feega/live-edit/motion-edit';
+import { motionMeta } from '@feega/live-edit/motion-meta';
+import { scanMotion } from '@feega/live-edit/motion-scan';
 import { planDesign, scanDesign, type DesignEdit, type Item } from '@feega/live-edit/design-system';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
@@ -128,6 +131,7 @@ const NOTHING_TO_REDO = 'nothing to redo';
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
+const MOTION_SCOPE = 'motion';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
 export type Snapshot = { steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
@@ -293,6 +297,19 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const [kind] = edit.id.split(':');
     meta = { at: '', prop: kind, value: edit.value ?? Object.values(edit.parts ?? {}).join(' '), scope: DESIGN_SCOPE };
     return writtenAll(planned.changes, '');
+  }
+
+  async function motionScanned() {
+    const files = await projectSources();
+
+    return scanMotion(Object.fromEntries(files.map((f) => [f.path, f.text])));
+  }
+
+  async function motionWritten(edit: MotionEdit): Promise<Written> {
+    meta = { ...motionMeta(edit), scope: MOTION_SCOPE };
+    const planned = await planMotion(reader(root), edit);
+
+    return planned.ok ? writtenAll(planned.changes, '') : planned;
   }
 
   async function fontReplaced(from: string, to: string, google: boolean): Promise<Written> {
@@ -584,6 +601,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),
+    motionScan: () => inTurn(motionScanned),
+    motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),

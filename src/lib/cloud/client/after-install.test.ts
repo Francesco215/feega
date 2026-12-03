@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { withoutDenoDownload, peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -81,4 +81,17 @@ test('inlang plugins already loaded from a file are left as they are', () => {
 test("an install that failed on a peer conflict is retried with legacy peer deps", () => {
   assert.equal(peerConflictIn("npm error code ERESOLVE\nnpm error Could not resolve dependency"), true);
   assert.equal(peerConflictIn("npm error code E404"), false);
+});
+
+const DOWNLOAD_RETRY = "const downloadWithRetry = async (targetDirectory, versionRange, logger) => await pRetry(async () => await download(targetDirectory, versionRange), {\n    retries: 3,\n});";
+
+test('the Netlify edge bundler stops downloading Deno, a native binary the VM cannot run', () => {
+  const patched = withoutDenoDownload(`import pRetry from 'p-retry';\n${DOWNLOAD_RETRY}\nconst download = async () => {};`) as string;
+
+  assert.match(patched, /const downloadWithRetry = async \(\) => \{ throw new Error\('Deno is a native binary/);
+});
+
+test('a bundler that already skips the download, or another file, is left alone', () => {
+  assert.equal(withoutDenoDownload('const x = 1;'), null);
+  assert.equal(withoutDenoDownload(withoutDenoDownload(DOWNLOAD_RETRY) as string), null);
 });

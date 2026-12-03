@@ -1478,7 +1478,7 @@ non solo con la build.
 ## Tailwind 4 in Cloud renders unstyled: the VM's WASI readdir loses entries
 
 - **Signal:** a Tailwind 4 project in Cloud shows plain HTML. The dev server is fine and `app.css` is injected, but it ends in an empty `@layer utilities;`. In the VM, `new Scanner({ sources: [{ base: '/app', pattern: '**/*' }] }).scan()` from `@tailwindcss/oxide` lists 3 files instead of hundreds.
-- **Move:** Vivari's `node:wasi` `fd_readdir` writes whole entries only, so a buffer that is not full reads as end of directory to Rust `std::fs::read_dir` (128-byte first buffer). `scripts/cloud-vm-assets.mjs` patches the copied process worker through `scripts/vivari-wasi-patch.mjs` (and renames it, as `/assets` is cached a day). The patch throws when Vivari's text changes: drop it once a Vivari release fills the buffer.
+- **Move:** fixed in our Vivari fork (`andreabuttarelli/web-runtime`, `fd_readdir` fills the buffer), consumed as the tarball in `vendor/`. A new Vivari bump means rebuilding the fork and replacing the tarball; keep the fix in it, the hot-patch is gone.
 
 ## `node npx/build.mjs` fails with a wall of `Cannot find base config file`
 

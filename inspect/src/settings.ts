@@ -12,7 +12,8 @@ export enum SettingKey {
   Notifications = 'feegaInspect.notifications',
   NotifyFinished = 'feegaInspect.notifyFinished',
   NotifyPermission = 'feegaInspect.notifyPermission',
-  RouteGenerators = 'feegaInspect.routeGenerators'
+  RouteGenerators = 'feegaInspect.routeGenerators',
+  Motion = 'feegaInspect.motion'
 }
 
 export enum StylingChoice {
@@ -112,6 +113,12 @@ export const SETTINGS: SettingRow[] = [
     label: 'Run route generators to find examples',
     hint: 'Pages calls entries and getStaticPaths through your dev server to list example pages of dynamic routes. SvelteKit and Astro. This runs your project code.',
     fallback: true
+  },
+  {
+    key: SettingKey.Motion, group: SettingGroup.General,
+    label: 'Motion timeline (experimental)',
+    hint: 'A timeline for the animations and transitions of the page: scrub them, change keyframes, duration, delay and easing, and write them back to CSS or Tailwind classes.',
+    fallback: false
   }
 ];
 

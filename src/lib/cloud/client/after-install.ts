@@ -40,3 +40,9 @@ const DATA_URL_PLUGIN = 'moduleAsURL = "data:text/javascript;base64," + btoa(mod
 const FILE_PLUGIN = 'moduleAsURL = "/tmp/inlang-plugin-" + Date.now() + Math.random().toString(36).slice(2) + ".mjs"; (await import("node:fs")).writeFileSync(moduleAsURL, moduleAsText);';
 
 export const withPluginsFromFile = (source: string) => (source.includes(DATA_URL_PLUGIN) ? source.replace(DATA_URL_PLUGIN, FILE_PLUGIN) : null);
+
+export const NETLIFY_DOWNLOADER = '@netlify/edge-bundler/dist/node/downloader.js';
+const DENO_RETRY = 'const downloadWithRetry = async (targetDirectory, versionRange, logger) => await pRetry(';
+const NO_DENO = "const downloadWithRetry = async () => { throw new Error('Deno is a native binary and cannot run in the browser VM, so Netlify edge functions are skipped'); };\nconst unusedDownloadWithRetry = async (targetDirectory, versionRange, logger) => await pRetry(";
+
+export const withoutDenoDownload = (source: string) => (source.includes(DENO_RETRY) ? source.replace(DENO_RETRY, NO_DENO) : null);

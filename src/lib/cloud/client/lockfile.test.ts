@@ -26,3 +26,15 @@ test('every other package keeps its pinned tarball', () => {
 test('a lockfile that is not JSON is dropped', () => {
   assert.equal(vmLockfile('<<<<<<< HEAD'), null);
 });
+
+test('a lockfile with rolldown but without its wasm binding is dropped, since npm would install no binding the VM can run', () => {
+  const pinned = lock({ 'node_modules/rolldown': { version: '1.2.2' }, 'node_modules/@rolldown/binding-linux-x64-gnu': { version: '1.2.2' } });
+
+  assert.equal(vmLockfile(pinned), null);
+});
+
+test('a lockfile that pins the wasm binding is kept', () => {
+  const pinned = lock({ 'node_modules/rolldown': { version: '1.2.2' }, 'node_modules/@rolldown/binding-wasm32-wasi': { version: '1.2.2' } });
+
+  assert.notEqual(vmLockfile(pinned), null);
+});

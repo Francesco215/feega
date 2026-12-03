@@ -15,7 +15,8 @@ import { nextInVm, nextOutOfVm } from './nextjs';
 import { repoOf } from './picker';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
-import { CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { envNoticeOf } from './env-notice';
+import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
@@ -207,6 +208,14 @@ async function awaitNoVersion() {
   }
 }
 
+async function skipDenoDownload() {
+  const path = `${APP_DIR}/node_modules/${NETLIFY_DOWNLOADER}`;
+  const patched = withoutDenoDownload(await vm.fs.readFile(path, 'utf-8').catch(() => ''));
+  if (patched) {
+    await vm.fs.writeFile(path, patched);
+  }
+}
+
 async function loadPluginsFromFile() {
   const path = `${APP_DIR}/node_modules/${INLANG_IMPORT_PLUGINS}`;
   const patched = withPluginsFromFile(await vm.fs.readFile(path, 'utf-8').catch(() => ''));
@@ -230,6 +239,7 @@ async function afterInstall() {
   const app = await readJson(`${APP_DIR}/package.json`);
   await useEsmEntries();
   await awaitNoVersion();
+  await skipDenoDownload();
   await loadPluginsFromFile();
   await syncFramework(app);
 }
@@ -314,6 +324,10 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   const ticket = roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
   mark('repo fetched');
+  const envNotice = envNoticeOf(files);
+  if (envNotice) {
+    log(`\nnote: ${envNotice}\n`);
+  }
   opened = { repo, ref, commit };
   mounted = files;
   original = textByPath(mounted);
