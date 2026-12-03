@@ -23,21 +23,25 @@ export const templatePath = (id: string) => `${TEMPLATES_PATH}/${id}`;
 export const itemHref = (template: { id: string; collection: Collection }, framework?: Framework) =>
   framework && !folded(template) ? `${templatePath(template.id)}?${FRAMEWORK_QUERY}=${framework}` : templateHref(template);
 
-export const COLLECTION_HUB_SLUG: Readonly<Partial<Record<Collection, string>>> = {
+export type HubCollection = Collection.Glitch | Collection.RetroDesktop;
+
+export const COLLECTION_HUB_SLUG: Readonly<Record<HubCollection, string>> = {
   [Collection.Glitch]: 'glitch',
   [Collection.RetroDesktop]: 'retro'
 };
 
-export const COLLECTION_HUBS = Object.keys(COLLECTION_HUB_SLUG) as Collection[];
+export const COLLECTION_HUBS = Object.keys(COLLECTION_HUB_SLUG) as HubCollection[];
 
-export const collectionPath = (collection: Collection) => `${TEMPLATES_PATH}/${COLLECTION_HUB_SLUG[collection]}`;
+export const collectionPath = (collection: HubCollection) => `${TEMPLATES_PATH}/${COLLECTION_HUB_SLUG[collection]}`;
 
-export const folded = (template: { collection: Collection }): boolean => template.collection in COLLECTION_HUB_SLUG;
+const hubbed = (collection: Collection): collection is HubCollection => collection in COLLECTION_HUB_SLUG;
 
-export const collectionOfSlug = (slug: string): Collection | undefined => COLLECTION_HUBS.find((c) => COLLECTION_HUB_SLUG[c] === slug);
+export const folded = (template: { collection: Collection }): boolean => hubbed(template.collection);
+
+export const collectionOfSlug = (slug: string): HubCollection | undefined => COLLECTION_HUBS.find((c) => COLLECTION_HUB_SLUG[c] === slug);
 
 export const templateHref = (template: { id: string; collection: Collection }): string =>
-  folded(template) ? `${collectionPath(template.collection)}#${template.id}` : templatePath(template.id);
+  hubbed(template.collection) ? `${collectionPath(template.collection)}#${template.id}` : templatePath(template.id);
 
 export const NOINDEX_IDS: readonly string[] = ['ascii-pride', 'parallax-gallery', 'hover-reveal'];
 

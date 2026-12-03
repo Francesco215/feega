@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COLLECTIONS, type Collection } from '../../../../../packages/library/src/collections';
+  import { COLLECTIONS } from '../../../../../packages/library/src/collections';
   import { proPreviewUrl } from '../../../../../packages/library/src/live-preview';
   import { lower } from '../lower';
   import { AUTHOR } from '../alternatives';
@@ -12,14 +12,14 @@
   import { TEMPLATES } from './library';
   import { collectionMeta } from './meta';
   import { TEMPLATES_HEADING } from '.';
-  import { COLLECTION_HUBS, TEMPLATES_PATH, collectionPath, shotPath, templateHref } from './paths';
+  import { COLLECTION_HUBS, TEMPLATES_PATH, collectionPath, shotPath, templateHref, type HubCollection } from './paths';
   import { Category, Theme } from './template';
 
   const CATEGORY_ORDER: readonly Category[] = [Category.Page, Category.Section, Category.Component, Category.App];
 
-  let { collection }: { collection: Collection } = $props();
+  let { collection }: { collection: HubCollection } = $props();
 
-  const copy = $derived(COLLECTION_COPY[collection]!);
+  const copy = $derived(COLLECTION_COPY[collection]);
   const meta = $derived(collectionMeta(collection));
   const items = $derived(TEMPLATES.filter((t) => t.collection === collection));
   const groups = $derived(CATEGORY_ORDER.map((category) => ({ category, items: items.filter((t) => t.category === category) })).filter((g) => g.items.length > 0));

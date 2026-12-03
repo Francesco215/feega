@@ -1,4 +1,5 @@
 import { Collection } from '../../../../../packages/library/src/collections';
+import type { HubCollection } from './paths';
 import { TEMPLATES } from './library';
 import { Category, Framework, type Faq, type HubFramework } from './template';
 
@@ -339,7 +340,7 @@ export type CollectionCopy = {
   readonly paragraphs: readonly string[];
 };
 
-export const COLLECTION_COPY: Readonly<Partial<Record<Collection, CollectionCopy>>> = {
+export const COLLECTION_COPY: Readonly<Record<HubCollection, CollectionCopy>> = {
   [Collection.Glitch]: {
     label: 'Glitch',
     heading: 'Glitch templates',

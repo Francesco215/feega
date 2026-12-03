@@ -79,7 +79,7 @@ const templatesIndex = () =>
     `- [${TEMPLATE_TITLES[TEMPLATES_PATH]}](${SITE_URL}${TEMPLATES_PATH}): ${TEMPLATES_SUMMARY}`,
     ...(Object.keys(CATEGORY_SLUGS) as Category[]).map((c) => `- [${CATEGORY_COPY[c].heading}](${SITE_URL}${categoryPath(c)}): ${CATEGORY_COPY[c].lead}`),
     ...HUB_FRAMEWORKS.map((f) => `- [${FRAMEWORK_COPY[f].heading}](${SITE_URL}${frameworkPath(f)}): ${FRAMEWORK_COPY[f].lead}`),
-    ...COLLECTION_HUBS.map((c) => `- [${COLLECTION_COPY[c]!.heading}](${SITE_URL}${collectionPath(c)}): ${COLLECTION_COPY[c]!.lead}`)
+    ...COLLECTION_HUBS.map((c) => `- [${COLLECTION_COPY[c].heading}](${SITE_URL}${collectionPath(c)}): ${COLLECTION_COPY[c].lead}`)
   ].join('\n');
 
 const templatesList = () =>
