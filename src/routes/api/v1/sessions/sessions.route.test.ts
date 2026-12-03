@@ -235,6 +235,37 @@ describe('POST /api/v1/sessions', () => {
     }
   });
 
+  describe('with a team project', () => {
+    const TEAM_PROJECT = '11111111-1111-4111-8111-111111111111';
+    const teamProject = (org: string) => ({ team_projects: [{ id: TEAM_PROJECT, org_id: org, name: 'shop' }] });
+
+    it('links the session to a project of the caller org', async () => {
+      const db = seedDb(teamProject(ORG));
+      as('host-1', db);
+
+      const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT })).json();
+
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id).toBe(TEAM_PROJECT);
+    });
+
+    it('leaves the link out for a project of another org', async () => {
+      const db = seedDb(teamProject('org-2'));
+      as('host-1', db);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+    });
+
+    it('answers 400 for a malformed project id', async () => {
+      as('host-1', seedDb());
+
+      expect((await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: 'nope' })).status).toBe(400);
+    });
+  });
+
   it('tells the other org members, never the host', async () => {
     as('host-1', seedDb());
     mocks.env.VAPID_PUBLIC_KEY = 'public';

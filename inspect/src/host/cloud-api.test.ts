@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CloudError, CloudFailure, VisitorRole, cloudApi } from './cloud-api';
+import { SyncSurface } from '../../../packages/project-sync/src/sync';
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
 
@@ -23,6 +24,33 @@ describe('cloud api client', () => {
 
     expect(started.id).toBe('s1');
     expect(calls).toEqual([{ url: 'https://oh.test/api/v1/sessions', method: 'POST', auth: 'Bearer jwt-1', body: { projectName: 'shop', visitorRole: 'editor', visibility: 'org' } }]);
+  });
+
+  it('sends the team project id with a session when it is known', async () => {
+    const { api, calls } = recorder(201, { id: 's1', url: 'u', hostToken: 'h', expiresAt: 'e' });
+
+    await api.startSession('shop', VisitorRole.Viewer, 'link', 'p1');
+
+    expect(calls[0].body).toEqual({ projectName: 'shop', visitorRole: 'viewer', visibility: 'link', teamProjectId: 'p1' });
+  });
+
+  it('reports a project seen and its presence', async () => {
+    const { api, calls } = recorder(200, { id: 'p1', ok: true });
+
+    const seen = await api.projectSeen({ name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main' });
+    await api.projectPresence(seen.id, { surface: SyncSurface.Local, device: 'Mac', edited: true });
+
+    expect(calls).toEqual([
+      { url: 'https://oh.test/api/v1/projects/seen', method: 'POST', auth: 'Bearer jwt-1', body: { name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main' } },
+      { url: 'https://oh.test/api/v1/projects/p1/presence', method: 'POST', auth: 'Bearer jwt-1', body: { surface: 'local', device: 'Mac', edited: true } }
+    ]);
+  });
+
+  it('never calls the network for project sync without a token', async () => {
+    const { api, calls } = recorder(200, {}, null);
+
+    await expect(api.projectSeen({ name: 'shop', framework: null, repo: null, branch: null })).rejects.toMatchObject({ failure: CloudFailure.NotSignedIn });
+    expect(calls).toEqual([]);
   });
 
   it('publishes a revision of the editor changes', async () => {

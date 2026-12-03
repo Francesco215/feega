@@ -8,7 +8,12 @@ export function fieldKeys(input: HTMLInputElement | HTMLTextAreaElement): () => 
   const onKey = (event: Event) => {
     const e = event as KeyboardEvent;
     if (e.key === 'Enter' && input instanceof HTMLInputElement) {
-      input.blur();
+      e.preventDefault();
+      if (input.value !== entered) {
+        entered = input.value;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      input.select();
       return;
     }
     if (e.key !== 'Escape') {

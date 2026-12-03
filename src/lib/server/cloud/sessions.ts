@@ -42,7 +42,7 @@ const UNIQUE_VIOLATION = '23505';
 const SID_ATTEMPTS = 5;
 const UNKNOWN_HOST = 'Someone';
 
-type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; visibility: Visibility; now: Date };
+type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; visibility: Visibility; teamProjectId?: string | null; now: Date };
 
 function failure(error: { message: string }): Error {
   return new Error(`cloud sessions: ${error.message}`);
@@ -83,6 +83,7 @@ export async function startSession(db: SupabaseClient, input: Input): Promise<Se
         id: newSid(),
         org_id: input.orgId,
         project_id: projectId,
+        team_project_id: input.teamProjectId ?? null,
         host_user_id: input.hostId,
         project_name: input.projectName,
         visitor_role: input.visitorRole,
