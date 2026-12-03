@@ -23,73 +23,74 @@
 </script>
 
 <article class="card" data-testid="project-card">
-  <header>
+  <div class="top">
     <h2>{project.name}</h2>
-    {#if project.framework}<span class="framework">{project.framework}</span>{/if}
-  </header>
+    {#if where}<p class="where">{where}</p>{/if}
 
-  {#if where}<p class="where">{where}</p>{/if}
+    <ul class="presence">
+      {#each project.presence as presence, i (i)}
+        <li data-kind={presence.kind}>
+          <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
+          {presenceText(presence, now)}
+        </li>
+      {/each}
+    </ul>
 
-  <ul class="presence">
-    {#each project.presence as presence, i (i)}
-      <li data-kind={presence.kind}>
-        <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
-        {presenceText(presence, now)}
-      </li>
-    {/each}
-  </ul>
+    <div class="actions">
+      {#if browserHref}
+        <a class="action" href={browserHref}>{$_('app.projects.openBrowser')}</a>
+      {:else}
+        <span class="hint">{$_('app.projects.pushToOpen')}</span>
+      {/if}
+      <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
+      {#if project.liveLinkId}
+        <button type="button" class="action" onclick={copyLive}>{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</button>
+      {/if}
+    </div>
+  </div>
 
-  <footer>
-    {#if browserHref}
-      <a class="action primary" href={browserHref}>{$_('app.projects.openBrowser')}</a>
-    {:else}
-      <span class="hint">{$_('app.projects.pushToOpen')}</span>
-    {/if}
-    <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
-    {#if project.liveLinkId}
-      <button type="button" class="action" onclick={copyLive}>{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</button>
-    {/if}
-  </footer>
+  <div class="meta">
+    {#if project.framework}<span class="badge">{project.framework}</span>{/if}
+  </div>
 </article>
 
 <style>
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-4);
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-panel);
-    color: var(--ui-text);
+    justify-content: space-between;
+    gap: 40px;
+    min-width: 0;
+    min-height: 192px;
+    padding: 24px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
+    color: #fff;
   }
 
-  header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--ui-space-2);
+  .top {
+    min-width: 0;
   }
 
   h2 {
     margin: 0;
     overflow: hidden;
-    font-size: var(--ui-text-lg);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 26px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1.05;
     text-overflow: ellipsis;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
-  .framework,
   .where {
-    font-family: var(--ui-mono);
-    font-size: var(--ui-text-sm);
-    color: var(--ui-text-tertiary);
-  }
-
-  .where {
-    margin: 0;
+    margin: 10px 0 0;
     overflow: hidden;
+    font-family: var(--sx-mono);
+    font-size: 12px;
+    color: var(--sx-ink-3);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -97,72 +98,93 @@
   .presence {
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-1);
-    min-height: 2.6em;
-    margin: var(--ui-space-2) 0;
+    gap: 4px;
+    margin: 12px 0 0;
     padding: 0;
     list-style: none;
-    font-size: var(--ui-text-md);
-    color: var(--ui-text-secondary);
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--sx-ink-2);
   }
 
   .presence li {
     display: flex;
     align-items: center;
-    gap: var(--ui-space-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .dot {
     flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-ok);
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #3ecf6e;
   }
 
   .dot.idle {
-    background: var(--ui-text-disabled);
+    background: var(--sx-ink-3);
   }
 
-  footer {
+  .actions {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: var(--ui-space-2);
-    margin-top: auto;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
   }
 
   .action {
     display: inline-flex;
     align-items: center;
-    height: 28px;
-    padding: 0 var(--ui-space-3);
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
+    min-height: 30px;
+    padding: 0 14px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 999px;
+    background: none;
+    color: #fff;
     font: inherit;
-    font-size: var(--ui-text-md);
+    font-size: 13px;
     text-decoration: none;
+    text-transform: lowercase;
+    white-space: nowrap;
     cursor: pointer;
+    transition: border-color 150ms var(--fd-ease);
   }
 
   .action:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .action.primary {
-    background: var(--ui-accent-solid);
-    color: var(--ui-on-accent);
+    border-color: #fff;
   }
 
   .action:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 
   .hint {
-    font-size: var(--ui-text-sm);
-    color: var(--ui-text-tertiary);
+    font-size: 12px;
+    color: var(--sx-ink-3);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 26px;
+    font-size: 13px;
+    color: var(--sx-ink-3);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: var(--sx-radius-md);
+    background: var(--sx-pill);
+    color: #fff;
+    font-size: 13px;
+    text-transform: lowercase;
   }
 </style>

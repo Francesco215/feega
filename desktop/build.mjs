@@ -36,9 +36,10 @@ await build({ ...node, entryPoints: [here('src/main/view-preload.ts')], outfile:
 await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', entryPoints: [here('src/renderer/renderer.ts')], outfile: here('dist/renderer/renderer.js'), plugins: [libraryItems] });
 
 await mkdir(here('dist/renderer'), { recursive: true });
-const STATIC = ['index.html', 'style.css', 'tokens.css', 'fonts.css', 'pixel-band.png', 'fonts'];
+const STATIC = ['index.html', 'style.css', 'fonts.css', 'pixel-band.png', 'fonts'];
 
 for (const name of STATIC) {
   await cp(here(`src/renderer/${name}`), here(`dist/renderer/${name}`), { recursive: true });
 }
 await cp(here('../inspect/src/webview/tab-bar.css'), here('dist/renderer/tab-bar.css'));
+await cp(here('../packages/desktop-ui/tokens.css'), here('dist/renderer/tokens.css'));

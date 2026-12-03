@@ -84,6 +84,7 @@
     }
   },
   "app": {
+    "kicker": "feega cloud",
     "nav": {
       "projects": "Projects",
       "links": "Links",

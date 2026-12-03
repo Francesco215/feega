@@ -3,7 +3,7 @@
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import PageHead from '$lib/components/PageHead.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
+  import AppHead from '$lib/components/app/AppHead.svelte';
   import { Panel } from '$lib/components/ui/panel';
   import { Field } from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
@@ -56,9 +56,8 @@
 
 <PageHead title={$_('app.team.title')} subtitle={null} />
 
-<div class="frame">
-  <PageTitle text={$_('app.team.title')} />
-  <p class="subtitle">{$_('app.team.subtitle')}</p>
+<div>
+  <AppHead title={$_('app.team.title')} lead={$_('app.team.subtitle')} />
 
   {#if data.workspaces.length > 1}
     <label class="switch">
@@ -113,19 +112,6 @@
 </div>
 
 <style>
-  .frame {
-    width: 100%;
-    max-width: var(--content-max);
-    margin-inline: auto;
-    padding: var(--content-pad-top) var(--content-pad-x) var(--content-pad-bottom);
-  }
-
-  .subtitle {
-    margin: var(--ui-space-2) 0 var(--ui-space-6);
-    font-size: var(--ui-text-lg);
-    color: var(--ui-text-secondary);
-  }
-
   .switch {
     display: inline-flex;
     align-items: center;

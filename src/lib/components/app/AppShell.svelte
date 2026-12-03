@@ -9,6 +9,8 @@
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
+  import '$lib/app/desktop-look.css';
+  import '../../../../packages/desktop-ui/tokens.css';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { signOutForm } from '$lib/auth/sign-out-form';
   import { activeNav, NAV_ITEMS, NavItem } from '$lib/app/nav';
@@ -30,6 +32,7 @@
   };
 
   let switching = $state(false);
+  let shell = $state<HTMLElement | null>(null);
 
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
@@ -46,7 +49,7 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell fd" bind:this={shell}>
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
   {#if workspaces.length > 1}
@@ -55,7 +58,7 @@
         <span class="team-name">{org.name}</span>
         <ChevronsUpDownIcon size={14} />
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="start">
+      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: shell ?? undefined }}>
         <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
         {#each workspaces as workspace (workspace.id)}
           <DropdownMenu.Item onSelect={() => switchTeam(workspace.id)}>{workspace.name}</DropdownMenu.Item>
@@ -77,8 +80,8 @@
   </nav>
 
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="account" data-testid="account-menu">{label}</DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end">
+    <DropdownMenu.Trigger class="account" data-testid="account-menu"><span class="avatar">{label[0]}</span><span class="account-name">{label}</span></DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: shell ?? undefined }}>
       <DropdownMenu.Label>
         <span class="who">{profile.name?.trim() ?? ''}</span>
         <span class="email">{profile.email}</span>
@@ -96,7 +99,9 @@
   </DropdownMenu.Root>
 
   <main class="main">
-    {@render children()}
+    <div class="dash">
+      {@render children()}
+    </div>
   </main>
 </div>
 
@@ -113,25 +118,24 @@
       'nav main'
       'account main';
     height: 100dvh;
-    background: var(--ui-app);
-    color: var(--ui-text);
-  }
-
-  .brand,
-  .nav,
-  .shell > :global(.team),
-  .shell > :global(.account) {
-    background: var(--ui-panel);
   }
 
   .brand {
     grid-area: brand;
     display: flex;
     align-items: center;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-4) var(--ui-space-4) var(--ui-space-2);
-    color: var(--ui-text);
+    gap: var(--sx-s2);
+    height: 34px;
+    margin: var(--sx-s4) var(--sx-s4) var(--sx-s2);
+    padding-left: var(--sx-s2);
+    color: #fff;
     text-decoration: none;
+  }
+
+  .brand :global(.wordmark) {
+    font-size: 22px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
   }
 
   .shell > :global(.team) {
@@ -139,23 +143,28 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--ui-space-2);
-    margin: 0;
-    padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-4);
+    gap: var(--sx-s2);
+    margin: 0 var(--sx-s3) var(--sx-s4);
+    padding: 0 14px;
+    height: 34px;
     border: 0;
-    color: var(--ui-text-secondary);
-    font-size: var(--ui-text-md);
+    border-radius: 999px;
+    background: none;
+    color: var(--sx-ink-2);
+    font: inherit;
     text-align: left;
   }
 
   .shell > :global(button.team:hover) {
-    color: var(--ui-text);
+    background: var(--sx-hover);
+    color: #fff;
   }
 
   .shell > :global(.team:focus-visible),
-  .shell > :global(.account:focus-visible) {
-    outline: none;
-    box-shadow: inset var(--ui-ring);
+  .shell > :global(.account:focus-visible),
+  .nav a:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
 
   .team-name {
@@ -168,8 +177,8 @@
     grid-area: nav;
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-1);
-    padding: 0 var(--ui-space-2);
+    gap: var(--sx-s1);
+    padding: 0 var(--sx-s3);
     position: sticky;
     top: 0;
   }
@@ -177,53 +186,86 @@
   .nav a {
     display: flex;
     align-items: center;
-    gap: var(--ui-space-3);
-    padding: var(--ui-space-2) var(--ui-space-3);
-    border-radius: var(--ui-radius-sm);
-    color: var(--ui-text-secondary);
-    font-size: var(--ui-text-lg);
+    gap: var(--sx-s2);
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: var(--sx-ink-2);
     text-decoration: none;
     text-transform: lowercase;
+    transition: background 150ms var(--fd-ease), color 150ms var(--fd-ease);
   }
 
   .nav a:hover {
-    background: var(--ui-wash);
-    color: var(--ui-text);
+    background: var(--sx-hover);
+    color: #fff;
   }
 
   .nav a[aria-current='page'] {
-    background: var(--ui-wash);
-    color: var(--ui-text);
-  }
-
-  .nav a:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
+    background: var(--sx-pill);
+    color: #fff;
   }
 
   .shell > :global(.account) {
     grid-area: account;
     align-self: end;
-    position: sticky;
-    bottom: 0;
-    padding: var(--ui-space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--sx-s2);
+    height: 34px;
+    margin: var(--sx-s4) var(--sx-s3);
+    padding: 0 14px 0 5px;
     border: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--ui-text-secondary);
-    font-size: var(--ui-text-md);
+    border-radius: 999px;
+    background: none;
+    color: var(--sx-ink-2);
+    font: inherit;
     text-align: left;
+    overflow: hidden;
   }
 
   .shell > :global(.account:hover) {
-    color: var(--ui-text);
+    background: var(--sx-hover);
+    color: #fff;
+  }
+
+  .shell :global(.avatar) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--sx-accent);
+    color: #000;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .shell :global(.account-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .main {
+    background: var(--fd-app);
     grid-area: main;
     min-width: 0;
     overflow-y: auto;
+  }
+
+  .dash {
+    width: min(1040px, 100%);
+    margin: 0 auto;
+    padding: 48px 40px 80px;
+  }
+
+  .shell :global(.fd-menu) {
+    padding: var(--sx-s2);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: var(--sx-radius-xl);
   }
 
   .who,
@@ -232,7 +274,7 @@
   }
 
   .email {
-    color: var(--ui-text-tertiary);
+    color: var(--sx-ink-3);
   }
 
   .entry {
@@ -245,6 +287,7 @@
     font: inherit;
     text-align: left;
     text-decoration: none;
+    text-transform: lowercase;
   }
 
   @media (max-width: 767px) {
@@ -263,8 +306,7 @@
     .shell > :global(.team),
     .shell > :global(.account) {
       align-self: center;
-      padding: var(--ui-space-3) var(--ui-space-4);
-      background: transparent;
+      margin: var(--sx-s2) var(--sx-s2);
     }
 
     .shell > :global(.team) {
@@ -273,7 +315,6 @@
     }
 
     .shell > :global(.account) {
-      position: static;
       max-width: 40vw;
     }
 
@@ -284,21 +325,22 @@
       flex-direction: row;
       justify-content: space-around;
       gap: 0;
-      padding: 0 0 env(safe-area-inset-bottom);
-      background: var(--ui-panel);
+      padding: var(--sx-s2) var(--sx-s2) calc(var(--sx-s2) + env(safe-area-inset-bottom));
+      background: var(--fd-card);
     }
 
     .nav a {
       flex: 1;
       flex-direction: column;
+      justify-content: center;
       gap: 2px;
-      padding: var(--ui-space-2) 0;
-      border-radius: 0;
-      font-size: var(--ui-text-xs);
+      height: auto;
+      padding: var(--sx-s2) 0;
+      font-size: 12px;
     }
 
-    .nav a[aria-current='page'] {
-      background: transparent;
+    .dash {
+      padding: var(--sx-s4) var(--sx-s4) var(--sx-s6);
     }
   }
 </style>
