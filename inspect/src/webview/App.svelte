@@ -289,7 +289,7 @@
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(Tab.Ai);
-  let design = $state<DesignItem[]>([]);
+  let design = $state<DesignItem[] | null>(null);
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
@@ -2673,8 +2673,8 @@
     align-items: center;
     gap: 2px;
     box-sizing: border-box;
-    height: 52px;
-    padding: 0 8px;
+    height: 42px;
+    padding: 0 6px;
     border-bottom: 1px solid var(--ui-divider);
   }
 
@@ -2686,16 +2686,16 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    min-width: 56px;
-    height: 44px;
+    gap: 1px;
+    min-width: 52px;
+    height: 36px;
     padding: 0 6px;
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: 11px;
+    font-size: 10px;
     white-space: nowrap;
     cursor: pointer;
   }

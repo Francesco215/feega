@@ -131,7 +131,7 @@
     display: flex;
     align-items: center;
     width: 26px;
-    height: 52px;
+    height: 42px;
     padding: 0;
     border: 0;
     color: var(--ui-text-2);

@@ -1,16 +1,17 @@
 <script lang="ts">
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import type { DesignEdit } from '@feega/live-edit/design-system';
   import { Kind } from '@feega/live-edit/design-kind';
   import type { DesignItem } from '../messages';
   import { affectedOf, editOf, groupsOf, placeOf, placesLabel, type Draft } from './design-groups';
 
-  type Props = { items: DesignItem[]; onedit: (edit: DesignEdit) => void; onopen: (at: string) => void };
+  type Props = { items: DesignItem[] | null; onedit: (edit: DesignEdit) => void; onopen: (at: string) => void };
 
   let { items, onedit, onopen }: Props = $props();
 
   const PART_LABEL: Record<string, string> = { size: 'Size', weight: 'Weight', leading: 'Line height' };
 
-  const groups = $derived(groupsOf(items));
+  const groups = $derived(groupsOf(items ?? []));
   let openId = $state<string | null>(null);
   let draft = $state<Draft>({});
   let confirming = $state(false);
@@ -47,7 +48,9 @@
 </script>
 
 <div class="design" data-testid="design-panel">
-  {#if !groups.length}
+  {#if items === null}
+    <p class="empty loading" data-testid="design-loading"><span class="spin"><LoaderCircle size={14} /></span>Reading the project's colours, fonts and spacing</p>
+  {:else if !groups.length}
     <p class="empty">No colours, fonts, spacing or shadows found in the project yet.</p>
   {/if}
   {#each groups as group (group.kind)}
@@ -247,5 +250,22 @@
     color: var(--ui-accent-ink);
     font: inherit;
     cursor: pointer;
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .spin {
+    display: grid;
+    animation: turn 1s linear infinite;
+  }
+
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>
