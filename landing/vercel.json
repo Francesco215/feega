@@ -33,7 +33,7 @@
       ]
     },
     {
-      "source": "/(llms.txt|llms-full.txt|sitemap.xml|robots.txt)",
+      "source": "/(llms.txt|llms-full.txt|sitemap.xml|sitemap-[a-z]+.xml|robots.txt)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -49,6 +49,12 @@
     }
   },
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "feega.app" }],
+      "destination": "https://www.feega.app/:path*",
+      "statusCode": 301
+    },
     {
       "source": "/refunds",
       "destination": "/terms#refunds",

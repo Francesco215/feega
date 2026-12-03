@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ matrix.project == 'web-docs' && 0 || 2 }}
 
       - name: Skip when nothing it ships changed
         id: changed

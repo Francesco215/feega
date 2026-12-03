@@ -27,12 +27,7 @@
       "permanent": true
     },
     {
-      "source": "/integrations/inspect/",
-      "destination": "/getting-started/what-is-feega/",
-      "permanent": true
-    },
-    {
-      "source": "/getting-started/:path((?!what-is-feega|install|quick-start).*)",
+      "source": "/getting-started/:path((?!what-is-feega|install|quick-start|desktop|library|new-project).*)",
       "destination": "/getting-started/what-is-feega/",
       "permanent": true
     },
@@ -57,7 +52,7 @@
       "permanent": true
     },
     {
-      "source": "/integrations/:path*",
+      "source": "/integrations/:path((?!inspect|plugins|shadergradient|source-map|telemetry|write-a-plugin).*)",
       "destination": "/",
       "permanent": true
     },

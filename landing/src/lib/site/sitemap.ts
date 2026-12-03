@@ -1,9 +1,16 @@
 import { SITE_URL } from './links';
-import { SITE_PATHS } from './paths';
+import { SITE_GROUPS } from './paths';
 import { HUBS } from './topics';
 import { topicPath } from './topics/topic';
 import { ALT_LANDING_PATHS, CHECKED } from './alt-landings';
 import { ALTERNATIVES, ALTERNATIVES_PATH, alternativePath } from './alternatives';
+
+const XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>';
+const NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+export const SITEMAPS = SITE_GROUPS;
+
+export const sitemapPath = (name: string) => `/sitemap-${name}.xml`;
 
 const latest = (dates: readonly string[]): string => [...dates].sort().at(-1) ?? '';
 
@@ -31,20 +38,27 @@ function lastModified(): ReadonlyMap<string, string> {
   return dates;
 }
 
-export function sitemapXml(): string {
+const stamp = (day: string) => (day ? `<lastmod>${day}</lastmod>` : '');
+
+const document = (root: string, entries: readonly string[]) => [XML_HEADER, `<${root} xmlns="${NAMESPACE}">`, ...entries, `</${root}>`, ''].join('\n');
+
+export function sitemapXml(name: string): string {
+  const dates = lastModified();
+  const paths = SITEMAPS.find((s) => s.name === name)?.paths ?? [];
+
+  return document(
+    'urlset',
+    paths.map((path) => `  <url><loc>${SITE_URL}${path}</loc>${stamp(dates.get(path) ?? '')}</url>`)
+  );
+}
+
+export function sitemapIndexXml(): string {
   const dates = lastModified();
 
-  const urls = SITE_PATHS.map((path) => {
-    const lastmod = dates.get(path);
-    const stamp = lastmod ? `<lastmod>${lastmod}</lastmod>` : '';
-    return `  <url><loc>${SITE_URL}${path}</loc>${stamp}</url>`;
-  });
-
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls,
-    '</urlset>',
-    ''
-  ].join('\n');
+  return document(
+    'sitemapindex',
+    SITEMAPS.map((s) => `  <sitemap><loc>${SITE_URL}${sitemapPath(s.name)}</loc>${stamp(latest(s.paths.flatMap((p) => dates.get(p) ?? [])))}</sitemap>`)
+  );
 }
+
+export const allSitemapsXml = (): string => SITEMAPS.map((s) => sitemapXml(s.name)).join('');

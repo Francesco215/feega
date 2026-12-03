@@ -158,6 +158,10 @@ jobs:
         if: needs.changes.outputs.landing == 'true'
         run: npm --prefix landing run build
 
+      - name: Internal links of the landing build
+        if: needs.changes.outputs.landing == 'true'
+        run: npm --prefix landing test -- src/lib/site/built-links.test.ts
+
       - name: No pro source in the landing build
         if: needs.changes.outputs.landing == 'true'
         run: node landing/scripts/no-pro-source.mjs

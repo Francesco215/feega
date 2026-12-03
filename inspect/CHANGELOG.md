@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.6
+
+Search fixes for feega.app: one address for every page, cleaner sitemaps split by type, and docs pages no longer redirect.
+
 ## 0.5.5
 
 Feega Cloud repairs itself: when a project fails to open, it clears its saved data and tries again, and old data is cleared after every update. The error screen now shows the cause first, also on Safari.

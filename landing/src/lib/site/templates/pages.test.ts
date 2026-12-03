@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Collection } from '../../../../../packages/library/src/collections';
 import Page from '../../../routes/templates/[id=template]/+page.svelte';
 import { load } from '../../../routes/templates/[id=template]/+page.server';
-import { sitemapXml } from '../sitemap';
+import { allSitemapsXml } from '../sitemap';
 import Gallery from './Gallery.svelte';
 import { PREVIEWABLE, TEMPLATES, templateById } from './library';
 import { VideoFormat, proPosterPath, proVideoPath, shotPath, templatePath } from './paths';
@@ -68,6 +68,6 @@ describe('composed pages on the site', () => {
   });
 
   it('is in the sitemap', () => {
-    expect(sitemapXml()).toContain('/templates/glitch-landing');
+    expect(allSitemapsXml()).toContain('/templates/glitch-landing');
   });
 });
