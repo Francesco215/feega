@@ -16,12 +16,11 @@ describe('the /app dashboard: minimal page', () => {
     expect(page(null)).toMatch(/<h1[^>]*>hi!<\/h1>/);
   });
 
-  it('says Feega Cloud is here and links Cloud, Team, the extension and GitHub', () => {
+  it('presents Feega Cloud as links, comments and teams, linking Team, the extension and GitHub but never the browser runtime', () => {
     const body = page('Ada');
 
-    expect(body).not.toContain('is coming');
-    expect(body).toContain('href="/app/cloud"');
-    expect(body).toContain('Open Feega Cloud');
+    expect(body).toContain('Feega Cloud is live. Share your app with a link, comment together and work as a team.');
+    expect(body).not.toContain('/app/cloud');
     expect(body).toContain('href="/app/team"');
     expect(body).toContain('href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega"');
     expect(body).toContain('Get the extension');

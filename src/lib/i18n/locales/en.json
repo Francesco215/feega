@@ -197,8 +197,7 @@
     "dashboard": {
       "greeting": "hi, {name}!",
       "greetingAnon": "hi!",
-      "cloud": "Feega Cloud is here. Design in your codebase from the browser, or from your editor.",
-      "openCloud": "Open Feega Cloud",
+      "cloud": "Feega Cloud is live. Share your app with a link, comment together and work as a team.",
       "team": "Team",
       "extension": "Get the extension",
       "github": "Star on GitHub"
