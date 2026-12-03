@@ -21,6 +21,8 @@ const NO_SESSION = 'no live Feega Cloud session here: join one with npx feega co
 
 const run = promisify(execFile);
 
+export const repoOf = (remote: string): string | null => remote.trim().match(GITHUB_REMOTE)?.[1] ?? null;
+
 export const execGit: Git = async (args, cwd) => (await run('git', args, { cwd })).stdout;
 
 export const cloudUrlOf = (env: NodeJS.ProcessEnv): string => env[CLOUD_URL_VAR] ?? DEFAULT_CLOUD_URL;
