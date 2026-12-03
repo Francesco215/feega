@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.7
+
+One web app at oh.feega.app/app with the desktop app's look: your team's projects, who is working on each and where (running on a computer, editing in Cloud, Live link viewers), your links, and your team. The desktop app lists your team's projects too, with Open in browser, Clone and feega:// links. Use Feega from Claude, also on your phone, with the remote MCP connector at oh.feega.app/mcp. In the Style panel Enter keeps the field focused, and the border-radius warning no longer shows when the radius applies. Cloud shows one tab bar. Search: template and plugin pages merged into stronger pages, and feega.app redirects to www.
+
+## 0.5.6
+
+Search fixes for feega.app: one address for every page, cleaner sitemaps split by type, and docs pages no longer redirect.
+
 ## 0.5.5
 
 Feega Cloud repairs itself: when a project fails to open, it clears its saved data and tries again, and old data is cleared after every update. The error screen now shows the cause first, also on Safari.
