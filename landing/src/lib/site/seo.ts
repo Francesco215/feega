@@ -14,8 +14,8 @@ export const OG = {
 } as const;
 
 export const PRICING_META = {
-  title: 'Pricing: the Feega extension is free | Feega',
-  description: 'The Feega VS Code extension is free. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+  title: 'Pricing: Feega is free, Team from €15 | Feega',
+  description: 'Feega is free, with Feega Cloud for one editor. Team is €15 per editor a month, or €12 billed annually, with GitHub sync, roles, sections and templates.'
 } as const;
 
 export const PLUGINS_META = {

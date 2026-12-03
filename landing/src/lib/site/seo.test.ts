@@ -7,7 +7,7 @@ import { LEGAL_DOCS } from './legal';
 import { AI_CRAWLERS } from './crawlers';
 import { GET as robots } from '../../routes/robots.txt/+server';
 import { FAQ, HERO_HEADLINE } from './home';
-import { HOME_META, OG } from './seo';
+import { HOME_META, OG, PRICING_META } from './seo';
 import { breadcrumbJsonLd, faqJsonLd, HOME_JSON_LD } from './structured-data';
 import { llmsFullTxt, llmsTxt, trailOf } from './llms';
 import { SITE_PATHS } from './paths';
@@ -88,15 +88,23 @@ describe('llms.txt', () => {
   });
 });
 
+describe('pricing surfaces', () => {
+  it('say Cloud is live', () => {
+    expect(PRICING_META.description).not.toMatch(/coming soon/i);
+    expect(FAQ.map((f) => f.a).join(' ')).not.toMatch(/coming soon/i);
+  });
+});
+
 describe('llms surfaces', () => {
-  it('states editors and terminal as available, the desktop app on three systems with the download page, and Cloud as coming soon, without a direct asset link', () => {
+  it('states editors and terminal as available, the desktop app on three systems with the download page, and Cloud as live, without a direct asset link', () => {
     for (const text of [llmsTxt(), llmsFullTxt()]) {
       expect(text).toContain('## Where it runs');
       expect(text).toMatch(/Cursor, Windsurf and VSCodium/);
       expect(text).toContain('`npx feega`');
       expect(text).toMatch(/Desktop app: macOS, Windows \(beta\) and Linux, at https:\/\/www\.feega\.app\/download/);
       expect(text).not.toMatch(/Desktop app: coming soon/);
-      expect(text).toMatch(/Feega Cloud: coming soon/);
+      expect(text).toMatch(/Feega Cloud: free for one editor/);
+      expect(text).not.toMatch(/coming soon/i);
       expect(text).not.toMatch(/\.dmg|desktop-latest/);
     }
   });
