@@ -209,11 +209,11 @@
 
   async function applySelection(next: Selection) {
     selection = next;
-    const head = primary(next);
-    picked = head ? ((await bridge.again(head.source, head.instance)) ?? null) : null;
-    if (picked) {
+    if (next.refs.length) {
       tab = Tab.Properties;
     }
+    const head = primary(next);
+    picked = head ? ((await bridge.again(head.source, head.instance)) ?? null) : null;
   }
 
   let othersAsked = 0;
