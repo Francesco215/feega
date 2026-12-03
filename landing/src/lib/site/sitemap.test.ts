@@ -82,8 +82,8 @@ describe('sitemap dates', () => {
 
 describe('host redirect', () => {
   it('sends the bare domain to www, permanently, with the path kept', () => {
-    const rule = (vercel.redirects as { source: string; destination: string; statusCode: number; has?: { type: string; value: string }[] }[]).find((r) =>
-      r.has?.some((h) => h.type === 'host' && h.value === 'feega.app')
+    const rule = (vercel.redirects as { source: string; destination: string; statusCode: number; has?: { type: string; value: string }[] }[]).find(
+      (r) => r.source === '/:path*' && r.has?.some((h) => h.type === 'host' && h.value === 'feega.app')
     );
     expect(rule?.destination).toBe(`${SITE_URL}/:path*`);
     expect(rule?.statusCode).toBe(301);
