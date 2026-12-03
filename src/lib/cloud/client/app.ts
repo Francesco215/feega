@@ -471,7 +471,7 @@ function linkBack(repo: string, ref: string) {
 
 const retryAction = () => ({ textContent: 'retry', href: location.href });
 
-const signInAction = (repo: string, ref: string) => ({ textContent: 'sign in', href: linkBack(repo, ref) });
+const signInAction = (repo: string, ref: string) => ({ textContent: 'connect github', href: linkBack(repo, ref) });
 
 async function showRefused(response: Response, repo: string, ref: string) {
   const action = response.status === HTTP_UNAVAILABLE ? retryAction() : signInAction(repo, ref);
