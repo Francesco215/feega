@@ -1,5 +1,6 @@
 import { causeOf } from './boot-error';
-import type { Outcome } from './boot-repair';
+import { Outcome } from './boot-repair';
+import type { Trail } from './crash-trail';
 
 export enum Temperature {
   Cold = 'cold',
@@ -35,4 +36,12 @@ export function markOpened(memory: Memory): void {
   } catch {
     return;
   }
+}
+
+const TAB_KILLED = 'TabKilled';
+
+export function crashReportOf({ stage, repo, assetVersion, attempt }: Trail, engine: string, temperature: Temperature) {
+  const error = Object.assign(new Error(`the tab was killed after ${stage}`), { name: TAB_KILLED, stack: '' });
+
+  return bootReportOf({ stage, attempt, outcome: Outcome.Crashed, error, repo, engine, assetVersion, temperature });
 }

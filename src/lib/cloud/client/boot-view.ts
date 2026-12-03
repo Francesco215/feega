@@ -2,7 +2,8 @@ export enum BootView {
   Starting = 'starting',
   Ready = 'ready',
   Failed = 'failed',
-  Exited = 'exited'
+  Exited = 'exited',
+  Crashed = 'crashed'
 }
 
 export enum Screen {
@@ -18,7 +19,8 @@ export const OPENING_EVENT = 'feega-opening';
 const VIEW_OF_PHASE: Record<string, BootView> = {
   ready: BootView.Ready,
   failed: BootView.Failed,
-  exited: BootView.Exited
+  exited: BootView.Exited,
+  crashed: BootView.Crashed
 };
 
 export const bootViewOf = (phase: string) => VIEW_OF_PHASE[phase] ?? BootView.Starting;

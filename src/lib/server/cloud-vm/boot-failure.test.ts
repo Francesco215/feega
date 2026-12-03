@@ -55,6 +55,15 @@ describe('a boot failure report', () => {
     expect(logged[0].frames).toHaveLength(3);
   });
 
+  it('is logged when the tab was killed mid-boot', async () => {
+    const { call, logged } = seat();
+
+    const response = await bootFailure(call, URL_ANY, { ...report, outcome: 'crashed', stage: 'starting Feega', message: 'the tab was killed after starting Feega' });
+
+    expect(response.status).toBe(NO_CONTENT);
+    expect(logged[0]).toMatchObject({ outcome: 'crashed', stage: 'starting Feega' });
+  });
+
   it('never carries the name of a repo the user does not own', async () => {
     const { call, logged } = seat();
 

@@ -15,6 +15,7 @@
   import { ACCESS_EVENT, BootView, bootViewOf, OPENING_EVENT, PHASE_EVENT, Screen } from './client/boot-view';
   import { replaceState } from '$app/navigation';
   import { deepLinkOf, projectAddressOf } from './client/deeplink';
+  import { CRASH_EVENT, type Explained } from './client/crash-screen';
   import { EXIT_EVENT, type DevExit } from './client/dev-exit';
   import { FAILURE_EVENT } from './client/boot-error';
   import { branchChoices, openTarget, refetchOnFocus, repoOf } from './client/picker';
@@ -26,7 +27,7 @@
   import BootStatus from './ui/BootStatus.svelte';
 
   type Link = { room?: string };
-  type Client = { open: (input: string, link?: Link) => void; prefetch: (input: string) => void };
+  type Client = { open: (input: string, link?: Link) => void; retry: (input: string, link?: Link) => void; prefetch: (input: string) => void };
 
   let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
 
@@ -49,6 +50,8 @@
   let failure = $state('');
   let exit = $state<DevExit | null>(null);
   let refused = $state<Refusal | null>(null);
+  let crash = $state<Explained | null>(null);
+  let lastOpen: { target: string; link?: Link } | null = null;
   let clientReady: Promise<unknown> = Promise.resolve();
 
   const editorOn = $derived(screen === Screen.Boot && bootViewOf(phase) === BootView.Ready);
@@ -90,6 +93,8 @@
     failure = '';
     exit = null;
     refused = null;
+    crash = null;
+    lastOpen = { target, link };
     screen = Screen.Boot;
     const { ref } = repoOf(target);
     if (!deep) {
@@ -100,6 +105,17 @@
       window.dispatchEvent(new CustomEvent(OPENING_EVENT, { detail: { repo } }));
       client().open(target, link);
     });
+  }
+
+  function retry() {
+    if (!lastOpen) {
+      return;
+    }
+
+    const { target, link } = lastOpen;
+    phase = '';
+    crash = null;
+    void clientReady.then(() => client().retry(target, link));
   }
 
   const openChosen = () => chosen && open(openTarget(chosen.name, branch, chosen.branch));
@@ -118,6 +134,7 @@
     const listeners: [string, (event: Event) => void][] = [
       [PHASE_EVENT, (event) => (phase = detailOf<string>(event))],
       [FAILURE_EVENT, (event) => (failure = detailOf<string>(event))],
+      [CRASH_EVENT, (event) => (crash = detailOf<Explained>(event))],
       [EXIT_EVENT, (event) => (exit = detailOf<DevExit>(event))],
       [ACCESS_EVENT, (event) => (refused = detailOf<Refusal>(event))]
     ];
@@ -157,7 +174,7 @@
   {:else if screen === Screen.Branch && chosen}
     <BranchPicker repo={chosen} {branches} selected={branch} onselect={(next) => (branch = next)} onback={() => (screen = Screen.Picker)} onopen={openChosen} />
   {:else}
-    <BootStatus repo={opened} {phase} {failure} {exit} {refused} log={shellLog} />
+    <BootStatus repo={opened} {phase} {failure} {exit} {refused} {crash} onretry={retry} log={shellLog} />
   {/if}
 {/if}
 

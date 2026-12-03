@@ -5,10 +5,11 @@
   import type { Refusal } from '../client/account';
   import { BootView, bootViewOf } from '../client/boot-view';
   import type { DevExit } from '../client/dev-exit';
+  import { CrashAction, crashScreenOf, type Explained } from '../client/crash-screen';
 
-  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; log: () => string };
+  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string };
 
-  let { repo, phase, failure, exit, refused, log }: Props = $props();
+  let { repo, phase, failure, exit, refused, crash, onretry, log }: Props = $props();
 
   const view = $derived(bootViewOf(phase));
   const name = $derived(repo.split('/').pop() ?? repo);
@@ -31,6 +32,22 @@
       <summary>{$_('app.cloud.boot.showLog')}</summary>
       <pre>{log()}</pre>
     </details>
+  </section>
+{:else if view === BootView.Crashed && crash}
+  {@const screen = crashScreenOf(crash)}
+  <AppHead title={screen.title} lead={repo} />
+  <section class="fd-card" data-testid="boot-crashed">
+    <p>{screen.body}</p>
+    <div class="actions">
+      {#each screen.actions as action (action.kind)}
+        {#if action.kind === CrashAction.Retry}
+          <button class="fd-pill" type="button" onclick={onretry}>{action.label}</button>
+        {:else}
+          <a class="fd-pill" class:primary={action.kind === CrashAction.Computer} href={action.url} target="_blank" rel="noopener">{action.label}</a>
+        {/if}
+      {/each}
+      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+    </div>
   </section>
 {:else if view === BootView.Exited}
   <AppHead title={$_('app.cloud.boot.exitedTitle')} lead={`${repo} · ${$_('app.cloud.boot.exitCode', { values: { code: exit?.code ?? '' } })}`} />

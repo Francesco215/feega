@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import '$lib/i18n';
 import BootStatus from './BootStatus.svelte';
 
-const base = { repo: 'acme/site', phase: 'installing dependencies', failure: '', exit: null, refused: null, log: () => '' };
+const base = { repo: 'acme/site', phase: 'installing dependencies', failure: '', exit: null, refused: null, crash: null, onretry: () => undefined, log: () => '' };
 
 const status = (props: Record<string, unknown> = {}) => render(BootStatus, { props: { ...base, ...props } as never }).body;
 
@@ -37,5 +37,19 @@ describe('the boot status', () => {
     expect(body).toMatch(/<h1[^>]*>dev server stopped<\/h1>/);
     expect(body).toContain('EADDRINUSE');
     expect(body).toContain('exit 1');
+  });
+
+  it('explains an out of memory crash with the ways out, in the Feega look', () => {
+    const body = status({ phase: 'crashed', crash: 'explain' });
+
+    expect(body).toMatch(/<h1[^>]*>this browser ran out of memory<\/h1>/);
+    expect(body).toMatch(/open on your computer/i);
+    expect(body).toMatch(/share a live link/i);
+    expect(body).toMatch(/try again/i);
+    expect(body).toContain('href="/app"');
+  });
+
+  it('offers no retry after the final crash', () => {
+    expect(status({ phase: 'crashed', crash: 'explain-final' })).not.toMatch(/try again/i);
   });
 });

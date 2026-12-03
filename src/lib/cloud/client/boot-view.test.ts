@@ -16,4 +16,8 @@ describe('bootViewOf', () => {
     expect(bootViewOf('failed')).toBe(BootView.Failed);
     expect(bootViewOf('exited')).toBe(BootView.Exited);
   });
+
+  it('shows the out of memory screen on its own', () => {
+    expect(bootViewOf('crashed')).toBe(BootView.Crashed);
+  });
 });

@@ -18,7 +18,7 @@ const short = z.string().max(MAX_SHORT);
 const FailureReport = z.object({
   stage: short,
   attempt: z.number().int().min(1).max(2),
-  outcome: z.enum(['repairing', 'failed']),
+  outcome: z.enum(['repairing', 'failed', 'crashed']),
   temperature: z.enum(['cold', 'warm']),
   message: z.string().min(1).max(MAX_MESSAGE),
   name: short,
