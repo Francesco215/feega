@@ -54,7 +54,7 @@
     <ul>
       {#each shown as link (link.id)}
         <li data-testid="link-row" data-status={link.status} data-access={link.access}>
-          <div class="main">
+          <div class="info">
             <span class="name">{link.name}</span>
             <span class="meta">
               {#if link.relation === LinkRelation.Opened && link.hostName}{$_('app.links.by', { values: { name: link.hostName } })} · {/if}
@@ -152,7 +152,7 @@
     color: var(--ui-text-tertiary);
   }
 
-  .main {
+  .info {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -186,6 +186,8 @@
 
   .actions {
     display: flex;
+    justify-content: flex-end;
+    min-width: 160px;
     gap: var(--ui-space-1);
   }
 
