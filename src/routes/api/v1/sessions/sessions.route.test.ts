@@ -100,26 +100,108 @@ describe('POST /api/v1/sessions', () => {
     expect((await post({ projectName: 'P', visitorRole: 'viewer' })).status).toBe(401);
   });
 
-  it('answers 402 plan_required when the org is not entitled to Cloud', async () => {
-    as('host-1', seedDb());
-    mocks.env.CLOUD_ORG_IDS = 'some-other-org';
+  describe('by plan state and visibility', () => {
+    const SOLO = { orgs_members: [{ org_id: ORG, user_id: 'host-1', role: 'owner' }] };
+    const unbilled = () => delete mocks.env.CLOUD_ORG_IDS;
+    const subscribed = (seats: number) => {
+      unbilled();
+      mocks.env.STRIPE_PRICE_CLOUD_MONTHLY = 'price_m';
+      mocks.seatCount.mockResolvedValue(seats);
+    };
+    const teamDb = () => seedDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] });
 
-    const response = await post({ projectName: 'P', visitorRole: 'viewer' });
+    it('lets a lone owner share by link for free and records the visibility', async () => {
+      const db = seedDb(SOLO);
+      as('host-1', db);
+      unbilled();
 
-    expect(response.status).toBe(402);
-    expect(await response.json()).toEqual({ error: 'plan_required' });
-  });
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
 
-  it('lets an org with an active Cloud subscription start a session', async () => {
-    as('host-1', seedDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] }));
-    delete mocks.env.CLOUD_ORG_IDS;
-    mocks.env.STRIPE_PRICE_CLOUD_MONTHLY = 'price_m';
-    mocks.seatCount.mockResolvedValue(2);
+      const body = await response.json();
 
-    const response = await post({ projectName: 'P', visitorRole: 'viewer' });
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.visibility).toBe('link');
+    });
 
-    expect(response.status).toBe(201);
-    expect(mocks.seatCount).toHaveBeenCalledWith('cus_1', ['price_m']);
+    it('defaults to link when no visibility is sent', async () => {
+      const db = seedDb(SOLO);
+      as('host-1', db);
+      unbilled();
+
+      const body = await (await post({ projectName: 'P', visitorRole: 'viewer' })).json();
+
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.visibility).toBe('link');
+    });
+
+    it('refuses an unknown visibility', async () => {
+      as('host-1', seedDb(SOLO));
+      unbilled();
+
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'public' });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'invalid_visibility' });
+    });
+
+    it('answers 402 team_required to a lone owner sharing with collaborators only', async () => {
+      as('host-1', seedDb(SOLO));
+      unbilled();
+
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'org' });
+
+      expect(response.status).toBe(402);
+      expect(await response.json()).toEqual({ error: 'team_required', editors: 1, seats: 0 });
+    });
+
+    it('lets the owner of an unpaid team share by link', async () => {
+      as('host-1', seedDb());
+      unbilled();
+
+      expect((await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' })).status).toBe(201);
+    });
+
+    it('answers 402 seats_required to an editor of an unpaid team', async () => {
+      as('ada', seedDb());
+      unbilled();
+
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
+
+      expect(response.status).toBe(402);
+      expect(await response.json()).toEqual({ error: 'seats_required', editors: 2, seats: 0 });
+    });
+
+    it('answers 402 team_required to the owner of an unpaid team sharing with collaborators only', async () => {
+      as('host-1', seedDb());
+      unbilled();
+
+      expect(await (await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'org' })).json()).toMatchObject({ error: 'team_required' });
+    });
+
+    it('lets a paid team share with collaborators only, any editor', async () => {
+      const db = teamDb();
+      as('ada', db);
+      subscribed(2);
+
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'org' });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.visibility).toBe('org');
+      expect(mocks.seatCount).toHaveBeenCalledWith('cus_1', ['price_m']);
+    });
+
+    it('falls back to unpaid when the subscription ends', async () => {
+      as('ada', teamDb());
+      subscribed(0);
+
+      expect((await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' })).status).toBe(402);
+    });
+
+    it('lets a bypass org share with collaborators only', async () => {
+      as('ada', seedDb());
+
+      expect((await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'org' })).status).toBe(201);
+    });
   });
 
   it('answers 403 to an org viewer, who has no editor seat', async () => {

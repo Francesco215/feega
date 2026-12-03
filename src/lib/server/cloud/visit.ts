@@ -1,14 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isEnded } from '$lib/cloud/links';
 import { visitorAuthUrl } from './hosts';
 import { listComments, type Comment } from './comments';
 import { listRevisions, ReviewStatus, type Revision } from './revisions';
 import { isSid } from './sid';
-import { joinSession, namesOf, roleIn, sessionById, SESSION_MAX_MS, type SessionRow } from './sessions';
+import { joinSession, mayOpen, namesOf, roleIn, sessionById, SESSION_MAX_MS, type SessionRow } from './sessions';
 import { signToken } from './token';
 
 export enum VisitKind {
   NotFound = 'not_found',
   Removed = 'removed',
+  OrgOnly = 'org_only',
   Enter = 'enter',
   Ended = 'ended'
 }
@@ -27,6 +29,7 @@ export type Ended = {
 export type Visit =
   | { kind: VisitKind.NotFound }
   | { kind: VisitKind.Removed }
+  | { kind: VisitKind.OrgOnly }
   | { kind: VisitKind.Enter; url: string }
   | { kind: VisitKind.Ended; ended: Ended };
 
@@ -41,10 +44,6 @@ export function safeVisitorPath(value: string | null): string {
   return value;
 }
 
-function isEnded(session: SessionRow, now: Date): boolean {
-  return session.status === 'closed' || new Date(session.expires_at).getTime() <= now.getTime();
-}
-
 export async function visit(
   db: SupabaseClient,
   input: { sid: string; userId: string; next: string | null; secret: string; now: Date; hostOffline?: boolean }
@@ -52,6 +51,10 @@ export async function visit(
   const session = isSid(input.sid) ? await sessionById(db, input.sid) : null;
   if (!session) {
     return { kind: VisitKind.NotFound };
+  }
+
+  if (!(await mayOpen(db, session, input.userId))) {
+    return { kind: VisitKind.OrgOnly };
   }
 
   const role = await roleIn(db, session, input.userId);

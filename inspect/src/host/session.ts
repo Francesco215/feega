@@ -24,6 +24,7 @@ import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
+import { pageAnswers } from './share/page-answers';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
 import { viewOf } from './design-view';
@@ -501,7 +502,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, post });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, answers: pageAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -1054,7 +1055,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),
-    [ToHost.ShareStart]: (m) => (usage?.track(UsageKind.ShareAction, { action: 'share_start' }), sharing.start(m.name, m.canEdit)),
+    [ToHost.ShareStart]: (m) => (usage?.track(UsageKind.ShareAction, { action: 'share_start' }), sharing.start(m.name, m.canEdit, m.visibility)),
     [ToHost.ShareStop]: sharing.stop,
     [ToHost.ShareKick]: (m) => sharing.kick(m.userId),
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),

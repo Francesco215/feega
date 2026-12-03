@@ -45,6 +45,21 @@ npx feega [dir] [--port N] [--no-open]
 
 Ctrl+C stops the editor and the dev server.
 
+### No app in the folder
+
+In a terminal, if the folder has no app, Feega asks:
+
+```
+No app found in this folder.
+  1. Open another folder
+  2. Make a new app here
+```
+
+- **1** asks for a folder path and starts Feega there.
+- **2** asks for a framework and a template, the same choices as [New project](/getting-started/new-project/) in the desktop app. Feega writes the app into the current folder, installs its dependencies and opens the editor.
+
+Without a terminal (CI, a pipe), Feega prints the same text and exits.
+
 ### The `feega` command
 
 The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.

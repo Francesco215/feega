@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { bodyOf, Http, openSessionCall, reject } from '$lib/server/cloud/access';
-import { cloudSeats } from '$lib/server/cloud/entitlement';
+import { paidSeats, planOf } from '$lib/server/cloud/plan';
 import { editorsInLive, Outcome, setMemberRole, type VisitorRole } from '$lib/server/cloud/sessions';
 
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
@@ -20,7 +20,7 @@ export const POST: RequestHandler = async ({ request, params }) => {
   const { supabase, user, orgId } = opened.call;
   if (role === 'editor' && opened.session.host_user_id === user.id) {
     const editors = await editorsInLive(supabase, orgId, new Date());
-    if (!editors.has(params.userId) && editors.size >= (await cloudSeats(supabase, orgId))) {
+    if (!editors.has(params.userId) && editors.size >= paidSeats(await planOf(supabase, orgId))) {
       return reject('seats_exhausted', Http.PaymentRequired);
     }
   }

@@ -4,12 +4,15 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   onboardingPathFor: vi.fn(),
-  stash: vi.fn()
+  stash: vi.fn(),
+  service: { current: null as unknown }
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/onboarding/onboarding', () => ({ onboardingPathFor: (...args: unknown[]) => mocks.onboardingPathFor(...args) }));
 vi.mock('$lib/server/cloud/return-path', () => ({ stashReturn: (...args: unknown[]) => mocks.stash(...args) }));
+
+vi.mock('$lib/server/cloud/visitor-db', async (original) => ({ ...(await original<object>()), visitorDb: () => mocks.service.current }));
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { actions, load } from './+page.server';
@@ -33,7 +36,8 @@ function sessionRow(over: Record<string, unknown> = {}) {
   };
 }
 
-function run(db: FakeDb | null, search = '') {
+function run(db: FakeDb | null, search = '', service: FakeDb | null = null) {
+  mocks.service.current ??= service ?? db;
   return (load as never as (event: unknown) => Promise<unknown>)({
     params: { id: SID },
     url: new URL(`https://oh.feega.app/s/${SID}${search}`),
@@ -49,6 +53,7 @@ async function thrown(promise: Promise<unknown>) {
 beforeEach(() => {
   mocks.onboardingPathFor.mockReset().mockResolvedValue(null);
   mocks.stash.mockReset();
+  mocks.service.current = null;
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -115,10 +120,62 @@ describe('/s/[id] load', () => {
   });
 });
 
+describe('/s/[id] load for a visitor outside the host org', () => {
+  const outsider = () => fakeDb();
+
+  it('lets them into a live session the host org owns', async () => {
+    mocks.service.current = fakeDb({ share_sessions: [sessionRow()] });
+
+    const error = (await thrown(run(outsider()))) as { status: number; location: string };
+
+    expect(error.status).toBe(303);
+    expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=`));
+  });
+
+  it('records them as a member of that session only', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow()] });
+    mocks.service.current = service;
+
+    await thrown(run(outsider()));
+
+    expect(service.tables.share_members).toEqual([expect.objectContaining({ session_id: SID, user_id: 'ada', org_id: 'org-1' })]);
+  });
+
+  it('still blocks one the host removed', async () => {
+    mocks.service.current = fakeDb({ share_sessions: [sessionRow()], share_members: [{ session_id: SID, org_id: 'org-1', user_id: 'ada', role: 'editor', removed_at: '2026-11-21T09:30:00Z' }] });
+
+    expect(isHttpError(await thrown(run(outsider())), 403)).toBe(true);
+  });
+
+  it('is a 404 when the session does not exist', async () => {
+    mocks.service.current = fakeDb();
+
+    expect(isHttpError(await thrown(run(outsider())), 404)).toBe(true);
+  });
+});
+
+describe('/s/[id] load of a collaborators-only session', () => {
+  const orgOnly = (members: Record<string, unknown>[] = []) => fakeDb({ share_sessions: [sessionRow({ visibility: 'org' })], orgs_members: members });
+
+  it('is a 403 that says the link is for collaborators only', async () => {
+    const error = await thrown(run(fakeDb(), '', orgOnly()));
+
+    expect(isHttpError(error, 403)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe('This link is for collaborators only');
+  });
+
+  it('lets a member of the host org through', async () => {
+    const error = (await thrown(run(fakeDb(), '', orgOnly([{ org_id: 'org-1', user_id: 'ada', role: 'viewer' }])))) as { status: number };
+
+    expect(error.status).toBe(303);
+  });
+});
+
 describe('/s/[id] verdict action', () => {
   const decide = (db: FakeDb | null, fields: Record<string, string>) => {
     const form = new FormData();
     Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+    mocks.service.current ??= db;
 
     return (actions.verdict as never as (event: unknown) => Promise<unknown>)({
       params: { id: SID },

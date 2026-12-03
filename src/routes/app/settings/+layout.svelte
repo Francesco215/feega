@@ -5,6 +5,7 @@
   import PageTitle from '$lib/components/PageTitle.svelte';
   import PageHead from '$lib/components/PageHead.svelte';
   import { Notice } from '$lib/components/ui/notice';
+  import { TEAM_PATH } from '$lib/settings/paths';
   import { sectionEditable, SETTINGS_NAV, SETTINGS_SECTIONS } from '$lib/components/settings/platforms';
   import '$lib/styles/settings-shell.css';
 
@@ -27,6 +28,7 @@
       {#each SETTINGS_NAV as entry (entry.section)}
         <a href={entry.href} aria-current={entry.section === activeSection ? 'page' : undefined}>{$_(entry.labelKey)}</a>
       {/each}
+      <a href={TEAM_PATH}>{$_('app.account.team')}</a>
     </nav>
     {#if !editable}<Notice>View only: ask an admin of this organisation for edit access.</Notice>{/if}
     <div class="settings" inert={!editable}>

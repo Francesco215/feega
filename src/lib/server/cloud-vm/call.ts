@@ -1,8 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { redirect, text, type Cookies, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
-import { CLOUD_PATH, CloudAccess } from '$lib/cloud/access';
+import { CLOUD_PATH } from '$lib/cloud/access';
 import { DEEP_LINK_PATH } from '$lib/cloud/client/deeplink';
-import { cloudAccessOf } from '$lib/server/cloud/invites';
 import { cloudApi, failed, type CloudCall } from './api';
 import { cloudSecret, githubApp, realtimeOf, roomJwtSecret } from './config';
 import { authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
@@ -41,20 +40,16 @@ function keepGrant(cookies: Cookies, held: HeldGrant, secret: string) {
   cookies.set(GRANT_COOKIE, sealGrant(held, secret), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: GRANT_MAX_AGE_S });
 }
 
-async function invitedUser(event: RequestEvent) {
+async function signedInUser(event: RequestEvent) {
   const { user } = await event.locals.safeGetSession();
   if (!user) {
     return text('sign in to Feega first', { status: Http.Unauthorized });
   }
-  if (cloudAccessOf(user.email) !== CloudAccess.Granted) {
-    return text('Feega Cloud is invite-only', { status: Http.Forbidden });
-  }
-
   return user;
 }
 
 async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
-  const user = await invitedUser(event);
+  const user = await signedInUser(event);
   if (user instanceof Response) {
     return user;
   }
@@ -97,7 +92,7 @@ export function cloudRoute(handler: Handler): RequestHandler {
 export const roomRoute: RequestHandler = (event) => (event.url.searchParams.has('code') ? cloudApi.computerRoom({ secret: cloudSecret(), realtime: realtimeOf(), gate: roomGate, mint: roomTokenMinter(roomJwtSecret()) }, event.url) : cloudRoute(cloudApi.room)(event));
 
 export async function signIn(event: RequestEvent): Promise<Response> {
-  const user = await invitedUser(event);
+  const user = await signedInUser(event);
   if (user instanceof Response) {
     return user;
   }
@@ -122,7 +117,7 @@ function pendingOf(cookies: Cookies): { state: string; next: string } | null {
 }
 
 export async function callback(event: RequestEvent): Promise<Response> {
-  const user = await invitedUser(event);
+  const user = await signedInUser(event);
   const app = githubApp();
   if (user instanceof Response) {
     return user;

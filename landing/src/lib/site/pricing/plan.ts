@@ -8,7 +8,7 @@ export type CloudPlan = {
 };
 
 export const PLAN: CloudPlan = {
-  name: 'Cloud',
+  name: 'Team',
   currency: '€',
   price: 15,
   annualMonthly: 12,
@@ -21,25 +21,37 @@ export const priceLabel = (plan: CloudPlan): string => `${plan.currency}${plan.p
 export const priceUnit = (plan: CloudPlan): string => `/ ${plan.per} / month`;
 
 export const annualLine = (plan: CloudPlan): string =>
-  `or ${plan.currency}${plan.annualMonthly} a month billed annually, ${plan.currency}${plan.annualTotal} a year. Viewers are free.`;
+  `or ${plan.currency}${plan.annualMonthly} a month billed annually, ${plan.currency}${plan.annualTotal} a year. Starts from the 2nd editor and you pay for every editor. Viewers are free and unlimited.`;
 
-export const EXTENSION_FOR = 'Click an element of your running app, edit it, ship the diff.';
+export const earlyLine = (): string => 'Early users: code EARLY, 40% off forever, €9 per editor a month, until 3 March 2027.';
 
-export const EXTENSION_NOTE = 'No account, no card, no AI.';
+export const FREE_FOR = 'The editor, plus Feega Cloud for one editor.';
 
-export const EXTENSION_LINES = [
+export const FREE_NOTE = 'No card.';
+
+export const FREE_LINES = [
+  'VS Code extension, npx feega and the desktop app',
   'VS Code, Cursor, Windsurf and VSCodium',
   'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite',
   'Tailwind or plain CSS',
   'Every change written to your code, with a diff',
+  'Edit in the browser with Feega Cloud',
+  'Feega Cloud in the browser (beta, some apps)',
+  'Share Live links, anyone with the link, visitors sign in free',
+  'Comments',
   'Open source, Apache-2.0'
 ] as const;
 
-export const CLOUD_SOON_FOR = 'For teams that design in the same codebase.';
+export const TEAM_FOR = 'For teams that design in the same codebase.';
 
-export const CLOUD_SOON_NOTE = 'Star the repo to hear first.';
-
-export const CLOUD_SOON_LINES = ['GitHub sync', 'Collaboration', 'Sections and templates', 'All Pro templates'] as const;
+export const TEAM_LINES = [
+  'Everything in Free',
+  'Collaborators-only links',
+  'Team members and roles',
+  'GitHub sync',
+  'Sections and templates',
+  'All Pro templates'
+] as const;
 
 export const freeAnswer = (): string =>
-  'Yes. The Feega extension is free, with no account and no AI. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.';
+  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud is free for one editor, with Live links and comments, and Cloud in the browser in beta. Team is €15 per editor a month, from the 2nd editor.';

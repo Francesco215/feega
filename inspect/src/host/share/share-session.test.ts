@@ -10,7 +10,7 @@ import { shareSession } from './share-session';
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
 
-function rig(over: { control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean } = {}) {
+function rig(over: { shareOrg?: boolean; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
   const stored = new Map<string, unknown>();
@@ -21,11 +21,12 @@ function rig(over: { control?: Partial<ShareControl>; editorUrl?: string | null;
     stop: async () => undefined,
     kick: () => undefined,
     setRole: async () => undefined,
+    plan: async () => ({ shareOrg: over.shareOrg ?? true }),
     ...over.control
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', answers: async () => over.answers ?? true, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
   return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
@@ -35,7 +36,7 @@ describe('shareSession', () => {
 
     await session.show();
 
-    expect(last()).toMatchObject({ state: ShareState.Idle, available: true, name: 'My App', canEdit: false, notice: true, visitors: [] });
+    expect(last()).toMatchObject({ state: ShareState.Idle, available: true, name: 'My App', canEdit: false, notice: true, visitors: [], visibility: 'link' });
   });
 
   it('reports that sharing is not available where there is no share port', async () => {
@@ -49,11 +50,53 @@ describe('shareSession', () => {
   it('shares through the port and goes live with the link', async () => {
     const { session, posted, requests, last } = rig();
 
-    await session.start('Landing', true);
+    await session.start('Landing', true, 'link');
 
-    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visitorsCanEdit: true }]);
+    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visitorsCanEdit: true, visibility: 'link' }]);
     expect(posted[0]).toMatchObject({ state: ShareState.Starting, name: 'Landing' });
     expect(last()).toMatchObject({ state: ShareState.Live, url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z', canEdit: true });
+  });
+
+  it('shares with collaborators only and remembers the choice in the view', async () => {
+    const { session, requests, last } = rig();
+
+    await session.start('Landing', false, 'org');
+
+    expect(requests[0]).toMatchObject({ visibility: 'org' });
+    expect(last()).toMatchObject({ state: ShareState.Live, visibility: 'org' });
+  });
+
+  it('offers collaborators-only sharing when the plan allows it', async () => {
+    const { session, last } = rig({ shareOrg: true });
+
+    await session.show();
+
+    expect(last()).toMatchObject({ orgSharing: true });
+  });
+
+  it('keeps collaborators-only sharing off when the plan does not allow it', async () => {
+    const { session, last } = rig({ shareOrg: false });
+
+    await session.show();
+
+    expect(last()).toMatchObject({ orgSharing: false });
+  });
+
+  it('keeps it off when the plan cannot be read', async () => {
+    const { session, last } = rig({ control: { plan: async () => Promise.reject(new Error('offline')) } });
+
+    await session.show();
+
+    expect(last()).toMatchObject({ orgSharing: false });
+  });
+
+  it('refuses to share while the app does not answer', async () => {
+    const { session, requests, last } = rig({ answers: false });
+
+    await session.start('Landing', false);
+
+    expect(requests).toEqual([]);
+    expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The app does not answer. Check its dev server, then share again.' });
   });
 
   it('remembers that the notice was seen', async () => {
@@ -124,6 +167,17 @@ describe('shareSession', () => {
 
       expect(last()).toMatchObject({ state: ShareState.Idle, error: text });
     }
+  });
+
+  it.each([
+    [CloudFailure.SeatsRequired, 'Your team has more than one editor. Ask the owner to subscribe in Feega, then share again.'],
+    [CloudFailure.TeamRequired, 'Sharing with collaborators only needs a Feega Cloud team. Share by link, or subscribe.']
+  ] as const)('explains a %s refusal in plain words', async (failure, text) => {
+    const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
+
+    await session.start('x', false);
+
+    expect(last()).toMatchObject({ state: ShareState.Idle, error: text });
   });
 
   it('shows any other failure as it is', async () => {

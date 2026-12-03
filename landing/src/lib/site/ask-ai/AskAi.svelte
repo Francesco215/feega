@@ -2,13 +2,16 @@
   import { onMount } from 'svelte';
   import { ASSISTANTS, askUrl } from './assistants';
   import { eventAttrs } from '../analytics/attrs';
-  import { browserStorage, dismiss, inFrame, isDismissed } from './visibility';
+  import { browserStorage, dismiss, inFrame, isDismissed, whileCovering } from './visibility';
 
   let shown = $state(false);
   let expanded = $state(false);
+  let covering = $state(false);
 
   onMount(() => {
     shown = !inFrame(window) && !isDismissed(browserStorage());
+
+    return whileCovering(document, IntersectionObserver, (value) => (covering = value));
   });
 
   function close() {
@@ -18,7 +21,7 @@
 </script>
 
 {#if shown}
-  <aside class="ask" class:expanded aria-label="Ask your AI what Feega is">
+  <aside class="ask" class:expanded class:covering aria-label="Ask your AI what Feega is">
     <span class="label">ask your ai what feega is</span>
     <button class="toggle" type="button" aria-expanded={expanded} aria-controls="ask-ai-links" onclick={() => (expanded = !expanded)}>
       ask ai
@@ -55,6 +58,11 @@
     color: var(--sx-ink-2);
     font: var(--sx-w-body) 14px/1 var(--sx-font);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+
+  .covering {
+    visibility: hidden;
+    opacity: 0;
   }
 
   .label::before {

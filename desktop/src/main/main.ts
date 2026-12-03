@@ -27,7 +27,8 @@ import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type 
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
-import { catalogAt, nodePorts, projectCreator, type NewProjectAsk } from './project-creator';
+import { projectCreator, type NewProjectAsk } from './project-creator';
+import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
 const DEFAULT_SIZE = { width: 1440, height: 900 };
 const MIN_SIZE = { minWidth: 900, minHeight: 600 };

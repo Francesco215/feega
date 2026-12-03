@@ -199,6 +199,7 @@ export async function createSubscriptionCheckout(opts: {
     mode: 'subscription',
     customer: opts.customerId,
     line_items: [{ price: opts.priceId, quantity: opts.quantity }],
+    allow_promotion_codes: true,
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
     subscription_data: { metadata: { app: APP_TAG, org_id: opts.orgId, credits: String(opts.credits) } },

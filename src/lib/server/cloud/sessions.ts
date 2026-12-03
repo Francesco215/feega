@@ -1,8 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isEnded } from '$lib/cloud/links';
 import { newSid } from './sid';
 
 export type VisitorRole = 'viewer' | 'editor';
 export type SessionRole = 'host' | VisitorRole;
+
+export enum Visibility {
+  Link = 'link',
+  Org = 'org'
+}
 
 export type SessionRow = {
   id: string;
@@ -11,11 +17,13 @@ export type SessionRow = {
   host_user_id: string;
   project_name: string;
   visitor_role: VisitorRole;
+  visibility: Visibility;
   status: 'live' | 'closed';
   started_at: string;
   closed_at: string | null;
   expires_at: string;
   snapshot_path: string | null;
+  last_seen_at?: string | null;
 };
 
 export type LiveSession = { row: SessionRow; hostName: string };
@@ -23,7 +31,8 @@ export type LiveSession = { row: SessionRow; hostName: string };
 export enum Outcome {
   Done = 'done',
   NotHost = 'not_host',
-  NotMember = 'not_member'
+  NotMember = 'not_member',
+  Ended = 'ended'
 }
 
 export const SNAPSHOT_BUCKET = 'share-snapshots';
@@ -33,7 +42,7 @@ const UNIQUE_VIOLATION = '23505';
 const SID_ATTEMPTS = 5;
 const UNKNOWN_HOST = 'Someone';
 
-type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; now: Date };
+type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; visibility: Visibility; now: Date };
 
 function failure(error: { message: string }): Error {
   return new Error(`cloud sessions: ${error.message}`);
@@ -77,6 +86,7 @@ export async function startSession(db: SupabaseClient, input: Input): Promise<Se
         host_user_id: input.hostId,
         project_name: input.projectName,
         visitor_role: input.visitorRole,
+        visibility: input.visibility,
         status: 'live',
         started_at: input.now.toISOString(),
         expires_at: expiresAt
@@ -142,9 +152,22 @@ export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Ma
   return new Map(people.map((person) => [person.id, person.name || person.email?.split('@')[0] || UNKNOWN_HOST]));
 }
 
+export async function isOrgMember(db: SupabaseClient, orgId: string, userId: string): Promise<boolean> {
+  const { data } = await db.from('orgs_members').select('user_id').eq('org_id', orgId).eq('user_id', userId).maybeSingle();
+
+  return Boolean(data);
+}
+
+export async function mayOpen(db: SupabaseClient, session: SessionRow, userId: string): Promise<boolean> {
+  return session.visibility !== Visibility.Org || session.host_user_id === userId || isOrgMember(db, session.org_id, userId);
+}
+
 export async function roleIn(db: SupabaseClient, session: SessionRow, userId: string): Promise<SessionRole | null> {
   if (session.host_user_id === userId) {
     return 'host';
+  }
+  if (!(await mayOpen(db, session, userId))) {
+    return null;
   }
 
   const { data } = await db.from('share_members').select('role, removed_at').eq('session_id', session.id).eq('user_id', userId).maybeSingle();
@@ -205,6 +228,22 @@ export async function editorsInLive(db: SupabaseClient, orgId: string, now: Date
   }
 
   return new Set(((members ?? []) as { user_id: string }[]).map((row) => row.user_id));
+}
+
+export async function heartbeat(db: SupabaseClient, session: SessionRow, hostId: string, now: Date): Promise<Outcome> {
+  if (session.host_user_id !== hostId) {
+    return Outcome.NotHost;
+  }
+  if (isEnded(session, now)) {
+    return Outcome.Ended;
+  }
+
+  const { error } = await db.from('share_sessions').update({ last_seen_at: now.toISOString() }).eq('id', session.id);
+  if (error) {
+    throw failure(error);
+  }
+
+  return Outcome.Done;
 }
 
 export function snapshotPathOf(session: Pick<SessionRow, 'org_id' | 'id'>): string {

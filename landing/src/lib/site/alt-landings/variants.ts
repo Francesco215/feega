@@ -64,7 +64,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is it free, and what is Feega Cloud?',
-        a: 'The extension and npx feega are free, with no account. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+        a: 'The extension and npx feega are free, with no account. Feega Cloud is free for one editor, and Team is €15 per editor a month.'
       }
     ]
   },
@@ -184,7 +184,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free, open source and need no account. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+        a: 'Yes. The extension and npx feega are free, open source and need no account. Feega Cloud is free for one editor, and Team is €15 per editor a month.'
       }
     ]
   },
@@ -242,7 +242,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Which stacks work with Feega?',
-        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free, and Feega Cloud for teams is coming soon.'
+        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free, and Feega Cloud is free for one editor.'
       }
     ]
   },
@@ -300,7 +300,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Feega Cloud is free for one editor, and Team is €15 per editor a month.'
       }
     ]
   },
@@ -358,7 +358,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'What does it cost?',
-        a: 'Nothing for the extension: it is free, open source and needs no account. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+        a: 'Nothing for the extension: it is free, open source and needs no account. Feega Cloud is free for one editor, and Team is €15 per editor a month.'
       }
     ]
   }

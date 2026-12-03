@@ -11,14 +11,16 @@
   import { mountShell } from './client/root';
   import { shadowCss } from './client/shadow-css';
   import { SHELL_MARKUP } from './client/shell-markup';
-  import { CloudAccess, CLOUD_WAITLIST_MAILTO, VmPhase } from './access';
+  import { CloudAccess, VmPhase } from './access';
+  import TeamBanner from './TeamBanner.svelte';
+  import EarlyNotice from './EarlyNotice.svelte';
 
-  let { access }: { access: CloudAccess } = $props();
+  let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
   let isolated = $state(true);
   let host: HTMLElement | undefined = $state();
 
   onMount(() => {
-    if (access !== CloudAccess.Granted) {
+    if (access !== CloudAccess.Open) {
       return;
     }
     if (!crossOriginIsolated) {
@@ -37,11 +39,19 @@
   <title>Feega Cloud</title>
 </svelte:head>
 
-{#if access !== CloudAccess.Granted}
-  <main class="cloud-gate">
-    <h1>Feega Cloud</h1>
-    <p>Feega Cloud is invite-only.</p>
-    <a href={CLOUD_WAITLIST_MAILTO}>Join the waitlist</a>
+{#if access === CloudAccess.Open}
+  <EarlyNotice />
+{/if}
+
+{#if teamBanner && access === CloudAccess.Open}
+  <TeamBanner editors={teamBanner.editors} />
+{/if}
+
+{#if access !== CloudAccess.Open}
+  <main class="cloud-gate" data-testid="cloud-seats-required">
+    <h1>Feega Cloud needs seats</h1>
+    <p>Your team has {editors} editors. Feega Cloud is free for one editor. From two, the team subscribes for every editor. Viewers are always free.</p>
+    <p>Ask the owner of your team to subscribe.</p>
   </main>
 {:else if !isolated}
   <main class="cloud-gate">

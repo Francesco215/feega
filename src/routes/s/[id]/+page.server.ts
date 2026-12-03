@@ -1,5 +1,4 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { env } from '$env/dynamic/private';
 import type { Actions, PageServerLoad } from './$types';
 import { readVerdictInput, setVerdict, VerdictOutcome } from '$lib/server/cloud/revisions';
@@ -7,6 +6,7 @@ import { namesOf, roleIn, sessionById } from '$lib/server/cloud/sessions';
 import { isSid } from '$lib/server/cloud/sid';
 import { stashReturn } from '$lib/server/cloud/return-path';
 import { VisitKind, visit } from '$lib/server/cloud/visit';
+import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
 
@@ -39,7 +39,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, locals: { saf
     throw error(SERVER_ERROR, 'Sessions are not configured');
   }
 
-  const outcome = await visit(client as unknown as SupabaseClient, {
+  const outcome = await visit(visitorDb(), {
     sid: params.id,
     userId: user.id,
     next: url.searchParams.get('next'),
@@ -50,6 +50,9 @@ export const load: PageServerLoad = async ({ params, url, cookies, locals: { saf
 
   if (outcome.kind === VisitKind.NotFound) {
     throw error(NOT_FOUND, 'Session not found');
+  }
+  if (outcome.kind === VisitKind.OrgOnly) {
+    throw error(FORBIDDEN, 'This link is for collaborators only');
   }
   if (outcome.kind === VisitKind.Removed) {
     throw error(FORBIDDEN, 'You were removed from this session');
@@ -69,7 +72,7 @@ export const actions: Actions = {
       return fail(UNAUTHORIZED, { error: 'signed_out' });
     }
 
-    const supabase = client as unknown as SupabaseClient;
+    const supabase = visitorDb();
     const form = await request.formData();
     const input = readVerdictInput({ verdict: form.get('verdict'), note: form.get('note') });
     const session = isSid(params.id) ? await sessionById(supabase, params.id) : null;

@@ -1,11 +1,11 @@
 ---
 title: ShaderGradient
-description: Edit ShaderGradient props from the Properties bar. Community plugin, not affiliated with ShaderGradient.
+description: Edit ShaderGradient props from the Style tab. Community plugin, not affiliated with ShaderGradient.
 sidebar:
   order: 6
 ---
 
-Edit ShaderGradient props from the Properties bar. Community plugin, not affiliated with
+Edit ShaderGradient props from the Style tab. Community plugin, not affiliated with
 ShaderGradient. It is built in, on by default, and listed under **Plugins** in the Feega menu.
 [ShaderGradient](https://github.com/ruucm/shadergradient) is an MIT-licensed React library; its
 package is `@shadergradient/react`.

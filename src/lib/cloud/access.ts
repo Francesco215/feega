@@ -1,6 +1,6 @@
 export enum CloudAccess {
-  Granted = 'granted',
-  InviteOnly = 'invite-only'
+  Open = 'open',
+  SeatsRequired = 'seats_required'
 }
 
 export enum VmPhase {
@@ -12,4 +12,3 @@ export enum VmPhase {
 
 export const CLOUD_PATH = '/app/cloud';
 export const CLOUD_VM_SW_URL = '/cloud-vm/sw.js';
-export const CLOUD_WAITLIST_MAILTO = 'mailto:hi@feega.app?subject=Feega%20Cloud%20waitlist';

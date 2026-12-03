@@ -2,8 +2,8 @@ import { HERO_HEADLINE } from './home';
 import { SITE_URL } from './links';
 
 export const HOME_META = {
-  title: 'Feega: design in your codebase',
-  description: 'Feega is free, in VS Code or with npx feega: click an element of your running app, edit it like in Figma, and the change lands in your code.'
+  title: 'Feega: the visual editor for real apps',
+  description: 'Feega lets you edit your running web app like in Figma and writes every change to your code. Built for Claude Code, Cursor and Codex users. Free.'
 } as const;
 
 export const OG_IMAGE_ALT = `Feega: ${HERO_HEADLINE}. The Feega logo top left, a free and open source chip top right, and a large screenshot of the editor below with the Layers panel, a heading selected in the app and the Properties panel.`;
@@ -14,8 +14,8 @@ export const OG = {
 } as const;
 
 export const PRICING_META = {
-  title: 'Pricing: the Feega extension is free | Feega',
-  description: 'The Feega VS Code extension is free. Feega Cloud, with GitHub sync, collaboration, sections and templates, is coming soon.'
+  title: 'Pricing: Feega is free, Team from €15 | Feega',
+  description: 'Feega is free, with Feega Cloud for one editor. Team is €15 per editor a month, or €12 billed annually, with GitHub sync, roles, sections and templates.'
 } as const;
 
 export const PLUGINS_META = {

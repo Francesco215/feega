@@ -1,34 +1,55 @@
 import { basename } from 'node:path';
 import type { Present, VisitorRole as Role } from '../../../../packages/share-protocol/src/frame';
 import { VisitorRole, type CloudApi } from '../cloud-api';
-import type { ShareHost, ShareInfo, ShareRequest } from '../share-port';
+import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat'>;
 
 export type ShareHostDeps = {
   api: ShareApi;
   relayUrl: string;
   send: typeof fetch;
+  heartbeatMs?: number;
   onPresence?: (id: string, visitors: Present[]) => void;
   onEnded?: (id: string, why: Ended) => void;
 };
 
-export type ShareControl = ShareHost & { kick: (id: string, userId: string) => void; setRole: (id: string, userId: string, role: Role) => Promise<void> };
+export type SharePlan = { shareOrg: boolean };
+
+export type ShareControl = ShareHost & {
+  kick: (id: string, userId: string) => void;
+  setRole: (id: string, userId: string, role: Role) => Promise<void>;
+  plan: () => Promise<SharePlan>;
+};
 
 export const RELAY_URL = 'wss://relay.feega.link/host';
 
+const HEARTBEAT_MS = 60_000;
+const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
 
-export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
+  const beats = new Map<string, ReturnType<typeof setInterval>>();
 
-  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit }: ShareRequest): Promise<ShareInfo> {
+  function stopBeating(id: string): void {
+    clearInterval(beats.get(id));
+    beats.delete(id);
+  }
+
+  function startBeating(id: string): void {
+    const beat = () => void api.heartbeat(id).catch(() => undefined);
+    beat();
+    beats.set(id, setInterval(beat, heartbeatMs));
+  }
+
+  async function start({ dir, projectName, editorUrl, appUrl, visitorsCanEdit, visibility = DEFAULT_VISIBILITY }: ShareRequest): Promise<ShareInfo> {
     const role = visitorsCanEdit ? VisitorRole.Editor : VisitorRole.Viewer;
-    const session = await api.startSession(projectName ?? basename(dir), role);
+    const session = await api.startSession(projectName ?? basename(dir), role, visibility);
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
@@ -36,7 +57,7 @@ export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHos
       appUrl,
       visitorOrigin: new URL(session.url).origin,
       onPresence: (visitors) => onPresence?.(session.id, visitors),
-      onEnded: (why) => (held.delete(session.id), onEnded?.(session.id, why))
+      onEnded: (why) => (held.delete(session.id), stopBeating(session.id), onEnded?.(session.id, why))
     });
     try {
       await client.ready;
@@ -45,6 +66,7 @@ export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHos
       throw failure;
     }
     held.set(session.id, client);
+    startBeating(session.id);
     return { id: session.id, url: session.url, expiresAt: session.expiresAt };
   }
 
@@ -56,6 +78,7 @@ export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHos
     const snapshot = await snapshotOf(client.appUrl(), send);
     client.close();
     held.delete(id);
+    stopBeating(id);
     const { snapshotUploadUrl } = await api.closeSession(id);
     if (snapshot && snapshotUploadUrl) {
       await send(snapshotUploadUrl, { method: HTTP_PUT, headers: { 'content-type': ZIP_TYPE }, body: snapshot as BodyInit }).catch(() => undefined);
@@ -67,5 +90,7 @@ export function shareHost({ api, relayUrl, send, onPresence, onEnded }: ShareHos
     held.get(id)?.setRole(userId, role);
   }
 
-  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole };
+  const plan = async (): Promise<SharePlan> => ({ shareOrg: (await api.cloudPlan()).shareOrg });
+
+  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole, plan };
 }

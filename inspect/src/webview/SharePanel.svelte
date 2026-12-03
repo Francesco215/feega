@@ -6,26 +6,30 @@
   import X from '@lucide/svelte/icons/x';
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
   import { ShareState, ToView, type ViewMessage } from '../messages';
-  import { copyLabel, expiryLabel, otherRole, roleLabel, roleToggleLabel } from './share-view';
+  import type { ShareVisibility } from '../host/share-port';
+  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
   const COPIED_MS = 1500;
 
-  let { view, onstart, onstop, onkick, onrole }: { view: ShareView | null; onstart: (name: string, canEdit: boolean) => void; onstop: () => void; onkick: (userId: string) => void; onrole: (userId: string, role: VisitorRole) => void } = $props();
+  let { view, onstart, onstop, onkick, onrole }: { view: ShareView | null; onstart: (name: string, canEdit: boolean, visibility: ShareVisibility) => void; onstop: () => void; onkick: (userId: string) => void; onrole: (userId: string, role: VisitorRole) => void } = $props();
 
   let open = $state(false);
   let name = $state('');
   let canEdit = $state(false);
+  let visibility = $state<ShareVisibility>('link');
   let copied = $state(false);
 
   const state = $derived(view?.state ?? ShareState.Idle);
   const live = $derived(state === ShareState.Live);
+  const chosen = $derived<ShareVisibility>(view?.orgSharing ? visibility : 'link');
 
   $effect(() => {
     if (view && !open) {
       name = view.name;
       canEdit = view.canEdit;
+      visibility = view.visibility;
     }
   });
 
@@ -56,17 +60,19 @@
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
       <button type="button" class="close" aria-label="Close" title="Close" onclick={() => (open = false)}><X size={14} /></button>
       <h2 id="share-title">Share this app</h2>
+      <p class="muted" data-testid="share-kind"><strong>{LIVE_LINK_NAME}.</strong> {LIVE_LINK_EXPLAINER}</p>
 
       {#if !view.available}
         <p class="muted" data-testid="share-unavailable">Sharing works from the Feega extension and from npx feega.</p>
       {:else if live}
-        <p class="muted">Anyone in your organization with the link can open it after signing in to Feega.</p>
+        <p class="muted" data-testid="share-opened-by">{openedBy(view.visibility)}</p>
         <div class="link">
           <input readonly value={view.url} aria-label="Share link" data-testid="share-link" onfocus={(e) => e.currentTarget.select()} />
           <button type="button" class="action" data-testid="share-copy" onclick={copy}>{#if copied}<Check size={13} />{:else}<Copy size={13} />{/if}{copyLabel(copied)}</button>
         </div>
         <dl>
           <dt>Project</dt><dd>{view.name}</dd>
+          <dt>Who can open</dt><dd>{visibilityLabel(view.visibility)}</dd>
           <dt>Visitors</dt><dd>{view.canEdit ? 'Can edit' : 'Can view'}</dd>
           <dt>Ends</dt><dd>{expiryLabel(view.expiresAt)}</dd>
         </dl>
@@ -82,12 +88,17 @@
         <div class="row"><button type="button" class="action danger" data-testid="share-stop" onclick={() => (onstop(), (open = false))}>Stop sharing</button></div>
       {:else}
         {#if view.notice}
-          <p class="notice" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. They must sign in to Feega and belong to your organization. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
+          <p class="notice" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. They must sign in to Feega, and with Only collaborators they must also belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         <label class="field">Project name<input bind:value={name} data-testid="share-name" spellcheck="false" /></label>
+        <fieldset class="visibility" data-testid="share-visibility">
+          <legend>Who can open it</legend>
+          <label class="choice"><input type="radio" name="visibility" value="link" bind:group={visibility} data-testid="share-visibility-link" /><span class="text">{visibilityLabel('link')}<small>Visitors sign in to Feega with a free account.</small></span></label>
+          <label class="choice" class:disabled={!view.orgSharing}><input type="radio" name="visibility" value="org" bind:group={visibility} disabled={!view.orgSharing} data-testid="share-visibility-org" /><span class="text">{visibilityLabel('org')}<small>{#if view.orgSharing}Only members of your team.{:else}<a href={view.teamUrl} target="_blank" rel="noreferrer" data-testid="share-team-link">Needs a Feega Cloud team</a>{/if}</small></span></label>
+        </fieldset>
         <label class="switch"><input type="checkbox" role="switch" bind:checked={canEdit} data-testid="share-edit-switch" /><span class="track"></span><span class="text">Visitors can edit<small>{canEdit ? 'Their changes are written to your files.' : 'Visitors can look and comment, nothing more.'}</small></span></label>
         {#if view.error}<p class="error" data-testid="share-error">{view.error}</p>{/if}
-        <div class="row"><button type="button" class="action primary" data-testid="share-go" disabled={state === ShareState.Starting || !name.trim()} onclick={() => onstart(name.trim(), canEdit)}>{state === ShareState.Starting ? 'Starting' : view.notice ? 'I understand, share' : 'Share'}</button></div>
+        <div class="row"><button type="button" class="action primary" data-testid="share-go" disabled={state === ShareState.Starting || !name.trim()} onclick={() => onstart(name.trim(), canEdit, chosen)}>{state === ShareState.Starting ? 'Starting' : view.notice ? 'I understand, share' : 'Share'}</button></div>
       {/if}
     </div>
   </div>
@@ -204,6 +215,37 @@
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-md);
+  }
+
+  .visibility {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .visibility legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--ui-text-2);
+  }
+
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+  }
+
+  .choice.disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+
+  .choice small a {
+    color: var(--ui-accent);
   }
 
   .switch {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CLOUD_BASE, CloudError, CloudFailure, type CloudApi, type CloudComment } from '../../../inspect/src/host/cloud-api';
-import type { ShareHost } from '../../../inspect/src/host/share-port';
+import type { ShareHost, ShareVisibility } from '../../../inspect/src/host/share-port';
 import type { Editors } from './editors';
 
 export const BILLING_URL = `${CLOUD_BASE}/app/settings/billing`;
@@ -16,6 +16,9 @@ export type Tool = { description: string; input: z.ZodRawShape; run: (input: any
 const FAILURE_TEXT: Record<CloudFailure, (error: CloudError) => string> = {
   [CloudFailure.NotSignedIn]: () => 'Not signed in to Feega. Run `npx feega` once and sign in, or set FEEGA_API_KEY to a feega_ key.',
   [CloudFailure.PlanRequired]: () => `Feega Cloud needs a paid plan. Ask the user to upgrade at ${BILLING_URL}.`,
+  [CloudFailure.SeatsExhausted]: () => `All editor seats are in use. Ask the user to add seats at ${BILLING_URL}.`,
+  [CloudFailure.SeatsRequired]: () => `The team has more than one editor, so Feega Cloud needs a subscription for every editor. Ask the owner to subscribe at ${BILLING_URL}.`,
+  [CloudFailure.TeamRequired]: () => `Sharing with collaborators only needs a Feega Cloud team. Share again with visibility link, or ask the owner to subscribe at ${BILLING_URL}.`,
   [CloudFailure.Http]: (error) => error.message
 };
 
@@ -72,15 +75,16 @@ export function cloudTools({ api, share, editors, cwd }: CloudDeps): Record<stri
 
   return {
     feega_share: {
-      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Needs a paid Feega Cloud plan.',
+      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Free for a lone editor. A team with more than one editor needs a Feega Cloud subscription.',
       input: {
         dir: z.string().optional().describe('Project folder; defaults to the current folder'),
         url: z.string().optional().describe('Address of an editor that already runs; skips starting one'),
-        visitorsCanEdit: z.boolean().optional().describe('Let visitors edit the design, not only view and comment')
+        visitorsCanEdit: z.boolean().optional().describe('Let visitors edit the design, not only view and comment'),
+        visibility: z.enum(['link', 'org']).optional().describe('link: anyone with the link who signs in to Feega. org: only members of the team, needs a Feega Cloud team')
       },
-      run: async ({ dir = cwd, url, visitorsCanEdit = false }: { dir?: string; url?: string; visitorsCanEdit?: boolean }) => {
-        const editorUrl = url ?? (await editors.ensure(dir)).url;
-        const info = await share.start({ dir, editorUrl, visitorsCanEdit });
+      run: async ({ dir = cwd, url, visitorsCanEdit = false, visibility = 'link' }: { dir?: string; url?: string; visitorsCanEdit?: boolean; visibility?: ShareVisibility }) => {
+        const editor = url ? { url } : await editors.ensure(dir);
+        const info = await share.start({ dir, editorUrl: editor.url, ...(editor.appUrl ? { appUrl: editor.appUrl } : {}), visitorsCanEdit, visibility });
         shared.set(info.id, { dir, ownsEditor: url === undefined });
         return { url: info.url, id: info.id, expiresAt: info.expiresAt };
       }

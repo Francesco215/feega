@@ -1,37 +1,36 @@
 <script lang="ts">
   import { lower } from '../lower';
-  import { GITHUB_URL } from '../links';
+  import { TEAM_URL } from '../links';
   import { primaryCta } from '../install';
   import PriceTag from './PriceTag.svelte';
-  import { CLOUD_SOON_FOR, CLOUD_SOON_LINES, EXTENSION_FOR, EXTENSION_LINES, EXTENSION_NOTE, CLOUD_SOON_NOTE, annualLine, priceLabel, priceUnit, type CloudPlan } from './plan';
+  import { FREE_FOR, FREE_LINES, FREE_NOTE, TEAM_FOR, TEAM_LINES, annualLine, earlyLine, priceLabel, priceUnit, type CloudPlan } from './plan';
 
   let { plan, details = 'hide' }: { plan: CloudPlan; details?: 'show' | 'hide' } = $props();
 
   const install = primaryCta();
 </script>
 
-<div class="plans">
+<div class="plans" data-hides-ask-ai>
   <article class="plan">
     <div class="strip terminal" aria-hidden="true"><span>$</span>npx feega</div>
-    <h3>Feega extension</h3>
-    <p class="for">{lower(EXTENSION_FOR)}</p>
-    <PriceTag amount="free" unit="forever" cta={lower(install.label)} href={install.href} plan="extension" />
-    <p class="start">{lower(EXTENSION_NOTE)}</p>
+    <h3>Free</h3>
+    <p class="for">{lower(FREE_FOR)}</p>
+    <PriceTag amount="free" unit="forever" cta="get started" href={install.href} plan="extension" />
+    <p class="start">{lower(FREE_NOTE)}</p>
     <ul>
-      {#each EXTENSION_LINES as line (line)}<li>{lower(line)}</li>{/each}
+      {#each FREE_LINES as line (line)}<li>{lower(line)}</li>{/each}
     </ul>
   </article>
 
   <article class="plan">
     <div class="strip canvas" aria-hidden="true"></div>
-    <h3>Feega {plan.name}</h3>
-    <p class="for">{lower(CLOUD_SOON_FOR)}</p>
-    <PriceTag amount={priceLabel(plan)} unit={lower(priceUnit(plan))} cta="follow on github" href={GITHUB_URL} tone="outline" plan="cloud" />
-    <p class="start">{lower(annualLine(plan))} {lower('Coming soon.')} {lower(CLOUD_SOON_NOTE)}</p>
+    <h3>{plan.name}</h3>
+    <p class="for">{lower(TEAM_FOR)}</p>
+    <PriceTag amount={priceLabel(plan)} unit={lower(priceUnit(plan))} cta="start a team" href={TEAM_URL} tone="outline" plan="cloud" />
+    <p class="start">{lower(annualLine(plan))} {lower(earlyLine())}</p>
     <ul>
-      {#each CLOUD_SOON_LINES as line (line)}<li>{lower(line)}</li>{/each}
+      {#each TEAM_LINES as line (line)}<li>{lower(line)}</li>{/each}
     </ul>
-    <p class="start">{lower('The free library is already open:')} <a href="/templates">{lower('free templates')}</a></p>
   </article>
 </div>
 

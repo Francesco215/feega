@@ -13,6 +13,7 @@ import { orgIdentify } from '$lib/server/core-usage';
 const FREE_PLAN = 'free';
 import { editorSeatGate, SeatGate, SeatSync, syncedOrLogged } from '$lib/server/team/seat-billing';
 import { tellOwnerOfSeat } from '$lib/server/team/seat-mail';
+import { isBypassOrg } from '$lib/server/cloud/plan';
 
 /**
  * I DUE MOMENTI IN CUI L'APPARTENENZA STA NASCENDO.
@@ -127,18 +128,12 @@ export function createFirstOrg(input: { userId: string; name: string }): Promise
 }
 
 export type AcceptOutcome =
-  | { outcome: 'accepted'; orgId: string; role: OrgRole }
+  | { outcome: 'accepted'; orgId: string; role: OrgRole; already: boolean }
   | { outcome: 'invalid' }
+  | { outcome: 'expired' }
+  | { outcome: 'used' }
   | { outcome: 'wrong_email' };
 
-/**
- * Accettare due volte non crea due membri.
- *
- * `unique (org_id, user_id)` lo impedisce comunque, ma un vincolo violato è un errore 500 in
- * faccia a chi ha solo ricaricato la pagina. Qui il secondo giro trova la riga e risponde come
- * il primo — e un token che non esiste, scaduto o già speso da qualcun altro risponde tutto
- * `invalid`: la stessa risposta, che non conferma nemmeno che l'org esista.
- */
 export async function acceptInviteWith(
   db: Db,
   input: { token: string; userId: string; email: string; now?: Date }
@@ -159,9 +154,6 @@ export async function acceptInviteWith(
   }
 
   const status = inviteStatus(invite, now);
-  if (status === 'expired') {
-    return { outcome: 'invalid' };
-  }
   const isLink = invite.email === LINK_INVITE_EMAIL;
   if (!isLink && invite.email.toLowerCase() !== input.email.toLowerCase()) {
     return { outcome: 'wrong_email' };
@@ -178,12 +170,15 @@ export async function acceptInviteWith(
     throw memberError;
   }
   if (existing) {
-    return { outcome: 'accepted', orgId: invite.org_id, role: existing.role as OrgRole };
+    return { outcome: 'accepted', orgId: invite.org_id, role: existing.role as OrgRole, already: true };
+  }
+  if (status === 'expired') {
+    return { outcome: 'expired' };
   }
 
   // Speso da un altro account: il link ha già fatto il suo lavoro e non ne fa un secondo.
   if (status === 'accepted') {
-    return { outcome: 'invalid' };
+    return { outcome: 'used' };
   }
 
   // Stessa regola di createFirstOrgWith, stessa funzione: un'org gratuita in più oltre il limite
@@ -207,7 +202,7 @@ export async function acceptInviteWith(
   }
 
   if (isLink) {
-    return { outcome: 'accepted', orgId: invite.org_id, role: role as OrgRole };
+    return { outcome: 'accepted', orgId: invite.org_id, role: role as OrgRole, already: false };
   }
 
   const { error: markError } = await db
@@ -220,13 +215,13 @@ export async function acceptInviteWith(
     throw markError;
   }
 
-  return { outcome: 'accepted', orgId: invite.org_id, role: role as OrgRole };
+  return { outcome: 'accepted', orgId: invite.org_id, role: role as OrgRole, already: false };
 }
 
 const SEATED: ReadonlySet<SeatGate> = new Set([SeatGate.Charged, SeatGate.Included]);
 
 async function seatedRole(db: Db, orgId: string, role: string): Promise<string> {
-  if (!needsSeat(role)) {
+  if (!needsSeat(role) || isBypassOrg(orgId)) {
     return role;
   }
   const gate = await editorSeatGate(db, orgId).catch((e) => {

@@ -5,13 +5,34 @@ sidebar:
   order: 10
 ---
 
-Share the app you are editing and teammates open it in their browser, see the same page and edit it from the same Properties bar. Their changes land in your files, so you keep one copy of the code and one history.
+Share the app you are editing and teammates open it in their browser, see the same page and edit it from the same right bar. Their changes land in your files, so you keep one copy of the code and one history.
 
 ## Start a session
 
-Click **Share** in the editor header, name the project, choose whether visitors can edit, and start. Copy the link and send it. Guests sign in to Feega; sharing needs a Feega Cloud plan, guests only need an account.
+Click **Share** in the editor header, name the project, choose whether visitors can edit and who can open the link, and start. Copy the link and send it.
+
+## Who can open the link
+
+- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it. Free for everyone, including a lone editor.
+- **Only collaborators**: only members of your team can open it. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
+
+## Plans and editors
+
+Feega Cloud is free while your team has one editor. From the second editor on, the team subscribes and pays for every editor: €15 per editor per month, €12 on the annual plan. Viewers are always free and unlimited, so guests who open a link never cost a seat.
+
+- With one editor, you share by link for free.
+- With a subscription, every editor shares by link or with collaborators only.
+- If the team has several editors and no subscription, only the owner can share, and only by link, until the team subscribes. The other editors see that the team needs seats.
+
+The owner adds editors from the team page. Adding an editor raises the subscription by one seat, and removing one lowers it. Promoting a viewer to editor takes a seat too. On a team without a subscription, inviting an editor is refused, and an editor invite sent earlier joins as a viewer.
 
 The session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.
+
+## Find your links again
+
+There are two kinds of link. A **Live link** runs your app on your computer: others see and edit it live while your editor is open, and it works with every app Feega supports. A **Cloud link** runs the app in the browser in Feega Cloud, with no computer needed. It is in beta and works with some apps only. The Share panel creates Live links.
+
+The dashboard at oh.feega.app lists the Live links you shared and the ones you opened, each marked **Live link**, with running links first. Each row shows the project, your role, who can open it and its status: **Live**, **Offline**, **Ended** or **Expired**. Your editor tells Feega every minute that it is still sharing. A link is **Offline** when it has not been heard from for three minutes: visitors see the last snapshot until you are back. **Open** reopens a live link, **Open last snapshot** an offline one, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
 
 ## What everyone sees
 

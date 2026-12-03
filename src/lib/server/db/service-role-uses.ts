@@ -24,13 +24,18 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/cloud/visitor-db.ts — visitorDb (page /s/[id], its verdict action, /s/[id]/snapshot/[...path] and the links list of the /app dashboard)',
+    why: "A share link is opened by a signed-in visitor who is usually outside the host's org, so RLS (auth_org_ids) hides the session row from them and every visit would be a 404. The routes require a signed-in user, then read the one share_sessions row of the id in the URL, resolve the visitor's role (a removed member gets none and is refused), and, when the host chose collaborators-only, check the visitor belongs to the host org (orgs_members) and turn anyone else away; it writes only that user's share_members row and verdict for that session. The /app dashboard lists links with the same client because the sessions a user opened belong to other orgs: it reads only share_sessions rows the user hosts or has a share_members row for, orgs_members rows of that user, and host names, and writes nothing. org_id is copied from the session row, never from the request.",
+    tables: ['share_sessions', 'share_members', 'orgs_members', 'share_revisions', 'share_verdicts', 'share_comments', 'profiles', 'storage.objects']
+  },
+  {
     path: 'src/lib/server/cloud-vm/preview-bucket.ts — previewBucket (routes /api/cloud/previews and /p/[id])',
-    why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the Cloud invite and the caller's GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
+    why: "Feega Cloud client previews live in the private bucket `cloud-previews`, which grants nothing to anon/authenticated. Writes and deletes run only after the route checked the caller is signed in and has GitHub read access to the repo; reads serve a client who has no account, only a signed preview token checked before any call. Paths are <random id>/meta.json and <random id>/site/<normalized path>, never outside the id folder. It touches no table.",
     tables: ['storage.objects']
   },
   {
     path: 'src/lib/server/cloud-vm/room-gate.ts — roomGate (route /api/cloud/room)',
-    why: "A Feega Cloud room is a private Realtime channel whose RLS admits only rows of cloud_room_members, and that table grants no write to anon/authenticated: a user must never seat themselves. The route upserts one (room, user_id, expires_at) row only after it checked the Cloud invite and the caller's GitHub read access to the repo, or a connect code signed by the server; room is the server-derived channel name, user_id the session user or a fresh seat id, never a request value. It reads nothing.",
+    why: "A Feega Cloud room is a private Realtime channel whose RLS admits only rows of cloud_room_members, and that table grants no write to anon/authenticated: a user must never seat themselves. The route upserts one (room, user_id, expires_at) row only after it checked the caller is signed in and has GitHub read access to the repo, or a connect code signed by the server; room is the server-derived channel name, user_id the session user or a fresh seat id, never a request value. It reads nothing.",
     tables: ['cloud_room_members']
   },
   {
@@ -89,9 +94,9 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['orgs']
   },
   {
-    path: 'src/routes/api/v1/orgs/[orgId]/team/+server.ts — TeamCtx.writer (setRole, invite, resend, invite link)',
-    why: "A role change or an editor invite can add a paid seat, so no session may write orgs_members.role or orgs_invites: the database refuses both to authenticated (20261114_tenancy_writes_server_only.sql). The org_id comes from the URL, but runTeamOp reaches a write only after memberRole read the caller's role in that org with the caller's own client (RLS) and can() allowed the op, and after the seat check: the service role writes the one row that check approved, never a row chosen without it. Removing a member, leaving and revoking an invite stay on the caller's session.",
-    tables: ['orgs_members', 'orgs_invites']
+    path: 'src/lib/server/team/writer.ts — TeamCtx.writer (setRole, invite, resend, invite link, rename)',
+    why: "A role change or an editor invite can add a paid seat, so no session may write orgs_members.role or orgs_invites: the database refuses both to authenticated (20261114_tenancy_writes_server_only.sql). The org_id comes from the URL or the caller's chosen membership, but runTeamOp reaches a write only after memberRole read the caller's role in that org with the caller's own client (RLS) and can() allowed the op, and after the seat check: the service role writes the one row that check approved, never a row chosen without it. Renaming writes only orgs.name and updated_at, after can() allowed Rename to an owner or admin of that org (the database refuses UPDATE on orgs to authenticated). Removing a member, leaving and revoking an invite stay on the caller's session.",
+    tables: ['orgs_members', 'orgs_invites', 'orgs']
   },
   {
     path: 'src/lib/server/tenancy/bootstrap.ts — acceptInvite',

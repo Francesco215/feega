@@ -1,4 +1,6 @@
-export type ShareRequest = { dir: string; projectName?: string; editorUrl: string; appUrl?: string; visitorsCanEdit: boolean };
+export type ShareVisibility = 'link' | 'org';
+
+export type ShareRequest = { dir: string; projectName?: string; editorUrl: string; appUrl?: string; visitorsCanEdit: boolean; visibility?: ShareVisibility };
 
 export type ShareInfo = { id: string; url: string; expiresAt: string };
 
