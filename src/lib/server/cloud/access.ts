@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
-import { cloudEntitled } from './plan';
+import { CloudAction, planOf, refusalFor, type Plan, type PlanRefusal } from './plan';
 import { isSid } from './sid';
 import { roleIn, sessionFor, type SessionRole, type SessionRow } from './sessions';
 
@@ -21,11 +21,14 @@ export function reject(error: string, status: Http): Response {
   return json({ error }, { status });
 }
 
-export async function mayEdit(db: SupabaseClient, orgId: string, userId: string): Promise<boolean> {
+export async function orgRoleOf(db: SupabaseClient, orgId: string, userId: string): Promise<OrgRole | null> {
   const { data } = await db.from('orgs_members').select('role').eq('org_id', orgId).eq('user_id', userId).maybeSingle();
-  const role = (data as { role: OrgRole } | null)?.role;
 
-  return role ? can(role, OrgAction.Edit) : false;
+  return (data as { role: OrgRole } | null)?.role ?? null;
+}
+
+export function refusePlan(refusal: PlanRefusal, plan: Plan): Response {
+  return json({ error: refusal, editors: plan.editors, seats: plan.seats }, { status: Http.PaymentRequired });
 }
 
 export async function bodyOf(request: Request): Promise<Record<string, unknown>> {
@@ -62,9 +65,14 @@ export async function openCloudSessionCall(request: Request, id: string): Promis
     return opened;
   }
 
-  if (!(await cloudEntitled(opened.call.supabase, opened.session.org_id))) {
-    return reject('plan_required', Http.PaymentRequired);
+  const { supabase, orgId, user } = opened.call;
+  const role = await orgRoleOf(supabase, orgId, user.id);
+  if (!role || !can(role, OrgAction.Edit)) {
+    return opened;
   }
 
-  return opened;
+  const plan = await planOf(supabase, orgId);
+  const refusal = refusalFor(plan, CloudAction.UseCloud, role);
+
+  return refusal ? refusePlan(refusal, plan) : opened;
 }

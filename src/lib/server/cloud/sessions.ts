@@ -4,6 +4,11 @@ import { newSid } from './sid';
 export type VisitorRole = 'viewer' | 'editor';
 export type SessionRole = 'host' | VisitorRole;
 
+export enum Visibility {
+  Link = 'link',
+  Org = 'org'
+}
+
 export type SessionRow = {
   id: string;
   org_id: string;
@@ -11,6 +16,7 @@ export type SessionRow = {
   host_user_id: string;
   project_name: string;
   visitor_role: VisitorRole;
+  visibility: Visibility;
   status: 'live' | 'closed';
   started_at: string;
   closed_at: string | null;
@@ -33,7 +39,7 @@ const UNIQUE_VIOLATION = '23505';
 const SID_ATTEMPTS = 5;
 const UNKNOWN_HOST = 'Someone';
 
-type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; now: Date };
+type Input = { orgId: string; hostId: string; projectName: string; visitorRole: VisitorRole; visibility: Visibility; now: Date };
 
 function failure(error: { message: string }): Error {
   return new Error(`cloud sessions: ${error.message}`);
@@ -77,6 +83,7 @@ export async function startSession(db: SupabaseClient, input: Input): Promise<Se
         host_user_id: input.hostId,
         project_name: input.projectName,
         visitor_role: input.visitorRole,
+        visibility: input.visibility,
         status: 'live',
         started_at: input.now.toISOString(),
         expires_at: expiresAt
