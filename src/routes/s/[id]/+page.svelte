@@ -2,6 +2,7 @@
   import { enhance } from '$app/forms';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from '$lib/components/app/Wordmark.svelte';
+  import { LINK_KIND_EXPLAINER, LINK_KIND_NAME, LinkKind } from '$lib/cloud/link-kind';
 
   let { data } = $props();
 
@@ -20,6 +21,7 @@
     <a class="lockup" href="/" aria-label="feega"><FeegaMark size={24} /><Wordmark /></a>
     <div class="title">
       <h1>{data.projectName}</h1>
+      <p data-testid="link-kind" title={LINK_KIND_EXPLAINER[LinkKind.Live]}>{LINK_KIND_NAME[LinkKind.Live]}: {LINK_KIND_EXPLAINER[LinkKind.Live]}</p>
       {#if data.hostOffline}
         <p data-testid="host-offline">Host offline. Read only. <a href="/s/{data.sid}">Try again</a></p>
       {:else}

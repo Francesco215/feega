@@ -1,6 +1,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import { Button } from '$lib/components/ui/button';
+  import { LINK_KIND_EXPLAINER, LINK_KIND_NAME, LinkKind } from '$lib/cloud/link-kind';
   import { isOpenable, isRunning, LinkAccess, LinkFilter, LinkRelation, LinkStatus, matches, sharePathOf, type Link } from '$lib/cloud/links';
 
   const COPIED_MS = 1500;
@@ -48,6 +49,8 @@
     {/if}
   </header>
 
+  <p class="kinds" data-testid="link-kinds"><strong>{LINK_KIND_NAME[LinkKind.Live]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Live]}<br /><strong>{LINK_KIND_NAME[LinkKind.Cloud]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Cloud]}</p>
+
   {#if !links.length}
     <p class="empty" data-testid="links-empty">{$_('app.links.empty')}</p>
   {:else}
@@ -55,7 +58,7 @@
       {#each shown as link (link.id)}
         <li data-testid="link-row" data-status={link.status} data-access={link.access}>
           <div class="info">
-            <span class="name">{link.name}</span>
+            <span class="name">{link.name} <span class="kind" data-testid="link-kind" data-kind={link.kind} title={LINK_KIND_EXPLAINER[link.kind]}>{LINK_KIND_NAME[link.kind]}</span></span>
             <span class="meta">
               {#if link.relation === LinkRelation.Opened && link.hostName}{$_('app.links.by', { values: { name: link.hostName } })} · {/if}
               {#if link.role}{$_(`app.links.role.${link.role}`)} · {/if}
@@ -78,6 +81,23 @@
 </section>
 
 <style>
+  .kinds {
+    margin: 0 0 var(--ui-space-3);
+    font-size: var(--ui-type-body);
+    line-height: 1.5;
+    color: var(--ui-text-secondary);
+  }
+
+  .kind {
+    margin-left: var(--ui-space-2);
+    padding: 1px 8px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-wash);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ui-text-secondary);
+  }
+
   .links {
     width: 100%;
     max-width: 720px;

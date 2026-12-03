@@ -13,6 +13,7 @@
   import { SHELL_MARKUP } from './client/shell-markup';
   import { CloudAccess, VmPhase } from './access';
   import TeamBanner from './TeamBanner.svelte';
+  import EarlyNotice from './EarlyNotice.svelte';
 
   let { access, editors, teamBanner = null }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null } = $props();
   let isolated = $state(true);
@@ -37,6 +38,10 @@
 <svelte:head>
   <title>Feega Cloud</title>
 </svelte:head>
+
+{#if access === CloudAccess.Open}
+  <EarlyNotice />
+{/if}
 
 {#if teamBanner && access === CloudAccess.Open}
   <TeamBanner editors={teamBanner.editors} />

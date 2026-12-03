@@ -27,7 +27,8 @@ describe('the Team price', () => {
 describe('the plans', () => {
   it('free includes Cloud for one editor with live links and comments', () => {
     expect(FREE_LINES.join(' ')).toMatch(/browser/);
-    expect(FREE_LINES.join(' ')).toMatch(/live links/);
+    expect(FREE_LINES.join(' ')).toMatch(/Live links/);
+    expect(FREE_LINES).toContain('Feega Cloud in the browser (beta, some apps)');
     expect(FREE_LINES.join(' ')).toMatch(/Comments/);
   });
 
