@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
   import Copy from '@lucide/svelte/icons/copy';
-  import Link from '@lucide/svelte/icons/link';
   import { ToView, type ViewMessage } from '../messages';
   import { LinkState, linkViewOf, PreviewAsk, PreviewState, previewViewOf } from './review-link-view';
 
@@ -39,9 +38,7 @@
 </script>
 
 <Popover.Root onOpenChange={(open) => open && onask()}>
-  <Popover.Trigger class="review-trigger" aria-label="Share review link" title="Share review link" data-testid="review-link">
-    <Link size={14} />
-  </Popover.Trigger>
+  <Popover.Trigger class="review-trigger" title="Share a review link" data-testid="review-link">Share</Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="review-popover" align="end" sideOffset={8} data-testid="review-popover">
       <h3>Review link</h3>
@@ -94,22 +91,22 @@
 
 <style>
   :global(.review-trigger) {
-    display: grid;
-    place-items: center;
-    width: 28px;
     height: 28px;
     flex: none;
+    padding: 0 12px;
     border: 0;
     border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
   }
 
   :global(.review-trigger:hover),
   :global(.review-trigger[data-state='open']) {
-    background: var(--ui-input);
-    color: var(--ui-text);
+    background: color-mix(in srgb, var(--ui-accent) 85%, #fff);
   }
 
   :global(.review-popover) {
