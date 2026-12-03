@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isEnded } from '$lib/cloud/links';
 import { visitorAuthUrl } from './hosts';
 import { listComments, type Comment } from './comments';
 import { listRevisions, ReviewStatus, type Revision } from './revisions';
@@ -41,10 +42,6 @@ export function safeVisitorPath(value: string | null): string {
   }
 
   return value;
-}
-
-function isEnded(session: SessionRow, now: Date): boolean {
-  return session.status === 'closed' || new Date(session.expires_at).getTime() <= now.getTime();
 }
 
 export async function visit(

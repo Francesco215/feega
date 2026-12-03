@@ -28,6 +28,10 @@ The owner adds editors from the team page. Adding an editor raises the subscript
 
 The session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.
 
+## Find your links again
+
+The dashboard at oh.feega.app lists the links you shared and the ones you opened, with live links first. Each row shows the project, your role, who can open it and its status: **Live**, **Ended** or **Expired**. **Open** reopens a live link, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
+
 ## What everyone sees
 
 Each person gets a colour. Their selected element is outlined in that colour with their name, and their pointer is drawn on the preview. You see the guests this way in the editor, and guests see you and each other.

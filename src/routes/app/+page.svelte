@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
+  import Links from '$lib/components/app/Links.svelte';
 
   const EXTENSION_URL = 'https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega';
   const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
@@ -20,6 +21,8 @@
   </p>
 </div>
 
+<Links links={data.links} />
+
 <style>
   .home {
     display: flex;
@@ -28,7 +31,7 @@
     gap: var(--ui-space-3);
     max-width: 560px;
     margin: 0 auto;
-    padding: clamp(64px, 18vh, 160px) var(--ui-space-4) var(--ui-space-8);
+    padding: clamp(64px, 12vh, 120px) var(--ui-space-4) var(--ui-space-8);
     text-align: center;
     color: var(--ui-text);
   }
