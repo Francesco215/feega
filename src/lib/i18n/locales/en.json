@@ -191,7 +191,8 @@
     "account": {
       "settings": "Account",
       "signOut": "Sign out",
-      "billing": "Billing"
+      "billing": "Billing",
+      "team": "Team"
     },
     "dashboard": {
       "greeting": "hi, {name}!",
@@ -216,6 +217,119 @@
       "by": "by {name}",
       "role": { "host": "Host", "editor": "Editor", "viewer": "Viewer" },
       "visibility": { "link": "Anyone with the link", "org": "Collaborators" }
+    },
+    "team": {
+      "title": "Team",
+      "subtitle": "The people in this team and what they can do.",
+      "joined": {
+        "new": "You joined {team} as {role}.",
+        "already": "You are already in {team} as {role}."
+      },
+      "switch": "Switch team",
+      "name": {
+        "title": "Team name",
+        "hint": "Shown to everyone in the team and in invite emails.",
+        "label": "Name",
+        "save": "Save",
+        "saved": "Team renamed."
+      },
+      "viewOnly": "You can see the team but not change it. Ask an owner or admin to invite people or change roles.",
+      "plan": {
+        "solo": {
+          "title": "Solo, free",
+          "body": "One editor uses Feega Cloud for free. Adding a second editor starts the Team plan: {price} per editor a month. Viewers are always free."
+        },
+        "team": {
+          "title": "Team plan",
+          "body": "{count, plural, one {# editor} other {# editors}}, {price} per editor a month. Viewers are free."
+        },
+        "needs": {
+          "title": "Team plan needs payment",
+          "body": "This team has {count} editors and no subscription yet. Start the Team plan so everyone can keep editing."
+        },
+        "pastDue": "Payment is past due. Update your card in billing to keep adding editors.",
+        "start": "Start Team plan",
+        "starting": "Opening checkout",
+        "manage": "Open billing",
+        "askOwner": "Ask the team owner to start the Team plan.",
+        "checkoutFailed": "Checkout could not open. Try again from billing."
+      },
+      "seats": {
+        "title": "Adding a second editor starts the Team plan: {price} per editor a month",
+        "body": "With {count} editors the team pays {total} a month. Viewers stay free, and you can invite this person as a viewer instead."
+      },
+      "members": {
+        "title": "Members",
+        "you": "you",
+        "remove": "Remove",
+        "confirmRemove": "Confirm remove",
+        "removed": "Member removed.",
+        "roleChanged": "Role changed.",
+        "changeRole": "Change role",
+        "transfer": "Make owner",
+        "confirmTransfer": "Confirm transfer",
+        "transferred": "Ownership transferred.",
+        "leave": "Leave team",
+        "confirmLeave": "Confirm leave",
+        "leaveHint": "You lose access to this team and its projects.",
+        "cancel": "Cancel"
+      },
+      "role": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Editor",
+        "viewer": "Viewer"
+      },
+      "invite": {
+        "title": "Invite by email",
+        "hint": "Viewers are free. Editors count towards the Team plan.",
+        "email": "Email",
+        "emailPlaceholder": "name@company.com",
+        "role": "Role",
+        "send": "Send invite",
+        "sending": "Sending",
+        "sent": "Invite sent to {email}.",
+        "notSent": "The invite was created but the email did not go out. Copy the link and send it yourself.",
+        "copy": "Copy link",
+        "copied": "Copied"
+      },
+      "pending": {
+        "title": "Pending invites",
+        "empty": "No pending invites.",
+        "expires": "{days, plural, one {Expires in # day} other {Expires in # days}}",
+        "expiresToday": "Expires today",
+        "expired": "Expired",
+        "resend": "Resend",
+        "resent": "Invite sent again.",
+        "revoke": "Revoke",
+        "revoked": "Invite revoked."
+      },
+      "link": {
+        "title": "Invite link",
+        "hint": "Anyone with the link joins as a viewer, free. The link is shown once, when you create it.",
+        "enable": "Create link",
+        "renew": "Create a new link",
+        "disable": "Turn off",
+        "active": "The link is on.",
+        "off": "The link is off.",
+        "created": "Link created. Copy it now, it is not shown again.",
+        "disabled": "Link turned off."
+      },
+      "error": {
+        "generic": "Something went wrong. Try again.",
+        "not_member": "You are not in this team.",
+        "forbidden": "You do not have permission to do that.",
+        "invalid_email": "That email does not look right.",
+        "invalid_role": "That role is not available to you.",
+        "already_invited": "This email already has a pending invite.",
+        "already_member": "This person is already in the team.",
+        "not_found": "That no longer exists. Reload the page.",
+        "owner_protected": "The owner cannot be changed. Make someone else owner first.",
+        "self": "You cannot do that to yourself.",
+        "invalid_name": "Give the team a name of up to 80 characters.",
+        "billing_only": "Only the team owner can add an editor. You can invite viewers for free.",
+        "past_due": "Payment is past due. Editors can be added again once it is paid."
+      }
     }
   },
   "cookie": {

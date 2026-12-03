@@ -16,13 +16,20 @@ const EMAIL: Record<Locale, Dict> = {
       'We got a request to reset the password for your feega account. Tap the button below to choose a new one. The link expires in 1 hour.',
     'auth.reset.cta': 'Set a new password →',
     'auth.reset.footer': 'If you didn’t request this, you can safely ignore this email — your password won’t change.',
-    'invite.subject': '{inviter} invited you to {brand} on feega',
-    'invite.heading': 'Join {brand} on feega',
-    'invite.intro':
-      '{inviter} invited you to collaborate on {brand}. Accept the invite to plan, review and manage its content together.',
+    'invite.subject': '{inviter} invited you to {brand} on Feega',
+    'invite.heading': 'Join {brand} on Feega',
+    'invite.intro': '{inviter} invited you to join {brand} as {role}. Feega lets you design in your codebase.',
+    'invite.role.owner': 'the owner',
+    'invite.role.admin': 'an admin',
+    'invite.role.member': 'an editor',
+    'invite.role.viewer': 'a viewer',
+    'invite.roleNote.owner': 'Owners manage the team and its plan.',
+    'invite.roleNote.admin': 'Admins can edit and manage the team.',
+    'invite.roleNote.member': 'Editors can edit with Feega.',
+    'invite.roleNote.viewer': 'Viewers can read everything and are free.',
     'invite.cta': 'Accept invite \u2192',
     'invite.footer':
-      'The invite expires in 7 days. If you don\u2019t have an feega account yet, sign up with this email address ({email}) to see it.'
+      'The invite expires in 7 days. Sign in or sign up with this email address ({email}) to accept it.'
   }
 };
 

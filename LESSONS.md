@@ -1489,3 +1489,8 @@ non solo con la build.
 
 - **Signal:** the visitor's editor says "Loading the page…" over a blank page. The host has no dev server child; `feega: attaching to the dev server already running on …` is in its log, and that port answers 401 with no `x-feega-server` header (a preview proxy of an older Feega still running).
 - **Move:** `verdictOf` refuses any candidate answering 401 (`Verdict.Refusing`), and `shareSession` refuses to share while the app does not answer. Kill the old `npx feega` that owns the stale port.
+
+## A Svelte class named like a Tailwind utility moves the element out of the layout
+
+- **Signal:** a table cell sits on top of its neighbour, `getComputedStyle` says `position: fixed`, and the markup has `class="role fixed"`.
+- **Move:** Tailwind utilities (`fixed`, `static`, `hidden`, `block`) apply to any element that carries the class. Name component classes after what they are (`label`), never after a CSS value.

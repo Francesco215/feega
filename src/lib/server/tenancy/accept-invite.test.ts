@@ -1,90 +1,132 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({
-  env: {} as Record<string, string | undefined>,
-  subscription: { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' } as Record<string, unknown>,
-  setQuantity: vi.fn(async () => {}),
-  told: vi.fn(async () => {})
+vi.mock('$lib/server/tenancy/free-org-limit', () => ({ assertFreeOrgLimit: vi.fn(async () => {}) }));
+vi.mock('$lib/server/team/seat-billing', () => ({
+  SeatGate: { Free: 'free', Charged: 'charged', Included: 'included', PastDue: 'past_due' },
+  SeatSync: { Charged: 'charged' },
+  editorSeatGate: vi.fn(async () => 'included'),
+  syncedOrLogged: vi.fn(async () => 'unchanged')
 }));
+vi.mock('$lib/server/team/seat-mail', () => ({ tellOwnerOfSeat: vi.fn() }));
+vi.mock('$lib/server/core-usage', () => ({ orgIdentify: vi.fn() }));
+vi.mock('$lib/server/db/client', () => ({ createServiceRoleDb: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: async () => 0, seatSubscription: async () => mocks.subscription, setSeatQuantity: mocks.setQuantity }));
-vi.mock('$lib/server/db/client', () => ({ createServiceRoleDb: () => ({ rpc: async (name: string) => ({ data: name === 'claim_seat_sync' ? true : null, error: null }) }) }));
-vi.mock('$lib/server/core-usage', () => ({ orgIdentify: async () => {}, capture: async () => {} }));
-vi.mock('$lib/server/team/seat-mail', () => ({ tellOwnerOfSeat: mocks.told }));
-vi.mock('$lib/server/tenancy/free-org-limit', () => ({ assertFreeOrgLimit: async () => {} }));
+const { acceptInviteWith } = await import('./bootstrap');
+const { hashInviteToken } = await import('$lib/server/repos/invites');
 
-import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { hashInviteToken, LINK_INVITE_EMAIL } from '$lib/server/repos/invites';
-import { acceptInviteWith } from './bootstrap';
+const NOW = new Date('2026-12-03T12:00:00Z');
+const TOKEN = 'secret-token';
 
-const ORG = 'org-1';
-const TOKEN = 'plain-token';
-const FUTURE = new Date(Date.now() + 86_400_000).toISOString();
+type Row = Record<string, unknown>;
 
-function seeded(invite: { role: string; email?: string }, org: Record<string, unknown> = { id: ORG }) {
-  return fakeDb({
-    orgs: [org],
-    orgs_members: [{ org_id: ORG, user_id: 'owner-1', role: 'owner' }],
-    orgs_invites: [{ id: 'inv-1', org_id: ORG, email: invite.email ?? 'ada@x.co', role: invite.role, token: hashInviteToken(TOKEN), expires_at: FUTURE, accepted_at: null }]
-  });
+function fakeDb({ invite, member }: { invite: Row | null; member?: Row | null }) {
+  const writes: { op: string; table: string; row: Row }[] = [];
+  const lookups: Row[] = [];
+  const db = {
+    from(table: string) {
+      const chain: Record<string, unknown> = {};
+      const self = () => chain;
+      Object.assign(chain, {
+        select: self,
+        eq: (column: string, value: unknown) => (lookups.push({ table, column, value }), chain),
+        maybeSingle: async () => ({ data: table === 'orgs_invites' ? invite : (member ?? null), error: null }),
+        single: async () => ({ data: { id: 'new' }, error: null }),
+        insert: (row: Row) => (writes.push({ op: 'insert', table, row }), chain),
+        update: (row: Row) => (writes.push({ op: 'update', table, row }), chain),
+        then: (resolve: (v: unknown) => void) => resolve({ data: null, error: null })
+      });
+      return chain;
+    }
+  };
+  return { db: db as never, writes, lookups };
 }
 
-const accept = (db: ReturnType<typeof seeded>) => acceptInviteWith(db as never, { token: TOKEN, userId: 'ada', email: 'ada@x.co' });
-
-const joinedRole = (db: ReturnType<typeof seeded>) => db.tables.orgs_members.find((row) => row.user_id === 'ada')?.role;
-
-beforeEach(() => {
-  for (const key of Object.keys(mocks.env)) {
-    delete mocks.env[key];
-  }
-  mocks.setQuantity.mockClear();
-  mocks.told.mockClear();
-  mocks.subscription = { itemId: 'si_1', quantity: 1, perEditor: true, status: 'active' };
+const baseInvite = (over: Row = {}): Row => ({
+  id: 'i1',
+  org_id: 'o1',
+  email: 'ana@dazero.co',
+  role: 'viewer',
+  expires_at: '2026-12-10T00:00:00Z',
+  accepted_at: null,
+  ...over
 });
 
-describe('accepting an editor invite', () => {
-  it('joins as a viewer when the team has no subscription', async () => {
-    const db = seeded({ role: 'member' });
+const accept = (db: never, email = 'ana@dazero.co') => acceptInviteWith(db, { token: TOKEN, userId: 'u9', email, now: NOW });
 
-    expect(await accept(db)).toEqual({ outcome: 'accepted', orgId: ORG, role: 'viewer' });
-    expect(joinedRole(db)).toBe('viewer');
+beforeEach(() => vi.clearAllMocks());
+
+describe('accepting an invite', () => {
+  it('looks the invite up by the token hash, never by the token', async () => {
+    const { db, lookups } = fakeDb({ invite: baseInvite() });
+
+    await accept(db);
+
+    expect(lookups).toContainEqual({ table: 'orgs_invites', column: 'token', value: hashInviteToken(TOKEN) });
   });
 
-  it('joins as a viewer when the subscription is past due', async () => {
-    mocks.subscription = { ...mocks.subscription, status: 'past_due' };
-    const db = seeded({ role: 'member' }, { id: ORG, stripe_subscription_id: 'sub_1' });
+  it('adds the member, marks the invite and says the user joined now', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite() });
 
-    expect(await accept(db)).toMatchObject({ role: 'viewer' });
+    const result = await accept(db);
+
+    expect(result).toEqual({ outcome: 'accepted', orgId: 'o1', role: 'viewer', already: false });
+    expect(writes).toContainEqual({ op: 'insert', table: 'orgs_members', row: { org_id: 'o1', user_id: 'u9', role: 'viewer' } });
+    expect(writes.find((w) => w.table === 'orgs_invites')).toMatchObject({ op: 'update', row: { accepted_at: NOW.toISOString() } });
   });
 
-  it('joins as an editor and bills the seat when the team is subscribed', async () => {
-    const db = seeded({ role: 'member' }, { id: ORG, stripe_subscription_id: 'sub_1' });
+  it('says invalid for a token that no row has, which is also what a revoked invite looks like', async () => {
+    const { db, writes } = fakeDb({ invite: null });
 
-    expect(await accept(db)).toMatchObject({ role: 'member' });
-    expect(mocks.setQuantity).toHaveBeenCalledWith('sub_1', 'si_1', 2, 'always_invoice');
-    expect(mocks.told).toHaveBeenCalledWith(expect.anything(), { orgId: ORG, editorEmail: 'ada@x.co' });
+    expect(await accept(db)).toEqual({ outcome: 'invalid' });
+    expect(writes).toEqual([]);
   });
 
-  it('joins as an editor in an org on the Cloud bypass list without billing', async () => {
-    mocks.env.CLOUD_ORG_IDS = ORG;
-    const db = seeded({ role: 'member' });
+  it('says expired for an invite past its date, and adds no one', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite({ expires_at: '2026-12-01T00:00:00Z' }) });
 
-    expect(await accept(db)).toMatchObject({ role: 'member' });
-    expect(mocks.setQuantity).not.toHaveBeenCalled();
-  });
-});
-
-describe('accepting a viewer invite or the team link', () => {
-  it('always joins a viewer invite as a viewer, for free', async () => {
-    const db = seeded({ role: 'viewer' });
-
-    expect(await accept(db)).toMatchObject({ role: 'viewer' });
+    expect(await accept(db)).toEqual({ outcome: 'expired' });
+    expect(writes).toEqual([]);
   });
 
-  it('joins through the team link as a viewer', async () => {
-    const db = seeded({ role: 'viewer', email: LINK_INVITE_EMAIL });
+  it('says used when someone else already accepted it', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite({ accepted_at: '2026-12-02T00:00:00Z' }) });
 
-    expect(await accept(db)).toMatchObject({ role: 'viewer' });
+    expect(await accept(db)).toEqual({ outcome: 'used' });
+    expect(writes).toEqual([]);
+  });
+
+  it('says wrong_email when the invite was sent to another address', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite() });
+
+    expect(await accept(db, 'other@dazero.co')).toEqual({ outcome: 'wrong_email' });
+    expect(writes).toEqual([]);
+  });
+
+  it('lands an existing member in the team and says they were already in', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite({ accepted_at: '2026-12-02T00:00:00Z' }), member: { role: 'member' } });
+
+    expect(await accept(db)).toEqual({ outcome: 'accepted', orgId: 'o1', role: 'member', already: true });
+    expect(writes).toEqual([]);
+  });
+
+  it('lets an existing member through even when the old invite has expired', async () => {
+    const { db } = fakeDb({ invite: baseInvite({ expires_at: '2026-12-01T00:00:00Z' }), member: { role: 'viewer' } });
+
+    expect(await accept(db)).toMatchObject({ outcome: 'accepted', already: true });
+  });
+
+  it('lets anyone with the link join as a viewer and keeps the link usable', async () => {
+    const { db, writes } = fakeDb({ invite: baseInvite({ email: '*', expires_at: '2027-12-03T00:00:00Z' }) });
+
+    const result = await accept(db, 'anyone@else.com');
+
+    expect(result).toEqual({ outcome: 'accepted', orgId: 'o1', role: 'viewer', already: false });
+    expect(writes.some((w) => w.table === 'orgs_invites')).toBe(false);
+  });
+
+  it('says expired for an expired invite link', async () => {
+    const { db } = fakeDb({ invite: baseInvite({ email: '*', expires_at: '2026-12-01T00:00:00Z' }) });
+
+    expect(await accept(db, 'anyone@else.com')).toEqual({ outcome: 'expired' });
   });
 });
