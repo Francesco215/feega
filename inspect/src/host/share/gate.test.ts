@@ -20,6 +20,15 @@ describe('editGate', () => {
     }
   });
 
+  it('lets viewers open pages, components, design and props panels', () => {
+    const gate = editGate();
+    const reads = [{ kind: ToHost.Routes }, { kind: ToHost.Components }, { kind: ToHost.DesignRead }, { kind: ToHost.Classes, at: 'a:1:1' }, { kind: ToHost.ReadProps, ask: {} }];
+
+    for (const message of reads) {
+      expect(gate.check(viewer, message)).toEqual({ ok: true });
+    }
+  });
+
   it('never lets a visitor drive the host machine', () => {
     const gate = editGate(() => 0);
 

@@ -282,7 +282,7 @@
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(Tab.Properties);
-  let design = $state<DesignItem[]>([]);
+  let design = $state<DesignItem[] | null>(null);
 
   let leftTab = $state<string>(LeftTab.Layers);
   let project = $state('');
