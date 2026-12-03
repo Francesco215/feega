@@ -65,7 +65,7 @@
               {#if t.parts.length > 0}
                 <p class="fine">
                   Made of:
-                  {#each t.parts as part, i (part)}{#if i > 0}, {/if}<a href="#{part}">{nameOf(part)}</a>{/each}.
+                  {#each t.parts as part, i (part)}{#if i > 0}{', '}{/if}<a href="#{part}">{nameOf(part)}</a>{/each}.
                 </p>
               {/if}
               <p class="meta-row">
