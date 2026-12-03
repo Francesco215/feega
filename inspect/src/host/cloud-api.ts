@@ -121,6 +121,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
+    heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),
     liveSessions: async () => (await call<{ sessions: LiveSession[] }>(Verb.Get, '/sessions?status=live')).sessions,
     snapshot: (id: string, name: string) => call<{ url: string }>(Verb.Post, `/sessions/${id}/snapshots`, { name }),
     comments: async (id: string, openOnly: boolean) => (await call<{ comments: CloudComment[] }>(Verb.Get, `${commentsPath(id)}${openOnly ? '?open=1' : ''}`)).comments,

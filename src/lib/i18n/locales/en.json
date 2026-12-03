@@ -197,9 +197,29 @@
     "dashboard": {
       "greeting": "hi, {name}!",
       "greetingAnon": "hi!",
-      "cloud": "Feega Cloud is coming. For now, Feega lives in your editor.",
+      "cloud": "Feega Cloud is live. Share your app with a link, comment together and work as a team.",
+      "team": "Team",
       "extension": "Get the extension",
       "github": "Star on GitHub"
+    },
+    "links": {
+      "title": "Links",
+      "shared": "Shared by you",
+      "opened": "Opened by you",
+      "all": "All",
+      "empty": "No links yet. Share from the editor with the Share button.",
+      "open": "Open",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "live": "Live",
+      "offline": "Offline",
+      "openSnapshot": "Open last snapshot",
+      "ended": "Ended",
+      "expired": "Expired",
+      "unavailable": "Unavailable",
+      "by": "by {name}",
+      "role": { "host": "Host", "editor": "Editor", "viewer": "Viewer" },
+      "visibility": { "link": "Anyone with the link", "org": "Collaborators" }
     },
     "team": {
       "title": "Team",
