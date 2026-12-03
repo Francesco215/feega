@@ -25,6 +25,7 @@
   <h1>{lower(hub.heading)}</h1>
   <p class="fine">By {AUTHOR.name}, {AUTHOR.role}</p>
   <p class="intro">{hub.intro}</p>
+  {#each hub.body as paragraph (paragraph)}<p>{paragraph}</p>{/each}
 
   <div class="cards">
     {#each Object.entries(hub.topics) as [slug, topic] (slug)}
