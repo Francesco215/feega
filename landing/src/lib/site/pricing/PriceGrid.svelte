@@ -10,7 +10,7 @@
   const install = primaryCta();
 </script>
 
-<div class="plans">
+<div class="plans" data-hides-ask-ai>
   <article class="plan">
     <div class="strip terminal" aria-hidden="true"><span>$</span>npx feega</div>
     <h3>Free</h3>

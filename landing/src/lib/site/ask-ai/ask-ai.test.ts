@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASK_PROMPT, ASSISTANTS, askUrl } from './assistants';
-import { DISMISSED_KEY, dismiss, inFrame, isDismissed } from './visibility';
+import { DISMISSED_KEY, HIDES_ASK_AI, dismiss, inFrame, isDismissed, whileCovering } from './visibility';
 
 const EXPECTED_ENDPOINTS: Record<string, string> = {
   ChatGPT: 'https://chatgpt.com/',
@@ -67,5 +67,50 @@ describe('preview frames', () => {
 
     expect(inFrame({ self: top, top })).toBe(false);
     expect(inFrame({ self: {}, top })).toBe(true);
+  });
+});
+
+describe('content the widget must not cover', () => {
+  type Entry = { target: unknown; isIntersecting: boolean };
+
+  function fakeObserver() {
+    const observed: unknown[] = [];
+    let notify: (entries: Entry[]) => void = () => {};
+    class FakeObserver {
+      constructor(callback: (entries: Entry[]) => void) {
+        notify = callback;
+      }
+      observe = (el: unknown) => void observed.push(el);
+      disconnect = () => void (observed.length = 0);
+    }
+    return { observed, notify: (entries: Entry[]) => notify(entries), Observer: FakeObserver as never };
+  }
+
+  it('watches every element marked as hiding the widget', () => {
+    const a = {};
+    const b = {};
+    const seen: string[] = [];
+    const doc = { querySelectorAll: (selector: string) => (seen.push(selector), [a, b]) };
+    const fake = fakeObserver();
+
+    whileCovering(doc as never, fake.Observer, () => {});
+
+    expect(seen).toEqual([`[${HIDES_ASK_AI}]`]);
+    expect(fake.observed).toEqual([a, b]);
+  });
+
+  it('reports covering while any marked element is on screen', () => {
+    const a = {};
+    const b = {};
+    const states: boolean[] = [];
+    const fake = fakeObserver();
+    whileCovering({ querySelectorAll: () => [a, b] } as never, fake.Observer, (covering) => states.push(covering));
+
+    fake.notify([{ target: a, isIntersecting: true }]);
+    fake.notify([{ target: b, isIntersecting: true }]);
+    fake.notify([{ target: a, isIntersecting: false }]);
+    fake.notify([{ target: b, isIntersecting: false }]);
+
+    expect(states).toEqual([true, true, true, false]);
   });
 });
