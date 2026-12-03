@@ -17,9 +17,10 @@ const OWNER = { org: { id: 'org-1' }, role: OrgRoleName.Owner };
 const MEMBER = { org: { id: 'org-1' }, role: OrgRoleName.Member };
 const VIEWER = { org: { id: 'org-1' }, role: OrgRoleName.Viewer };
 
-const run = (user: { id: string } | null) =>
+const run = (user: { id: string } | null, project = 'a--b') =>
   (load as any)({
-    url: new URL('https://oh.feega.app/app/cloud/open?repo=a/b'),
+    params: { project },
+    url: new URL(`https://oh.feega.app/app/p/${project}?ref=main`),
     cookies: { get: () => undefined },
     locals: { safeGetSession: async () => ({ session: user ? {} : null, user }), db: async () => ({}) }
   });
@@ -31,7 +32,7 @@ beforeEach(() => {
   mocks.plan = { state: 'solo_free', editors: 1, seats: 0 };
 });
 
-describe('cloud page', () => {
+describe('project page', () => {
   it('opens Feega Cloud to any signed-in user, with no invite', async () => {
     expect((await run(USER)).access).toBe(CloudAccess.Open);
   });
@@ -93,6 +94,16 @@ describe('cloud page', () => {
     const error = await run(null).catch((e: unknown) => e);
 
     expect(isRedirect(error)).toBe(true);
-    expect((error as { location: string }).location).toBe('/login?next=%2Fapp%2Fcloud%2Fopen%3Frepo%3Da%2Fb');
+    expect((error as { location: string }).location).toBe('/login?next=%2Fapp%2Fp%2Fa--b%3Fref%3Dmain');
+  });
+
+  it('opens the repo picker on /app/p/new', async () => {
+    expect((await run(USER, 'new')).access).toBe(CloudAccess.Open);
+  });
+
+  it('sends a slug that names no repo to the projects page', async () => {
+    const error = await run(USER, 'nonsense').catch((e: unknown) => e);
+
+    expect(isRedirect(error) && error.location).toBe('/app');
   });
 });

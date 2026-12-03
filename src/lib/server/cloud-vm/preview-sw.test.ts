@@ -49,6 +49,7 @@ describe('the Cloud VM service worker', () => {
     const owned = workerOf().self.vvPageOwnedReferrer as (pathname: string) => boolean;
 
     expect(owned('/app/cloud/open')).toBe(true);
+    expect(owned('/app/p/ada--site')).toBe(true);
     expect(owned('/_app/immutable/entry/app.js')).toBe(true);
     expect(owned('/.vite-deps/deps/chunk-1.js')).toBe(true);
     expect(owned('/src/js/main.js')).toBe(false);

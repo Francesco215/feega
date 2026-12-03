@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { isReachable } from './app-routes';
 
 describe('app routes', () => {
-  it.each(['/app', '/app/', '/app/settings/profile', '/app/settings/billing', '/app/admin/stats', '/app/cloud', '/app/cloud/open'])('%s stays reachable', (path) => {
+  it.each(['/app', '/app/', '/app/links', '/app/team', '/app/settings/profile', '/app/settings/billing', '/app/admin/stats', '/app/p/new', '/app/p/ada--site', '/app/p/ada--site/'])('%s stays reachable', (path) => {
     expect(isReachable(path)).toBe(true);
   });
 
-  it.each(['/app/canvases', '/app/motion/x', '/app/settings', '/app/settings/team', '/app/tools', '/app/profile'])('%s is not reachable', (path) => {
+  it.each(['/app/canvases', '/app/motion/x', '/app/settings', '/app/settings/team', '/app/tools', '/app/profile', '/app/p', '/app/p/a/b', '/app/pricing'])('%s is not reachable', (path) => {
     expect(isReachable(path)).toBe(false);
   });
 });
