@@ -149,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: inspect/CHANGELOG.md
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: feega-build
@@ -159,6 +159,8 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#*-v}"
           awk -v head="## $V" '$0 == head { on = 1; next } /^## / { on = 0 } on' inspect/CHANGELOG.md > notes.md
+          PREV=$(git tag -l 'release-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1)
+          [ -s notes.md ] || node scripts/release-notes.mjs "$PREV" "$GITHUB_REF_NAME" > notes.md
           gh release create "$GITHUB_REF_NAME" inspect/feega.vsix --title "Feega $V" --notes-file notes.md || gh release upload "$GITHUB_REF_NAME" inspect/feega.vsix --clobber
       - name: Refresh the landing version
         env:
