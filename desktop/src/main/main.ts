@@ -4,6 +4,7 @@ import { desktopAlerts } from './alerts';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
+import { CLOUD_BASE } from '../../../inspect/src/host/cloud-api';
 import { SCHEME, acceptDeepLink, linkOfArgv } from './deep-link';
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
@@ -27,6 +28,10 @@ import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type 
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
+import { httpAccountProjects } from './account-projects';
+import { homeRows, type AccountProject } from './home-projects';
+import { repoOfDir } from './local-repo';
+import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
@@ -94,6 +99,8 @@ app.whenReady().then(() => {
 
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
+  let accountProjects: AccountProject[] | null = null;
+  const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const state = (): ShellState => ({
     tabs: tabs.list(),
@@ -102,6 +109,7 @@ app.whenReady().then(() => {
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
+    home: homeRows({ recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) })), projects: accountProjects, now: Date.now() }),
     preferences: settings.get().preferences,
     update: updates.info(),
     node,
@@ -183,16 +191,43 @@ app.whenReady().then(() => {
     void tabs.open(dir);
   };
 
+  const refreshProjects = async () => {
+    accountProjects = account.email() ? await fetchProjects() : null;
+    publish();
+  };
+  const projectById = (id: string) => accountProjects?.find((candidate) => candidate.id === id);
+
   ipcMain.handle(Channel.GetState, state);
+  ipcMain.handle(Channel.RefreshProjects, refreshProjects);
+  ipcMain.handle(Channel.OpenInBrowser, (_event, id: string) => {
+    const found = projectById(id);
+    return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.id}`) : undefined;
+  });
+  ipcMain.handle(Channel.CloneProject, async (_event, id: string) => {
+    const found = projectById(id);
+    const picked = found?.repo ? await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') }) : null;
+    if (!found?.repo || !picked || picked.canceled || !picked.filePaths[0]) {
+      return;
+    }
+    const target = join(picked.filePaths[0], basename(found.repo));
+    execFile('git', ['clone', `https://github.com/${found.repo}.git`, target], (failure, _out, errors) => {
+      if (failure) {
+        dialog.showErrorBox('Clone failed', errors || failure.message);
+        return;
+      }
+      openDir(target);
+    });
+  });
   ipcMain.handle(Channel.SignIn, async () => {
     await account.start(publish);
     publish();
+    void refreshProjects();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
   ipcMain.handle(Channel.SignOut, () => {
     account.clear();
     settings.unskip();
-    publish();
+    void refreshProjects();
   });
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
@@ -314,6 +349,7 @@ app.whenReady().then(() => {
     tabs.activate(plan.active && tabs.idOf(plan.active));
   };
   window.webContents.once('did-finish-load', () => {
+    void refreshProjects();
     void readLoginPath({ platform: process.platform, env: process.env, run: runShell })
       .then(checkRuntime)
       .then((ready) => ready && reopenLast());
