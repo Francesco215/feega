@@ -10,19 +10,14 @@ import { ALT_LANDING_PATHS } from './alt-landings';
 
 export const PRICING_PATH = '/pricing';
 
-const pluginPaths = [PLUGINS_PATH, ...PLUGINS.map((p) => pluginPath(p.id))];
+export type SiteGroup = { readonly name: string; readonly paths: readonly string[] };
 
-export const SITE_PATHS: readonly string[] = [
-  '/',
-  PRICING_PATH,
-  ...pluginPaths,
-  DOWNLOAD_PATH,
-  '/changelog',
-  CODEBASE_PATH,
-  ALTERNATIVES_PATH,
-  ...Object.keys(ALTERNATIVES).map(alternativePath),
-  ...ALT_LANDING_PATHS,
-  ...TEMPLATE_PATHS,
-  ...HUBS.flatMap((h) => [h.path, ...Object.keys(h.topics).map((slug) => topicPath(h, slug))]),
-  ...Object.keys(LEGAL_DOCS).map((slug) => `/${slug}`)
+export const SITE_GROUPS: readonly SiteGroup[] = [
+  { name: 'pages', paths: ['/', PRICING_PATH, DOWNLOAD_PATH, '/changelog', CODEBASE_PATH, ...Object.keys(LEGAL_DOCS).map((slug) => `/${slug}`)] },
+  { name: 'plugins', paths: [PLUGINS_PATH, ...PLUGINS.map((p) => pluginPath(p.id))] },
+  { name: 'alternatives', paths: [ALTERNATIVES_PATH, ...Object.keys(ALTERNATIVES).map(alternativePath), ...ALT_LANDING_PATHS] },
+  { name: 'templates', paths: TEMPLATE_PATHS },
+  { name: 'integrations', paths: HUBS.flatMap((h) => [h.path, ...Object.keys(h.topics).map((slug) => topicPath(h, slug))]) }
 ];
+
+export const SITE_PATHS: readonly string[] = SITE_GROUPS.flatMap((g) => g.paths);

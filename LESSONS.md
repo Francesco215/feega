@@ -1509,3 +1509,13 @@ non solo con la build.
 
 - **Signal:** the Cloud error screen of an iPhone shows `fetched@...` lines and no sentence. `log(error.stack)` printed the message on Chrome only.
 - **Move:** `causeOf` (`boot-error.ts`) keeps the message apart from the frames; the screen shows `causeLine` first. A boot failure is also POSTed to `/api/cloud/boot-failure` and logged as `cloud boot failure` in the Vercel runtime logs.
+
+## A spec named a table and a column the old product already owned
+
+- **Signal:** a spec says "new `projects` table" and "`share_sessions.project_id` nullable"; `src/lib/database.types.ts` already has `projects` (slug, mode, brand_id, used by the dashboard shell) and `share_sessions.project_id` is `not null` pointing at `cloud_projects`.
+- **Move:** grep `database.types.ts` and `supabase/migrations` for every name a spec introduces before writing the migration. The team projects live in `team_projects` and `project_presence`; share sessions link through `share_sessions.team_project_id`.
+
+## Search Console says "indexing falls" and the sitemap is clean
+
+- **Signal:** every URL of the landing sitemap is 200, self-canonical and indexable, yet pages go "Discovered, currently not indexed" and "Page with redirect". The cause was elsewhere: the docs sidebar linked three pages that a stale `vercel.json` redirect rule sent to another page, `feega.app` (no www) answered 200 with the same pages, and IndexNow was submitting under a host no sitemap URL carries.
+- **Move:** audit the live site per host (sitemap, robots, status without following redirects, canonical, robots meta, internal links), not only the sitemap. A redirect rule must never match a page that exists (`web-docs/test/redirects.test.mjs`), and every link of the built site must resolve (`landing/src/lib/site/built-links.test.ts`, `web-docs/test/links.test.mjs`).
