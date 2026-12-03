@@ -23,6 +23,12 @@ import { browserHost, saveWhenIdle } from './idle-save';
 import { startedLine } from './phase-log';
 import { vmSlot } from './vm-slot';
 import { mountFresh } from './fresh-mount';
+import { causeLine, causeOf, FAILURE_EVENT, Refusal } from './boot-error';
+import { bootWithRepair, type Report } from './boot-repair';
+import { bootReportOf, browserMemory, markOpened, temperatureOf } from './boot-report';
+import { firstStart } from './first-start';
+import { tailOf } from './dev-exit';
+import { browserStorage, wipeStorage } from './stale-storage';
 
 type Files = Record<string, string>;
 type Bytes = Record<string, Uint8Array>;
@@ -51,6 +57,7 @@ const Phase = {
   Fetching: 'fetching the repository',
   Installing: 'installing dependencies',
   Restoring: 'restoring dependencies',
+  Repairing: 'Repairing Feega Cloud…',
   Starting: 'starting Feega',
   Ready: 'ready',
   Failed: 'failed',
@@ -69,6 +76,9 @@ const SHARE_EVERY_MS = 1500;
 const ClientPreviewKind = { Ask: 'client-preview', Revoke: 'client-preview-revoke', Answer: 'client-preview-answer' };
 const TEXT_ASSET = /\.(js|mjs|css)$/;
 const OCTET_STREAM = 'application/octet-stream';
+const FIRST_START_MS = 15_000;
+const FIRST_START_POLL_MS = 500;
+const ASSET_VERSION = String(import.meta.env.VITE_CLOUD_ASSET_VERSION);
 
 let original: Files = {};
 let mounted: Bytes = {};
@@ -151,7 +161,7 @@ async function refusal(response: Response) {
 async function fetched(url: string) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(await refusal(response));
+    throw new Refusal(response.status, await refusal(response));
   }
 
   return response;
@@ -277,7 +287,8 @@ const lockOf = (files: Bytes) => files[NPM_LOCKFILE] && new TextDecoder().decode
 async function startFeega(room: string) {
   const ready = new Promise<string>((resolve) => vm.on('server-ready', (port: number, url: string) => port === EDITOR_PORT && resolve(url)));
   const proc = await run('node', [`${FEEGA_DIR}/cli.cjs`, APP_DIR, '--port', String(EDITOR_PORT), '--no-open'], APP_DIR, { ...FEEGA_ENV, FEEGA_CLOUD_REPO: opened.repo, FEEGA_CLOUD_REF: opened.ref || 'HEAD', FEEGA_CLOUD_ROOM: room, FEEGA_CLOUD_URL: location.origin });
-  editor.src = framedPreviewOf(await ready);
+  const exitedFirst = new Promise<never>((_, reject) => proc.exit.then((code) => reject(new Error(`Feega exited with code ${code} before the editor opened\n${tailOf($('log').textContent ?? '')}`))));
+  editor.src = framedPreviewOf(await Promise.race([ready, exitedFirst]));
 
   return proc;
 }
@@ -368,13 +379,15 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
-  watchDevServer(feegaProc);
   if (key && !hit) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
   $<HTMLButtonElement>('export').disabled = false;
   $<HTMLButtonElement>('local').disabled = false;
   $<HTMLButtonElement>('pull').disabled = account.signIn !== SignIn.SignedIn;
+  await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  markOpened(browserMemory());
+  watchDevServer(feegaProc);
 }
 
 const tellEditor = () => cloud.room && editor.contentWindow?.postMessage({ kind: PEERS, peers: othersOf(cloud.room) }, location.origin);
@@ -464,10 +477,33 @@ async function download() {
 
 cloud.prefetch = prefetch;
 
-cloud.open = (input, link) => open(input, link).catch((error) => {
+function showFailure(error: unknown) {
+  const cause = causeOf(error);
+  window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: causeLine(cause) }));
   enter(Phase.Failed);
-  log(`${error.stack ?? error}\n`);
-});
+  log(`${causeLine(cause)}\n${cause.frames.join('\n')}\n`);
+}
+
+async function repair() {
+  await vms.discard();
+  await wipeStorage(browserStorage());
+}
+
+const warmth = temperatureOf(browserMemory());
+
+function reportBoot(repo: string, { attempt, outcome, error }: Report) {
+  const body = bootReportOf({ stage: $('phase').textContent ?? '', attempt, outcome, error, repo, engine: navigator.userAgent, assetVersion: ASSET_VERSION, temperature: warmth });
+  postJson(CLOUD_API.bootFailure, body).catch(() => undefined);
+}
+
+cloud.open = (input, link) =>
+  bootWithRepair({
+    attempt: () => open(input, link),
+    repairing: () => enter(Phase.Repairing),
+    wipe: repair,
+    report: (report) => reportBoot(repoOf(input).repo, report),
+    failed: showFailure
+  });
 
 async function openPull() {
   $<HTMLButtonElement>('pull').disabled = true;

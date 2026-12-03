@@ -17,7 +17,7 @@ Run 2026-12-02, local `vite dev` on :5199, `@vivari/core` from our fork (`andrea
 | repo | chromium cold | chromium warm | webkit cold | webkit warm | iPhone 14 cold | iPhone 14 warm |
 |---|---|---|---|---|---|---|
 | andreabuttarelli/traidue.com | ✅ 41s | ✅ 29s | ✅ 45s | ✅ 21s | ✅ 47s | ✅ 22s |
-| andreabuttarelli/andreabuttarelli.com | ✅ 14s | ✅ 9s | ✅ 15s | ❌ harness | ✅ 16s | ❌ harness |
+| andreabuttarelli/andreabuttarelli.com | ✅ 14s | ✅ 9s | ✅ 15s | ✅ 6s | ✅ 16s | ✅ 6s |
 | sveltejs/realworld | ✅ 37s | ✅ 17s | ✅ 28s | ✅ 28s | ✅ 26s | ✅ 26s |
 | mattjennings/sveltekit-blog-template | ✅ 65s | ✅ 27s | - | - | ✅ 71s | ✅ 43s |
 | bradtraversy/react-crash-2024 | ✅ 18s | ✅ 11s | ✅ 23s | ❌ no phase 300s | ✅ 22s | ✅ 8s |
@@ -53,7 +53,7 @@ Details and tests: `FEEGA_FIXES.md` in the fork.
 | property-pulse, all | `Cannot read properties of undefined (reading 'sort')` in `HomeProperties.jsx` | the app needs a database the VM has not got | no, repo needs its env |
 | webkit, intermittent (before the page-load fix above): react-crash-2024 warm and property-pulse warm in the matrix, react-crash-2024 cold 195 s, property-pulse cold no phase in 950 s | `Service Worker context closed` on the page's own modules | fixed, see above; the matrix table was not re-run on WebKit |
 | iPhone 14 warm: blog-tutorial-demo | `ready`, app frame empty | one cell, not reproduced elsewhere | unknown |
-| andreabuttarelli.com warm, webkit and iPhone 14 | `[failed]` about 2 s after the repo fetch | the Playwright route that fakes `/api/cloud/repo` is registered a second time for the warm page. Harness | no, harness |
+| andreabuttarelli.com warm, webkit and iPhone 14 | `[failed]` about 1 s after the repo fetch | the warm page is controlled by the service worker, and Playwright routes do not apply to requests it handles, so the faked `/api/cloud/repo` reached the real server. Harness; passes through the proxy of `scripts/cloud-matrix.mjs` | no, harness |
 
 
 ## More repos, Chromium
@@ -90,3 +90,17 @@ Open `react-crash-2024`, then `vue-crash-2024` in the same tab without reloading
 ## Screenshots
 
 Local only, not committed: `<owner>__<repo>__<browser>__<cold|warm>.png`.
+
+
+## Run 2026-12-03: production build, warm reopen and self-repair
+
+`vite build` then `vite preview` (not `vite dev`: on WebKit the dev server's `/src` and `/node_modules` module requests are not page-owned for the service worker and fail with `Service Worker context closed` on a warm open). Driver: `scripts/cloud-matrix.mjs <owner/repo> <chromium|webkit|webkit-mobile>`, `BASE=<server>`, `INJECT=once|always` to fail `/api/cloud/repo` and watch the repair. The script fronts the app with a local proxy that answers the private tarball and the dashboard bootstrap; the server needs a local, uncommitted session stub (`FEEGA_MATRIX_EMAIL`) and `FEEGA_CLOUD_SECRET`.
+
+| repo | chromium cold | chromium warm | webkit cold | webkit warm | iPhone 14 cold | iPhone 14 warm |
+|---|---|---|---|---|---|---|
+| andreabuttarelli/andreabuttarelli.com | ✅ 12s | ✅ 9s | ✅ 14s | ✅ 6s | ✅ 14s | ✅ 6s |
+| andreabuttarelli/traidue.com | ✅ 38s | ✅ 28s | ✅ 43s | ✅ 17s | ✅ 46s | ✅ 17s |
+| bradtraversy/react-crash-2024 | ✅ 26s | ✅ 12s | ✅ 25s | ✅ 8s | ✅ 23s | ✅ 9s |
+| bradtraversy/vue-crash-2024 | ✅ 15s | ✅ 7s | ✅ 14s | ✅ 5s | ✅ 15s | ✅ 5s |
+
+Time = open until `ready`. Self-repair, `INJECT=once`: the first `/api/cloud/repo` answers 502, the open shows "Repairing Feega Cloud…", wipes the Cloud data and reaches `ready` (iPhone 14 13s, Chromium 11s), one report logged. `INJECT=always`: two attempts, then the error screen with `Refusal: injected repo failure` first.

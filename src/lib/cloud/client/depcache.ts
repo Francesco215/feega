@@ -56,10 +56,22 @@ export function depCache(store: DepStore) {
 
 const requested = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => Object.assign(request, { onsuccess: () => resolve(request.result), onerror: () => reject(request.error) }));
 
-function opened(): Promise<IDBDatabase> {
+type Releasable = { close: () => void; onversionchange: ((...args: never[]) => unknown) | null };
+
+export function releasedOnDelete(db: Releasable, onClosed: () => void = () => undefined) {
+  db.onversionchange = () => {
+    db.close();
+    onClosed();
+  };
+}
+
+async function opened(onClosed: () => void): Promise<IDBDatabase> {
   const request = indexedDB.open(DEPCACHE_DB, 1);
   request.onupgradeneeded = () => request.result.createObjectStore(SNAPSHOTS, { keyPath: 'key' });
-  return requested(request);
+  const db = await requested(request);
+  releasedOnDelete(db, onClosed);
+
+  return db;
 }
 
 async function capBytes(): Promise<number> {
@@ -68,8 +80,9 @@ async function capBytes(): Promise<number> {
 }
 
 export function browserStore(): DepStore {
-  const db = opened();
-  const store = async (mode: IDBTransactionMode) => (await db).transaction(SNAPSHOTS, mode).objectStore(SNAPSHOTS);
+  let db: Promise<IDBDatabase> | null = null;
+  const connection = () => (db ??= opened(() => (db = null)));
+  const store = async (mode: IDBTransactionMode) => (await connection()).transaction(SNAPSHOTS, mode).objectStore(SNAPSHOTS);
 
   async function get(key: string) {
     const row: Row | undefined = await requested((await store('readonly')).get(key));

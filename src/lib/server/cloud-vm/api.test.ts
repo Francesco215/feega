@@ -34,6 +34,7 @@ function callOf(overrides: Partial<CloudCall> = {}): CloudCall {
     gate: gateOf().gate,
     store: previewStoreOf(memoryBucket().bucket),
     send: async () => new Response('public tar'),
+    log: () => undefined,
     ...overrides
   };
 }

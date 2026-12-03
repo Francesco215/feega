@@ -8,8 +8,13 @@ export type StaleStorage = {
   targets: WipeTarget[];
 };
 
+type Registration = { unregister: () => Promise<unknown> };
+type WorkerContainer = { getRegistrations: () => Promise<readonly Registration[]> };
+type CacheContainer = { keys: () => Promise<string[]>; delete: (key: string) => Promise<unknown> };
+
 const BUILD_KEY = 'feega-cloud-build';
 const OPFS_DIRS = ['vv-vfs', 'vv-depcache'];
+const VIVARI_CACHE_PREFIX = 'vv-';
 
 const deleteDatabase = (name: string) =>
   new Promise<void>((resolve, reject) => {
@@ -28,9 +33,27 @@ const deleteOpfsDir = async (name: string) => {
   });
 };
 
-const TARGETS: WipeTarget[] = [
+export const serviceWorkersTarget = (container: WorkerContainer | undefined): WipeTarget => ({
+  name: 'service workers',
+  wipe: async () => {
+    const registrations = (await container?.getRegistrations()) ?? [];
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+  }
+});
+
+export const cachesTarget = (container: CacheContainer | undefined): WipeTarget => ({
+  name: 'caches',
+  wipe: async () => {
+    const keys = (await container?.keys()) ?? [];
+    await Promise.all(keys.filter((key) => key.startsWith(VIVARI_CACHE_PREFIX)).map((key) => container?.delete(key)));
+  }
+});
+
+const browserTargets = (): WipeTarget[] => [
   { name: 'dependency cache', wipe: () => deleteDatabase(DEPCACHE_DB) },
-  ...OPFS_DIRS.map((dir) => ({ name: dir, wipe: () => deleteOpfsDir(dir) }))
+  ...OPFS_DIRS.map((dir) => ({ name: dir, wipe: () => deleteOpfsDir(dir) })),
+  serviceWorkersTarget(navigator.serviceWorker),
+  cachesTarget(globalThis.caches)
 ];
 
 export const browserStorage = (): StaleStorage => ({
@@ -48,14 +71,18 @@ export const browserStorage = (): StaleStorage => ({
       return;
     }
   },
-  targets: TARGETS
+  targets: browserTargets()
 });
+
+export async function wipeStorage(storage: StaleStorage): Promise<void> {
+  await Promise.all(storage.targets.map((target) => target.wipe().catch(() => undefined)));
+}
 
 export async function clearedForBuild(storage: StaleStorage, build: string): Promise<void> {
   if (storage.readBuild() === build) {
     return;
   }
 
-  await Promise.all(storage.targets.map((target) => target.wipe().catch(() => undefined)));
+  await wipeStorage(storage);
   storage.writeBuild(build);
 }

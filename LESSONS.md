@@ -1494,3 +1494,18 @@ non solo con la build.
 
 - **Signal:** a table cell sits on top of its neighbour, `getComputedStyle` says `position: fixed`, and the markup has `class="role fixed"`.
 - **Move:** Tailwind utilities (`fixed`, `static`, `hidden`, `block`) apply to any element that carries the class. Name component classes after what they are (`label`), never after a CSS value.
+
+## A Playwright "warm reopen failed" in Cloud: the service worker bypasses `context.route`
+
+- **Signal:** the second open in one browser context fails right after "fetching the repository" (`/api/cloud/repo` answers 500 or 401), while the first open passes. The page of the second open is controlled by the Vivari service worker, and Playwright routes do not apply to requests it handles.
+- **Move:** do not fake the API with `context.route`. `scripts/cloud-matrix.mjs` fronts the app with a local proxy that answers the private tarball and the dashboard bootstrap, so cold and warm opens see the same server. A warm failure that survives the proxy is real.
+
+## The Cloud build id was `0.3.0+dev` in production, so persisted VM data never expired
+
+- **Signal:** `curl https://oh.feega.app/_app/version.json` returns the same version after every deploy (`vercel build` in GitHub Actions has no `VERCEL_GIT_COMMIT_SHA`). `clearedForBuild` compared that string, so the OPFS and IndexedDB data of an older Vivari build stayed for returning users.
+- **Move:** the id is a hash of `node_modules/@vivari/core/dist/assets` (`scripts/cloud-asset-version.ts`, `VITE_CLOUD_ASSET_VERSION`), and a change also unregisters the service worker and drops the `vv-` caches. Never key persisted data on the SvelteKit `version`.
+
+## Safari's `error.stack` has no message: an error screen with only frames
+
+- **Signal:** the Cloud error screen of an iPhone shows `fetched@...` lines and no sentence. `log(error.stack)` printed the message on Chrome only.
+- **Move:** `causeOf` (`boot-error.ts`) keeps the message apart from the frames; the screen shows `causeLine` first. A boot failure is also POSTed to `/api/cloud/boot-failure` and logged as `cloud boot failure` in the Vercel runtime logs.
