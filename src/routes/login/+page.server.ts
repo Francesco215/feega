@@ -5,6 +5,7 @@ import { sendEmail, passwordResetEmailSubject, passwordResetEmailHtml, passwordR
 import { emailLocale } from '$lib/server/email-i18n';
 import { sanitizeWebsiteParam } from '$lib/website-param';
 import { appOrigin } from '$lib/server/app-url';
+import { inviteErrorOf } from '$lib/team/invite-errors';
 import { INVITE_ERROR_PARAM, INVITE_PARAM, inviteTokenIn, landingPath } from '$lib/server/tenancy/landing';
 import { signInErrorIn } from './sign-in-error';
 import { START_URL_PARAM, startUrlOf } from '$lib/start-url';
@@ -30,13 +31,7 @@ function preferSignup(url: URL): boolean {
   return false;
 }
 
-const INVITE_ERRORS = ['invalid', 'wrong_email'] as const;
-type InviteError = (typeof INVITE_ERRORS)[number];
-
-function inviteErrorIn(url: URL): InviteError | null {
-  const code = url.searchParams.get(INVITE_ERROR_PARAM);
-  return INVITE_ERRORS.find((known) => known === code) ?? null;
-}
+const inviteErrorIn = (url: URL) => inviteErrorOf(url.searchParams.get(INVITE_ERROR_PARAM));
 
 const NOT_FOUND = 404;
 

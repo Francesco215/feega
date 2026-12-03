@@ -146,3 +146,11 @@ export async function orgName(db: Db, orgId: string): Promise<string | null> {
   }
   return data?.name ?? null;
 }
+
+export async function setOrgName(db: Db, input: { orgId: string; name: string }): Promise<void> {
+  const { error } = await db.from('orgs').update({ name: input.name, updated_at: new Date().toISOString() }).eq('id', input.orgId);
+
+  if (error) {
+    throw error;
+  }
+}

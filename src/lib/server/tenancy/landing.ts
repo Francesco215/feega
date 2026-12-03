@@ -3,6 +3,8 @@ import type { User } from '@supabase/supabase-js';
 import type { Db } from '$lib/server/db/client';
 import { ensureProfile, recordTermsAcceptance } from '$lib/server/repos/profiles';
 import { acceptInvite } from '$lib/server/tenancy/bootstrap';
+import { setActiveOrg } from '$lib/server/repos/orgs';
+import { Joined, joinedPath } from '$lib/team/joined';
 import { ENTRY_DEPS, homePathFor } from '$lib/server/tenancy/entry';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
 import { CURRENT_TERMS_VERSION } from '$lib/legal-links';
@@ -21,9 +23,12 @@ export type LandingDeps = {
   homePathFor: typeof homePathFor;
   track: typeof track;
   onboardingPathFor: typeof onboardingPathFor;
+  setActiveOrg: typeof setActiveOrg;
 };
 
-const LANDING_DEPS: LandingDeps = { ensureProfile, recordTermsAcceptance, acceptInvite, homePathFor, track, onboardingPathFor };
+const LANDING_DEPS: LandingDeps = { ensureProfile, recordTermsAcceptance, acceptInvite, homePathFor, track, onboardingPathFor, setActiveOrg };
+
+const ORG_COOKIE_MAX_AGE_S = 60 * 60 * 24 * 365;
 
 async function recordFirstAcceptance(db: Db, deps: LandingDeps, userId: string, termsAcceptedAt: string | null) {
   if (termsAcceptedAt) {
@@ -67,6 +72,9 @@ export async function landingPath(
 
   await deps.track(ProductEvent.TeamInviteAccepted, { userId: user.id, orgId: result.orgId }, { role: result.role });
 
-  const home = await deps.homePathFor(db, ENTRY_DEPS, user, result.orgId);
-  return (await deps.onboardingPathFor(db, user, result.orgId, home)) ?? home;
+  await deps.setActiveOrg(db, { userId: user.id, orgId: result.orgId });
+  cookies.set(ORG_COOKIE, result.orgId, { path: '/', maxAge: ORG_COOKIE_MAX_AGE_S, sameSite: 'lax', httpOnly: false });
+
+  const joined = joinedPath(result.already ? Joined.Already : Joined.New);
+  return (await deps.onboardingPathFor(db, user, result.orgId, joined)) ?? joined;
 }
