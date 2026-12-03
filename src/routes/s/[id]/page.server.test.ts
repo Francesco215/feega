@@ -36,8 +36,8 @@ function sessionRow(over: Record<string, unknown> = {}) {
   };
 }
 
-function run(db: FakeDb | null, search = '') {
-  mocks.service.current ??= db;
+function run(db: FakeDb | null, search = '', service: FakeDb | null = null) {
+  mocks.service.current ??= service ?? db;
   return (load as never as (event: unknown) => Promise<unknown>)({
     params: { id: SID },
     url: new URL(`https://oh.feega.app/s/${SID}${search}`),
@@ -151,6 +151,22 @@ describe('/s/[id] load for a visitor outside the host org', () => {
     mocks.service.current = fakeDb();
 
     expect(isHttpError(await thrown(run(outsider())), 404)).toBe(true);
+  });
+});
+
+describe('/s/[id] load of a collaborators-only session', () => {
+  const orgOnly = (members: Record<string, unknown>[] = []) => fakeDb({ share_sessions: [sessionRow({ visibility: 'org' })], orgs_members: members });
+
+  it('is a 403 that says the link is for collaborators only', async () => {
+    const error = await thrown(run(fakeDb(), '', orgOnly()));
+
+    expect(isHttpError(error, 403, 'This link is for collaborators only')).toBe(true);
+  });
+
+  it('lets a member of the host org through', async () => {
+    const error = (await thrown(run(fakeDb(), '', orgOnly([{ org_id: 'org-1', user_id: 'ada', role: 'viewer' }])))) as { status: number };
+
+    expect(error.status).toBe(303);
   });
 });
 

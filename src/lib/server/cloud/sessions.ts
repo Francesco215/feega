@@ -149,9 +149,22 @@ export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Ma
   return new Map(people.map((person) => [person.id, person.name || person.email?.split('@')[0] || UNKNOWN_HOST]));
 }
 
+export async function isOrgMember(db: SupabaseClient, orgId: string, userId: string): Promise<boolean> {
+  const { data } = await db.from('orgs_members').select('user_id').eq('org_id', orgId).eq('user_id', userId).maybeSingle();
+
+  return Boolean(data);
+}
+
+export async function mayOpen(db: SupabaseClient, session: SessionRow, userId: string): Promise<boolean> {
+  return session.visibility !== Visibility.Org || session.host_user_id === userId || isOrgMember(db, session.org_id, userId);
+}
+
 export async function roleIn(db: SupabaseClient, session: SessionRow, userId: string): Promise<SessionRole | null> {
   if (session.host_user_id === userId) {
     return 'host';
+  }
+  if (!(await mayOpen(db, session, userId))) {
+    return null;
   }
 
   const { data } = await db.from('share_members').select('role, removed_at').eq('session_id', session.id).eq('user_id', userId).maybeSingle();
