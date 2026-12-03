@@ -29,6 +29,8 @@ import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
 import { askLine, installGlobal, interactive, openUrl } from './terminal';
 import { runSignIn } from './sign-in-cli';
+import { NO_APP_MENU, resolveNoApp } from './no-app';
+import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
 
 declare const FEEGA_VERSION: string;
 
@@ -40,6 +42,27 @@ async function noProject() {
   usage.begin();
   usage.track(UsageKind.NoProject, { error_class: StartCause.NoPackage });
   await usage.end();
+}
+
+async function appRoot(dir: string): Promise<string | null> {
+  const found = await chosenApp(dir, dir, tree, askApp);
+  if (found) {
+    return found;
+  }
+
+  await noProject();
+  if (!interactive()) {
+    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_MENU}`);
+    return null;
+  }
+
+  const chosen = await resolveNoApp({ ask: askLine, say, ports: nodePorts(), catalog: () => catalogAt(__dirname) }, dir);
+  const root = chosen && (await chosenApp(chosen, chosen, tree, askApp));
+  if (chosen && !root) {
+    say(`feega: ${NO_APP_MESSAGE}`);
+  }
+
+  return root || null;
 }
 
 const KEEP_RUNNING = -1;
@@ -144,10 +167,8 @@ async function main(): Promise<number> {
   }
   await offerCommand();
 
-  const root = args.url ? args.dir : await chosenApp(args.dir, args.dir, tree, askApp);
+  const root = args.url ? args.dir : await appRoot(args.dir);
   if (!root) {
-    await noProject();
-    say(`feega: ${NO_APP_MESSAGE}`);
     return 1;
   }
 
