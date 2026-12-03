@@ -13,7 +13,8 @@
   import { SignIn, type Access, type Account, type Refusal, type Repo } from './client/account';
   import { CLOUD_API } from './client/api-paths';
   import { ACCESS_EVENT, BootView, bootViewOf, OPENING_EVENT, PHASE_EVENT, Screen } from './client/boot-view';
-  import { deepLinkOf } from './client/deeplink';
+  import { replaceState } from '$app/navigation';
+  import { deepLinkOf, projectAddressOf } from './client/deeplink';
   import { EXIT_EVENT, type DevExit } from './client/dev-exit';
   import { FAILURE_EVENT } from './client/boot-error';
   import { branchChoices, openTarget, refetchOnFocus, repoOf } from './client/picker';
@@ -90,6 +91,10 @@
     exit = null;
     refused = null;
     screen = Screen.Boot;
+    const { ref } = repoOf(target);
+    if (!deep) {
+      replaceState(projectAddressOf(opened, ref), {});
+    }
     const repo = opened;
     void clientReady.then(() => {
       window.dispatchEvent(new CustomEvent(OPENING_EVENT, { detail: { repo } }));
