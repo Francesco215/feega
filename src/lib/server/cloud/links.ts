@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isOpenable, LinkAccess, LinkRelation, LinkStatus, LINKS_LIMIT, statusOf, type Link } from '$lib/cloud/links';
+import { LinkKind } from '$lib/cloud/link-kind';
 import { namesOf, Visibility, type SessionRow } from './sessions';
 
 const FETCH_CAP = 200;
@@ -100,5 +101,5 @@ export async function linksOf(db: SupabaseClient, userId: string, now: Date): Pr
 }
 
 function describe(row: SessionRow, now: Date) {
-  return { id: row.id, name: row.project_name, visibility: row.visibility, status: statusOf(row, now), startedAt: row.started_at };
+  return { id: row.id, name: row.project_name, kind: LinkKind.Live, visibility: row.visibility, status: statusOf(row, now), startedAt: row.started_at };
 }

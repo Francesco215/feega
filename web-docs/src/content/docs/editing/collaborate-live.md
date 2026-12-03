@@ -30,7 +30,9 @@ The session ends when you stop sharing, after 30 minutes with nobody in it, or a
 
 ## Find your links again
 
-The dashboard at oh.feega.app lists the links you shared and the ones you opened, with live links first. Each row shows the project, your role, who can open it and its status: **Live**, **Offline**, **Ended** or **Expired**. Your editor tells Feega every minute that it is still sharing. A link is **Offline** when it has not been heard from for three minutes: visitors see the last snapshot until you are back. **Open** reopens a live link, **Open last snapshot** an offline one, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
+There are two kinds of link. A **Live link** runs your app on your computer: others see and edit it live while your editor is open, and it works with every app Feega supports. A **Cloud link** runs the app in the browser in Feega Cloud, with no computer needed. It is in beta and works with some apps only. The Share panel creates Live links.
+
+The dashboard at oh.feega.app lists the Live links you shared and the ones you opened, each marked **Live link**, with running links first. Each row shows the project, your role, who can open it and its status: **Live**, **Offline**, **Ended** or **Expired**. Your editor tells Feega every minute that it is still sharing. A link is **Offline** when it has not been heard from for three minutes: visitors see the last snapshot until you are back. **Open** reopens a live link, **Open last snapshot** an offline one, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
 
 ## What everyone sees
 

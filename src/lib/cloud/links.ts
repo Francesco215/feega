@@ -1,3 +1,5 @@
+import type { LinkKind } from './link-kind';
+
 export enum LinkRelation {
   Hosted = 'hosted',
   Opened = 'opened'
@@ -26,6 +28,7 @@ export type LinkVisibility = 'link' | 'org';
 export type Link = {
   id: string;
   name: string;
+  kind: LinkKind;
   relation: LinkRelation;
   hostName: string | null;
   role: 'host' | 'viewer' | 'editor' | null;

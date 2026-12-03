@@ -36,7 +36,8 @@ export const FREE_LINES = [
   'Tailwind or plain CSS',
   'Every change written to your code, with a diff',
   'Edit in the browser with Feega Cloud',
-  'Share live links, anyone with the link, visitors sign in free',
+  'Feega Cloud in the browser (beta, some apps)',
+  'Share Live links, anyone with the link, visitors sign in free',
   'Comments',
   'Open source, Apache-2.0'
 ] as const;
@@ -53,4 +54,4 @@ export const TEAM_LINES = [
 ] as const;
 
 export const freeAnswer = (): string =>
-  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud is free for one editor, with live links and comments. Team is €15 per editor a month, from the 2nd editor.';
+  'Yes. The editor is free: the VS Code extension, npx feega and the desktop app, with no AI. Feega Cloud is free for one editor, with Live links and comments, and Cloud in the browser in beta. Team is €15 per editor a month, from the 2nd editor.';

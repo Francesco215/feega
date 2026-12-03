@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from './testing/fake-db';
+import { LinkKind } from '$lib/cloud/link-kind';
 import { LinkAccess, LinkRelation, LinkStatus, LINKS_LIMIT, PRESENCE_WINDOW_MS, statusOf } from '$lib/cloud/links';
 import { linksOf } from './links';
 
@@ -39,7 +40,7 @@ describe('linksOf', () => {
 
     const [link] = await linksOf(db, ME, NOW);
 
-    expect(link).toMatchObject({ id: 'aaaaaaaaaa', name: 'Project aaaaaaaaaa', relation: LinkRelation.Hosted, role: 'host', status: LinkStatus.Live, access: LinkAccess.Open });
+    expect(link).toMatchObject({ id: 'aaaaaaaaaa', name: 'Project aaaaaaaaaa', relation: LinkRelation.Hosted, role: 'host', status: LinkStatus.Live, access: LinkAccess.Open, kind: LinkKind.Live });
   });
 
   it('lists sessions you opened with the host name and your member role', async () => {
@@ -47,7 +48,7 @@ describe('linksOf', () => {
 
     const [link] = await linksOf(db, ME, NOW);
 
-    expect(link).toMatchObject({ relation: LinkRelation.Opened, hostName: 'Grace Hopper', role: 'editor', access: LinkAccess.Open });
+    expect(link).toMatchObject({ kind: LinkKind.Live, relation: LinkRelation.Opened, hostName: 'Grace Hopper', role: 'editor', access: LinkAccess.Open });
   });
 
   it('never lists a session you neither host nor joined', async () => {

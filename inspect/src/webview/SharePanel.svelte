@@ -7,7 +7,7 @@
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
   import { ShareState, ToView, type ViewMessage } from '../messages';
   import type { ShareVisibility } from '../host/share-port';
-  import { copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
+  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -60,6 +60,7 @@
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
       <button type="button" class="close" aria-label="Close" title="Close" onclick={() => (open = false)}><X size={14} /></button>
       <h2 id="share-title">Share this app</h2>
+      <p class="muted" data-testid="share-kind"><strong>{LIVE_LINK_NAME}.</strong> {LIVE_LINK_EXPLAINER}</p>
 
       {#if !view.available}
         <p class="muted" data-testid="share-unavailable">Sharing works from the Feega extension and from npx feega.</p>

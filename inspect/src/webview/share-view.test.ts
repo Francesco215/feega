@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
+import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
 const NOW = Date.parse('2026-11-21T10:00:00Z');
 
@@ -43,5 +43,14 @@ describe('share visibility labels', () => {
   it('says what a visitor needs to open it', () => {
     expect(openedBy('link')).toBe('Anyone with the link can open it after signing in to Feega with a free account.');
     expect(openedBy('org')).toBe('Only members of your team can open it, after signing in to Feega.');
+  });
+});
+
+describe('the kind of link the panel creates', () => {
+  it('is a Live link that runs on the computer, for every supported app', () => {
+    expect(LIVE_LINK_NAME).toBe('Live link');
+    expect(LIVE_LINK_EXPLAINER).toMatch(/runs on your computer/);
+    expect(LIVE_LINK_EXPLAINER).toMatch(/every app Feega supports/);
+    expect(LIVE_LINK_EXPLAINER).toMatch(/Cloud link/);
   });
 });

@@ -21,6 +21,10 @@ export function expiryLabel(expiresAt: string | undefined, now: number = Date.no
   return rest === 0 ? `in ${hours} h` : `in ${hours} h ${rest} min`;
 }
 
+export const LIVE_LINK_NAME = 'Live link';
+
+export const LIVE_LINK_EXPLAINER = 'Your app runs on your computer. Others see and edit it live while your editor is open. Works with every app Feega supports. A Cloud link runs the app in the browser instead, in beta, for some apps only.';
+
 export const roleLabel = (role: string) => (role === 'editor' ? 'Editor' : 'Viewer');
 
 export const copyLabel = (copied: boolean) => (copied ? 'Copied' : 'Copy');
