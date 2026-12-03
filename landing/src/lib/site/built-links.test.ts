@@ -38,7 +38,7 @@ function linksOf(): Map<string, string[]> {
 }
 
 describe.skipIf(!BUILT)('internal links of the built site', () => {
-  const links = linksOf();
+  const links = BUILT ? linksOf() : new Map<string, string[]>();
 
   it('are found in every kind of page', () => {
     expect(links.size).toBeGreaterThan(100);
