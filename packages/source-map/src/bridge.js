@@ -43,6 +43,7 @@ export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
 export const LINKS = 'feega:links';
+export const KEY = 'feega:key';
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
 
@@ -163,6 +164,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     }
   };
 
+  if (!nested) {
+    win.addEventListener('keydown', (e) => forwardUndo(win, e, toParent));
+  }
+
   win.addEventListener('message', (event) => {
     if (tab.status(event)) {
       return;
@@ -188,6 +193,19 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     refreshLinks();
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored });
+}
+
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable=false])';
+
+function forwardUndo(win, e, send) {
+  const target = e.target;
+  const typing = FIELDS.has(target?.tagName) || target?.isContentEditable || target?.closest?.(EDITABLE_SELECTOR);
+  if (typing || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') {
+    return;
+  }
+  e.preventDefault();
+  send({ type: KEY, key: e.key, code: e.code, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 }
 
 async function captured(win, request, render) {
