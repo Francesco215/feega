@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import { SignJWT, importPKCS8 } from 'jose';
 import { ToolRefusal, type FileEdit, type RepoPort, type RepoTarget } from './ports';
 
@@ -15,6 +16,12 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_FORBIDDEN = 403;
 const BASE_HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
 
+export function githubAppIdOf(env: Record<string, string | undefined>): string {
+  return env.GITHUB_APP_ID ?? env.GITHUB_APP_CLIENT_ID ?? '';
+}
+
+const pkcs8Of = (pem: string): string => createPrivateKey(pem.replace(/\\n/g, '\n')).export({ type: 'pkcs8', format: 'pem' }).toString();
+
 const encodedPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 export function githubAppRepo({ appId, privateKey, installUrl, send = fetch, now = Date.now }: Options): RepoPort {
@@ -23,7 +30,7 @@ export function githubAppRepo({ appId, privateKey, installUrl, send = fetch, now
       throw new ToolRefusal('The Feega GitHub App is not configured on this server.');
     }
 
-    const key = await importPKCS8(privateKey.replace(/\\n/g, '\n'), RS256);
+    const key = await importPKCS8(pkcs8Of(privateKey), RS256);
     const issued = Math.floor(now() / MS_PER_S);
 
     return new SignJWT({}).setProtectedHeader({ alg: RS256 }).setIssuer(appId).setIssuedAt(issued - JWT_BACKDATE_S).setExpirationTime(issued + JWT_TTL_S).sign(key);

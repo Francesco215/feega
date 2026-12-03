@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { decodeJwt } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { githubAppRepo } from './github-repo';
+import { githubAppIdOf, githubAppRepo } from './github-repo';
 import { ToolRefusal } from './ports';
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -107,5 +107,27 @@ describe('githubAppRepo', () => {
 
     expect(failure).toBeInstanceOf(ToolRefusal);
     expect(failure.message).toContain('nope.ts');
+  });
+});
+
+describe('GitHub App credentials', () => {
+  it('signs with a PKCS#1 private key as downloaded from GitHub', async () => {
+    const pkcs1 = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+    await githubAppRepo({ appId: '123', privateKey: pkcs1, installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts');
+
+    expect(decodeJwt(calls[0].auth.replace('Bearer ', '')).iss).toBe('123');
+  });
+
+  it('accepts a key with escaped newlines', async () => {
+    const escaped = privateKey.replace(/\n/g, '\\n');
+    await githubAppRepo({ appId: '123', privateKey: escaped, installUrl: INSTALL_URL, send, now: () => NOW }).read(TARGET, 'src/a.ts');
+
+    expect(calls[0].auth).toMatch(/^Bearer /);
+  });
+
+  it('falls back to the client id when there is no app id', () => {
+    expect(githubAppIdOf({ GITHUB_APP_CLIENT_ID: 'Iv1.abc' })).toBe('Iv1.abc');
+    expect(githubAppIdOf({ GITHUB_APP_ID: '42', GITHUB_APP_CLIENT_ID: 'Iv1.abc' })).toBe('42');
+    expect(githubAppIdOf({})).toBe('');
   });
 });

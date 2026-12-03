@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { installUrlOf } from '$lib/server/cloud-vm/github';
-import { githubAppRepo } from './github-repo';
+import { githubAppIdOf, githubAppRepo } from './github-repo';
 import type { McpDeps } from './http';
 import { dbOAuthStore } from './oauth-db';
 import { dbLive, dbOrgIds, dbProjects } from './ports-db';
@@ -13,7 +13,7 @@ export function mcpDeps(): McpDeps {
     ports: {
       projects: dbProjects,
       live: dbLive,
-      repo: githubAppRepo({ appId: env.GITHUB_APP_ID ?? '', privateKey: env.GITHUB_APP_PRIVATE_KEY ?? '', installUrl: installUrlOf(env.GITHUB_APP_SLUG ?? '') })
+      repo: githubAppRepo({ appId: githubAppIdOf(env), privateKey: env.GITHUB_APP_PRIVATE_KEY ?? '', installUrl: installUrlOf(env.GITHUB_APP_SLUG ?? '') })
     }
   };
 }
