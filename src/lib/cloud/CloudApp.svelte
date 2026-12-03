@@ -189,6 +189,6 @@
   }
 
   .cloud-host.on {
-    display: block;
+    display: grid;
   }
 </style>
