@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import http from 'node:http';
 import { chromium, devices, webkit } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
 import { homeShown } from './cloud-matrix-home.mjs';
 
 const OUT = process.env.OUT ?? 'cloud-matrix-out';
@@ -80,6 +81,8 @@ const PROFILES = {
 };
 
 const BOOTSTRAP = { user: { id: 'u', email: 'm@x.dev' }, shell: { profile: { name: 'M', email: 'm@x.dev', avatarUrl: null }, org: { id: 'o', name: 'M', slug: 'm', role: 'owner' }, workspaces: [{ id: 'o', name: 'M' }], creditBalance: 0, projects: [] }, flags: { termsNoticeVersion: null, name: 'M' } };
+
+const TEST_EMAIL = 'test@dazero.co';
 
 const token = () => execSync('gh auth token').toString().trim();
 
@@ -242,6 +245,19 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 if (MEMORY) {
   await context.addInitScript(instrument);
 }
+async function signIn(context, origin) {
+  const { PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
+  const admin = createClient(url, service, { auth: { persistSession: false } });
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: TEST_EMAIL });
+  if (error || !data?.properties?.hashed_token) {
+    throw new Error(`generateLink failed: ${error?.message}`);
+  }
+  const page = await context.newPage();
+  await page.goto(`${origin}/auth/confirm?type=magiclink&token_hash=${data.properties.hashed_token}`);
+  await page.close();
+}
+
+await signIn(context, origin);
 const slug = `${repo.replace('/', '__')}__${profile}`;
 const results = {};
 for (const run of RUNS) {
