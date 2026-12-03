@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import http from 'node:http';
 import { chromium, devices, webkit } from '@playwright/test';
+import { watchWorkers } from './cdp-workers.mjs';
 
 const OUT = process.env.OUT ?? 'cloud-matrix-out';
 const BASE = process.env.BASE ?? 'http://localhost:5177';
@@ -18,9 +19,75 @@ const BROWSER_MARGIN = '8px';
 const LOG_TAIL = 2500;
 const INJECT = process.env.INJECT ?? '';
 const INJECTED_STATUS = 502;
+const MEMORY = Boolean(process.env.MEMORY);
+const MEMORY_SAMPLE_MS = 2000;
+const MEMORY_SAMPLES = Number(process.env.MEMORY_SAMPLES ?? 25);
+const MB = 1024 * 1024;
+const DEBUG_PORT = 9333;
+let workerWatch = null;
+
+const instrument = () => {
+  const stats = { workers: 0, wasmPages: 0, idbPuts: [], blobs: 0 };
+  window.__mem = stats;
+  const NativeWorker = window.Worker;
+  window.Worker = class extends NativeWorker {
+    constructor(...args) {
+      super(...args);
+      stats.workers++;
+    }
+  };
+  const NativeMemory = WebAssembly.Memory;
+  WebAssembly.Memory = class extends NativeMemory {
+    constructor(descriptor) {
+      super(descriptor);
+      stats.wasmPages += descriptor.initial;
+    }
+    grow(delta) {
+      stats.wasmPages += delta;
+      return super.grow(delta);
+    }
+  };
+  const nativePut = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (value, key) {
+    const bytes = value?.bytes?.byteLength ?? value?.byteLength ?? 0;
+    stats.idbPuts.push({ store: this.name, mb: Math.round(bytes / 1048576) });
+    return nativePut.call(this, value, key);
+  };
+};
+
+const KB = 1024;
+
+function processMemory() {
+  const rows = execSync('ps -axo pid=,ppid=,rss=').toString().trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const mine = new Set([process.pid]);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const [pid, ppid] of rows) {
+      if (mine.has(ppid) && !mine.has(pid)) {
+        mine.add(pid);
+        grown = true;
+      }
+    }
+  }
+  const sizes = rows.filter(([pid]) => mine.has(pid) && pid !== process.pid).map(([, , rss]) => Math.round((rss * KB) / MB)).sort((a, b) => b - a);
+
+  return { biggestProcessMB: sizes[0] ?? 0, allProcessesMB: sizes.reduce((a, b) => a + b, 0) };
+}
+
+async function sampleMemory(page, cdp, tag) {
+  const { metrics } = cdp ? await cdp.send('Performance.getMetrics') : { metrics: [] };
+  const heap = Object.fromEntries(metrics.map((m) => [m.name, m.value]));
+  const uasm = await page.evaluate(() => (performance.measureUserAgentSpecificMemory ? performance.measureUserAgentSpecificMemory().then((r) => ({ total: r.bytes, byType: r.breakdown.reduce((acc, b) => { const t = b.types.join('+') || 'other'; acc[t] = (acc[t] ?? 0) + b.bytes; return acc; }, {}) })).catch((e) => ({ error: String(e) })) : null)).catch(() => null);
+  const threads = workerWatch ? await workerWatch.sample().catch(() => []) : [];
+  const mem = await page.evaluate(() => { const original = window.feegaCloud?.original?.() ?? {}; return { ...window.__mem, pageHeapMB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576), phase: window.feegaCloud?.phase?.(), originalFiles: Object.keys(original).length, originalMChars: Math.round(Object.values(original).reduce((n, v) => n + v.length, 0) / 1e6) }; }).catch(() => ({}));
+  const row = { tag, at: Date.now(), ...processMemory(), jsHeapMB: Math.round(heap.JSHeapUsedSize / MB), jsTotalMB: Math.round(heap.JSHeapTotalSize / MB), uasmMB: uasm?.total ? Math.round(uasm.total / MB) : null, uasmByType: Object.fromEntries(Object.entries(uasm?.byType ?? {}).map(([k, v]) => [k, Math.round(v / MB)])), wasmMB: Math.round((mem.wasmPages ?? 0) * 65536 / MB), workers: mem.workers, threads, pageHeapMB: mem.pageHeapMB, originalFiles: mem.originalFiles, originalMChars: mem.originalMChars, idbPuts: mem.idbPuts, phase: mem.phase };
+  appendFileSync(`${OUT}/memory.jsonl`, `${JSON.stringify(row)}\n`);
+  return row;
+}
 
 const PROFILES = {
-  chromium: async () => ({ browser: await chromium.launch(), options: {} }),
+  chromium: async () => ({ browser: await chromium.launch(MEMORY ? { args: [`--remote-debugging-port=${DEBUG_PORT}`] } : {}), options: {} }),
+  'chromium-iphone': async () => ({ browser: await chromium.launch(MEMORY ? { args: [`--remote-debugging-port=${DEBUG_PORT}`] } : {}), options: { ...devices['iPhone 14'], userAgent: devices['iPhone 14'].userAgent } }),
   webkit: async () => ({ browser: await webkit.launch(), options: {} }),
   'webkit-mobile': async () => ({ browser: await webkit.launch(), options: { ...devices['iPhone 14'] } })
 };
@@ -153,12 +220,19 @@ async function openOnce(context, origin, repo, tag) {
   });
   page.on('requestfailed', (r) => failedRequests.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
   const t0 = Date.now();
+  const cdp = MEMORY && context.newCDPSession ? await context.newCDPSession(page).catch(() => null) : null;
+  await cdp?.send('Performance.enable');
+  const sampler = MEMORY ? setInterval(() => sampleMemory(page, cdp, tag).catch(() => undefined), MEMORY_SAMPLE_MS) : null;
   await page.goto(`${origin}/app/cloud/open?repo=${repo}`);
   const state = await page
     .waitForFunction(() => { const p = window.feegaCloud?.phase?.(); return p === 'ready' || p === 'failed' ? p : false; }, null, { timeout: TIMEOUT_MS, polling: 500 })
     .then((h) => h.jsonValue())
     .catch(() => 'timeout');
   const readyAt = (Date.now() - t0) / 1000;
+  if (sampler) {
+    await page.waitForTimeout(MEMORY_SAMPLES * MEMORY_SAMPLE_MS);
+    clearInterval(sampler);
+  }
   const settled = state === 'ready' ? await waitSettled(page, t0) : { editorAt: null, appAt: null, measured: { editorInfo: null, appInfo: null } };
   const info = await page
     .evaluate(() => ({ phase: window.feegaCloud?.phase?.(), log: [...document.querySelectorAll('*')].map((e) => e.shadowRoot?.getElementById('log')?.textContent).find((t) => t != null) ?? '' }))
@@ -175,6 +249,10 @@ mkdirSync(OUT, { recursive: true });
 const { server, origin } = await proxyTo(BASE, repo);
 const { browser, options } = await PROFILES[profile]();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+if (MEMORY) {
+  workerWatch = profile.startsWith('chromium') ? await watchWorkers(DEBUG_PORT) : null;
+  await context.addInitScript(instrument);
+}
 const slug = `${repo.replace('/', '__')}__${profile}`;
 const results = {};
 for (const run of RUNS) {
