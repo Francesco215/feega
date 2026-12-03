@@ -1,38 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import vercel from '../../../vercel.json';
 import { SITE_PATHS } from './paths';
 import { llmsFullTxt } from './llms';
+import { redirect } from './redirect-rules';
 
 const BLOG_URL = 'https://blog.feega.app/';
 const PERMANENT = 301;
-
-type Redirect = { source: string; destination: string; statusCode: number; has?: unknown };
-
-const rules = (vercel.redirects as Redirect[]).filter((r) => !r.has);
-
-const pattern = (source: string) =>
-  new RegExp(
-    '^' +
-      source
-        .replace(/:(\w+)\*/g, '(?<$1>.*)')
-        .replace(/:(\w+)\(([^)]+)\)/g, '(?<$1>$2)')
-        .replace(/:(\w+)(?!\()/g, '(?<$1>[^/]+)') +
-      '$'
-  );
-
-function redirect(path: string): { to: string; status: number } | undefined {
-  for (const rule of rules) {
-    const hit = pattern(rule.source).exec(path);
-    if (!hit) {
-      continue;
-    }
-
-    const to = rule.destination.replace(/:(\w+)/g, (_, name) => hit.groups?.[name] ?? '');
-    return { to, status: rule.statusCode };
-  }
-}
 
 const OLD_URLS: [string, string][] = [
   ['/blog', '/alternatives'],
