@@ -1,5 +1,6 @@
 import { HERO_HEADLINE } from './home';
 import { SITE_URL } from './links';
+import { NOINDEX_PATHS } from './templates/paths';
 
 export const HOME_META = {
   title: 'Feega: the visual editor for real apps',
@@ -27,6 +28,11 @@ export const ICONS_META = {
   title: 'Icon and logo plugins: Lucide, Phosphor, Heroicons | Feega',
   description: 'Four Feega plugins for icons and brand logos: Lucide, Phosphor, Heroicons and over 3,000 brand logos. What each holds and what it can touch.'
 } as const;
+
+const ROBOTS_DEFAULT = 'max-image-preview:large';
+const ROBOTS_NOINDEX = `noindex, follow, ${ROBOTS_DEFAULT}`;
+
+export const robotsFor = (path: string): string => (NOINDEX_PATHS.includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
 
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',

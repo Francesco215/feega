@@ -11,8 +11,8 @@ import type { Crumb } from './structured-data';
 import { HUBS } from './topics';
 import { TEMPLATE_PATHS, TEMPLATE_TITLES } from './templates';
 import { TEMPLATES } from './templates/library';
-import { CATEGORY_COPY, FRAMEWORK_COPY } from './templates/copy';
-import { CATEGORY_SLUGS, HUB_FRAMEWORKS, TEMPLATES_PATH, categoryPath, frameworkPath, templatePath } from './templates/paths';
+import { CATEGORY_COPY, COLLECTION_COPY, FRAMEWORK_COPY } from './templates/copy';
+import { CATEGORY_SLUGS, COLLECTION_HUBS, HUB_FRAMEWORKS, NOINDEX_IDS, TEMPLATES_PATH, categoryPath, collectionPath, frameworkPath, templateHref } from './templates/paths';
 import type { Category } from './templates/template';
 import { topicPath } from './topics/topic';
 
@@ -78,10 +78,14 @@ const templatesIndex = () =>
   [
     `- [${TEMPLATE_TITLES[TEMPLATES_PATH]}](${SITE_URL}${TEMPLATES_PATH}): ${TEMPLATES_SUMMARY}`,
     ...(Object.keys(CATEGORY_SLUGS) as Category[]).map((c) => `- [${CATEGORY_COPY[c].heading}](${SITE_URL}${categoryPath(c)}): ${CATEGORY_COPY[c].lead}`),
-    ...HUB_FRAMEWORKS.map((f) => `- [${FRAMEWORK_COPY[f].heading}](${SITE_URL}${frameworkPath(f)}): ${FRAMEWORK_COPY[f].lead}`)
+    ...HUB_FRAMEWORKS.map((f) => `- [${FRAMEWORK_COPY[f].heading}](${SITE_URL}${frameworkPath(f)}): ${FRAMEWORK_COPY[f].lead}`),
+    ...COLLECTION_HUBS.map((c) => `- [${COLLECTION_COPY[c]!.heading}](${SITE_URL}${collectionPath(c)}): ${COLLECTION_COPY[c]!.lead}`)
   ].join('\n');
 
-const templatesList = () => TEMPLATES.map((t) => `- [${t.name}](${SITE_URL}${templatePath(t.id)}): ${t.description}`).join('\n');
+const templatesList = () =>
+  TEMPLATES.filter((t) => !NOINDEX_IDS.includes(t.id))
+    .map((t) => `- [${t.name}](${SITE_URL}${templateHref(t)}): ${t.description}`)
+    .join('\n');
 
 const link = (path: string) => `- [${PAGE_TITLES[path]}](${SITE_URL}${path === '/' ? '' : path})`;
 

@@ -11,7 +11,7 @@ import { TEMPLATE_PATHS } from './index';
 import { collectionJsonLd, templateJsonLd } from './jsonld';
 import { PREVIEWABLE, TEMPLATES, templateById } from './library';
 import { HUB_META, MAX_DESCRIPTION, MAX_TITLE, categoryMeta, frameworkMeta, templateMeta } from './meta';
-import { CATEGORY_SLUGS, HUB_FRAMEWORKS, HUB_SLUGS, VideoFormat, frameworkPath, proPosterPath, proVideoPath, shotPath, templatePath } from './paths';
+import { CATEGORY_SLUGS, HUB_FRAMEWORKS, HUB_SLUGS, NOINDEX_PATHS, VideoFormat, folded, frameworkPath, proPosterPath, proVideoPath, shotPath, templatePath } from './paths';
 import { previewDocument } from './preview';
 import { TOKENS_CSS, codeOf, previewParts } from './sources';
 import { Category, Framework, Theme, Tier } from './template';
@@ -100,8 +100,10 @@ describe('hub pages', () => {
 });
 
 describe('search and discovery', () => {
-  it('lists the hubs and one url per item, and no per-framework item urls', () => {
-    expect(TEMPLATE_PATHS).toHaveLength(1 + HUB_SLUGS.length + LIBRARY_SIZE);
+  it('lists the hubs and one url per indexable item page, and no per-framework item urls', () => {
+    const itemPages = TEMPLATES.filter((t) => !folded(t) && !NOINDEX_PATHS.includes(templatePath(t.id)));
+    expect(TEMPLATE_PATHS).toHaveLength(1 + HUB_SLUGS.length + itemPages.length);
+    expect(TEMPLATE_PATHS).toEqual(expect.arrayContaining(itemPages.map((t) => templatePath(t.id))));
     expect(TEMPLATE_PATHS.filter((p) => /\/templates\/[^/]+\/[^/]+/.test(p) && !p.includes('/preview/'))).toEqual([]);
   });
 

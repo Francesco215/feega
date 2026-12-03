@@ -1,3 +1,4 @@
+import { Collection } from '../../../../../packages/library/src/collections';
 import { Category, Framework, Theme, type HubFramework } from './template';
 
 export const TEMPLATES_PATH = '/templates';
@@ -19,9 +20,30 @@ export const frameworkPath = (framework: Framework) => `${TEMPLATES_PATH}/${fram
 
 export const templatePath = (id: string) => `${TEMPLATES_PATH}/${id}`;
 
-export const itemHref = (id: string, framework?: Framework) => (framework ? `${templatePath(id)}?${FRAMEWORK_QUERY}=${framework}` : templatePath(id));
+export const itemHref = (template: { id: string; collection: Collection }, framework?: Framework) =>
+  framework && !folded(template) ? `${templatePath(template.id)}?${FRAMEWORK_QUERY}=${framework}` : templateHref(template);
 
-export const HUB_SLUGS: readonly string[] = [...Object.values(CATEGORY_SLUGS), ...HUB_FRAMEWORKS];
+export const COLLECTION_HUB_SLUG: Readonly<Partial<Record<Collection, string>>> = {
+  [Collection.Glitch]: 'glitch',
+  [Collection.RetroDesktop]: 'retro'
+};
+
+export const COLLECTION_HUBS = Object.keys(COLLECTION_HUB_SLUG) as Collection[];
+
+export const collectionPath = (collection: Collection) => `${TEMPLATES_PATH}/${COLLECTION_HUB_SLUG[collection]}`;
+
+export const folded = (template: { collection: Collection }): boolean => template.collection in COLLECTION_HUB_SLUG;
+
+export const collectionOfSlug = (slug: string): Collection | undefined => COLLECTION_HUBS.find((c) => COLLECTION_HUB_SLUG[c] === slug);
+
+export const templateHref = (template: { id: string; collection: Collection }): string =>
+  folded(template) ? `${collectionPath(template.collection)}#${template.id}` : templatePath(template.id);
+
+export const NOINDEX_IDS: readonly string[] = ['ascii-pride', 'parallax-gallery', 'hover-reveal'];
+
+export const NOINDEX_PATHS: readonly string[] = NOINDEX_IDS.map((id) => `${TEMPLATES_PATH}/${id}`);
+
+export const HUB_SLUGS: readonly string[] = [...Object.values(CATEGORY_SLUGS), ...HUB_FRAMEWORKS, ...Object.values(COLLECTION_HUB_SLUG)];
 
 export const isHubSlug = (slug: string): boolean => HUB_SLUGS.includes(slug);
 

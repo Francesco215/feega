@@ -1,5 +1,6 @@
 import type { Collection } from '../../../../../packages/library/src/collections';
 import { pageFonts, pageListing, type PageShape } from '../../../../../packages/library/src/page-model';
+import { folded } from './paths';
 import { Category, Tier, type Template } from './template';
 
 type Manifest = {
@@ -51,6 +52,10 @@ export const PREVIEWABLE: readonly Template[] = TEMPLATES.filter((t) => t.tier =
 
 export const templateById = (id: string): Template | undefined => TEMPLATES.find((t) => t.id === id);
 
-export const isTemplateId = (id: string): boolean => templateById(id) !== undefined;
+export const isTemplateId = (id: string): boolean => {
+  const template = templateById(id);
+
+  return template !== undefined && !folded(template);
+};
 
 export const ALL_TAGS: readonly string[] = [...new Set(TEMPLATES.flatMap((t) => t.tags))].sort();

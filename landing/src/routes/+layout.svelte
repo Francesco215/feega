@@ -8,7 +8,7 @@
   import { SITE_URL } from '$lib/site/links';
   import { trailOf } from '$lib/site/llms';
   import { breadcrumbJsonLd } from '$lib/site/structured-data';
-  import { OG } from '$lib/site/seo';
+  import { OG, robotsFor } from '$lib/site/seo';
   import { trackClick } from '$lib/site/analytics/attrs';
 
   import { onMount, type Component } from 'svelte';
@@ -53,7 +53,7 @@
   <meta name="twitter:image:alt" content={OG.image.alt} />
   <meta name="twitter:creator" content="@andreabttrll" />
   <meta name="toolfolio-verify" content="mEU-mRjL86Y9jvxtfTc-HjIKkyjXxNRg" />
-  <meta name="robots" content="max-image-preview:large" />
+  <meta name="robots" content={robotsFor(page.url.pathname)} />
 </svelte:head>
 
 <svelte:window onclick={trackClick} />

@@ -6,7 +6,7 @@ import { LEGAL_DOCS } from './legal';
 import { AI_CRAWLERS } from './crawlers';
 import { GET as robots } from '../../routes/robots.txt/+server';
 import { FAQ, HERO_HEADLINE } from './home';
-import { HOME_META, OG, PRICING_META } from './seo';
+import { HOME_META, OG, PRICING_META, robotsFor } from './seo';
 import { breadcrumbJsonLd, faqJsonLd, HOME_JSON_LD } from './structured-data';
 import { llmsFullTxt, llmsTxt, trailOf } from './llms';
 import { SITE_PATHS } from './paths';
@@ -33,6 +33,19 @@ describe('search metadata', () => {
   it('never repeats a title or a description', () => {
     expect(new Set(metas.map(([, m]) => m.title)).size).toBe(metas.length);
     expect(new Set(metas.map(([, m]) => m.description)).size).toBe(metas.length);
+  });
+});
+
+describe('robots meta', () => {
+  it('keeps the thin pro templates out of the index but lets links through', () => {
+    for (const id of ['ascii-pride', 'parallax-gallery', 'hover-reveal']) {
+      expect(robotsFor(`/templates/${id}`)).toMatch(/^noindex, follow/);
+    }
+  });
+
+  it('leaves every other page indexable', () => {
+    expect(robotsFor('/templates/hero-centered')).not.toContain('noindex');
+    expect(robotsFor('/templates/glitch')).not.toContain('noindex');
   });
 });
 

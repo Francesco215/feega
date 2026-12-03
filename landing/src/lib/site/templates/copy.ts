@@ -1,3 +1,4 @@
+import { Collection } from '../../../../../packages/library/src/collections';
 import { TEMPLATES } from './library';
 import { Category, Framework, type Faq, type HubFramework } from './template';
 
@@ -284,5 +285,43 @@ export const FRAMEWORK_COPY: Readonly<Record<HubFramework, FrameworkCopy>> = {
       { q: 'Do I need another framework for Astro?', a: 'No. They are plain .astro components with no framework integration.' }
     ],
     guides: []
+  }
+};
+
+const itemsIn = (collection: Collection) => TEMPLATES.filter((t) => t.collection === collection).length;
+
+export type CollectionCopy = {
+  readonly label: string;
+  readonly heading: string;
+  readonly title: string;
+  readonly description: string;
+  readonly lead: string;
+  readonly paragraphs: readonly string[];
+};
+
+export const COLLECTION_COPY: Readonly<Partial<Record<Collection, CollectionCopy>>> = {
+  [Collection.Glitch]: {
+    label: 'Glitch',
+    heading: 'Glitch templates',
+    title: 'Glitch templates: a dark Y2K landing page kit | Feega',
+    description: `${itemsIn(Collection.Glitch)} dark Y2K templates in Feega Cloud: a glitch-art hero, window features, setup-dialog pricing and a full landing page built from them.`,
+    lead: `${itemsIn(Collection.Glitch)} dark, 90s-flavoured templates: seven page sections, one window frame and the landing page that stacks them.`,
+    paragraphs: [
+      'Glitch is a dark, 90s-flavoured collection for marketing pages. The hero and the closing call to action sit on a seeded glitch-art canvas that fades to black at the edges, with a huge lowercase title and bevelled buttons. Everything else stays on black: a logo strip of placeholder wordmarks, numbered steps in hot pink and a one-line footer.',
+      'Where other collections use cards, Glitch uses windows. The features section is three dark windows with pixel window controls, holding a drag canvas, a data table and a deploy progress bar. Pricing is a 90s setup dialog with a gradient title bar, monthly and yearly tabs, plan rows with pixel radios and back and next buttons. The Glitch window is the same frame on its own, with a hard white border, an offset shadow and square bevelled minimise, maximise and close buttons, so you can reuse it anywhere.',
+      'The seven sections stack into the Glitch landing page: hero, logos, features, steps, pricing, call to action and footer. Insert the page to get all of them in order, or insert one section to drop it into a page you already have. Glitch is included in Feega Cloud, with a live preview of each item below and the code available to Cloud teams.'
+    ]
+  },
+  [Collection.RetroDesktop]: {
+    label: 'Retro desktop',
+    heading: 'Retro desktop templates',
+    title: 'Retro desktop templates: windows, dialogs, web 1.0 | Feega',
+    description: `${itemsIn(Collection.RetroDesktop)} retro templates in Feega Cloud: bevelled desktop windows, dialogs, menus and a taskbar, plus a hand-coded early-web homepage.`,
+    lead: `${itemsIn(Collection.RetroDesktop)} templates from two eras of the early computer: a bevelled desktop and a personal homepage from the guestbook years.`,
+    paragraphs: [
+      'Retro desktop covers two eras of the early computer. The desktop half is a window manager in miniature: a bevelled window with a gradient title bar and a file well, an alert dialog over a dithered desktop, a menu bar with an open File menu, a copy dialog with raised tabs and a segmented progress bar, a preferences window with every form control, and a taskbar with a launcher menu, open window buttons, a tray and a clock.',
+      'The web half is a personal homepage from the guestbook years, set on parchment and a dithered night sky. It has a navigation bar of underlined serif links with pipe separators, a hero with 88x31-style badges, a hit counter and a framed photo, and a blog post with a double gold border and a red drop cap.',
+      'Two composed pages put the halves to work. Retro desktop stacks the desktop scene, the copy dialog and the settings form into one screen. Retro web stacks the link bar, the welcome hero and the article into a homepage. Every item is included in Feega Cloud, with a live preview you can open full screen below.'
+    ]
   }
 };

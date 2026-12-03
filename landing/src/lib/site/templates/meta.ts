@@ -1,4 +1,5 @@
-import { CATEGORY_COPY, FRAMEWORK_COPY } from './copy';
+import type { Collection } from '../../../../../packages/library/src/collections';
+import { CATEGORY_COPY, COLLECTION_COPY, FRAMEWORK_COPY } from './copy';
 import { Category, TIER_WORD, Tier, type HubFramework, type Template } from './template';
 import { TEMPLATES } from './library';
 
@@ -55,3 +56,9 @@ export const HUB_META: Meta = {
 export const categoryMeta = (category: Category): Meta => ({ title: CATEGORY_COPY[category].title, description: CATEGORY_COPY[category].description });
 
 export const frameworkMeta = (framework: HubFramework): Meta => ({ title: FRAMEWORK_COPY[framework].title, description: FRAMEWORK_COPY[framework].description });
+
+export const collectionMeta = (collection: Collection): Meta => {
+  const copy = COLLECTION_COPY[collection]!;
+
+  return { title: copy.title, description: copy.description };
+};
