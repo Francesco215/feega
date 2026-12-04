@@ -138,6 +138,15 @@ describe('cloud api client', () => {
     expect(calls[0]).toEqual({ url: 'https://oh.test/api/v1/sessions/s1/comments', method: 'POST', auth: 'Bearer jwt-1', body: draft });
   });
 
+  it('names the visitor a comment is posted for', async () => {
+    const { api, calls } = recorder(201, comment);
+    const draft = { body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2 };
+
+    await api.addComment('s1', draft, 'vera');
+
+    expect(calls[0].body).toEqual({ ...draft, as: 'vera' });
+  });
+
   it('resolves a comment with an optional note', async () => {
     const { api, calls } = recorder(200, { ...comment, resolvedAt: 'now' });
 

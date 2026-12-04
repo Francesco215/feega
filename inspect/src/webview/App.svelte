@@ -58,7 +58,7 @@
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
-  import { type AccountView, AccountVia, accountRouteOf, isViewOnly } from './visitor-account';
+  import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
@@ -337,7 +337,9 @@
   const pins = $derived(pinsOf(threadsOf(cloud.comments, false)));
   let commentsSeenAt = $state<string | null>(null);
   const unreadComments = $derived(unreadOf(cloud.comments, commentsSeenAt));
-  const cloudOn = $derived(Boolean(share?.available));
+  const cloudOn = $derived(commentsOn({ shareAvailable: Boolean(share?.available), sessionShared: cloud.enabled }));
+  const commentsAccess = $derived(commentsAccessOf(account));
+  const mayComment = $derived(cloudOn && commentsAccess !== CommentsAccess.Guest);
   const runtimeBadge = $derived(runtimeBadgeOf({ inCloud, account, share: share && { state: share.state, visitors: strangersOf(share.visitors, HOST_PEER) } }));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
@@ -1977,7 +1979,7 @@
     if (cmd || typing(e)) {
       return;
     }
-    if (cloudOn && letter === COMMENT_KEY && picked && mode === Mode.Design && !editing) {
+    if (mayComment && letter === COMMENT_KEY && picked && mode === Mode.Design && !editing) {
       e.preventDefault();
       startComment();
       return;
@@ -2053,7 +2055,7 @@
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments}>
-      <CommentsList {cloud} {picked} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+      <CommentsList {cloud} {picked} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
     {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
@@ -2226,7 +2228,7 @@
           <div class="what" data-testid="selection">
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
             <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-            <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button>{#if cloudOn} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
+            <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
             {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
           </div>
           <BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />

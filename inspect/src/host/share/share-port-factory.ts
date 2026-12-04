@@ -27,7 +27,13 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl }: CloudShar
       send,
       answers: hooks.answers,
       onPresence: (_id, visitors) => hooks.onPresence(visitors),
-      onEnded: (_id, why) => ((active = null), hooks.onEnded(why))
+      onEnded: (id, why) => {
+        if (id !== active) {
+          return;
+        }
+        active = null;
+        hooks.onEnded(why);
+      }
     });
     return {
       start: async (request) => {

@@ -149,11 +149,6 @@
           "default": false,
           "description": "Experimental. Show a motion timeline for the animations and transitions of the page, and write changes back to CSS or Tailwind classes."
         },
-        "feegaInspect.cloud.enabled": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Internal. Turns on Feega Cloud features that are not released yet."
-        },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,

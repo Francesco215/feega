@@ -136,7 +136,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     liveSessions: async () => (await call<{ sessions: LiveSession[] }>(Verb.Get, '/sessions?status=live')).sessions,
     snapshot: (id: string, name: string) => call<{ url: string }>(Verb.Post, `/sessions/${id}/snapshots`, { name }),
     comments: async (id: string, openOnly: boolean) => (await call<{ comments: CloudComment[] }>(Verb.Get, `${commentsPath(id)}${openOnly ? '?open=1' : ''}`)).comments,
-    addComment: (id: string, draft: CommentDraft) => call<CloudComment>(Verb.Post, commentsPath(id), draft),
+    addComment: (id: string, draft: CommentDraft, as?: string) => call<CloudComment>(Verb.Post, commentsPath(id), { ...draft, ...(as && { as }) }),
     resolve: (id: string, commentId: string, note?: string) => call<CloudComment>(Verb.Patch, `${commentsPath(id)}/${commentId}`, { resolved: true, ...(note && { note }) }),
     revisions: (id: string) => call<CloudRevisions>(Verb.Get, `/sessions/${id}/revisions`),
     publishRevision: (id: string, summary: string, changes: RevisionChange[]) => call<{ id: string; number: number }>(Verb.Post, `/sessions/${id}/revisions`, { summary, changes }),

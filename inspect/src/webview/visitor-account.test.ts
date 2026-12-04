@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountState } from '../messages';
-import { AccountVia, accountRouteOf, isGuestAccount, isViewOnly, roleOfAccount } from './visitor-account';
+import { AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, isGuestAccount, isViewOnly, roleOfAccount } from './visitor-account';
 
 const HOST_ACCOUNT = { state: AccountState.SignedIn, email: 'me@x.com' };
 const MEMBER = { state: AccountState.SignedIn, email: 'Ada', visitor: { role: 'editor' as const, kind: 'member' as never, url: 'https://web.test/app/settings/profile' } };
@@ -31,5 +31,20 @@ describe('the account of a visitor', () => {
   it('knows a guest', () => {
     expect(isGuestAccount(GUEST)).toBe(true);
     expect(isGuestAccount(MEMBER)).toBe(false);
+  });
+});
+
+describe('comments for a visitor', () => {
+  it('gives the host everything, a signed-in visitor posting only, a guest reading only', () => {
+    expect(commentsAccessOf(HOST_ACCOUNT)).toBe(CommentsAccess.Host);
+    expect(commentsAccessOf(MEMBER)).toBe(CommentsAccess.Visitor);
+    expect(commentsAccessOf({ ...MEMBER, visitor: { ...MEMBER.visitor, role: 'viewer' } })).toBe(CommentsAccess.Visitor);
+    expect(commentsAccessOf(GUEST)).toBe(CommentsAccess.Guest);
+  });
+
+  it('shows the tab once the host reports a shared session, even when the share state is hidden', () => {
+    expect(commentsOn({ shareAvailable: false, sessionShared: true })).toBe(true);
+    expect(commentsOn({ shareAvailable: true, sessionShared: false })).toBe(true);
+    expect(commentsOn({ shareAvailable: false, sessionShared: false })).toBe(false);
   });
 });
