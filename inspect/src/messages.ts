@@ -195,6 +195,7 @@ export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?:
 export type ClientPreview = { id: string; url: string; expiresAt: number };
 
 export enum ToHost {
+  LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
   ReviewLink = 'review-link',
@@ -378,6 +379,19 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum LogLevel {
+  Info = 'info',
+  Warn = 'warn',
+  Error = 'error'
+}
+
+export type LogLine = { id: number; level: LogLevel; text: string };
+
+export enum LogsMode {
+  Replace = 'replace',
+  Append = 'append'
+}
+
 export enum TabRow {
   Shown = 'shown',
   Hidden = 'hidden'
@@ -495,6 +509,7 @@ export type HostMessage =
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
+  | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
   | { kind: ToHost.MotionEdit; edit: MotionEdit }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
@@ -590,7 +605,7 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
-  | { kind: ToView.Logs; text: string }
+  | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }

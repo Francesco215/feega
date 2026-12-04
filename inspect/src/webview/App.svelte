@@ -5,6 +5,8 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Clapperboard from '@lucide/svelte/icons/clapperboard';
+  import TerminalIcon from '@lucide/svelte/icons/terminal';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import AppWindow from '@lucide/svelte/icons/app-window';
@@ -84,8 +86,11 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import MotionPanel from './MotionPanel.svelte';
+  import LogsPanel from './LogsPanel.svelte';
+  import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
+  import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
-  import { motion, motionLiveHeard, wireMotion } from './motion-state.svelte';
+  import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
@@ -180,7 +185,6 @@
   let restarting = $state(false);
   let serverReason = $state('');
   let serverReach = $state(ServerReach.Any);
-  let serverLogs: string | null = $state(null);
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
@@ -326,6 +330,30 @@
   const openComments = $derived(pins.length);
   const cloudOn = $derived(Boolean(share?.available));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
+  const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
+
+  function toggleMotion() {
+    toHost({ kind: ToHost.Setting, key: SettingKey.Motion, value: !motionOn });
+    openMotion(!motionOn);
+  }
+
+  function serverAction(action: ServerAction) {
+    if (action === ServerAction.ReloadPage) {
+      go(route);
+      return;
+    }
+    if (action === ServerAction.ShowLogs) {
+      openLogs(true);
+      return;
+    }
+    toHost({ kind: ToHost.Server, action });
+  }
+
+  $effect(() => {
+    if (motion.open) {
+      logs.open = false;
+    }
+  });
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
@@ -918,7 +946,7 @@
       }
     },
     [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
-    [ToView.Logs]: (m) => (serverLogs = m.text),
+    [ToView.Logs]: logsHeard,
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -1819,6 +1847,7 @@
     setTimeout(() => (bridge.motionRead(), setTimeout(() => bridge.motionSeek(at), MOTION_READ_GAP_MS)), MOTION_SETTLE_MS);
   };
 
+  wireLogs({ clear: () => toHost({ kind: ToHost.LogsClear }) });
   wireMotion({
     read: (source) => bridge.motionRead(source),
     seek: (time) => bridge.motionSeek(time),
@@ -1922,9 +1951,14 @@
     </div>
     {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
-      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={(action) => (action === ServerAction.ReloadPage ? go(route) : toHost({ kind: ToHost.Server, action }))} />
+      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={serverAction} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
     </form>
+    <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={14} /></button>
+    <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
+      <TerminalIcon size={14} />
+      {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
+    </button>
     <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
@@ -2019,12 +2053,6 @@
               <button type="submit" class="action">Attach to a running server</button>
             </form>
           {/if}
-          {#if serverLogs !== null}
-            <div class="server-logs" data-testid="server-logs">
-              <CloseButton onclose={() => (serverLogs = null)} />
-              <pre>{serverLogs || 'The dev server printed nothing yet.'}</pre>
-            </div>
-          {/if}
         </div>
       {/if}
       {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
@@ -2091,7 +2119,7 @@
         </div>
       {/if}
     </div>
-    {#if motionOn && motion.open}<MotionPanel />{/if}
+    {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
   </section>
 
   <aside class="right" class:closed={barClosed}>
@@ -2265,6 +2293,26 @@
   .icon.on {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .logs-toggle {
+    position: relative;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: #e5484d;
+    color: #fff;
+    font-size: 9px;
+    line-height: 13px;
+    text-align: center;
   }
 
   .icon:disabled {
@@ -2975,23 +3023,6 @@
   .server-dot-inline.green { background: #30d158; }
   .server-dot-inline.grey { background: #8e8e93; }
 
-  .server-logs {
-    position: relative;
-    width: 100%;
-    max-height: 40vh;
-    overflow: auto;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: var(--ui-radius-sm);
-    padding: 8px;
-  }
-
-  .server-logs pre {
-    text-align: left;
-    margin: 0;
-    white-space: pre-wrap;
-    font-size: var(--ui-text-xs);
-    color: var(--ui-text-2);
-  }
 
   .server-reason {
     margin: 0;
