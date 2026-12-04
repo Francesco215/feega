@@ -82,11 +82,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; onPresence?: (v: Present[]) => void; onEnded?: (why: string) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onEnded?: (why: string) => void } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, sleep: options.sleep, onPresence: options.onPresence, onEnded: options.onEnded, answers: options.answers });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onEnded: options.onEnded, answers: options.answers });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -204,6 +204,16 @@ describe('shareClient', () => {
     local.socket.send(JSON.stringify({ kind: ToView.Status, text: 'hi' }));
 
     expect(JSON.parse(textOf((await relay.next((f) => f.type === FrameType.WsText)).payload)!)).toEqual({ kind: ToView.Status, text: 'hi' });
+  });
+
+  it('tells a visitor whose device the app runs on', async () => {
+    const { relay, editor } = await rig({ hostName: 'Grace' });
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    const local = await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    local.socket.send(JSON.stringify({ kind: ToView.Account, state: 'signed-in', email: 'grace@x.com' }));
+
+    expect(JSON.parse(textOf((await relay.next((f) => f.type === FrameType.WsText)).payload)!).visitor.host).toBe('Grace');
   });
 
   it('rejects an edit from a viewer, answers the viewer and keeps it from the editor', async () => {

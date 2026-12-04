@@ -124,6 +124,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
 
   return {
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }) }),
+    profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),
     github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
     teamUrl: teamPageUrl(base),

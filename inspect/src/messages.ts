@@ -658,7 +658,7 @@ export type ViewMessage =
   | { kind: ToView.Pick; id: number; x: number; y: number }
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
-  | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string } }
+  | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[] }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Onboarding; state: Onboarding }
@@ -743,6 +743,7 @@ export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
+export const TOKEN_SETTLE = 'feega:token:settle';
 export const MOTION_READ = 'feega:motion:read';
 export const MOTION_STATE = 'feega:motion:state';
 export const MOTION_SEEK = 'feega:motion:seek';
