@@ -11,7 +11,7 @@
     ['state', 'State']
   ] as const;
 
-  const latest = <T,>(rows: T[] | undefined, key: (row: T) => string): T | undefined =>
+  const latest = <T,>(rows: T[] | null | undefined, key: (row: T) => string): T | undefined =>
     rows?.toSorted((a, b) => key(b).localeCompare(key(a)))[0];
 
   const day = $derived(latest(data.active?.day, (row) => row.period));
