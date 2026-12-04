@@ -5,7 +5,8 @@ import { readVerdictInput, setVerdict, VerdictOutcome } from '$lib/server/cloud/
 import { namesOf, roleIn, sessionById } from '$lib/server/cloud/sessions';
 import { isSid } from '$lib/server/cloud/sid';
 import { stashReturn } from '$lib/server/cloud/return-path';
-import { VisitKind, visit } from '$lib/server/cloud/visit';
+import { GUEST_PARAM } from '$lib/server/cloud/guest';
+import { VisitKind, visit, visitAsGuest } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
@@ -25,6 +26,11 @@ export const load: PageServerLoad = async ({ params, url, cookies, locals: { saf
   const { user } = await safeGetSession();
   const client = user ? await db() : null;
   if (!user || !client) {
+    const guest = url.searchParams.get(GUEST_PARAM) && env.RELAY_SIGNING_SECRET ? await visitAsGuest(visitorDb(), { sid: params.id, next: url.searchParams.get('next'), secret: env.RELAY_SIGNING_SECRET, now: new Date() }) : null;
+    if (guest?.kind === VisitKind.Enter) {
+      throw redirect(SEE_OTHER, guest.url);
+    }
+
     stashReturn(cookies, here);
     throw redirect(SEE_OTHER, LOGIN_PATH);
   }

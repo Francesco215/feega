@@ -10,6 +10,7 @@ export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMemb
 export type ShareHostDeps = {
   api: ShareApi;
   relayUrl: string;
+  webUrl?: string;
   send: typeof fetch;
   heartbeatMs?: number;
   onPresence?: (id: string, visitors: Present[]) => void;
@@ -32,7 +33,7 @@ const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
 
-export function shareHost({ api, relayUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
   const beats = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -56,6 +57,7 @@ export function shareHost({ api, relayUrl, send, heartbeatMs = HEARTBEAT_MS, onP
       editorUrl,
       appUrl,
       visitorOrigin: new URL(session.url).origin,
+      webUrl,
       onPresence: (visitors) => onPresence?.(session.id, visitors),
       onEnded: (why) => (held.delete(session.id), stopBeating(session.id), onEnded?.(session.id, why))
     });

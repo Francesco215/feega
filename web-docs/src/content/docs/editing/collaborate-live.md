@@ -19,8 +19,8 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Who can open the link
 
-- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it. Free for everyone, including a lone editor.
-- **Only collaborators**: only members of your team can open it. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
+- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Signing in from the account menu later gives them the link's normal role. Free for everyone, including a lone editor.
+- **Only collaborators**: only members of your team can open it, and they must sign in: there is no guest option. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
 
 ## Plans and editors
 
@@ -41,6 +41,8 @@ There are two kinds of link. A **Live link** runs your app on your computer: oth
 The dashboard at oh.feega.app lists the Live links you shared and the ones you opened, each marked **Live link**, with running links first. Each row shows the project, your role, who can open it and its status: **Live**, **Offline**, **Ended** or **Expired**. Your editor tells Feega every minute that it is still sharing. A link is **Offline** when it has not been heard from for three minutes: visitors see the last snapshot until you are back. **Open** reopens a live link, **Open last snapshot** an offline one, and **Copy link** copies one you shared. A link that is collaborators only shows as **Unavailable** once you leave the team, or if the host removed you.
 
 ## What everyone sees
+
+In the account menu a visitor sees their own name and role, **Editor** or **Viewer**, never yours. **Sign out** opens the Feega account page in a new tab. A guest sees **Sign in** instead.
 
 Each person gets a colour. Their selected element is outlined in that colour with their name, and their pointer is drawn on the preview. You see the guests this way in the editor, and guests see you and each other.
 

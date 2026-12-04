@@ -55,6 +55,7 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import { type AccountView, AccountVia, accountRouteOf, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
@@ -430,11 +431,20 @@
   const rowPx = $derived(rowShown ? rowH : 0);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
-  let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
+  let account = $state<AccountView>({ state: AccountState.SignedOut });
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
   let github = $state<GithubMenu | null>(null);
   let onboarding = $state(Onboarding.Seen);
+  function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
+    const route = accountRouteOf(account);
+    if (route.via === AccountVia.Web) {
+      window.open(route.url, '_blank', 'noopener');
+      return;
+    }
+    toHost({ kind });
+  }
+
   const sharePopover: SharePopoverProps = $derived({
     share,
     account: account.state,
@@ -1013,7 +1023,7 @@
     },
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
-    [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
+    [ToView.Account]: (m) => (account = { state: m.state, email: m.email, visitor: m.visitor }),
     [ToView.Teams]: (m) => (teams = m.teams),
     [ToView.Github]: (m) => (github = m.menu),
     [ToView.Share]: (m) => (share = m),
@@ -1916,7 +1926,7 @@
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
-    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={accountAction} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     <div class="nav">
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
@@ -1931,6 +1941,7 @@
     <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
+    {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
     <SharePopover {...sharePopover} />
@@ -2091,7 +2102,7 @@
     </footer>
   </section>
 
-  <aside class="right" class:closed={barClosed}>
+  <aside class="right" class:closed={barClosed} inert={isViewOnly(account)} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <ScrollTabs class="tab-list">

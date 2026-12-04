@@ -5,7 +5,8 @@ vi.mock('$env/dynamic/private', () => ({ env }));
 
 import { fakeDb } from './testing/fake-db';
 import { TokenCheck, verifyToken } from './token';
-import { safeVisitorPath, visit, VisitKind } from './visit';
+import { GUEST_PREFIX } from './guest';
+import { safeVisitorPath, visit, visitAsGuest, VisitKind } from './visit';
 
 const SECRET = 'relay-secret';
 const NOW = new Date('2026-11-21T10:00:00Z');
@@ -199,5 +200,50 @@ describe('safeVisitorPath', () => {
     expect(safeVisitorPath('/\\evil.test')).toBe('/');
     expect(safeVisitorPath('https://evil.test')).toBe('/');
     expect(safeVisitorPath(null)).toBe('/');
+  });
+});
+
+describe('visit as a guest', () => {
+  const guest = (db: ReturnType<typeof fakeDb>) => visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW });
+
+  it('lets a guest into a link session as a viewer named Guest, even when signed-in visitors edit', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })] });
+
+    const out = await guest(db);
+
+    expect(out.kind).toBe(VisitKind.Enter);
+    const token = new URL((out as { url: string }).url).searchParams.get('token')!;
+    const checked = await verifyToken(token, SECRET, NOW.getTime());
+    expect(checked).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'viewer', name: 'Guest' } });
+    expect((checked as { claims: { sub: string } }).claims.sub.startsWith(GUEST_PREFIX)).toBe(true);
+  });
+
+  it('gives every guest an identity of their own', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link' })] });
+    const sub = async () => {
+      const token = new URL(((await guest(db)) as { url: string }).url).searchParams.get('token')!;
+      return ((await verifyToken(token, SECRET, NOW.getTime())) as { claims: { sub: string } }).claims.sub;
+    };
+
+    expect(await sub()).not.toBe(await sub());
+  });
+
+  it('never records a guest as a member', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link' })] });
+
+    await guest(db);
+
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('refuses a guest on a collaborators-only session', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'org' })] });
+
+    expect((await guest(db)).kind).toBe(VisitKind.SignInRequired);
+  });
+
+  it('refuses a guest on an ended session and on an unknown one', async () => {
+    expect((await guest(fakeDb({ share_sessions: [session({ visibility: 'link', closed_at: '2026-11-21T09:30:00Z', status: 'closed' })] }))).kind).toBe(VisitKind.SignInRequired);
+    expect((await guest(fakeDb({ share_sessions: [] }))).kind).toBe(VisitKind.NotFound);
   });
 });

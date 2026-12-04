@@ -4,6 +4,9 @@ export const VISITOR_HEADER = 'x-feega-visitor';
 export const VISIT_COOKIE = 'feega_visit';
 export const AUTH_PATH = '/__feega/auth';
 export const HOST_PATH = '/host';
+export const GUEST_PREFIX = 'guest:';
+
+export const isGuest = (userId: string) => userId.startsWith(GUEST_PREFIX);
 
 const ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
 const NON_ASCII = /[\u007f-￿]/g;
