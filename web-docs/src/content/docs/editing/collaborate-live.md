@@ -34,6 +34,16 @@ The owner adds editors from the team page. Adding an editor raises the subscript
 
 The session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.
 
+## Where the app runs
+
+The bottom bar of the editor says where the app runs, next to the zoom controls:
+
+- **Live** (orange) while you share a Live link. Hover it to see how many people are in.
+- **Relaying** (orange) on a Live link you opened. Hover it to see whose device the app runs on.
+- **Web runtime** (blue) in Feega Cloud, where the app runs in your browser.
+
+On your own computer, with no link shared, nothing shows.
+
 ## Find your links again
 
 There are two kinds of link. A **Live link** runs your app on your computer: others see and edit it live while your editor is open, and it works with every app Feega supports. A **Cloud link** runs the app in the browser in Feega Cloud, with no computer needed. It is in beta and works with some apps only. The Share panel creates Live links.

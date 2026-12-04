@@ -5,7 +5,7 @@ import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../sha
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
 
 export type ShareHostDeps = {
   api: ShareApi;
@@ -51,6 +51,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
 
   async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId }: ShareRequest): Promise<ShareInfo> {
     const session = await api.startSession(projectName ?? basename(dir), LINK_VISITOR_ROLE, visibility, teamProjectId);
+    const hostName = await api.profileName().catch(() => undefined);
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
@@ -58,6 +59,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
       appUrl,
       visitorOrigin: new URL(session.url).origin,
       webUrl,
+      hostName,
       onPresence: (visitors) => onPresence?.(session.id, visitors),
       onEnded: (why) => (held.delete(session.id), stopBeating(session.id), onEnded?.(session.id, why))
     });

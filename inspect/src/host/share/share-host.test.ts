@@ -30,6 +30,7 @@ function apiStub(over: Partial<ShareApi> = {}) {
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
     heartbeat: async (id) => (calls.beats.push(id), {}),
+    profileName: async () => 'Grace',
     ...over
   };
   return { api, calls };
