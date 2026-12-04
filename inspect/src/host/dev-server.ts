@@ -19,6 +19,7 @@ import { scriptOfCommand } from './first-run';
 import { commandShown } from './server-info';
 
 import { StartCause } from './start-cause';
+import { LogStream } from './dev-log';
 
 export { Launch, StartCause };
 
@@ -138,7 +139,7 @@ export function stopGroup(child: ChildProcess) {
 
 const has = (path: string) => access(path).then(() => true, () => false);
 
-export type StartHooks = { log: (line: string) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
+export type StartHooks = { log: (line: string, stream?: LogStream) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
 
 const NPM = 'npm';
 const PEER_CONFLICT = 'ERESOLVE';
@@ -381,7 +382,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   }
   const seen = watchOutput(child);
   child.stdout?.on('data', (d) => hooks.log(String(d)));
-  child.stderr?.on('data', (d) => hooks.log(String(d)));
+  child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
 
   const port = launch === Launch.Command ? planned.defaultPort : planned.port;
   const owned = launch === Launch.Command ? listening : (p: number) => servesWorkspace(p, appRoot);

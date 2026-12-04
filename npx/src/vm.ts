@@ -1,11 +1,9 @@
 import { Onboarding, ServerReach, TabRow, ToView, type ViewMessage } from '../../inspect/src/messages';
 import type { Platform, Transport } from '../../inspect/src/host/platform';
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
-import { plain } from '../../inspect/src/host/dev-output';
 
 const VM_PREVIEW_ENV = 'FEEGA_VM_PREVIEW';
 const PORT_SLOT = '{port}';
-const LOG_LINES = 400;
 
 export enum HostMode {
   Local = 'local',
@@ -38,22 +36,9 @@ export const previewedTransport = (transport: Transport, preview: string): Trans
 
 export type EditorWiring = { origin: SocketOrigin; transport: (transport: Transport) => Transport; platform: (platform: Platform) => Platform };
 
-function inPageLogs(platform: Platform): Platform {
-  let lines: string[] = [];
-
-  return {
-    ...platform,
-    log: (line) => {
-      platform.log(line);
-      lines = [...lines, plain(line).trimEnd()].slice(-LOG_LINES);
-    },
-    showLogs: () => platform.send({ kind: ToView.Logs, text: lines.join('\n') })
-  };
-}
-
 const onboarded = { read: async () => Onboarding.Seen, markSeen: async () => undefined };
 
-const cloudHosted = ({ notices: _, ...platform }: Platform): Platform => inPageLogs({ ...platform, onboarding: onboarded });
+const cloudHosted = ({ notices: _, ...platform }: Platform): Platform => ({ ...platform, onboarding: onboarded });
 
 export function editorWiring(host: Host): EditorWiring {
   if (host.mode === HostMode.Local) {

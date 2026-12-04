@@ -11,7 +11,7 @@ import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
-import { AccountState, AgentAsk, Gate, ImpactKind, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -20,6 +20,7 @@ import { mcpIcon, searchIcons } from './icon-search';
 import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
+import { logBuffer, LogStream } from './dev-log';
 import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
@@ -168,6 +169,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   let route = startRoute;
   let lastError = '';
   let lastOutput = '';
+  const logs = logBuffer();
   const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
   let nextPick = 0;
@@ -751,8 +753,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     return serverInfo({ url: now.url, framework: now.plan.framework, command: now.command, pid: now.pid, attached: now.attached }, { keptMinutes: kept ? keptMinutes() : 0, startedAt, lastError });
   }
 
-  function logLine(line: string) {
+  const postLogs = () => post({ kind: ToView.Logs, mode: LogsMode.Replace, lines: logs.all() });
+
+  function logLine(line: string, stream = LogStream.Out) {
     platform.log(line);
+    const added = logs.add(stream, line);
+    if (added.length) {
+      void post({ kind: ToView.Logs, mode: LogsMode.Append, lines: added });
+    }
     phases.line(line);
     lastOutput = tailOf(lastOutput, line);
     if (ERROR.test(line)) {
@@ -997,7 +1005,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const answeredByCloudPage = () => undefined;
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
-    [ToHost.Ready]: () => (showApp(), postSettings(), postHistory(), showAccount(), teams.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
+    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

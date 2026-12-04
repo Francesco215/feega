@@ -54,8 +54,8 @@
   .icon {
     display: grid;
     place-items: center;
-    min-width: 28px;
-    height: 28px;
+    min-width: var(--strip-icon, 28px);
+    height: var(--strip-icon, 28px);
     padding: 0 4px;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -76,7 +76,7 @@
   }
 
   .readout {
-    min-width: 44px;
+    min-width: 40px;
     font-variant-numeric: tabular-nums;
   }
 </style>
