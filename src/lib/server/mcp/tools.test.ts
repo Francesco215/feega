@@ -114,7 +114,7 @@ describe('read_file', () => {
 
     expect(error).toBe(false);
     expect(text).toContain('export const a = 1;');
-    expect(repo.read).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main' }, 'src/a.ts');
+    expect(repo.read).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main', userId: 'u1' }, 'src/a.ts');
   });
 
   it('says clearly when the project has no GitHub repo', async () => {
@@ -149,7 +149,7 @@ describe('edit_file', () => {
 
     expect(error).toBe(false);
     expect(text).toContain('https://github.com/acme/landing/commit/abc');
-    expect(repo.edit).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main' }, { path: 'src/a.ts', content: 'new', message: 'Edit via Feega MCP: Rename a' });
+    expect(repo.edit).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main', userId: 'u1' }, { path: 'src/a.ts', content: 'new', message: 'Edit via Feega MCP: Rename a' });
   });
 
   it('replaces one exact snippet', async () => {

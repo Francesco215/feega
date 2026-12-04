@@ -156,6 +156,15 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     }
   }
 
+  async function installationIds(): Promise<number[]> {
+    return (await pages('/user/installations', 'installations')).map((i: Payload) => i.id);
+  }
+
+  async function account() {
+    const { id, login, avatar_url } = await read('/user');
+    return { githubUserId: id as number, login: login as string, avatar: (avatar_url ?? '') as string, installationIds: await installationIds() };
+  }
+
   async function repos() {
     const installations = await pages('/user/installations', 'installations');
     const lists = await Promise.all(installations.map((i: Payload) => pages(`/user/installations/${i.id}/repositories`, 'repositories')));
@@ -205,5 +214,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return pull.html_url;
   }
 
-  return { user, repos, canRead, branches, tarball, headOf, pullRequest };
+  return { user, account, repos, canRead, branches, tarball, headOf, pullRequest };
 }

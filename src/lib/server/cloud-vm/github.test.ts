@@ -228,3 +228,12 @@ test('canRead: a network error is unavailable', async () => {
 
   assert.equal(await github(fixed('t'), { send }).canRead('ada/site'), Readability.Unavailable);
 });
+
+test('the account is the GitHub user id with the ids of the installations the user can reach', async () => {
+  const { send } = recorder([
+    ['/user/installations?', { total_count: 2, installations: [{ id: 7 }, { id: 9 }] }],
+    ['/user', { id: 42, login: 'ada', avatar_url: 'a' }]
+  ]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).account(), { githubUserId: 42, login: 'ada', avatar: 'a', installationIds: [7, 9] });
+});
