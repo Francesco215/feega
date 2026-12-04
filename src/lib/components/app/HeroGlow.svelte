@@ -71,7 +71,7 @@
             continue;
           }
           const [r, g, b] = toneOf(Math.min(1.1, shown + 0.3), 0);
-          ctx.fillStyle = `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${0.08 + shown * 0.28})`;
+          ctx.fillStyle = `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${0.14 + shown * 0.4})`;
           ctx.fillText(RAMP[Math.min(RAMP.length - 1, Math.floor(shown * RAMP.length))], col * CELL_W, row * CELL_H);
         }
       }
@@ -130,6 +130,6 @@
     display: block;
     width: 100%;
     height: 100%;
-    filter: blur(2px) saturate(1.1);
+    filter: saturate(1.1);
   }
 </style>
