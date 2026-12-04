@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AppHead from '$lib/components/app/AppHead.svelte';
+
   let { data } = $props();
 
   const EDIT_DIM_TITLES = [
@@ -8,14 +10,38 @@
     ['breakpoint', 'Breakpoint'],
     ['state', 'State']
   ] as const;
+
+  const latest = <T,>(rows: T[] | undefined, key: (row: T) => string): T | undefined =>
+    rows?.toSorted((a, b) => key(b).localeCompare(key(a)))[0];
+
+  const day = $derived(latest(data.active?.day, (row) => row.period));
+  const week = $derived(latest(data.active?.week, (row) => row.period));
+  const signup = $derived(latest(data.signups, (row) => row.week));
+  const tiles = $derived(
+    [
+      { label: 'Active, latest day', value: day?.installs },
+      { label: 'Active, latest week', value: week?.installs },
+      { label: 'Sign-ups, latest week', value: signup?.total }
+    ].filter((tile) => tile.value !== undefined)
+  );
 </script>
 
+<svelte:head><title>Stats · Feega</title></svelte:head>
+
 {#snippet failed()}
-  <p>Couldn't load this table.</p>
+  <p class="note">Couldn't load this table.</p>
 {/snippet}
 
-<main>
-  <h1>Stats</h1>
+<div class="page" data-testid="admin-stats">
+  <AppHead title="Stats" />
+
+  {#if tiles.length}
+    <div class="tiles">
+      {#each tiles as tile (tile.label)}
+        <div class="tile"><span class="value">{tile.value}</span><span class="label">{tile.label}</span></div>
+      {/each}
+    </div>
+  {/if}
 
   <h2>Active installs per day, last 30 days</h2>
   {#if data.active}
@@ -51,7 +77,7 @@
       {/each}
     </tbody>
   </table></div>
-  <p>Returning: active in an earlier week or on 2+ days. Installs with over 200 edits in a day are excluded.</p>
+  <p class="note">Returning: active in an earlier week or on 2+ days. Installs with over 200 edits in a day are excluded.</p>
   {:else}
   {@render failed()}
   {/if}
@@ -66,7 +92,7 @@
       {/each}
     </tbody>
   </table></div>
-  <p>Desktop app events before 30/11/2026 count as npx feega.</p>
+  <p class="note">Desktop app events before 30/11/2026 count as npx feega.</p>
   {:else}
   {@render failed()}
   {/if}
@@ -241,38 +267,89 @@
   {:else}
   {@render failed()}
   {/if}
-</main>
+</div>
 
 <style>
-  main {
-    max-width: 48rem;
-    margin: 0 auto;
-    padding: 2rem 1rem;
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 36px;
   }
+
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
+  }
+
+  .value {
+    font-size: 40px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .label {
+    font-size: 14px;
+    color: var(--sx-ink-2);
+  }
+
+  h2 {
+    margin: 36px 0 14px;
+    font-size: 20px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    text-transform: lowercase;
+  }
+
   .scroll {
     overflow-x: auto;
-    margin-bottom: 2rem;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
   }
+
   table {
     width: 100%;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
+
   th,
   td {
+    padding: 12px 20px;
     text-align: left;
-    padding: 0.4rem 0.6rem;
-    border-bottom: 1px solid #8884;
     white-space: nowrap;
   }
-  @media (max-width: 30rem) {
-    main {
-      padding: 1.25rem 1rem;
-    }
+
+  th {
+    font-size: 13px;
+    font-weight: var(--sx-w-body);
+    color: var(--sx-ink-3);
+  }
+
+  td {
+    border-top: 1px solid var(--sx-line);
+    color: var(--sx-ink);
+  }
+
+  .note {
+    margin: 12px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--sx-ink-2);
+  }
+
+  @media (max-width: 767px) {
     th,
     td {
-      padding: 0.35rem 0.4rem;
-      font-size: 0.875rem;
+      padding: 10px 14px;
     }
   }
 </style>
