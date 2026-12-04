@@ -202,6 +202,7 @@ export enum CloudAction {
   LocalAgent = 'local-agent',
   DownloadPatch = 'download-patch',
   OpenPullRequest = 'open-pull-request',
+  SaveToGithub = 'save-to-github',
   ConnectGithub = 'connect-github',
   DisconnectGithub = 'disconnect-github',
   ViewPullRequest = 'view-pull-request',
@@ -215,7 +216,12 @@ export enum CloudSignIn {
   Unavailable = 'unavailable'
 }
 
-export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string; clientPreview?: boolean };
+export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string; draft?: boolean; clientPreview?: boolean };
+
+export enum OpensIn {
+  Host = 'host',
+  Webview = 'webview'
+}
 
 export enum ToHost {
   LogsClear = 'logs-clear',
@@ -582,7 +588,7 @@ export type HostMessage =
   | { kind: ToHost.ManageGithub }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
-  | { kind: ToHost.Support; item: SupportItem }
+  | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
@@ -664,7 +670,7 @@ export type ViewMessage =
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
-  | { kind: ToView.Teams; teams: Team[] }
+  | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Support; done: SupportItem[] }

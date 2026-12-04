@@ -57,6 +57,7 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, accountRouteOf, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
@@ -444,6 +445,10 @@
   let account = $state<AccountView>({ state: AccountState.SignedOut });
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
+  let teamsUrl = $state<string | null>(null);
+  const external = $derived(externalOf(surfaceOf({ inCloud, visitor: account.visitor }), { toHost, open: openTab, copy: copyToClipboard }));
+  const openGithub = () => external.page(github?.settingsUrl, { kind: ToHost.ManageGithub });
+  const manageTeam = () => external.page(teamsUrl, { kind: ToHost.ManageTeam });
   let github = $state<GithubMenu | null>(null);
   let onboarding = $state(Onboarding.Seen);
   function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
@@ -464,7 +469,7 @@
     onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
     onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),
     onsignin: () => toHost({ kind: ToHost.SignIn }),
-    onopen: (link) => toHost({ kind: ToHost.External, url: link }),
+    onopen: (link) => external.link(link),
     cloud: inCloud,
     previewLocked: inCloud && previewLockedOf(cloudState),
     preview: clientPreview,
@@ -1048,7 +1053,7 @@
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email, visitor: m.visitor }),
-    [ToView.Teams]: (m) => (teams = m.teams),
+    [ToView.Teams]: (m) => ((teams = m.teams), (teamsUrl = m.manageUrl)),
     [ToView.Github]: (m) => (github = m.menu),
     [ToView.Share]: (m) => (share = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
@@ -1252,7 +1257,7 @@
   const typing = (e: KeyboardEvent) => typingIn(e.target as HTMLElement | null);
 
   const openInBrowser = () =>
-    toHost({ kind: ToHost.External, url: browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }) });
+    external.link(browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }));
 
   let pendingSelect: Source | null = null;
 
@@ -2000,7 +2005,7 @@
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
-    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={accountAction} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+    <FeegaMenu {github} ongithub={openGithub} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     </div>
     <div class="tb-center">
@@ -2011,7 +2016,7 @@
     </div>
     {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
-      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={serverAction} />
+      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
@@ -2051,7 +2056,7 @@
       <CommentsList {cloud} {picked} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
-    {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
+    {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
@@ -2128,8 +2133,8 @@
         </div>
       {/if}
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
-      {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (libraryOpen = false)} />{/if}
-      {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (pluginsOpen = false)} />{/if}
+      {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
+      {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
@@ -2279,7 +2284,7 @@
 {/if}
 
 {#if onboarding === Onboarding.Pending}
-  <OnboardingDialog {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => toHost({ kind: ToHost.External, url })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onstep={heardStep} ondone={finishOnboarding} />
+  <OnboardingDialog {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind) => toHost({ kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 
 <style>

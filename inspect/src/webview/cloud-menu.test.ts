@@ -62,3 +62,25 @@ describe('refusalHintOf', () => {
     expect(refusalHintOf(state({ signIn: CloudSignIn.SignedIn, refused: 'private session' }))).toBe('private session');
   });
 });
+
+describe('cloudRowsOf for a project that is not on GitHub yet', () => {
+  const draft = state({ draft: true, signIn: CloudSignIn.SignedIn });
+
+  it('offers to save it to GitHub, first', () => {
+    expect(actions(draft)[0]).toBe(CloudAction.SaveToGithub);
+    expect(actions(state({ draft: true, ready: false }))).not.toContain(CloudAction.SaveToGithub);
+  });
+
+  it('offers the patch but nothing that needs a repo', () => {
+    const rows = actions(state({ draft: true }));
+
+    expect(rows).toContain(CloudAction.DownloadPatch);
+    expect(rows).not.toEqual(expect.arrayContaining([CloudAction.OpenPullRequest]));
+    expect(rows).not.toContain(CloudAction.LocalAgent);
+    expect(rows).not.toContain(CloudAction.ConnectGithub);
+  });
+
+  it('never offers saving a project that is already on GitHub', () => {
+    expect(actions(state())).not.toContain(CloudAction.SaveToGithub);
+  });
+});

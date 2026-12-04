@@ -11,7 +11,7 @@ import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
-import { AccountState, AgentAsk, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -260,7 +260,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
     device: deviceNameOf(hostname())
   });
-  const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list }), openExternal: platform.openExternal, reseen: projects.reseen });
+  const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;
@@ -582,16 +582,16 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await post({ kind: ToView.Support, done: (await platform.support?.read()) ?? [] });
   }
 
-  async function supportAct(item: SupportItem) {
+  async function supportAct(item: SupportItem, by: OpensIn = OpensIn.Host) {
     const entry = SUPPORT_ITEMS.find((candidate) => candidate.id === item);
     if (!entry) {
       return;
     }
 
-    if (entry.url) {
+    if (entry.url && by === OpensIn.Host) {
       await platform.openExternal(entry.url);
     }
-    if (entry.text) {
+    if (entry.text && by === OpensIn.Host) {
       await platform.copyText?.(entry.text);
     }
     await platform.support?.mark(item);
@@ -1075,7 +1075,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.ManageGithub]: github.open,
     [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.OnboardingDone]: (m) => (onboardingStep && usage?.track(UsageKind.OnboardingStep, { step: onboardingStep, outcome: ONBOARDING_OUTCOME[m.outcome] }), usage?.track(ONBOARDING_END[m.outcome]), platform.onboarding.markSeen()),
-    [ToHost.Support]: (m) => supportAct(m.item),
+    [ToHost.Support]: (m) => supportAct(m.item, m.by),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,

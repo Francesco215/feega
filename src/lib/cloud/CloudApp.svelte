@@ -15,6 +15,7 @@
   import { ACCESS_EVENT, BootView, bootViewOf, OPENING_EVENT, PHASE_EVENT, Screen } from './client/boot-view';
   import { replaceState } from '$app/navigation';
   import { deepLinkOf, projectAddressOf } from './client/deeplink';
+  import { draftInputOf, draftOfParams } from '$lib/projects/draft';
   import { CRASH_EVENT, type Explained } from './client/crash-screen';
   import { EXIT_EVENT, type DevExit } from './client/dev-exit';
   import { FAILURE_EVENT } from './client/boot-error';
@@ -32,12 +33,13 @@
   let { access, editors, teamBanner = null, email = '' }: { access: CloudAccess; editors: number; teamBanner?: { editors: number } | null; email?: string } = $props();
 
   const deep = typeof location === 'undefined' ? null : deepLinkOf(location.pathname, location.search);
+  const draft = typeof location === 'undefined' || deep ? null : draftOfParams(new URLSearchParams(location.search));
   const reloadHref = typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
   const client = () => (window as unknown as { feegaCloud: Client }).feegaCloud;
 
   let isolated = $state(true);
   let host: HTMLElement | undefined = $state();
-  let screen = $state(deep ? Screen.Boot : Screen.Picker);
+  let screen = $state(deep || draft ? Screen.Boot : Screen.Picker);
   let account = $state<Account | null>(null);
   let repos = $state<Repo[] | null>(null);
   let installUrl = $state('');
@@ -45,7 +47,7 @@
   let chosen = $state<{ name: string; branch: string } | null>(null);
   let branches = $state<string[]>([]);
   let branch = $state('');
-  let opened = $state(deep?.repo ?? '');
+  let opened = $state(deep?.repo ?? draft?.name ?? '');
   let phase = $state('');
   let failure = $state('');
   let exit = $state<DevExit | null>(null);
@@ -88,7 +90,7 @@
   }
 
   function open(target: string, link?: Link) {
-    opened = repoOf(target).repo;
+    opened = draft?.name ?? repoOf(target).repo;
     phase = '';
     failure = '';
     exit = null;
@@ -97,7 +99,7 @@
     lastOpen = { target, link };
     screen = Screen.Boot;
     const { ref } = repoOf(target);
-    if (!deep) {
+    if (!deep && !draft) {
       replaceState(projectAddressOf(opened, ref), {});
     }
     const repo = opened;
@@ -150,6 +152,9 @@
       .then(() => email && client().setUser(email))
       .then(() => import('./client/shell'));
     void loadAccount();
+    if (draft) {
+      open(draftInputOf(draft));
+    }
     if (deep) {
       open(deep.ref ? `${deep.repo}@${deep.ref}` : deep.repo, { room: deep.room });
     }

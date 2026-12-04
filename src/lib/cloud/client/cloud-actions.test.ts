@@ -98,3 +98,9 @@ describe('onEditorReady', () => {
     expect(tell).not.toHaveBeenCalled();
   });
 });
+
+describe('cloudStateOf for a draft', () => {
+  it('tells the editor the project is not on GitHub yet', () => {
+    expect(cloudStateOf({ account: { signIn: SignIn.SignedIn }, ready: true, draft: true }).draft).toBe(true);
+  });
+});

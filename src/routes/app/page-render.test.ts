@@ -34,6 +34,16 @@ describe('the /app projects page', () => {
     expect(body).toContain('aria-label="Open a GitHub repo in the browser"');
   });
 
+  it('starts a new project from the header and from a big card, next to open repo', () => {
+    const body = page([CARD]);
+
+    expect(body).toMatch(/<a class="fd-pill primary" href="\/app\/new"[^>]*>New project<\/a>/);
+    expect(body).toMatch(/data-testid="start-new"/);
+    expect(body).toMatch(/data-testid="start-open"/);
+    expect(body.match(/href="\/app\/new"/g)).toHaveLength(2);
+    expect(body.match(/href="\/app\/p\/new"/g)).toHaveLength(2);
+  });
+
   it('draws one card per project and no empty state', () => {
     const body = page([CARD, { ...CARD, id: 'p2', name: 'Docs' }]);
 

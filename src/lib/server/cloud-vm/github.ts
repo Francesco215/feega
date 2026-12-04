@@ -4,7 +4,7 @@ type Send = typeof fetch;
 type Clock = () => number;
 type Payload = any;
 type Keeper = { current: () => Promise<string>; renew: () => Promise<string> };
-type Method = 'GET' | 'POST';
+type Method = 'GET' | 'POST' | 'PATCH';
 
 const API = 'https://api.github.com';
 const AUTHORIZE = 'https://github.com/login/oauth/authorize';
@@ -20,6 +20,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY = 429;
+const HTTP_UNPROCESSABLE = 422;
 const NOT_INTEGRATED = 'Resource not accessible by integration';
 
 export enum Readability {
@@ -37,6 +38,20 @@ const READABILITY: [(response: Response) => boolean, Readability][] = [
 ];
 
 const readabilityOf = (response: Response) => READABILITY.find(([matches]) => matches(response))?.[1] ?? Readability.Unavailable;
+
+export enum RepoRefusal {
+  NameTaken = 'name-taken',
+  NoPermission = 'no-permission'
+}
+
+export class RepoRefused extends Error {
+  refusal: RepoRefusal;
+
+  constructor(refusal: RepoRefusal) {
+    super(`GitHub refused the repo: ${refusal}`);
+    this.refusal = refusal;
+  }
+}
 
 export class AccessError extends Error {
   installUrl: string;
@@ -103,10 +118,22 @@ export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = (
   return { current, renew };
 }
 
+async function repoRefusal(response: Response): Promise<RepoRefusal | null> {
+  if (response.status === HTTP_UNPROCESSABLE) {
+    return RepoRefusal.NameTaken;
+  }
+
+  const notIntegrated = [HTTP_FORBIDDEN, HTTP_NOT_FOUND].includes(response.status) && (await response.clone().text()).includes(NOT_INTEGRATED);
+
+  return notIntegrated || response.status === HTTP_FORBIDDEN ? RepoRefusal.NoPermission : null;
+}
+
 async function refusal(response: Response, installUrl: string) {
   const refused = response.status === HTTP_FORBIDDEN || (response.status === HTTP_NOT_FOUND && (await response.clone().text()).includes(NOT_INTEGRATED));
   return refused ? new AccessError(installUrl) : null;
 }
+
+type RepoStart = { repo: string; branch: string; files: Record<string, string>; message: string };
 
 type PullRequest = { repo: string; ref?: string | null; commit?: string | null; id: string; files: Record<string, string | null>; title: string; body: string };
 
@@ -214,5 +241,24 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return pull.html_url;
   }
 
-  return { user, account, repos, canRead, branches, tarball, headOf, pullRequest };
+  async function createRepo(name: string) {
+    const response = await answer('POST', '/user/repos', { name, private: true, auto_init: true });
+    if (!response.ok) {
+      const refusal = await repoRefusal(response);
+      throw refusal ? new RepoRefused(refusal) : new Error(`GitHub POST /user/repos: ${response.status}`);
+    }
+
+    const made: Payload = await response.json();
+
+    return { repo: made.full_name as string, branch: made.default_branch as string };
+  }
+
+  async function startHistory({ repo, branch, files, message }: RepoStart) {
+    const entries = await Promise.all(Object.entries(files).map(([path, content]) => entryOf(repo, path, content)));
+    const { sha: tree } = await write(`/repos/${repo}/git/trees`, { tree: entries });
+    const { sha } = await write(`/repos/${repo}/git/commits`, { message, tree, parents: [] });
+    await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
+  }
+
+  return { user, account, createRepo, startHistory, repos, canRead, branches, tarball, headOf, pullRequest };
 }
