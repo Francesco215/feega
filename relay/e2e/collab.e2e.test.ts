@@ -123,7 +123,8 @@ describe('a host and two guests editing through the real relay and the real sess
 
     const prompt = await until(() => heard(panel).find((m) => m.kind === ToView.Preview));
     expect(prompt).toMatchObject({ by: { name: 'Bo' } });
-    expect(heard(bo).find((m) => m.kind === ToView.Status)).toMatchObject({ text: 'Waiting for the host to approve this change' });
+    const waiting = await until(() => heard(bo).find((m) => m.kind === ToView.Status));
+    expect(waiting).toMatchObject({ text: 'Waiting for the host to approve this change' });
     expect(read(HERO_CSS)).toBe(before);
 
     send(panel, { kind: ToHost.Edit, ask: hero, gate: Gate.Apply });
