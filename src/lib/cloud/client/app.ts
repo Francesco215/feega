@@ -1,6 +1,6 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
-import { accountMessageOf, cloudStateOf, onCloudAction, onEditorSignOut, type CloudHandlers } from './cloud-actions';
+import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
 import { CloudAction } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
 import { bootCloudVm } from '../vm';
@@ -719,6 +719,7 @@ window.addEventListener('message', (event) => {
 
 $('copy').addEventListener('click', () => navigator.clipboard.writeText($('command').textContent ?? ''));
 editor.addEventListener('load', () => (tellEditor(), tellState()));
+window.addEventListener('message', onEditorReady(() => editor.contentWindow, () => (tellEditor(), tellState())));
 window.addEventListener('message', onCloudAction(() => editor.contentWindow, cloudHandlers));
 window.addEventListener('message', onEditorSignOut(() => editor.contentWindow, () => webSignOut().catch(failed('sign out'))));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
