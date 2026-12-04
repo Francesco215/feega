@@ -292,6 +292,15 @@ export function clearPreview(doc, source, state) {
   render(doc);
 }
 
+export function previewToken(doc, name, value) {
+  const root = doc.documentElement.style;
+  if (value === null) {
+    root.removeProperty(name);
+    return;
+  }
+  root.setProperty(name, value);
+}
+
 export function clearPreviews(doc) {
   previewsOf(doc).clear();
   render(doc);

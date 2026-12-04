@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kind } from '@feega/live-edit/design-system';
 import type { DesignItem } from '../messages';
-import { affectedOf, editOf, groupsOf, placeOf, placesLabel } from './design-groups';
+import { affectedOf, editOf, groupsOf, placeOf, placesLabel, tokenEditOf } from './design-groups';
 
 const item = (id: string, kind: Kind, extra: Partial<DesignItem> = {}): DesignItem => ({ id, kind, value: id.split(':')[1], count: 1, uses: [], ...extra });
 
@@ -10,6 +10,12 @@ describe('groupsOf', () => {
     const groups = groupsOf([item('radius:8px', Kind.Radius), item('colour:#fff', Kind.Colour), item('colour:#000', Kind.Colour)]);
 
     expect(groups.map((g) => [g.title, g.items.length])).toEqual([['Colours', 2], ['Radii', 1]]);
+  });
+
+  it('titles font sizes and tokens of no known kind, after the rest', () => {
+    const groups = groupsOf([item('other:--x', Kind.Other, { token: '--x' }), item('size:--text-lead', Kind.Size, { token: '--text-lead' }), item('colour:#fff', Kind.Colour)]);
+
+    expect(groups.map((g) => g.title)).toEqual(['Colours', 'Font sizes', 'Other']);
   });
 
   it('keeps the order of the items inside a group', () => {
@@ -53,5 +59,17 @@ describe('editOf', () => {
     const style = item('text-style:xl/bold/7', Kind.TextStyle, { parts: { size: 'xl', weight: 'bold', leading: '7' } });
 
     expect(editOf(style, { parts: { size: '24px', weight: 'bold', leading: '' } })).toEqual({ id: style.id, parts: { size: '24px' } });
+  });
+});
+
+describe('tokenEditOf', () => {
+  const token = item('colour:--color-brand', Kind.Colour, { token: '--color-brand' });
+
+  it('names the token, the new value and the theme it is for', () => {
+    expect(tokenEditOf(token, 'Dark', { value: '#111111' })).toEqual({ id: 'colour:--color-brand', value: '#111111', mode: 'Dark' });
+  });
+
+  it('carries the font family to load with it', () => {
+    expect(tokenEditOf(token, 'Light', { value: "'Geist', sans-serif", loads: 'Geist' })).toEqual({ id: 'colour:--color-brand', value: "'Geist', sans-serif", mode: 'Light', loads: 'Geist' });
   });
 });

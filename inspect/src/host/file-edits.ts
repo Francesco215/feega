@@ -296,7 +296,9 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     const [kind] = edit.id.split(':');
     meta = { at: '', prop: kind, value: edit.value ?? Object.values(edit.parts ?? {}).join(' '), scope: DESIGN_SCOPE };
-    return writtenAll(planned.changes, '');
+    const wiring = await fontWiring(afterChanges(reader(root), planned.changes), edit.loads ?? '', edit.loads !== undefined);
+    const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
+    return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
   async function motionScanned() {

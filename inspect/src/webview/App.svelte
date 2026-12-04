@@ -2160,7 +2160,7 @@
         </Tabs.Content>
       {/each}
       <Tabs.Content value={Tab.Design}>
-        <DesignPanel items={design} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
+        <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
