@@ -11,7 +11,7 @@ import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, ServerState, Styling, ToHost, ToView, WebviewUsage, type Author, type Authored, type DevStop, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { addPlugin } from './add-plugin';
@@ -25,6 +25,7 @@ import { Attach, StartCause, attachDev, factsOf, startDev, type Refused, type Ru
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
+import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { hostAnswers } from './share/host-answers';
 import { pageAnswers } from './share/page-answers';
@@ -181,6 +182,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   let route = startRoute;
   let lastError = '';
   let lastOutput = '';
+  let lastExit: Exit | null = null;
+  let stopShown: DevStop | null = null;
   const logs = logBuffer();
   const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
@@ -809,17 +812,27 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const restarts = new RestartWatch();
 
+  function showStop(stop: DevStop | null) {
+    stopShown = stop;
+    post({ kind: ToView.DevStopped, stop });
+  }
+
+
+  const portOf = (started: Running) => Number(new URL(started.upstream).port) || null;
+
   function carryOut(step: Step, started: Running) {
-    shownFor(step, infoOf(started), lastError).forEach(post);
+    const shown = shownFor(step, { info: infoOf(started), output: lastOutput, exit: lastExit, upstream: started.upstream, attached: started.attached });
+    shown.forEach((m) => (m.kind === ToView.DevStopped ? showStop(m.stop) : post(m)));
     if (step === Step.Respawn) {
-      void startServer();
+      void startServer(Attach.IfRunning, Install.Ask, portOf(started));
     }
   }
 
   function adopt(started: Running, current: () => boolean) {
     running = started;
     projects.start();
-    started.exited(() => {
+    started.exited((exit) => {
+      lastExit = exit;
       if (started.pid) {
         forget(pids, started.pid);
       }
@@ -830,7 +843,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     void watchServer({ started, restarts, current: () => current() && running === started, act: (step) => carryOut(step, started) });
   }
 
-  async function startServer(attach = Attach.IfRunning, install = Install.Ask): Promise<Running | Refused> {
+  async function startServer(attach = Attach.IfRunning, install = Install.Ask, port: number | null = null): Promise<Running | Refused> {
     const parked = attach === Attach.IfRunning && !running ? (kept?.take(root) ?? null) : null;
     const mine = ++starts;
     if (parked) {
@@ -856,7 +869,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),
       signal
     };
-    const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app);
+    const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
     if (!current()) {
       if (!('refused' in started)) {
         started.stop();
@@ -865,14 +878,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     if ('refused' in started) {
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
-        return startServer(attach, install);
+        return startServer(attach, install, port);
       }
       if ((await recovered(started)) === Recovered.Yes) {
-        return startServer(attach, install);
+        return startServer(attach, install, port);
       }
       phases.finish();
       startFailed(started);
       post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started.cause, started.refused), lastOutput) });
+      if (stopShown) {
+        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started.cause, started.refused), lastOutput));
+      }
       return started;
     }
     startedAt = Date.now();
@@ -1029,7 +1045,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

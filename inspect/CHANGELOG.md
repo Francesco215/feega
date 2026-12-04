@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.9
+
+When the dev server stops, the editor says so and shows why, with the exit code and its last output. Feega restarts a server it started and reloads the preview, and after three stops in a minute it offers Restart. A server you started yourself gets a notice and a Let Feega start it button.
+
 ## 0.5.8
 
 Share gives a Live link through the relay: anyone who signs in can edit, guests can watch with Not now, and "Only collaborators" needs Feega Cloud. Avatars next to Share show who is in the session, clicking one jumps to their page, component and selection, and guests can comment. The editor gets a thin bottom strip with Motion and a Logs panel for your dev server, a runtime indicator, a team switcher in the Feega menu, and update and font notices stacked in the left bar. Global colours, fonts, sizes, spacing, radii and shadows in Design are editable with the Style controls. Add an animation to any element, and reverting an edit that later edits depend on asks first. Profiles get a picture and a name, and GitHub connects once for the whole account. In /app, start a new project from a template in Feega Cloud and save it to GitHub later. Feega Cloud opens projects in their own tab with just the editor, can restart the app, warns before you lose unsaved work, repairs itself when an update leaves old data, and opens components, React Router and Vue apps at the right page. Client links work for SvelteKit apps on any adapter and need Feega Cloud. Claude can now read your selection, changes and a screenshot through the remote MCP.
