@@ -60,6 +60,7 @@ export type CloudCall = {
   sessionToken: string;
   gate: RoomGate;
   store: PreviewStore;
+  clientPreview: () => Promise<boolean>;
   send: typeof fetch;
   log: (entry: Record<string, unknown>) => void;
 };
@@ -73,6 +74,7 @@ const COMPUTER = 'computer';
 const MAX_NAME = 60;
 const NO_SIGN_IN = 'sign in with GitHub first';
 const BAD_REPO = 'repo must look like owner/name';
+const NEEDS_CLOUD = 'Client links need Feega Cloud. Subscribe in Team settings.';
 const TARBALL_TYPE = 'application/gzip';
 const COMMIT_HEADER = 'x-feega-commit';
 const PREVIEW_PATH = '/p/';
@@ -132,15 +134,16 @@ export function failed(error: unknown): Response {
   return text(error instanceof Error ? error.message : String(error), { status: Http.BadGateway });
 }
 
-function me(call: CloudCall): Response {
+async function me(call: CloudCall): Promise<Response> {
+  const clientPreview = await call.clientPreview();
   if (!call.app) {
-    return json({ signIn: SignIn.Unavailable });
+    return json({ signIn: SignIn.Unavailable, clientPreview });
   }
   if (!call.hub) {
-    return json({ signIn: SignIn.SignedOut });
+    return json({ signIn: SignIn.SignedOut, clientPreview });
   }
 
-  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call) });
+  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call), clientPreview });
 }
 
 async function access(call: CloudCall): Promise<Response> {
@@ -244,6 +247,9 @@ async function canPublish(call: CloudCall, repo: string): Promise<boolean> {
 }
 
 async function publishPreview(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
   const { repo: name = '', days, sizes = {} } = body as { repo?: string; days: number; sizes?: Record<string, number> };
   if (!REPO.test(name)) {
     return text(BAD_REPO, { status: Http.BadRequest });
@@ -256,6 +262,10 @@ async function publishPreview(call: CloudCall, _url: URL, body: Record<string, u
 }
 
 async function finishPreview(call: CloudCall, url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
+
   return asked(async () => {
     const { id, expiresAt } = await call.store.finish(String(body.id ?? ''), call.userId);
     return { id, expiresAt, url: `${url.origin}${PREVIEW_PATH}${id}?t=${previewTokenOf(id, expiresAt, call.secret)}` };

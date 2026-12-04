@@ -1,3 +1,4 @@
+import { clientPreviewAllowed } from '$lib/server/cloud/entry';
 import { ensureProfile } from '$lib/server/repos/profiles';
 import type { Db } from '$lib/server/db/client';
 import { randomBytes } from 'node:crypto';
@@ -14,6 +15,7 @@ import { previewBucket } from './preview-bucket';
 import { previewStoreOf } from './previews';
 import { roomGate } from './room-gate';
 import { roomTokenMinter } from './room-token';
+import { ORG_COOKIE } from '$lib/server/tenancy/context';
 
 enum Http {
   NoContent = 204,
@@ -88,6 +90,7 @@ async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
     sessionToken: session?.access_token ?? '',
     gate: roomGate,
     store: previewStoreOf(previewBucket()),
+    clientPreview: async () => clientPreviewAllowed((await event.locals.db()) as Db, user.id, event.cookies.get(ORG_COOKIE) ?? null),
     send: fetch,
     log: (entry) => console.error('cloud boot failure', JSON.stringify(entry))
   };

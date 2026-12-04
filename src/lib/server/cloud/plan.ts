@@ -17,7 +17,8 @@ export enum CloudAction {
   UseCloud = 'use_cloud',
   ShareLink = 'share_link',
   ShareOrg = 'share_org',
-  AddEditor = 'add_editor'
+  AddEditor = 'add_editor',
+  ClientPreview = 'client_preview'
 }
 
 export enum Who {
@@ -28,7 +29,8 @@ export enum Who {
 
 export enum PlanRefusal {
   SeatsRequired = 'seats_required',
-  TeamRequired = 'team_required'
+  TeamRequired = 'team_required',
+  CloudRequired = 'cloud_required'
 }
 
 export type Plan = { state: PlanState; editors: number; seats: number };
@@ -36,17 +38,18 @@ export type Plan = { state: PlanState; editors: number; seats: number };
 const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
-  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody },
-  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Owner, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody },
-  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner },
-  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone }
+  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Owner, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
+  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
 };
 
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
   [CloudAction.UseCloud]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareLink]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareOrg]: PlanRefusal.TeamRequired,
-  [CloudAction.AddEditor]: PlanRefusal.SeatsRequired
+  [CloudAction.AddEditor]: PlanRefusal.SeatsRequired,
+  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired
 };
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {

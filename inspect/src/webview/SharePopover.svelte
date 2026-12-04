@@ -5,7 +5,7 @@
   import { avatarUrlOf, isGuest } from '../../../packages/share-protocol/src/visitor';
   import type { ShareVisibility } from '../host/share-port';
   import { AccountState, ShareState, ToView, type ViewMessage } from '../messages';
-  import { PreviewAsk, PreviewState, previewViewOf } from './client-preview-view';
+  import { PreviewAsk, PreviewState, TEAM_PATH, previewViewOf } from './client-preview-view';
   import CopyButton from './CopyButton.svelte';
   import PersonFace from './PersonFace.svelte';
   import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, SignInLabel, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
@@ -23,12 +23,13 @@
     onsignin: () => void;
     onopen: (url: string) => void;
     cloud: boolean;
+    previewLocked: boolean;
     preview: Extract<ViewMessage, { kind: ToView.ClientPreview }> | null;
     onpreview: (days: number) => void;
     onrevoke: (id: string) => void;
   };
 
-  let { share, account, onshow, onstart, onstop, onkick, onrole, onsignin, onopen, cloud, preview, onpreview, onrevoke }: SharePopoverProps = $props();
+  let { share, account, onshow, onstart, onstop, onkick, onrole, onsignin, onopen, cloud, previewLocked, preview, onpreview, onrevoke }: SharePopoverProps = $props();
 
   const PREVIEW_DAYS = [1, 7, 30];
   const DEFAULT_DAYS = 7;
@@ -121,7 +122,16 @@
             <code data-testid="client-preview-url">{shown.url}</code>
             <CopyButton text={shown.url} label="Copy link" />
           </div>
+          {#each shown.notices as notice (notice)}
+            <p class="note" data-testid="client-preview-notice">{notice}</p>
+          {/each}
           <p class="note">Until {shown.until}. <button type="button" class="text" onclick={() => revoke(shown.id)}>Revoke</button></p>
+        {:else if previewLocked}
+          <div class="row">
+            <select disabled aria-label="Link lasts"><option>{DEFAULT_DAYS} days</option></select>
+            <button type="button" class="secondary grow" disabled data-testid="client-preview">Make client link</button>
+          </div>
+          <p class="note"><a href={TEAM_PATH} target="_blank" rel="noreferrer" data-testid="client-preview-team-link">{ORG_NEEDS_PLAN}</a></p>
         {:else}
           {#if shown.state === PreviewState.Failed}
             <p class="error" data-testid="client-preview-error">{shown.error}</p>
@@ -345,7 +355,8 @@
     opacity: 0.7;
   }
 
-  .choice small a {
+  .choice small a,
+  .note a {
     color: var(--ui-accent);
   }
 

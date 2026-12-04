@@ -1579,3 +1579,13 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 
 - **Signal:** the visitor (and the host) get `{"kind":"comments","enabled":false}` on `ready`; no Comments tab, "Comments need a shared session".
 - **Move:** start `npx feega` with `FEEGA_CLOUD=1`: without it `cloudPorts` drops the comments port. Real sign-in without the browser: `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context. A host that stops and re-shares in the same run keeps a late `onEnded` from the old client that nulls the new share: restart `npx feega` between runs.
+
+## A client preview's module scripts answer 403: the sandboxed page sends no cookie
+
+- **Signal:** the link opens a blank page, CSS loads, every `type="module"` script and chunk of the built app is a 403 from `/p/<id>/`.
+- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. The signed token therefore lives in the path, `/p/<id>/<token>/...`, and every document and asset is checked against it. Test the preview in a real browser, not only through `servePreview`.
+
+## `npm install` in the VM removes packages the VM added
+
+- **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
+- **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.

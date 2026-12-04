@@ -1,4 +1,8 @@
-import { ToView, type ViewMessage } from '../messages';
+import { ToView, type CloudState, type ViewMessage } from '../messages';
+
+export const TEAM_PATH = '/app/team';
+
+export const previewLockedOf = (state: CloudState | null): boolean => state?.clientPreview === false;
 
 export enum PreviewAsk {
   Idle = 'idle',
@@ -14,7 +18,7 @@ export enum PreviewState {
 
 type PreviewAnswer = Extract<ViewMessage, { kind: ToView.ClientPreview }>;
 
-export type PreviewView = { state: PreviewState.Idle } | { state: PreviewState.Building } | { state: PreviewState.Ready; id: string; url: string; until: string } | { state: PreviewState.Failed; error: string };
+export type PreviewView = { state: PreviewState.Idle } | { state: PreviewState.Building } | { state: PreviewState.Ready; id: string; url: string; until: string; notices: string[] } | { state: PreviewState.Failed; error: string };
 
 export function previewViewOf(answer: PreviewAnswer | null, ask: PreviewAsk): PreviewView {
   if (!answer) {
@@ -28,5 +32,5 @@ export function previewViewOf(answer: PreviewAnswer | null, ask: PreviewAsk): Pr
   }
 
   const { id, url, expiresAt } = answer.preview;
-  return { state: PreviewState.Ready, id, url, until: new Date(expiresAt).toLocaleDateString() };
+  return { state: PreviewState.Ready, id, url, until: new Date(expiresAt).toLocaleDateString(), notices: answer.notices ?? [] };
 }
