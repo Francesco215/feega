@@ -86,3 +86,5 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
     }
   };
 }
+
+export { feegaRouterBase } from './router-base.ts';
