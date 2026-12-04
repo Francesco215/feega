@@ -1574,3 +1574,8 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 
 - **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
 - **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.
+
+## Comments tab missing in a local share: `FEEGA_CLOUD=1` is off
+
+- **Signal:** the visitor (and the host) get `{"kind":"comments","enabled":false}` on `ready`; no Comments tab, "Comments need a shared session".
+- **Move:** start `npx feega` with `FEEGA_CLOUD=1`: without it `cloudPorts` drops the comments port. Real sign-in without the browser: `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context. A host that stops and re-shares in the same run keeps a late `onEnded` from the old client that nulls the new share: restart `npx feega` between runs.

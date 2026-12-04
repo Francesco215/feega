@@ -58,7 +58,11 @@ Each person gets a colour. Their selected element is outlined in that colour wit
 
 Everyone in the session also appears as a circle next to **Share**: up to two, then **+N**. It shows the person's [profile picture](/more/account/#your-name-and-picture), or a coloured circle with their initials. Hover one to see the name and role, and **Guest** for someone outside your team. Click one to land where that person is: the same page or the same component open on its own, their screen size and theme, and the element they selected. A guest can click the host's circle too. Nothing keeps following afterwards, so click again to catch up.
 
-Visitors who sign in are **Editors** and can edit. A guest who joined with **Not now** is always a **Viewer** and can only look and comment. In **Who is here** you can switch a person between the two, or remove them.
+Visitors who sign in are **Editors** and can edit. A guest who joined with **Not now** is always a **Viewer** and can only look. In **Who is here** you can switch a person between the two, or remove them.
+
+## Comments
+
+Anyone who signs in, **Editor** or **Viewer**, sees the **Comments** tab, last in the left bar. Select an element and press **C** or click **Comment** to leave one, or **Reply** under a comment. The comment carries the author's own name and shows at once in your editor, where **Comments** lights up with a count, and in everyone else's. Guests who joined with **Not now** can read comments but not write them. Only you can resolve a comment or publish a review round.
 
 ## Edits are applied by you, in order
 

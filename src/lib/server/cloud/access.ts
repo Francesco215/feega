@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
-import { openOrg, type OrgCall } from '$lib/server/cli-auth';
+import { authenticate, openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { CloudAction, planOf, refusalFor, type Plan, type PlanRefusal } from './plan';
 import { isSid } from './sid';
-import { roleIn, sessionFor, type SessionRole, type SessionRow } from './sessions';
+import { roleIn, sessionById, sessionFor, type SessionRole, type SessionRow } from './sessions';
+import { visitorDb } from './visitor-db';
 
 export enum Http {
   Ok = 200,
@@ -58,6 +59,28 @@ export async function openSessionCall(request: Request, id: string): Promise<Ses
   }
 
   return { call, session, role };
+}
+
+export type MemberCall = { db: SupabaseClient; user: { id: string }; session: SessionRow; role: SessionRole };
+
+export async function openMemberCall(request: Request, id: string): Promise<MemberCall | Response> {
+  const { user, error } = await authenticate(request);
+  if (error) {
+    return error;
+  }
+
+  const db = visitorDb();
+  const session = isSid(id) ? await sessionById(db, id) : null;
+  if (!session) {
+    return reject('session_not_found', Http.NotFound);
+  }
+
+  const role = await roleIn(db, session, user.id);
+  if (!role) {
+    return reject('removed_from_session', Http.Forbidden);
+  }
+
+  return { db, user, session, role };
 }
 
 export async function openCloudSessionCall(request: Request, id: string): Promise<SessionCall | Response> {

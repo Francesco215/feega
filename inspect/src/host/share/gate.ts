@@ -1,17 +1,19 @@
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
-import { canEdit } from '../../../../packages/share-protocol/src/visitor';
+import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost } from '../../messages';
 
 export const EDIT_LOCK_MS = 60_000;
 
 const VIEWERS_CANNOT = 'viewers cannot edit';
+const GUESTS_CANNOT = 'guests cannot comment';
 const HOST_ONLY = 'only the host can do that';
 
 type Message = { kind?: string; [key: string]: unknown };
 
 enum Access {
   Anyone = 'anyone',
-  Editors = 'editors'
+  Editors = 'editors',
+  Members = 'members'
 }
 
 type Rule = { access: Access; element?: (message: Message) => string | null };
@@ -21,6 +23,7 @@ const askAt = (message: Message) => ((message.ask as { at?: unknown } | undefine
 const from = (message: Message) => (typeof message.from === 'string' ? message.from : null);
 
 const READ: Rule = { access: Access.Anyone };
+const MEMBER: Rule = { access: Access.Members };
 const EDIT: Rule = { access: Access.Editors };
 const onElement = (element: Rule['element']): Rule => ({ access: Access.Editors, element });
 
@@ -32,6 +35,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.View]: READ,
   [ToHost.Wiring]: READ,
   [ToHost.Comments]: READ,
+  [ToHost.CommentAdd]: MEMBER,
   [ToHost.IconSearch]: READ,
   [ToHost.IconPreviews]: READ,
   [ToHost.Routes]: READ,
@@ -82,6 +86,9 @@ export function editGate(now: () => number = Date.now) {
       }
       if (rule.access === Access.Anyone) {
         return ALLOWED;
+      }
+      if (rule.access === Access.Members) {
+        return isGuest(visitor.userId) ? refused(GUESTS_CANNOT) : ALLOWED;
       }
       if (!canEdit(visitor.role)) {
         return refused(VIEWERS_CANNOT);

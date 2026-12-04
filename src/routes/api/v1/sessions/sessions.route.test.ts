@@ -10,9 +10,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
+const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
+
 vi.mock('$lib/server/cli-auth', () => ({
-  openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
+  openOrg: async () => (mocks.call ? { call: mocks.call } : { error: unauthorized() }),
+  authenticate: async () => (mocks.call ? { supabase: (mocks.call as { supabase: unknown }).supabase, user: (mocks.call as { user: unknown }).user } : { error: unauthorized() })
 }));
+vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => (mocks.call as { supabase: unknown }).supabase }));
 vi.mock('$lib/server/cloud/notify-db', () => ({
   dbNotifyStore: {
     memberIds: async () => ['host-1', 'ada'],
@@ -346,6 +350,60 @@ describe('session comments', () => {
     expect(created.status).toBe(201);
     expect(listed.comments).toHaveLength(1);
     expect(listed.comments[0]).toMatchObject({ authorId: 'ada', authorName: 'Ada', sourceFile: 'src/Hero.tsx', resolvedAt: null });
+  });
+
+  it('lets a signed-in visitor from another org read and post, authorised by the session', async () => {
+    const db = seedDb({ profiles: [{ id: 'host-1', name: 'Grace', email: 'g@x.co' }, { id: 'zed', name: 'Zed', email: 'z@y.co' }] });
+    as('zed', db, 'org-9');
+
+    const created = await add(COMMENT);
+    const listed = await (await list()).json();
+
+    expect(created.status).toBe(201);
+    expect(listed.comments).toEqual([expect.objectContaining({ authorId: 'zed', authorName: 'Zed', sessionId: SID })]);
+  });
+
+  it('answers 404 for a session id that does not exist, whatever the org', async () => {
+    as('zed', seedDb(), 'org-9');
+
+    const response = await ADD_COMMENT({ request: req('POST', COMMENT), params: { id: 'zzzzzzzzzz' } } as never);
+
+    expect(response.status).toBe(404);
+  });
+
+  it('keeps an org-only session closed to a visitor outside the org', async () => {
+    const db = seedDb();
+    db.tables.share_sessions[0].visibility = 'org';
+    as('zed', db, 'org-9');
+
+    expect((await add(COMMENT)).status).toBe(403);
+    expect((await list()).status).toBe(403);
+  });
+
+  it('lets the host post on behalf of a visitor and names them from their profile', async () => {
+    const db = seedDb({ profiles: [{ id: 'host-1', name: 'Grace', email: 'g@x.co' }, { id: 'zed', name: 'Zed', email: 'z@y.co' }] });
+    as('host-1', db);
+
+    const created = await add({ ...COMMENT, as: 'zed', authorName: 'Mallory' });
+
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ authorId: 'zed', authorName: 'Zed' });
+  });
+
+  it('refuses anyone but the host who names another author', async () => {
+    as('ada', seedDb());
+
+    expect((await add({ ...COMMENT, as: 'vera' })).status).toBe(403);
+  });
+
+  it.each([
+    ['a guest of the link', 'guest:1234'],
+    ['a member the host removed', 'ada'],
+    ['someone without a profile', 'nobody']
+  ])('refuses the host naming %s as author', async (_name, author) => {
+    as('host-1', seedDb({ share_members: [{ session_id: SID, org_id: ORG, user_id: 'ada', role: 'editor', removed_at: new Date().toISOString() }] }));
+
+    expect((await add({ ...COMMENT, as: author })).status).toBe(403);
   });
 
   it('rejects an absolute source path', async () => {
