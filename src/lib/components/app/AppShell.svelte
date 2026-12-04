@@ -242,6 +242,7 @@
     background: var(--fd-app);
     grid-area: main;
     min-width: 0;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 
