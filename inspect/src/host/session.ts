@@ -91,6 +91,11 @@ enum Install {
   Yes = 'yes'
 }
 
+const INSTALLING_REASON: Record<Install, (dir: string) => string> = {
+  [Install.Ask]: (dir) => `Installing dependencies for ${dir} (first run)…`,
+  [Install.Yes]: (dir) => `Reinstalling dependencies for ${dir}…`
+};
+
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
@@ -844,7 +849,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
-      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: `Installing dependencies for ${dir} (first run)…` }),
+      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: INSTALLING_REASON[install](dir) }),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
       confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),

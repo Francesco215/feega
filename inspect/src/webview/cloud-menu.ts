@@ -21,3 +21,5 @@ const CLOUD_ENTRIES: Entry[] = [
 ];
 
 export const cloudRowsOf = (state: CloudState): CloudRow[] => CLOUD_ENTRIES.filter((entry) => entry.shown(state)).map(({ action, label }) => ({ action, label: label(state) }));
+
+export const refusalHintOf = (state: CloudState) => (cloudRowsOf(state).some((row) => row.action === CloudAction.ConnectGithub) ? undefined : state.refused);
