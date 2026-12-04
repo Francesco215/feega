@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, copyLabel, expiryLabel, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
+import { describe, expect, it, vi } from 'vitest';
+import { AccountState, ShareState } from '../messages';
+import { COPIED_HOLD_MS, CopyState, LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, copyFlash, expiryLabel, popoverOf, statusOf, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
 const NOW = Date.parse('2026-11-21T10:00:00Z');
 
@@ -28,10 +29,6 @@ describe('share view labels', () => {
     expect(roleToggleLabel('editor')).toBe('Make viewer');
   });
 
-  it('labels the copy button', () => {
-    expect(copyLabel(false)).toBe('Copy');
-    expect(copyLabel(true)).toBe('Copied');
-  });
 });
 
 describe('share visibility labels', () => {
@@ -51,6 +48,81 @@ describe('the kind of link the panel creates', () => {
     expect(LIVE_LINK_NAME).toBe('Live link');
     expect(LIVE_LINK_EXPLAINER).toMatch(/runs on your computer/);
     expect(LIVE_LINK_EXPLAINER).toMatch(/every app Feega supports/);
-    expect(LIVE_LINK_EXPLAINER).toMatch(/Cloud link/);
+    expect(LIVE_LINK_EXPLAINER).not.toMatch(/Cloud/);
+  });
+});
+
+const shareOf = (over: Partial<Parameters<typeof popoverOf>[0] & object> = {}) => ({ kind: 'share', state: ShareState.Idle, available: true, name: 'site', canEdit: false, visibility: 'link', orgSharing: false, teamUrl: 'https://t', visitors: [], notice: false, ...over }) as never;
+
+describe('the Share popover', () => {
+  it('says sharing is unavailable where there is no share port', () => {
+    expect(popoverOf(null, AccountState.SignedIn)).toEqual({ state: PopoverState.Unavailable });
+    expect(popoverOf(shareOf({ available: false }), AccountState.SignedIn)).toEqual({ state: PopoverState.Unavailable });
+  });
+
+  it('asks to sign in when signed out, without hiding the editor', () => {
+    expect(popoverOf(shareOf(), AccountState.SignedOut)).toEqual({ state: PopoverState.SignedOut, action: SignInLabel.Idle });
+    expect(popoverOf(shareOf(), AccountState.Cancelled)).toEqual({ state: PopoverState.SignedOut, action: SignInLabel.Idle });
+    expect(popoverOf(shareOf(), AccountState.Waiting)).toEqual({ state: PopoverState.SignedOut, action: SignInLabel.Waiting });
+  });
+
+  it('offers to start a live link when signed in and not sharing', () => {
+    expect(popoverOf(shareOf(), AccountState.SignedIn).state).toBe(PopoverState.Offline);
+  });
+
+  it('shows the link while the session is live', () => {
+    expect(popoverOf(shareOf({ state: ShareState.Live, url: 'https://x' }), AccountState.SignedIn).state).toBe(PopoverState.Live);
+  });
+
+  it('shows a session that is starting', () => {
+    expect(popoverOf(shareOf({ state: ShareState.Starting }), AccountState.SignedIn).state).toBe(PopoverState.Starting);
+  });
+
+  it('a live session stays shown even if the account state is not signed in', () => {
+    expect(popoverOf(shareOf({ state: ShareState.Live }), AccountState.Waiting).state).toBe(PopoverState.Live);
+  });
+
+  it('says Live or Offline', () => {
+    expect(statusOf(shareOf({ state: ShareState.Live }))).toBe('Live');
+    expect(statusOf(shareOf())).toBe('Offline');
+    expect(statusOf(null)).toBe('Offline');
+  });
+});
+
+describe('the copy button feedback', () => {
+  it('shows a check, holds it for 1.5 seconds, then goes back to the copy icon', () => {
+    vi.useFakeTimers();
+    const seen: CopyState[] = [];
+    const flash = copyFlash((state) => seen.push(state));
+
+    flash.fire();
+    expect(seen).toEqual([CopyState.Copied]);
+
+    vi.advanceTimersByTime(COPIED_HOLD_MS - 1);
+    expect(seen).toEqual([CopyState.Copied]);
+
+    vi.advanceTimersByTime(1);
+    expect(seen).toEqual([CopyState.Copied, CopyState.Idle]);
+    vi.useRealTimers();
+  });
+
+  it('a second click restarts the hold', () => {
+    vi.useFakeTimers();
+    const seen: CopyState[] = [];
+    const flash = copyFlash((state) => seen.push(state));
+
+    flash.fire();
+    vi.advanceTimersByTime(1000);
+    flash.fire();
+    vi.advanceTimersByTime(1000);
+    expect(seen.at(-1)).toBe(CopyState.Copied);
+
+    vi.advanceTimersByTime(500);
+    expect(seen.at(-1)).toBe(CopyState.Idle);
+    vi.useRealTimers();
+  });
+
+  it('is 1.5 seconds', () => {
+    expect(COPIED_HOLD_MS).toBe(1500);
   });
 });

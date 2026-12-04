@@ -9,7 +9,13 @@ Share the app you are editing and teammates open it in their browser, see the sa
 
 ## Start a session
 
-Click **Share** in the editor header, name the project, choose whether visitors can edit and who can open the link, and start. Copy the link and send it.
+Click **Share** in the editor header. The popover shows **Live** or **Offline** next to the title.
+
+- Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account.
+- Signed in and offline, name the project, choose who can open the link and whether visitors can edit, then **Start live link**. The first time, Feega explains that your dev server goes on the internet for the people you invite.
+- While live, the popover shows the link, who can open it, who is here and when it ends. The link field has two buttons: **Open in a browser** opens it in a new tab, and **Copy link** copies it, showing a check mark for a moment. **Stop sharing** ends the session.
+
+Opening the popover again while the session is live shows the same link: nothing starts twice.
 
 ## Who can open the link
 
