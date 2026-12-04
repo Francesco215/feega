@@ -145,6 +145,8 @@
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
+  import RuntimeBadge from './RuntimeBadge.svelte';
+  import { runtimeBadgeOf } from './runtime-badge';
   import { peerIdOf, peerSlot, peerSourceOf, strangersOf } from './peers';
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
@@ -331,6 +333,7 @@
   let commentsSeenAt = $state<string | null>(null);
   const unreadComments = $derived(unreadOf(cloud.comments, commentsSeenAt));
   const cloudOn = $derived(Boolean(share?.available));
+  const runtimeBadge = $derived(runtimeBadgeOf({ inCloud, account, share: share && { state: share.state, visitors: strangersOf(share.visitors, HOST_PEER) } }));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
 
@@ -2132,6 +2135,7 @@
       <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
       <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
       <span class="spacer"></span>
+      {#if runtimeBadge}<RuntimeBadge badge={runtimeBadge} />{/if}
       {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
       <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>
       <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
