@@ -6,6 +6,7 @@ import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
 import { Framework, PlanRefusal, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
+import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
 import { Failure, FailureAction, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
@@ -18,6 +19,7 @@ import { scriptOfCommand } from './first-run';
 import { commandShown } from './server-info';
 
 import { StartCause } from './start-cause';
+import { LogStream } from './dev-log';
 
 export { Launch, StartCause };
 
@@ -137,7 +139,7 @@ export function stopGroup(child: ChildProcess) {
 
 const has = (path: string) => access(path).then(() => true, () => false);
 
-export type StartHooks = { log: (line: string) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
+export type StartHooks = { log: (line: string, stream?: LogStream) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
 
 const NPM = 'npm';
 const PEER_CONFLICT = 'ERESOLVE';
@@ -192,7 +194,8 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     return spawn(command, { cwd: appRoot, env: process.env, shell: true, detached: GROUPED });
   }
   if (launch === Launch.Vite) {
-    return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env, detached: GROUPED });
+    const base = previewBaseOf(plan.framework, plan.port, process.env.FEEGA_VM_PREVIEW);
+    return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
   const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
   const [bin, ...args] = stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev;
@@ -379,7 +382,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   }
   const seen = watchOutput(child);
   child.stdout?.on('data', (d) => hooks.log(String(d)));
-  child.stderr?.on('data', (d) => hooks.log(String(d)));
+  child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
 
   const port = launch === Launch.Command ? planned.defaultPort : planned.port;
   const owned = launch === Launch.Command ? listening : (p: number) => servesWorkspace(p, appRoot);

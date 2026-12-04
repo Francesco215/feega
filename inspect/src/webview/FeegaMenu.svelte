@@ -2,16 +2,26 @@
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Check from '@lucide/svelte/icons/check';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import type { Contributed } from '@feega/plugin-api/host';
   import SupportList from './SupportList.svelte';
-  import { AccountState, ToHost } from '../messages';
+  import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
+  import { AccountState, type CloudAction, type CloudState, ToHost } from '../messages';
+  import { cloudRowsOf, refusalHintOf } from './cloud-menu';
+  import type { Team } from '../host/teams';
+  import { teamMenuOf } from './team-view';
+  import { githubRowOf } from './github-view';
+  import type { GithubMenu } from '../host/github-account';
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], onaccount, onsupport = () => undefined, onsetting, onlink }: { onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined }: { github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
+  const team = $derived(teamMenuOf(teams));
+  const cloudRows = $derived(cloud ? cloudRowsOf(cloud) : []);
+  const githubRow = $derived(githubRowOf(github));
   const groups = groupedSettings();
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
@@ -40,17 +50,55 @@
           <CircleUser size={20} />
           {#if account.state === AccountState.SignedIn}
             <p class="email" data-testid="account-email">{account.email}</p>
+            {#if roleOfAccount(account)}<span class="hint" data-testid="account-role">{roleOfAccount(account)}</span>{/if}
             <button type="button" class="ghost" data-testid="sign-out" onclick={() => onaccount(ToHost.SignOut)}>Sign out</button>
           {:else if account.state === AccountState.Waiting}
             <p class="hint grow">Waiting for the browser…</p>
             <button type="button" class="ghost" data-testid="cancel-sign-in" onclick={() => onaccount(ToHost.CancelSignIn)}>Cancel</button>
           {:else}
-            <p class="hint grow">{account.state === AccountState.Cancelled ? 'Sign-in cancelled or timed out.' : 'Optional. Everything works without an account.'}</p>
+            <p class="hint grow">{isGuestAccount(account) ? 'Viewing as a guest. Sign in to edit.' : account.state === AccountState.Cancelled ? 'Sign-in cancelled or timed out.' : 'Optional. Everything works without an account.'}</p>
             <button type="button" class="sign-in" data-testid="sign-in" onclick={() => onaccount(ToHost.SignIn)}>Sign in</button>
           {/if}
         </div>
 
         <DropdownMenu.Separator class="dropdown-sep" />
+
+        {#if team}
+          <p class="hint">Team</p>
+          {#if team.switchable}
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger class="dropdown-item fm-item" data-testid="team-switcher">
+                <span class="name" data-testid="team-current">{team.current.name}</span>
+                <ChevronRight size={12} />
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+                {#each teams as option (option.id)}
+                  <DropdownMenu.Item class="dropdown-item fm-item" data-testid="team-option" onSelect={() => onteam(option.id)}>
+                    <span class="name">{option.name}</span>
+                    {#if option.id === team.current.id}<Check size={12} />{/if}
+                  </DropdownMenu.Item>
+                {/each}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+          {:else}
+            <p class="team-name" data-testid="team-current">{team.current.name}</p>
+          {/if}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="manage-team" onSelect={() => onmanage()}>Manage team</DropdownMenu.Item>
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
+
+        {#if cloud}
+          {#if refusalHintOf(cloud)}<p class="hint" data-testid="cloud-refused">{refusalHintOf(cloud)}</p>{/if}
+          {#each cloudRows as row (row.action)}
+            <DropdownMenu.Item class="dropdown-item fm-item" data-testid="cloud-{row.action}" onSelect={() => oncloud(row.action)}>{row.label}</DropdownMenu.Item>
+          {/each}
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
+
+        {#if githubRow}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="github-account" onSelect={() => ongithub()}>{githubRow}</DropdownMenu.Item>
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
 
         {#if onsettings}
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>Settings</DropdownMenu.Item>
@@ -283,6 +331,19 @@
     flex: 1;
     min-width: 0;
     margin: 0;
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .team-name {
+    margin: 0;
+    padding: 0 8px;
+    height: 32px;
+    display: flex;
+    align-items: center;
     overflow: hidden;
     color: var(--ui-text);
     font-size: var(--ui-text-sm);

@@ -1,4 +1,6 @@
 import type { ShareVisibility } from './host/share-port';
+import type { GithubMenu } from './host/github-account';
+import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
@@ -38,6 +40,7 @@ import type { DiffFile } from './host/diff-preview';
 import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
 import type { Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
+import type { ViewState } from '../../packages/share-protocol/src/view';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
@@ -144,6 +147,7 @@ export enum ServerAction {
   Stop = 'stop',
   ReloadPage = 'reload-page',
   ClearCache = 'clear-cache',
+  ReinstallDeps = 'reinstall-deps',
   ShowLogs = 'show-logs',
   ChangeCommand = 'change-command',
   RestartUnderFeega = 'restart-under-feega',
@@ -163,7 +167,7 @@ export type MissingFont = { family: string; fallback: string; declared: boolean 
 
 export type DesignUse = { file: string; line: number; col: number; text: string; part: string };
 
-export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; count: number; uses: DesignUse[] };
+export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; modes?: Record<string, string>; count: number; uses: DesignUse[] };
 
 export type Palette = { document: string[]; tokens: { name: string; value: string }[]; fonts: string[]; missing: MissingFont[] };
 
@@ -194,12 +198,39 @@ export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?:
 
 export type ClientPreview = { id: string; url: string; expiresAt: number };
 
+export enum CloudAction {
+  LocalAgent = 'local-agent',
+  DownloadPatch = 'download-patch',
+  OpenPullRequest = 'open-pull-request',
+  SaveToGithub = 'save-to-github',
+  ConnectGithub = 'connect-github',
+  DisconnectGithub = 'disconnect-github',
+  ViewPullRequest = 'view-pull-request',
+  RebootVm = 'reboot-vm',
+  Projects = 'projects'
+}
+
+export enum CloudSignIn {
+  SignedIn = 'signed-in',
+  SignedOut = 'signed-out',
+  Unavailable = 'unavailable'
+}
+
+export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string; draft?: boolean; clientPreview?: boolean };
+
+export enum OpensIn {
+  Host = 'host',
+  Webview = 'webview'
+}
+
 export enum ToHost {
+  LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
-  ReviewLink = 'review-link',
+  ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
+  CloudAction = 'cloud-action',
   Ready = 'ready',
   Edit = 'edit',
   EditMany = 'edit-many',
@@ -225,6 +256,7 @@ export enum ToHost {
   FontLoad = 'font-load',
   SaveVariable = 'save-variable',
   Revert = 'revert',
+  RevertThrough = 'revert-through',
   Diff = 'diff',
   SourceControl = 'source-control',
   AttachUrl = 'attach-url',
@@ -237,6 +269,9 @@ export enum ToHost {
   SignIn = 'sign-in',
   CancelSignIn = 'cancel-sign-in',
   SignOut = 'sign-out',
+  ChooseTeam = 'choose-team',
+  ManageTeam = 'manage-team',
+  ManageGithub = 'manage-github',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
@@ -274,6 +309,7 @@ export enum ToHost {
   PluginInstall = 'plugin-install',
   PreviewReady = 'preview-ready',
   Cursor = 'cursor',
+  View = 'view',
   AiList = 'ai-list',
   AiStart = 'ai-start',
   AiSend = 'ai-send',
@@ -352,15 +388,18 @@ export enum GitFix {
 
 export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
 
+export type LaterEdit = { file: string; text: string };
+
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
-  Context = 'context'
+  Context = 'context',
+  Changes = 'changes'
 }
 
 export enum AdapterState {
@@ -378,6 +417,19 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum LogLevel {
+  Info = 'info',
+  Warn = 'warn',
+  Error = 'error'
+}
+
+export type LogLine = { id: number; level: LogLevel; text: string };
+
+export enum LogsMode {
+  Replace = 'replace',
+  Append = 'append'
+}
+
 export enum TabRow {
   Shown = 'shown',
   Hidden = 'hidden'
@@ -385,7 +437,6 @@ export enum TabRow {
 
 export enum ToView {
   Motion = 'motion',
-  ReviewLink = 'review-link',
   ClientPreview = 'client-preview-answer',
   App = 'app',
   Status = 'status',
@@ -397,9 +448,12 @@ export enum ToView {
   Phase = 'phase',
   Settings = 'settings',
   History = 'history',
+  RevertNeeds = 'revert-needs',
   IconResults = 'icon-results',
   IconPreview = 'icon-preview',
   Account = 'account',
+  Teams = 'teams',
+  Github = 'github',
   Onboarding = 'onboarding',
   Support = 'support',
   Agents = 'agents',
@@ -418,6 +472,7 @@ export enum ToView {
   PropsPreview = 'props-preview',
   UsageProps = 'usage-props',
   Peers = 'peers',
+  CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AiState = 'ai-state',
   AiEvent = 'ai-event',
@@ -474,6 +529,11 @@ export enum Onboarding {
   Seen = 'seen'
 }
 
+export enum VisitorKind {
+  Member = 'member',
+  Guest = 'guest'
+}
+
 export enum AccountState {
   SignedOut = 'signed-out',
   Waiting = 'waiting',
@@ -495,6 +555,7 @@ export type HostMessage =
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
+  | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
   | { kind: ToHost.MotionEdit; edit: MotionEdit }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
@@ -509,6 +570,7 @@ export type HostMessage =
   | { kind: ToHost.FontLoad; family: string }
   | { kind: ToHost.SaveVariable; ask: EditAsk; name: string }
   | { kind: ToHost.Revert; id: number | null }
+  | { kind: ToHost.RevertThrough; id: number }
   | { kind: ToHost.Diff; id: number }
   | { kind: ToHost.SourceControl }
   | { kind: ToHost.AttachUrl; url: string }
@@ -521,9 +583,12 @@ export type HostMessage =
   | { kind: ToHost.SignIn }
   | { kind: ToHost.CancelSignIn }
   | { kind: ToHost.SignOut }
+  | { kind: ToHost.ChooseTeam; id: string }
+  | { kind: ToHost.ManageTeam }
+  | { kind: ToHost.ManageGithub }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
-  | { kind: ToHost.Support; item: SupportItem }
+  | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
@@ -543,7 +608,7 @@ export type HostMessage =
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string }
   | { kind: ToHost.RevisionPublish; summary: string }
-  | { kind: ToHost.ShareStart; name: string; canEdit: boolean; visibility: ShareVisibility }
+  | { kind: ToHost.ShareStart; name: string; visibility: ShareVisibility }
   | { kind: ToHost.ShareStop }
   | { kind: ToHost.ShareKick; userId: string }
   | { kind: ToHost.ShareRole; userId: string; role: VisitorRole }
@@ -558,6 +623,7 @@ export type HostMessage =
   | { kind: ToHost.PluginInstall; source: string }
   | { kind: ToHost.PreviewReady }
   | { kind: ToHost.Cursor; at: Point | null }
+  | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
   | { kind: ToHost.AiStart; agent: AcpId }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: string[] }
@@ -574,9 +640,10 @@ export type HostMessage =
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
-  | { kind: ToHost.ReviewLink }
+  | { kind: ToHost.ShareShow }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
+  | { kind: ToHost.CloudAction; action: CloudAction }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
   | { kind: ToHost.GitIdentity; name: string; email: string }
@@ -590,9 +657,10 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
-  | { kind: ToView.Logs; text: string }
+  | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
+  | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
   | { kind: ToView.Design; items: DesignItem[] }
@@ -601,7 +669,9 @@ export type ViewMessage =
   | { kind: ToView.Pick; id: number; x: number; y: number }
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
-  | { kind: ToView.Account; state: AccountState; email?: string }
+  | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
+  | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
+  | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
@@ -611,7 +681,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
-  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
+  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
@@ -619,9 +689,7 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
-  | { kind: ToView.ReviewLink; link: ReviewLink }
-  | { kind: ToView.ReviewLink; error: string }
-  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
+  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string; notices?: string[] }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
   | { kind: ToView.PageCreated; route: string }
@@ -630,6 +698,7 @@ export type ViewMessage =
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
   | { kind: ToView.PropsPreview; ask: ApplyAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.Peers; peers: Present[] }
+  | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
@@ -684,6 +753,8 @@ export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
+export const TOKEN = 'feega:token';
+export const TOKEN_SETTLE = 'feega:token:settle';
 export const MOTION_READ = 'feega:motion:read';
 export const MOTION_STATE = 'feega:motion:state';
 export const MOTION_SEEK = 'feega:motion:seek';

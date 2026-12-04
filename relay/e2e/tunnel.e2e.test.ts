@@ -202,7 +202,9 @@ describe('a share started and stopped through the host and the sessions API', ()
   const sessionsApi = (closed: string[]): ShareApi => ({
     startSession: async () => ({ id: sid, url: `http://${sid}.localhost:${relay.port}`, hostToken: await token(sid, 'host', 'host-1', 'Host'), expiresAt: new Date(Date.now() + HOUR_S * 1000).toISOString() }),
     closeSession: async (id) => (closed.push(id), { snapshotUploadUrl: '' }),
-    setMember: async () => undefined
+    setMember: async () => undefined,
+    heartbeat: async () => ({ ok: true }),
+    profileName: async () => 'Host'
   });
 
   it('serves the link while shared and sends visitors to the session page once stopped', async () => {
@@ -212,8 +214,7 @@ describe('a share started and stopped through the host and the sessions API', ()
     const info = await share.start({
       dir: '/work/landing',
       editorUrl: `http://${LOOPBACK}:${(editor.address() as AddressInfo).port}`,
-      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`,
-      visitorsCanEdit: false
+      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`
     });
     const cookie = await cookieOf(info.id, 'viewer');
     expect((await get(relay, info.id, '/page', { cookie })).status).toBe(HTTP_OK);

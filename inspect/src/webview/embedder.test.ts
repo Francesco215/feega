@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 
 type Listener = (event: { data: unknown; source: unknown }) => void;
@@ -70,6 +70,28 @@ describe('embeddedLink', () => {
     expect(posted).toEqual([{ kind: ToHost.ClientPreview, days: 7 }, { kind: ToHost.ClientPreviewRevoke, id: 'p1' }]);
   });
 
+  it('asks only the embedder for a cloud action', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.CloudAction, action: CloudAction.DownloadPatch });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.CloudAction, action: CloudAction.DownloadPatch }]);
+  });
+
+  it('takes the cloud state from the embedder', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const state = { kind: ToView.CloudState, state: { signIn: CloudSignIn.SignedOut, ready: true } };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(state, parent);
+
+    expect(got).toEqual([state]);
+  });
+
   it('takes the client preview answer from the embedder', () => {
     const { own, parent, deliver } = frames('http://localhost:4710');
     const { link } = socket();
@@ -82,11 +104,35 @@ describe('embeddedLink', () => {
     expect(got).toEqual([answer]);
   });
 
+  it('answers a question of the embedder to the embedder alone', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+    const answer = { kind: ToHost.AgentAnswer, id: 1, png: null, text: 'src/App.svelte:4:2' } as HostMessage;
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send(answer);
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([answer]);
+  });
+
+  it('takes a question from the embedder and from nobody else', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const ask = { kind: ToView.AgentAsk, id: 1, ask: AgentAsk.Context, selection: false };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(ask, parent);
+    deliver(ask, {});
+
+    expect(got).toEqual([ask]);
+  });
+
   it('keeps every other message between the editor and its host', () => {
     const { own, parent, posted } = frames('http://localhost:4710');
     const { link } = socket();
 
-    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Ready } as HostMessage);
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Routes } as HostMessage);
 
     expect(posted).toEqual([]);
   });
@@ -103,5 +149,39 @@ describe('embeddedLink', () => {
     deliver(peers, {});
 
     expect(got).toEqual([peers]);
+  });
+
+  it('takes the account from the embedder and ignores the one the editor host sends', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link, handlers } = socket();
+    const seen: ViewMessage[] = [];
+
+    const embedded = embeddedLink(link, own as unknown as Window, parent as unknown as Window);
+    embedded.listen((message) => seen.push(message));
+    handlers.forEach((handle) => handle({ kind: ToView.Account, state: AccountState.SignedOut }));
+    deliver({ kind: ToView.Account, state: AccountState.SignedIn, email: 'a@b.co' }, parent);
+    deliver({ kind: ToView.Account, state: AccountState.SignedOut }, {});
+
+    expect(seen).toEqual([{ kind: ToView.Account, state: AccountState.SignedIn, email: 'a@b.co' }]);
+  });
+
+  it('asks only the embedder to sign out, since the web session owns the account', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.SignOut });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.SignOut }]);
+  });
+
+  it('tells the embedder when the editor is ready, so it can send what the editor missed, and still tells the host', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Ready });
+
+    expect(sent).toEqual([{ kind: ToHost.Ready }]);
+    expect(posted).toEqual([{ kind: ToHost.Ready }]);
   });
 });

@@ -24,8 +24,8 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
-    path: 'src/lib/server/cloud/visitor-db.ts — visitorDb (page /s/[id], its verdict action, /s/[id]/snapshot/[...path] and the links list of the /app dashboard)',
-    why: "A share link is opened by a signed-in visitor who is usually outside the host's org, so RLS (auth_org_ids) hides the session row from them and every visit would be a 404. The routes require a signed-in user, then read the one share_sessions row of the id in the URL, resolve the visitor's role (a removed member gets none and is refused), and, when the host chose collaborators-only, check the visitor belongs to the host org (orgs_members) and turn anyone else away; it writes only that user's share_members row and verdict for that session. The /app dashboard lists links with the same client because the sessions a user opened belong to other orgs: it reads only share_sessions rows the user hosts or has a share_members row for, orgs_members rows of that user, and host names, and writes nothing. org_id is copied from the session row, never from the request.",
+    path: 'src/lib/server/cloud/visitor-db.ts — visitorDb (page /s/[id], its verdict action, /s/[id]/snapshot/[...path], the links list of the /app dashboard and the session comments API)',
+    why: "A share link is opened by a signed-in visitor who is usually outside the host's org, so RLS (auth_org_ids) hides the session row from them and every visit would be a 404. The routes require a signed-in user, then read the one share_sessions row of the id in the URL, resolve the visitor's role (a removed member gets none and is refused), and, when the host chose collaborators-only, check the visitor belongs to the host org (orgs_members) and turn anyone else away; it writes only that user's share_members row and verdict for that session. The /app dashboard lists links with the same client because the sessions a user opened belong to other orgs: it reads only share_sessions rows the user hosts or has a share_members row for, orgs_members rows of that user, and host names, and writes nothing. org_id is copied from the session row, never from the request. The comments API lists and adds comments of the one session in the URL for a signed-in caller whose role in it resolves (host or non-removed visitor, any org); only the host may name another author, who must hold a role in that session.",
     tables: ['share_sessions', 'share_members', 'orgs_members', 'share_revisions', 'share_verdicts', 'share_comments', 'profiles', 'storage.objects']
   },
   {
@@ -132,5 +132,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive (route /mcp)',
     why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. Read-only.",
     tables: ['orgs_members', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
+  },
+  {
+    path: 'src/lib/server/repos/github-connections.ts — githubVault (routes /api/cloud/*, /api/v1/me/settings/github and /mcp)',
+    why: "The user-to-server GitHub token is sealed with the server secret and github_connections grants the authenticated role only the non-secret columns, so the sealed grant and the installation ids that authorise edits are readable and writable by the server alone. The remote MCP carries an MCP token that maps to a user_id, not a Supabase session, so it has no JWT either. Every call takes the user_id of the verified session or MCP token, never a request value, and touches only that user's row. The status shown to the user is read with the user's own JWT (RLS own row).",
+    tables: ['github_connections']
   }
 ] as const;

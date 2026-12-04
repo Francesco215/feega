@@ -5,15 +5,18 @@ export type Env = {
   RELAY_SIGNING_SECRET: string;
   VISITOR_BASE: string;
   WEB_ORIGIN: string;
+  ASK_TIMEOUT_MS?: string;
 };
 
 export const INTENT_HEADER = 'x-feega-intent';
 export const EXP_HEADER = 'x-feega-exp';
 export const SID_HEADER = 'x-feega-sid';
+export const ASK_HEADER = 'x-feega-ask';
 
 export enum Intent {
   Host = 'host',
-  Visitor = 'visitor'
+  Visitor = 'visitor',
+  Ask = 'ask'
 }
 
 export enum CloseCode {

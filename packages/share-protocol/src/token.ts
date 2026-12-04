@@ -1,7 +1,8 @@
 import { isSid } from './sid';
-import type { Role } from './frame';
+import { isAskKind, type AskKind } from './ask';
+import type { TokenRole } from './frame';
 
-export type Claims = { sid: string; role: Role; sub: string; org: string; exp: number; name?: string };
+export type Claims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string; avatar?: string; guest?: true; ask?: AskKind };
 
 export enum TokenFault {
   Malformed = 'malformed',
@@ -13,7 +14,7 @@ export enum TokenFault {
 export type Verified = { ok: true; claims: Claims } | { ok: false; fault: TokenFault };
 
 const HEADER = { alg: 'HS256', typ: 'JWT' };
-const ROLES: readonly string[] = ['host', 'editor', 'viewer'] satisfies Role[];
+const ROLES: readonly string[] = ['host', 'editor', 'viewer', 'agent'] satisfies TokenRole[];
 const PARTS = 3;
 const encoder = new TextEncoder();
 
@@ -54,7 +55,7 @@ export async function signToken(claims: Claims, secret: string): Promise<string>
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
 function claimsOf(value: Record<string, unknown>): Claims | null {
-  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string');
+  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string') && (value.avatar === undefined || typeof value.avatar === 'string') && (value.guest === undefined || value.guest === true) && (value.ask === undefined || isAskKind(value.ask));
   return valid ? (value as Claims) : null;
 }
 

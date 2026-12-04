@@ -15,17 +15,42 @@ Free while your team has one editor. From the second editor on, the team subscri
 
 1. Sign in to Feega, then sign in with GitHub, or continue without GitHub for public repos.
 2. On the projects page, choose **Open a GitHub repo in the browser**, pick the repository, then the branch. The old address `/app/cloud` and its links keep working.
-3. The app starts in the browser and opens in the editor.
+3. The app opens in a new tab, starts in the browser and shows the editor alone. The project actions live in the Feega menu: **Use with local agent**, **Download patch**, **Open pull request**, **Connect GitHub**, **Reboot VM** and **Back to projects**.
 
 Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 
+## New project
+
+1. On the projects page, choose **New project**, then a framework (Next.js, Nuxt, SvelteKit, Astro, React with Vite or Vue with Vite), a template (Blank, Landing, Portfolio or Dashboard) and a name. These are the same choices as in the desktop app.
+2. The project starts in a new tab, in the browser, from the template files. Nothing is created on GitHub and GitHub does not need to be connected.
+3. **Save to GitHub**, in the Feega menu and in the notice at the bottom left, creates a private repo with the project's name in your GitHub account and pushes the current files as its first commit. If GitHub is not connected, it opens the connection in another tab and carries on here once you are connected. The project then reopens from the repo like any other.
+
+Until you save, the project exists only in the tab: it counts as unsaved changes, and **Download patch** gives every file as a patch. If GitHub refuses to create the repo, Feega says so and links to GitHub, where you can create an empty repo and push the patch.
+
+## Restart the app
+
+Click the status dot left of the address bar, the same menu as in the editor on your computer:
+
+- **Restart app** stops the dev server and starts it again. Your files and edits stay.
+- **Reinstall dependencies & restart** deletes `node_modules`, installs again and restarts. Use it when an install is broken.
+- **Show logs** opens the Logs panel with the output.
+
+The preview says **Restarting dev server…** until the app is back. If the VM itself misbehaves, **Reboot VM** in the Feega menu starts it again from the repository: what you saved stays, edits you did not save are lost.
+
+## Unsaved changes
+
+Edits live in the browser tab until you download a patch or open a pull request. A new project that is not on GitHub yet is unsaved from the start, and its dialog offers **Save to GitHub** in place of **Open pull request**. While there are edits you have not saved that way, closing or reloading the tab asks for confirmation, and **Back to projects** and **Reboot VM** show a dialog with **Download patch**, **Open pull request** and **Leave anyway**. Right after a patch or a pull request nothing is asked.
+
 ## Share
 
-- **Use with local agent** gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
-- A review link opens the branch, or the live room, in the editor on any device.
-- A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
+- **Use with local agent**, in the Feega menu, gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
+- **Share** in the editor creates a Live link, not a Cloud link: see [Collaborate live](/editing/collaborate-live/).
+- A client preview is a signed, expiring link to a static build, made from **Share** > **Client preview** > **Make client link**. It is part of Feega Cloud: without a subscribed team the section is disabled and shows **Needs Feega Cloud**, a link to your team page. Links you already made keep working until they expire.
+- It builds Vite apps, SvelteKit apps with any adapter and Next.js apps with `output: 'export'`. For SvelteKit, Feega builds inside the VM with `@sveltejs/adapter-static` and a single-page fallback, so your `package.json` and `svelte.config.js` stay as they are. Pages without a server still work. Server load functions, form actions and API routes cannot run in a static preview: the link comes with a notice listing which of them your app uses.
 
-On a phone the editor switches to a phone layout, with the settings in a sheet.
+On a phone the editor switches to a phone layout, with the settings in a sheet. A phone does not keep the installed dependencies for the next open, so a repeat open installs again.
+
+If the browser closes the tab because a project needs more memory than it gives, the next open says so and offers **open on your computer**, **share a Live link** and one **try again**.
 
 ## Teams
 

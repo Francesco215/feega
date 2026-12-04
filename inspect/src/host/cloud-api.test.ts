@@ -16,6 +16,16 @@ const recorder = (status: number, body: unknown, token: string | null = 'jwt-1')
 
 const comment = { id: 'c1', sessionId: 's1', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: null, createdAt: '2026-11-21T10:00:00Z', resolvedAt: null, resolvedBy: null };
 
+describe('cloud api client github line', () => {
+  it('reads the GitHub connection of the account with the bearer token', async () => {
+    const { api, calls } = recorder(200, { state: 'connected', login: 'ada' });
+
+    expect(await api.github()).toEqual({ link: 'connected', login: 'ada', settingsUrl: 'https://oh.test/app/settings/github' });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/github', method: 'GET', auth: 'Bearer jwt-1' });
+    expect(api.githubUrl).toBe('https://oh.test/app/settings/github');
+  });
+});
+
 describe('cloud api client', () => {
   it('starts a session with the bearer token and the visitor role', async () => {
     const { api, calls } = recorder(201, { id: 's1', url: 'https://s1.sessions.test', hostToken: 'h', expiresAt: '2026-11-21T22:00:00Z' });
@@ -44,6 +54,28 @@ describe('cloud api client', () => {
       { url: 'https://oh.test/api/v1/projects/seen', method: 'POST', auth: 'Bearer jwt-1', body: { name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main' } },
       { url: 'https://oh.test/api/v1/projects/p1/presence', method: 'POST', auth: 'Bearer jwt-1', body: { surface: 'local', device: 'Mac', edited: true } }
     ]);
+  });
+
+  it('lists the teams of the signed in user', async () => {
+    const orgs = [{ id: 'o1', name: 'Acme', slug: 'acme', role: 'owner', active: true }];
+    const { api, calls } = recorder(200, { orgs });
+
+    expect(await api.teams()).toEqual(orgs);
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/orgs', method: 'GET', auth: 'Bearer jwt-1', body: undefined }]);
+  });
+
+  it('keeps the chosen team on the account', async () => {
+    const { api, calls } = recorder(200, { outcome: 'switched', org_id: 'o2' });
+
+    await api.chooseTeam('o2');
+
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/orgs/active', method: 'PUT', auth: 'Bearer jwt-1', body: { org_id: 'o2' } }]);
+  });
+
+  it('says so when the team is not the user\'s', async () => {
+    const { api } = recorder(404, { outcome: 'not_member' });
+
+    await expect(api.chooseTeam('o9')).rejects.toMatchObject({ failure: CloudFailure.Http, status: 404 });
   });
 
   it('never calls the network for project sync without a token', async () => {
@@ -104,6 +136,15 @@ describe('cloud api client', () => {
 
     expect(await api.addComment('s1', draft)).toEqual(comment);
     expect(calls[0]).toEqual({ url: 'https://oh.test/api/v1/sessions/s1/comments', method: 'POST', auth: 'Bearer jwt-1', body: draft });
+  });
+
+  it('names the visitor a comment is posted for', async () => {
+    const { api, calls } = recorder(201, comment);
+    const draft = { body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2 };
+
+    await api.addComment('s1', draft, 'vera');
+
+    expect(calls[0].body).toEqual({ ...draft, as: 'vera' });
   });
 
   it('resolves a comment with an optional note', async () => {

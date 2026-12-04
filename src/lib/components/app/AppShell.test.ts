@@ -45,3 +45,16 @@ describe('app shell', () => {
     expect(shell('/app')).toContain('data-testid="account-menu"');
   });
 });
+
+describe('app shell account chip', () => {
+  const chip = (profile: { name: string; email: string; avatarUrl: string | null }) =>
+    render(AppShell, { props: { profile, org: ORG, workspaces: WORKSPACES, pathname: '/app', children } }).body.match(/data-testid="account-menu"[\s\S]*?<\/button>/)?.[0] ?? '';
+
+  it('shows the profile picture when there is one', () => {
+    expect(chip({ ...PROFILE, avatarUrl: 'https://s.co/a.webp' })).toContain('<img src="https://s.co/a.webp"');
+  });
+
+  it('falls back to the initial', () => {
+    expect(chip(PROFILE)).not.toContain('<img');
+  });
+});

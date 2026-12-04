@@ -8,7 +8,6 @@ import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Browser, Run, argsOf, usageOf } from './args';
-import { cloudEnabled, cloudPorts } from '../../inspect/src/cloud-flag';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { editorWiring, hostModeOf } from './vm';
 import { serveMcp } from './mcp/run';
@@ -129,7 +128,6 @@ async function main(): Promise<number> {
     say(`feega: Node ${MIN_NODE_MAJOR}+ is required (found ${process.versions.node})`);
     return 1;
   }
-  const cloud = cloudEnabled({ setting: undefined, env: process.env });
   const args = argsOf(process.argv.slice(2), process.cwd());
   const commandStore = fileCommandStore();
   const command = commandOf(commandStore.read(), onPath(process.env.PATH));
@@ -176,8 +174,9 @@ async function main(): Promise<number> {
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
-  const ports = cloudPorts(cloud, () => cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), send: fetch, editorUrl: async () => editor.url }));
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, ...ports, projects: cloudApiOf(process.env, account), plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+  const accountApi = cloudApiOf(process.env, account);
+  const ports = cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
   const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
   await killOrphans(memoOf(platform));
   const session = inspectSession(platform, root);

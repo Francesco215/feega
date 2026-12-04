@@ -83,5 +83,10 @@ export function projectSync({ api, surface, signedIn, facts, device, isGone, edi
     timer = null;
   }
 
-  return { start, stop, edited: () => void (dirty = true), projectId: () => id };
+  function reseen(): void {
+    id = null;
+    void beat();
+  }
+
+  return { start, stop, reseen, edited: () => void (dirty = true), projectId: () => id };
 }

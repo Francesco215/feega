@@ -8,15 +8,17 @@ import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 import { Device, Editor, type UsageEvent } from './usage';
+import type { Team } from './teams';
 
 const jwt = `h.${Buffer.from(JSON.stringify({ sub: 'u1', email: 'a@b.co' })).toString('base64url')}.s`;
 const tokens = { access_token: jwt, refresh_token: 'r', expires_at: 99 };
 const accounts = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Account).map((m) => (m as Extract<ViewMessage, { kind: ToView.Account }>).state);
 
-function setup() {
+function setup(teams: Team[] = []) {
   const sent: ViewMessage[] = [];
   const toasts: string[] = [];
   const opened: string[] = [];
+  const chosen: string[] = [];
   const usageSent: UsageEvent[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
   const stored = new Map<string, unknown>();
@@ -34,6 +36,7 @@ function setup() {
     notify: (text: string) => toasts.push(text),
     warn: async () => false,
     account,
+    teams: { teamUrl: 'https://oh.test/app/team', teams: async () => teams, chooseTeam: async (id: string) => void chosen.push(id) },
     onboarding: memoryOnboardingStore(),
     usage: {
       identity: () => ({ installId: '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10', version: '1', editor: Editor.Npx, os: 'linux', arch: 'x64', device: Device.Cli }),
@@ -53,8 +56,11 @@ function setup() {
       await new Promise((r) => setTimeout(r, 5));
     }
   };
-  return { sent, toasts, opened, account, send, post, until, session, usageSent };
+  return { sent, toasts, opened, chosen, account, send, post, until, session, usageSent };
 }
+
+const teamLists = (sent: ViewMessage[]) => sent.filter((m) => m.kind === ToView.Teams).map((m) => (m as Extract<ViewMessage, { kind: ToView.Teams }>).teams);
+const ACME: Team = { id: 'o1', name: 'Acme', slug: 'acme', role: 'owner', active: true };
 
 describe('account nella sessione', () => {
   it('al ready dice signed out se non c e una sessione', async () => {
@@ -125,5 +131,50 @@ describe('account nella sessione', () => {
 
     expect(t.usageSent.map((e) => e.event)).toEqual(['opened', 'session_start', 'sign_in_prompted', 'sign_in', 'sign_out', 'session_end']);
     expect(JSON.stringify(t.usageSent)).not.toContain('a@b.co');
+  });
+
+  it('al ready mostra i team di chi e entrato', async () => {
+    const t = setup([ACME]);
+    await t.account.write(accountOfBody(tokens)!);
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => teamLists(t.sent).length > 0);
+    expect(teamLists(t.sent)).toEqual([[ACME]]);
+  });
+
+  it('i team portano l\'indirizzo per gestirli, cosi la webview lo apre da se', async () => {
+    const t = setup([ACME]);
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => teamLists(t.sent).length > 0);
+    const shown = t.sent.find((m) => m.kind === ToView.Teams) as Extract<ViewMessage, { kind: ToView.Teams }>;
+    expect(shown.manageUrl).toBe('https://oh.test/app/team');
+  });
+
+  it('al ready senza account non mostra team', async () => {
+    const t = setup([ACME]);
+    t.send({ kind: ToHost.Ready });
+    await t.until(() => teamLists(t.sent).length > 0);
+    expect(teamLists(t.sent)).toEqual([[]]);
+  });
+
+  it('scegliere un team lo salva sull account e riaggiorna la lista', async () => {
+    const t = setup([ACME]);
+    await t.account.write(accountOfBody(tokens)!);
+    t.send({ kind: ToHost.ChooseTeam, id: 'o2' });
+    await t.until(() => teamLists(t.sent).length > 0);
+    expect(t.chosen).toEqual(['o2']);
+  });
+
+  it('gestire il team apre la pagina team del web nel browser', async () => {
+    const t = setup([ACME]);
+    t.send({ kind: ToHost.ManageTeam });
+    expect(t.opened).toEqual(['https://oh.test/app/team']);
+  });
+
+  it('dopo il sign out i team spariscono', async () => {
+    const t = setup([ACME]);
+    await t.account.write(accountOfBody(tokens)!);
+    t.send({ kind: ToHost.SignOut });
+    await t.until(() => teamLists(t.sent).length > 0);
+    expect(teamLists(t.sent)).toEqual([[]]);
   });
 });

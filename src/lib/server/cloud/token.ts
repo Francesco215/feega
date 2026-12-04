@@ -1,6 +1,6 @@
-export type TokenRole = 'host' | 'editor' | 'viewer';
+export type TokenRole = 'host' | 'editor' | 'viewer' | 'agent';
 
-export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string };
+export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string; avatar?: string; guest?: true; ask?: string };
 
 export enum TokenCheck {
   Valid = 'valid',
@@ -13,7 +13,7 @@ export enum TokenCheck {
 export type TokenVerdict = { check: TokenCheck.Valid; claims: TokenClaims } | { check: Exclude<TokenCheck, TokenCheck.Valid> };
 
 const HEADER = { alg: 'HS256', typ: 'JWT' };
-const ROLES: readonly string[] = ['host', 'editor', 'viewer'];
+const ROLES: readonly string[] = ['host', 'editor', 'viewer', 'agent'];
 const MS_PER_SECOND = 1000;
 const PARTS = 3;
 const BASE64_BLOCK = 4;

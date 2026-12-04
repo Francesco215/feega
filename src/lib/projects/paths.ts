@@ -1,3 +1,5 @@
+import { draftOfParams, type Draft } from './draft';
+
 export const PROJECT_PATH = '/app/p';
 export const NEW_PROJECT = 'new';
 export const NEW_PROJECT_PATH = `${PROJECT_PATH}/${NEW_PROJECT}`;
@@ -40,6 +42,14 @@ export function desktopLinkOf(repo: string | null, branch: string | null): strin
 
 export function isProjectPath(pathname: string): boolean {
   return PROJECT_PAGE.test(pathname);
+}
+
+export const draftPathOf = (draft: Draft): string => `${NEW_PROJECT_PATH}?${new URLSearchParams(draft)}`;
+
+export function isEditorPath(pathname: string, search = ''): boolean {
+  const picker = pathname.replace(/\/$/, '') === NEW_PROJECT_PATH && !draftOfParams(new URLSearchParams(search));
+
+  return isProjectPath(pathname) && !picker;
 }
 
 export function projectLocationOf(params: URLSearchParams): string {

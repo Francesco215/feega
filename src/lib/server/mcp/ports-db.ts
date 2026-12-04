@@ -3,11 +3,10 @@ import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { projectsOf, type ProjectEntry } from '$lib/server/projects/list';
 import { presenceOfEntry, projectInfoOf } from './entry-ports';
-import { ToolRefusal, type LivePort, type Presence, type ProjectInfo, type ProjectsPort } from './ports';
+import { placesOf, type PresenceRow, type SessionRow } from './places';
+import type { Place, Presence, ProjectInfo, ProjectsPort } from './ports';
 
 const PORTS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/mcp/ports-db.ts'));
-const UNKNOWN_NAME = 'Someone';
-const HOST_HIDES = 'The session is open, but its host does not share this with remote clients yet.';
 
 type Rows = Record<string, any>[];
 type Failure = { message: string } | null;
@@ -50,17 +49,6 @@ async function rowsOf(filter: Filter): Promise<Rows> {
   return data ?? [];
 }
 
-async function namesOf(userIds: string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(userIds.filter(Boolean))];
-  if (!unique.length) {
-    return new Map();
-  }
-
-  const people = await rowsOf(from('profiles').select('id, name, email').in('id', unique));
-
-  return new Map(people.map((p) => [p.id, p.name || p.email?.split('@')[0] || UNKNOWN_NAME]));
-}
-
 export async function dbOrgIds(userId: string): Promise<string[]> {
   const rows = await rowsOf(from('orgs_members').select('org_id').eq('user_id', userId));
 
@@ -95,27 +83,12 @@ export const dbProjects: ProjectsPort = {
   }
 };
 
-export const dbLive: LivePort = {
-  sessionOf: async (project) => {
-    const [session] = await rowsOf(
-      from('share_sessions').select('id, host_user_id').eq('team_project_id', project.id).eq('status', 'live').gte('expires_at', new Date().toISOString()).order('started_at', { ascending: false }).limit(1)
-    );
-    if (!session) {
-      return null;
-    }
+export async function dbPlaces(project: ProjectInfo): Promise<Place[]> {
+  const now = new Date();
+  const [sessions, presence] = await Promise.all([
+    rowsOf(from('share_sessions').select('id, last_seen_at').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
+    rowsOf(from('project_presence').select('surface, last_seen_at').eq('project_id', project.id).eq('org_id', project.orgId))
+  ]);
 
-    return { id: session.id, hostName: (await namesOf([session.host_user_id])).get(session.host_user_id) ?? UNKNOWN_NAME };
-  },
-
-  selection: async () => {
-    throw new ToolRefusal(HOST_HIDES);
-  },
-
-  changes: async () => {
-    throw new ToolRefusal(HOST_HIDES);
-  },
-
-  screenshot: async () => {
-    throw new ToolRefusal(HOST_HIDES);
-  }
-};
+  return placesOf({ sessions: sessions as SessionRow[], presence: presence as PresenceRow[] }, now);
+}

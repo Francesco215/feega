@@ -1,5 +1,7 @@
 import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
+import { githubMenuOf, githubSettingsUrl } from './github-account';
+import { teamPageUrl, type Team } from './teams';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
 
@@ -81,7 +83,8 @@ export type CloudApi = ReturnType<typeof cloudApi>;
 enum Verb {
   Get = 'GET',
   Post = 'POST',
-  Patch = 'PATCH'
+  Patch = 'PATCH',
+  Put = 'PUT'
 }
 
 export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: CloudDeps) {
@@ -121,13 +124,19 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
 
   return {
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }) }),
+    profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
+    githubUrl: githubSettingsUrl(base),
+    github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
+    teamUrl: teamPageUrl(base),
+    teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
+    chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),
     liveSessions: async () => (await call<{ sessions: LiveSession[] }>(Verb.Get, '/sessions?status=live')).sessions,
     snapshot: (id: string, name: string) => call<{ url: string }>(Verb.Post, `/sessions/${id}/snapshots`, { name }),
     comments: async (id: string, openOnly: boolean) => (await call<{ comments: CloudComment[] }>(Verb.Get, `${commentsPath(id)}${openOnly ? '?open=1' : ''}`)).comments,
-    addComment: (id: string, draft: CommentDraft) => call<CloudComment>(Verb.Post, commentsPath(id), draft),
+    addComment: (id: string, draft: CommentDraft, as?: string) => call<CloudComment>(Verb.Post, commentsPath(id), { ...draft, ...(as && { as }) }),
     resolve: (id: string, commentId: string, note?: string) => call<CloudComment>(Verb.Patch, `${commentsPath(id)}/${commentId}`, { resolved: true, ...(note && { note }) }),
     revisions: (id: string) => call<CloudRevisions>(Verb.Get, `/sessions/${id}/revisions`),
     publishRevision: (id: string, summary: string, changes: RevisionChange[]) => call<{ id: string; number: number }>(Verb.Post, `/sessions/${id}/revisions`, { summary, changes }),

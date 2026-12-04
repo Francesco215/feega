@@ -94,7 +94,7 @@ Local only, not committed: `<owner>__<repo>__<browser>__<cold|warm>.png`.
 
 ## Run 2026-12-03: production build, warm reopen and self-repair
 
-`vite build` then `vite preview` (not `vite dev`: on WebKit the dev server's `/src` and `/node_modules` module requests are not page-owned for the service worker and fail with `Service Worker context closed` on a warm open). Driver: `scripts/cloud-matrix.mjs <owner/repo> <chromium|webkit|webkit-mobile>`, `BASE=<server>`, `INJECT=once|always` to fail `/api/cloud/repo` and watch the repair. The script fronts the app with a local proxy that answers the private tarball and the dashboard bootstrap; the server needs a local, uncommitted session stub (`FEEGA_MATRIX_EMAIL`) and `FEEGA_CLOUD_SECRET`.
+`vite build` then `vite preview` (not `vite dev`: on WebKit the dev server's `/src` and `/node_modules` module requests are not page-owned for the service worker and fail with `Service Worker context closed` on a warm open). Driver: `scripts/cloud-matrix.mjs <owner/repo> <chromium|webkit|webkit-mobile>`, `BASE=<server>`, `INJECT=once|always` to fail `/api/cloud/repo` and watch the repair. The script fronts the app with a local proxy that answers the private tarball and the dashboard bootstrap; the script signs in as `test@dazero.co` with a Supabase admin magic link (`PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from `--env-file`), then `/auth/confirm` sets the real cookies. The preview server needs `CLOUD_INVITES=test@dazero.co` and a random `FEEGA_CLOUD_SECRET` given on the command line, never written to a file.
 
 | repo | chromium cold | chromium warm | webkit cold | webkit warm | iPhone 14 cold | iPhone 14 warm |
 |---|---|---|---|---|---|---|
@@ -104,3 +104,23 @@ Local only, not committed: `<owner>__<repo>__<browser>__<cold|warm>.png`.
 | bradtraversy/vue-crash-2024 | ✅ 15s | ✅ 7s | ✅ 14s | ✅ 5s | ✅ 15s | ✅ 5s |
 
 Time = open until `ready`. Self-repair, `INJECT=once`: the first `/api/cloud/repo` answers 502, the open shows "Repairing Feega Cloud…", wipes the Cloud data and reaches `ready` (iPhone 14 13s, Chromium 11s), one report logged. `INJECT=always`: two attempts, then the error screen with `Refusal: injected repo failure` first.
+
+
+## Run 2026-12-04: the app sees its own root
+
+Bug: the VM serves the app at `/preview/<port>/`, so a client router with base `/` saw that path and rendered its own 404 (vue-crash-2024 showed "404 Not Found"). The matrix only checked "styled", so it passed. Each cell now also asserts a text only the real home shows (`scripts/cloud-matrix-home.mjs`, column `home`).
+
+Mechanism: the launcher starts the Vite dev server with `base: /preview/<port>/` (`FEEGA_VITE_BASE`, from `FEEGA_VM_PREVIEW`), and the Cloud page keeps the prefix for that port instead of stripping it, as it already did for SvelteKit's `kit.paths.base`. The per-framework decision is one table: `PREVIEW_BASE` in `packages/dev-run/src/preview-base.ts`. Routers that read `import.meta.env.BASE_URL` (vue-router's `createWebHistory(import.meta.env.BASE_URL)`) work; routers that hardcode basename `/` do not.
+
+Run: production build and `vite preview`, Chromium, cold, one cell at a time. `home` = the expected text is in the app frame.
+
+| repo | before | after |
+|---|---|---|
+| bradtraversy/vue-crash-2024 | styled, home false (router 404) | styled, home true |
+| bradtraversy/react-crash-2024 | styled, home false | styled, home false: `createBrowserRouter(...)` has no `basename`, Vite `base` does not reach it |
+| andreabuttarelli/andreabuttarelli.com | home true | home true (SvelteKit, unchanged) |
+| sveltejs/realworld | home true | home true (SvelteKit, unchanged) |
+| withastro/blog-tutorial-demo | home true | home true (Astro, unchanged) |
+| taunoha/nuxt3-boilerplate | app false, home false | app false, home false: same in both runs, the log shows `unifont` font fetches failing; Nuxt is not touched by this change |
+
+Not covered: React Router framework mode needs `basename` in its config as well as Vite `base`, so it stays `None`. Nuxt, Astro, Next, Gatsby, Angular and CRA are `None` in the table; a row changes to a mechanism only with a cell that proves it.

@@ -1,6 +1,17 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { deepLinkOf } from './deeplink';
+import { deepLinkOf, projectAddressOf } from './deeplink';
+
+test('an opened repo gets the project address a reload opens again', () => {
+  const [path, search] = projectAddressOf('ada/site', 'feat/x').split('?');
+
+  assert.equal(path, '/app/p/ada--site');
+  assert.deepEqual(deepLinkOf(path, `?${search}`), { repo: 'ada/site', ref: 'feat/x', room: '', path: '' });
+});
+
+test('the default branch leaves the address without a ref', () => {
+  assert.equal(projectAddressOf('ada/site', ''), '/app/p/ada--site');
+});
 
 test('a project page names the repo, and the branch, the room and the page from its query', () => {
   assert.deepEqual(deepLinkOf('/app/p/ada--site', '?ref=feat/x&room=r1&path=/pricing'), { repo: 'ada/site', ref: 'feat/x', room: 'r1', path: '/pricing' });

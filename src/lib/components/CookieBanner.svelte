@@ -56,7 +56,7 @@
 <style>
   .cc {
     position: fixed;
-    left: 16px;
+    right: 16px;
     bottom: 16px;
     z-index: 9999;
     width: calc(100% - 32px);
@@ -68,6 +68,12 @@
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
     padding: 16px;
     font-family: var(--sans, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif);
+  }
+  @media (max-width: 767px) {
+    .cc {
+      left: 16px;
+      bottom: calc(72px + env(safe-area-inset-bottom));
+    }
   }
   .cc-title {
     font-size: 13px;

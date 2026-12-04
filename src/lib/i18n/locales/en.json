@@ -91,11 +91,24 @@
       "team": "Team",
       "settings": "Settings"
     },
+    "newProject": {
+      "title": "New project",
+      "framework": "Framework",
+      "template": "Template",
+      "name": "Name",
+      "namePlaceholder": "my-app",
+      "start": "Start project",
+      "note": "Nothing is created on GitHub until you choose Save to GitHub in the editor."
+    },
     "projects": {
       "title": "Projects",
       "empty": "No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.",
       "openRepo": "Open repo",
       "openRepoLabel": "Open a GitHub repo in the browser",
+      "openRepoHint": "Pick a repo from your GitHub account and edit it in the browser.",
+      "newProject": "New project",
+      "newProjectLabel": "Start a new project from a template",
+      "newProjectHint": "Pick a framework and a template. Feega starts it in the browser, no repo needed.",
       "more": "More actions",
       "openBrowser": "Open in browser",
       "pushToOpen": "Push to GitHub to open in browser",
@@ -107,7 +120,7 @@
       "profile": {
         "title": "Profile",
         "photo": "Profile photo",
-        "photoDesc": "Shown in the sidebar and across the app.",
+        "photoDesc": "PNG, JPG or WebP. Shown in the sidebar, teams and shared sessions.",
         "uploadPhoto": "Upload photo",
         "removePhoto": "Remove",
         "name": "Your name",
@@ -119,8 +132,8 @@
         "saved": "Profile saved.",
         "avatarSaved": "Profile photo updated.",
         "avatarRemoved": "Profile photo removed.",
-        "tooLarge": "Photo too large (max 2MB).",
-        "notImage": "File must be an image.",
+        "tooLarge": "Photo too large (max 512 KB).",
+        "notImage": "Use a PNG, JPG or WebP image.",
         "privacy": "Privacy",
         "cookieHint": "Choose which analytics and marketing cookies feega may use.",
         "exportData": "Download my data",
@@ -131,6 +144,24 @@
         "deleteConfirmError": "Type DELETE or your email exactly.",
         "deleteReauth": "For safety, sign in again (within the last 15 minutes) and retry.",
         "deleteTransfer": "You are the only owner of a workspace with other members. Make someone else owner, or remove the members, first."
+      },
+      "github": {
+        "title": "GitHub",
+        "subtitle": "Connect GitHub once. Feega Cloud, the desktop app, the editor and MCP all use it.",
+        "account": "Account",
+        "connectedAs": "Connected as @{login}",
+        "notConnected": "Not connected",
+        "unavailable": "GitHub sign-in is not set up on this server.",
+        "repos": "Repositories",
+        "installations": "The Feega GitHub App is installed on {count} account(s).",
+        "noInstallation": "The Feega GitHub App is not installed on any account yet.",
+        "manage": "Manage repos on GitHub",
+        "addAccount": "Add an account or organization",
+        "install": "Give Feega access to your repos",
+        "connect": "Connect GitHub",
+        "refresh": "Refresh from GitHub",
+        "disconnect": "Disconnect",
+        "disconnected": "GitHub disconnected."
       },
       "billing": {
         "title": "Billing",
@@ -341,6 +372,50 @@
         "invalid_name": "Give the team a name of up to 80 characters.",
         "billing_only": "Only the team owner can add an editor. You can invite viewers for free.",
         "past_due": "Payment is past due. Editors can be added again once it is paid."
+      }
+    },
+    "cloud": {
+      "picker": {
+        "title": "Open repo",
+        "connectTitle": "Connect GitHub",
+        "connectBody": "Feega reads the repos you choose and opens them in a browser VM. Connect to open private repos and send pull requests.",
+        "connect": "Connect GitHub",
+        "unavailable": "GitHub is not set up on this server. Public repos still open.",
+        "accessTitle": "Give Feega access to your repos",
+        "accessBody": "Feega sees only the repos you pick on GitHub.",
+        "giveAccess": "Give access",
+        "addRepos": "Add repos or orgs",
+        "search": "Search your repositories",
+        "loading": "Loading your repositories",
+        "noMatch": "No repository matches",
+        "private": "private",
+        "publicTitle": "Open a public repo",
+        "publicBody": "Paste owner/repo or a GitHub URL. No GitHub account needed.",
+        "publicPlaceholder": "owner/repo or a GitHub URL",
+        "open": "Open"
+      },
+      "branch": {
+        "back": "Back",
+        "open": "Open repo",
+        "search": "Search branches",
+        "default": "default branch",
+        "noMatch": "No branch matches"
+      },
+      "boot": {
+        "failedTitle": "Could not start",
+        "exitedTitle": "Dev server stopped",
+        "exitCode": "exit {code}",
+        "giveAccess": "Give access",
+        "back": "Back to projects",
+        "retry": "Retry",
+        "restart": "Restart",
+        "showLog": "Show log"
+      },
+      "gate": {
+        "seatsTitle": "Feega Cloud needs seats",
+        "seatsBody": "Your team has {editors} editors. Feega Cloud is free for one editor. From two, the team subscribes for every editor. Viewers are always free.",
+        "seatsAsk": "Ask the owner of your team to subscribe.",
+        "reload": "Reload"
       }
     }
   },

@@ -12,7 +12,7 @@ describe('editGate', () => {
   it('lets viewers read but never change anything', () => {
     const gate = editGate(() => 0);
 
-    for (const message of [{ kind: ToHost.Ready }, { kind: ToHost.Picked, id: 1, pick: null }, { kind: ToHost.Selected, at: null }, { kind: ToHost.Cursor, at: null }, { kind: ToHost.Wiring, at: 'a:1:1' }, { kind: ToHost.Comments }]) {
+    for (const message of [{ kind: ToHost.Ready }, { kind: ToHost.Picked, id: 1, pick: null }, { kind: ToHost.Selected, at: null }, { kind: ToHost.Cursor, at: null }, { kind: ToHost.View, at: { route: '/', kind: 'page' } }, { kind: ToHost.Wiring, at: 'a:1:1' }, { kind: ToHost.Comments }]) {
       expect(gate.check(viewer, message)).toEqual({ ok: true });
     }
     for (const message of [edit('a:1:1'), { kind: ToHost.Undo }, { kind: ToHost.Redo }, { kind: ToHost.Revert, id: 1 }, { kind: ToHost.Move, from: 'a:1:1', to: 'a:2:1', place: 'before' }, { kind: ToHost.Structure, op: 'delete', at: 'a:1:1' }, { kind: ToHost.ImageUpload, name: 'x', data: '' }]) {
@@ -32,9 +32,24 @@ describe('editGate', () => {
   it('never lets a visitor drive the host machine', () => {
     const gate = editGate(() => 0);
 
-    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentAdd, ToHost.CommentResolve, ToHost.ImageChoose]) {
+    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose]) {
       expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
     }
+  });
+
+  it('lets signed-in viewers and editors add a comment', () => {
+    const gate = editGate(() => 0);
+    const add = { kind: ToHost.CommentAdd, draft: { body: 'Tighter' } };
+
+    expect(gate.check(viewer, add)).toEqual({ ok: true });
+    expect(gate.check(ada, add)).toEqual({ ok: true });
+  });
+
+  it('keeps guests read-only on comments', () => {
+    const guest = { userId: 'guest:1', name: 'Guest', role: 'viewer' as const, guest: true as const };
+
+    expect(editGate(() => 0).check(guest, { kind: ToHost.CommentAdd, draft: { body: 'x' } })).toEqual({ ok: false, reason: 'guests cannot comment' });
+    expect(editGate(() => 0).check(guest, { kind: ToHost.Comments })).toEqual({ ok: true });
   });
 
   it('refuses a kind it does not know', () => {

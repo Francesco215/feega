@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isProjectPath, projectLocationOf, desktopLinkOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
+import { LINKS_PATH, NEW_PROJECT_PATH, PROJECT_PATH, isEditorPath, isProjectPath, projectLocationOf, desktopLinkOf, projectPathOf, repoOfSlug, slugOfRepo } from './paths';
 
 describe('desktop link', () => {
   it('names the repo and the branch', () => {
@@ -55,5 +55,17 @@ describe('project paths', () => {
   it('sends an old link without a valid repo to the repo picker', () => {
     expect(projectLocationOf(new URLSearchParams(''))).toBe('/app/p/new');
     expect(projectLocationOf(new URLSearchParams('repo=nope'))).toBe('/app/p/new');
+  });
+});
+
+describe('editor path', () => {
+  it('is a project page that is not the repo picker', () => {
+    expect(isEditorPath('/app/p/ada--site')).toBe(true);
+    expect(isEditorPath('/app/p/ada--site/')).toBe(true);
+    expect(isEditorPath('/app/p/new')).toBe(false);
+    expect(isEditorPath('/app/p/new', '?stack=next&template=blank&name=Shop')).toBe(true);
+    expect(isEditorPath('/app/p/new', '?stack=rails&template=blank&name=Shop')).toBe(false);
+    expect(isEditorPath('/app')).toBe(false);
+    expect(isEditorPath('/app/links')).toBe(false);
   });
 });

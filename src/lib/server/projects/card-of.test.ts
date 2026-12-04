@@ -38,15 +38,15 @@ describe('cardOf', () => {
     const card = cardOf(
       entry({
         presence: [
-          { userId: 'a', name: 'Ada', surface: Surface.Local, device: 'MacBook', since: '2026-12-03T09:00:00Z' },
-          { userId: 'b', name: 'Bo', surface: Surface.Cloud, device: null, since: '2026-12-03T09:00:00Z' }
+          { userId: 'a', name: 'Ada', avatar: 'https://s.co/a.webp', surface: Surface.Local, device: 'MacBook', since: '2026-12-03T09:00:00Z' },
+          { userId: 'b', name: 'Bo', avatar: null, surface: Surface.Cloud, device: null, since: '2026-12-03T09:00:00Z' }
         ]
       })
     );
 
     expect(card.presence).toEqual([
-      { kind: PresenceKind.Local, who: 'Ada', device: 'MacBook' },
-      { kind: PresenceKind.Cloud, who: 'Bo' }
+      { kind: PresenceKind.Local, who: 'Ada', avatar: 'https://s.co/a.webp', device: 'MacBook' },
+      { kind: PresenceKind.Cloud, who: 'Bo', avatar: null }
     ]);
   });
 
@@ -58,12 +58,12 @@ describe('cardOf', () => {
   });
 
   it('falls back to the last edit when nobody is on the project', () => {
-    const card = cardOf(entry({ lastEditedAt: '2026-12-03T08:00:00Z', lastEditedBy: { id: 'a', name: 'Ada' } }));
+    const card = cardOf(entry({ lastEditedAt: '2026-12-03T08:00:00Z', lastEditedBy: { id: 'a', name: 'Ada', avatar: 'https://s.co/a.webp' } }));
 
-    expect(card.presence).toEqual([{ kind: PresenceKind.Idle, who: 'Ada', at: '2026-12-03T08:00:00Z' }]);
+    expect(card.presence).toEqual([{ kind: PresenceKind.Idle, who: 'Ada', avatar: 'https://s.co/a.webp', at: '2026-12-03T08:00:00Z' }]);
   });
 
   it('shows not edited yet for a project never edited', () => {
-    expect(cardOf(entry()).presence).toEqual([{ kind: PresenceKind.Idle, who: null, at: null }]);
+    expect(cardOf(entry()).presence).toEqual([{ kind: PresenceKind.Idle, who: null, avatar: null, at: null }]);
   });
 });

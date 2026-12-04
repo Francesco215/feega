@@ -5,6 +5,7 @@ import { inPreview, type Origins } from '../../../inspect/src/host/preview-heade
 import { diskTree } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
 import { type PidFile } from './pid-file';
+import { OpenStep, openStep } from './open-plan';
 import { frameworkOf } from './project-info';
 import { ViewKind } from '../../../inspect/src/webview/views';
 import { Channel, TabStatus, type AppOption, type TabInfo, type ViewInfo } from './types';
@@ -103,6 +104,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     });
 
   const open = async (dir: string) => {
+    const plan = openStep([...tabs.values()].map((tab) => tab.info), dir);
+    if (plan.step === OpenStep.Focus) {
+      activate(plan.id);
+      return;
+    }
+
     const id = `tab-${++next}`;
     const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true } });
     view.setBackgroundColor(OPAQUE_BACKGROUND);

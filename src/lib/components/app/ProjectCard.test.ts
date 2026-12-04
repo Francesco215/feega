@@ -27,10 +27,16 @@ describe('project card', () => {
     expect(body).toContain('main');
   });
 
+  it('shows the picture of the person on a presence line', () => {
+    const body = draw({ presence: [{ kind: PresenceKind.Cloud, who: 'Ada', avatar: 'https://s.co/a.webp' }] });
+
+    expect(body).toMatch(/<img class="presence-face[^"]*" src="https:\/\/s\.co\/a\.webp"/);
+  });
+
   it('shows one line per presence', () => {
     const body = draw({
       presence: [
-        { kind: PresenceKind.Local, who: 'Andrea', device: 'MacBook' },
+        { kind: PresenceKind.Local, who: 'Andrea', avatar: null, device: 'MacBook' },
         { kind: PresenceKind.Live, viewers: 2 }
       ]
     });
@@ -41,6 +47,14 @@ describe('project card', () => {
 
   it('opens a project with a repo in the browser', () => {
     expect(draw({})).toContain('href="/app/p/ada--site?ref=main"');
+  });
+
+  it('opens the browser editor with a full page load, which the VM isolation needs', () => {
+    expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*data-sveltekit-reload/);
+  });
+
+  it('opens the browser editor in a new tab, detached from the dashboard', () => {
+    expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*target="_blank"[^>]*rel="noopener"/);
   });
 
   it('asks to push a project with no repo, and offers no browser link', () => {

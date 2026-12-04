@@ -52,12 +52,7 @@ beforeEach(() => {
     read: vi.fn(async () => 'export const a = 1;\nexport const b = 2;\n'),
     edit: vi.fn(async () => ({ commitUrl: 'https://github.com/acme/landing/commit/abc' }))
   };
-  live = {
-    sessionOf: vi.fn(async () => null),
-    selection: vi.fn(async () => 'src/Card.svelte:9:2'),
-    changes: vi.fn(async () => ['src/Card.svelte']),
-    screenshot: vi.fn(async () => ({ mimeType: 'image/png', data: 'AAAA' }))
-  };
+  live = { ask: vi.fn(async () => null) };
 });
 
 describe('tool list', () => {
@@ -114,7 +109,7 @@ describe('read_file', () => {
 
     expect(error).toBe(false);
     expect(text).toContain('export const a = 1;');
-    expect(repo.read).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main' }, 'src/a.ts');
+    expect(repo.read).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main', userId: 'u1' }, 'src/a.ts');
   });
 
   it('says clearly when the project has no GitHub repo', async () => {
@@ -149,7 +144,7 @@ describe('edit_file', () => {
 
     expect(error).toBe(false);
     expect(text).toContain('https://github.com/acme/landing/commit/abc');
-    expect(repo.edit).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main' }, { path: 'src/a.ts', content: 'new', message: 'Edit via Feega MCP: Rename a' });
+    expect(repo.edit).toHaveBeenCalledWith({ repo: 'acme/landing', branch: 'main', userId: 'u1' }, { path: 'src/a.ts', content: 'new', message: 'Edit via Feega MCP: Rename a' });
   });
 
   it('replaces one exact snippet', async () => {
@@ -207,45 +202,75 @@ describe('edit_file', () => {
 });
 
 describe('live tools', () => {
-  const NO_SESSION = 'No open session: open the project in Feega or start a Live link';
+  const NO_SESSION = 'Nothing is open to ask';
+  const answering = (answer: { text: string | null; png: string | null }) => (live.ask = vi.fn(async () => answer));
 
-  it.each(['selection', 'changes', 'screenshot'])('%s says there is no open session', async (name) => {
+  it.each(['selection', 'changes', 'screenshot'])('%s says nothing is open when no surface can answer', async (name) => {
     const result = await call(await connect(), name, { project: 'Landing' });
 
     expect(result.error).toBe(false);
     expect(result.text).toContain(NO_SESSION);
+    expect(result.text).toContain('Live link');
+    expect(result.text).toContain('browser');
   });
 
-  describe('with a live session', () => {
-    beforeEach(() => {
-      live.sessionOf = vi.fn(async () => ({ id: 'sid1', hostName: 'Andrea' }));
-    });
+  it('selection returns what is selected, asking for the selection of that project', async () => {
+    answering({ text: 'src/Card.svelte:9:2', png: null });
 
-    it('selection returns what is selected', async () => {
-      expect((await call(await connect(), 'selection', { project: 'Landing' })).text).toContain('src/Card.svelte:9:2');
-    });
-
-    it('changes returns the changed files', async () => {
-      expect((await call(await connect(), 'changes', { project: 'Landing' })).text).toContain('src/Card.svelte');
-    });
-
-    it('screenshot returns an image', async () => {
-      const { content } = await call(await connect(), 'screenshot', { project: 'Landing' });
-
-      expect(content[0]).toMatchObject({ type: 'image', mimeType: 'image/png', data: 'AAAA' });
-    });
-
-    it('says so when the host does not share a selection', async () => {
-      live.selection = vi.fn(async () => null);
-
-      expect((await call(await connect(), 'selection', { project: 'Landing' })).text).toContain('Nothing is selected');
-    });
+    expect((await call(await connect(), 'selection', { project: 'Landing' })).text).toContain('src/Card.svelte:9:2');
+    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE] }, 'selection');
   });
 
-  it('never opens the session of a project of another org', async () => {
+  it('selection says so when nothing is selected', async () => {
+    answering({ text: null, png: null });
+
+    expect((await call(await connect(), 'selection', { project: 'Landing' })).text).toContain('Nothing is selected');
+  });
+
+  it('changes returns the rows of the Changes tab', async () => {
+    answering({ text: '[{"at":"src/Card.svelte:9:2","prop":"color","value":"red"}]', png: null });
+
+    const result = await call(await connect(), 'changes', { project: 'Landing' });
+
+    expect(result.text).toContain('src/Card.svelte:9:2');
+    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, expect.anything(), 'changes');
+  });
+
+  it('changes says there are none', async () => {
+    answering({ text: null, png: null });
+
+    expect((await call(await connect(), 'changes', { project: 'Landing' })).text).toContain('no unsaved changes');
+  });
+
+  it('screenshot returns an image', async () => {
+    answering({ text: null, png: 'AAAA' });
+
+    const { content } = await call(await connect(), 'screenshot', { project: 'Landing' });
+
+    expect(content[0]).toMatchObject({ type: 'image', mimeType: 'image/png', data: 'AAAA' });
+  });
+
+  it('screenshot says so when the host sent no picture', async () => {
+    answering({ text: null, png: null });
+
+    expect((await call(await connect(), 'screenshot', { project: 'Landing' })).text).toContain('did not return a screenshot');
+  });
+
+  it('relays the refusal when no surface could answer', async () => {
+    live.ask = vi.fn(async () => {
+      throw new ToolRefusal('Feega could not get an answer. cloud: closed.');
+    });
+
+    const result = await call(await connect(), 'selection', { project: 'Landing' });
+
+    expect(result.error).toBe(true);
+    expect(result.text).toContain('could not get an answer');
+  });
+
+  it('never asks about a project of another org', async () => {
     const result = await call(await connect(), 'selection', { project: 'Secret' });
 
     expect(result.error).toBe(true);
-    expect(live.sessionOf).not.toHaveBeenCalled();
+    expect(live.ask).not.toHaveBeenCalled();
   });
 });

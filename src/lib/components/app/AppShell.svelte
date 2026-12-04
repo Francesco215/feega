@@ -9,6 +9,7 @@
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
+  import Face from './Face.svelte';
   import '$lib/app/desktop-look.css';
   import '../../../../packages/desktop-ui/tokens.css';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -80,7 +81,7 @@
   </nav>
 
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="account" data-testid="account-menu"><span class="avatar">{label[0]}</span><span class="account-name">{label}</span></DropdownMenu.Trigger>
+    <DropdownMenu.Trigger class="account" data-testid="account-menu"><Face name={label} url={profile.avatarUrl} /><span class="account-name">{label}</span></DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
       <DropdownMenu.Label>
         <span class="who">{profile.name?.trim() ?? ''}</span>
@@ -231,20 +232,6 @@
     color: #fff;
   }
 
-  .shell :global(.avatar) {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--sx-accent);
-    color: #000;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-
   .shell :global(.account-name) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -255,6 +242,7 @@
     background: var(--fd-app);
     grid-area: main;
     min-width: 0;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 

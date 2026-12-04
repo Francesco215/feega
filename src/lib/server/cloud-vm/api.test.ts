@@ -33,6 +33,7 @@ function callOf(overrides: Partial<CloudCall> = {}): CloudCall {
     sessionToken: 'session-jwt',
     gate: gateOf().gate,
     store: previewStoreOf(memoryBucket().bucket),
+    clientPreview: async () => true,
     send: async () => new Response('public tar'),
     log: () => undefined,
     ...overrides
@@ -56,12 +57,12 @@ const at = (path: string) => new URL(`https://oh.feega.app${path}`);
 
 describe('me', () => {
   it('says signed in with the GitHub login and the install link', async () => {
-    expect(await cloudApi.me(callOf()).json()).toEqual({ signIn: SignIn.SignedIn, login: 'ada', avatar: '', installUrl: 'https://github.com/apps/feega/installations/new' });
+    expect(await (await cloudApi.me(callOf())).json()).toEqual({ signIn: SignIn.SignedIn, login: 'ada', avatar: '', installUrl: 'https://github.com/apps/feega/installations/new', clientPreview: true });
   });
 
   it('says signed out without a grant, and unavailable without a GitHub App', async () => {
-    expect(await cloudApi.me(callOf({ hub: null })).json()).toEqual({ signIn: SignIn.SignedOut });
-    expect(await cloudApi.me(callOf({ hub: null, app: null })).json()).toEqual({ signIn: SignIn.Unavailable });
+    expect(await (await cloudApi.me(callOf({ hub: null }))).json()).toEqual({ signIn: SignIn.SignedOut, clientPreview: true });
+    expect(await (await cloudApi.me(callOf({ hub: null, app: null, clientPreview: async () => false }))).json()).toEqual({ signIn: SignIn.Unavailable, clientPreview: false });
   });
 });
 
@@ -84,6 +85,19 @@ describe('room', () => {
     expect(answer.id).toHaveLength(12);
     expect(seats).toEqual([expect.objectContaining({ room: answer.channel, userId: 'u1' })]);
     expect(seats[0].until).toBeGreaterThan(Date.now());
+  });
+
+  it('names the editor by their Feega profile and shows its picture', async () => {
+    const who = async () => ({ name: 'Ada Lovelace', avatar: 'https://s.co/a.webp' });
+    const answer = await (await cloudApi.room(callOf({ who }), at('/api/cloud/room?repo=ada/site&ref=main'))).json();
+
+    expect(answer).toMatchObject({ name: 'Ada Lovelace', avatar: 'https://s.co/a.webp' });
+  });
+
+  it('tells a signed in Feega user without a GitHub grant to connect GitHub, not to sign in', async () => {
+    const response = await cloudApi.room(callOf({ hub: null, gate: gateOf().gate }), at('/api/cloud/room?repo=ada/site'));
+
+    expect(await response.text()).toBe('connect GitHub to join this session');
   });
 
   it('refuses and admits no one without a GitHub grant, or who cannot read the repo', async () => {
@@ -174,6 +188,16 @@ describe('previews', () => {
     const sizes = { 'index.html': 1 };
 
     expect((await cloudApi.publishPreview(callOf(), at('/api/cloud/previews'), { repo: 'eve/secret', days: 7, sizes })).status).toBe(403);
+  });
+
+  it('refuses a client link without Feega Cloud and keeps revoking', async () => {
+    const call = callOf({ clientPreview: async () => false });
+    const refused = await cloudApi.publishPreview(call, at('/api/cloud/previews'), { repo: 'ada/site', days: 7, sizes: { 'index.html': 1 } });
+
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toMatch(/Feega Cloud/);
+    expect((await cloudApi.finishPreview(call, at('/api/cloud/previews/finish'), { id: 'x' })).status).toBe(403);
+    expect((await cloudApi.revokePreview(call, at('/api/cloud/previews?id=x'))).status).toBe(404);
   });
 
   it('refuses a build over the size cap', async () => {

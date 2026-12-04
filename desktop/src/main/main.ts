@@ -4,7 +4,10 @@ import { desktopAlerts } from './alerts';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
-import { CLOUD_BASE } from '../../../inspect/src/host/cloud-api';
+import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
+import { githubHost, type GithubMenu } from '../../../inspect/src/host/github-account';
+import { teamsHost } from '../../../inspect/src/host/teams-host';
+import type { Team } from '../../../inspect/src/host/teams';
 import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
@@ -29,7 +32,8 @@ import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
 import { httpAccountProjects } from './account-projects';
-import { homeRows, localMatch, type AccountProject } from './home-projects';
+import { OpenStep, requestStep } from './open-plan';
+import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
@@ -100,6 +104,8 @@ app.whenReady().then(() => {
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
+  let teams: Team[] = [];
+  let github: GithubMenu | null = null;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -108,6 +114,8 @@ app.whenReady().then(() => {
     tabs: tabs.list(),
     active: tabs.active(),
     email: account.email(),
+    teams,
+    github,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
@@ -197,10 +205,32 @@ app.whenReady().then(() => {
     accountProjects = account.email() ? await fetchProjects() : null;
     publish();
   };
+  const teamsApi = cloudApi({ base: CLOUD_BASE, token: account.token });
+  const teamList = teamsHost({
+    api: teamsApi,
+    signedIn: async () => account.email() !== null,
+    shown: (list) => {
+      teams = list;
+      publish();
+    },
+    openExternal: (url) => void shell.openExternal(url),
+    reseen: () => void refreshProjects()
+  });
+  const githubLine = githubHost({
+    api: teamsApi,
+    signedIn: async () => account.email() !== null,
+    shown: (menu) => {
+      github = menu;
+      publish();
+    },
+    openExternal: (url) => void shell.openExternal(url)
+  });
   const projectById = (id: string) => accountProjects?.find((candidate) => candidate.id === id);
 
   ipcMain.handle(Channel.GetState, state);
   ipcMain.handle(Channel.RefreshProjects, refreshProjects);
+  ipcMain.handle(Channel.ChooseTeam, (_event, id: string) => teamList.choose(id));
+  ipcMain.handle(Channel.ManageTeam, () => teamList.manage());
   ipcMain.handle(Channel.OpenInBrowser, (_event, id: string) => {
     const found = projectById(id);
     return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.repo.replace('/', '--')}`) : undefined;
@@ -225,9 +255,9 @@ app.whenReady().then(() => {
   });
   const openRequested = async ({ repo }: OpenRequest) => {
     focusWindow();
-    const local = localMatch(recentsWithRepo(), repo);
-    if (local) {
-      openDir(local.dir);
+    const plan = requestStep(recentsWithRepo(), repo);
+    if (plan.step === OpenStep.OpenDir) {
+      openDir(plan.dir);
       return;
     }
     const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: 'Clone it to open it here.', buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
@@ -239,12 +269,16 @@ app.whenReady().then(() => {
     await account.start(publish);
     publish();
     void refreshProjects();
+    void teamList.show();
+    void githubLine.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
   ipcMain.handle(Channel.SignOut, () => {
     account.clear();
     settings.unskip();
     void refreshProjects();
+    void teamList.show();
+    void githubLine.show();
   });
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
@@ -372,6 +406,8 @@ app.whenReady().then(() => {
   };
   window.webContents.once('did-finish-load', () => {
     void refreshProjects();
+    void teamList.show();
+    void githubLine.show();
     void readLoginPath({ platform: process.platform, env: process.env, run: runShell })
       .then(checkRuntime)
       .then((ready) => ready && reopenLast());

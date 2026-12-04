@@ -39,7 +39,11 @@
     <ul class="presence">
       {#each project.presence as presence, i (i)}
         <li data-kind={presence.kind}>
-          <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
+          {#if 'avatar' in presence && presence.avatar}
+            <img class="presence-face" src={presence.avatar} alt="" referrerpolicy="no-referrer" />
+          {:else}
+            <span class="dot" class:idle={presence.kind === PresenceKind.Idle}></span>
+          {/if}
           {presenceText(presence, now)}
         </li>
       {/each}
@@ -49,7 +53,7 @@
 
     <div class="actions">
       {#if actions.primary === CardAction.OpenBrowser}
-        <a class="action" href={browserHref}>{$_('app.projects.openBrowser')}</a>
+        <a class="action" href={browserHref} target="_blank" rel="noopener" data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
       {:else}
         <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
       {/if}
@@ -150,6 +154,15 @@
     margin-right: 8px;
     border-radius: 50%;
     background: #3ecf6e;
+  }
+
+  .presence-face {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    border-radius: 50%;
+    object-fit: cover;
   }
 
   .dot.idle {

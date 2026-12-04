@@ -1532,3 +1532,60 @@ Segnale: la copy di `/templates/react` nomina `useState` e `useId`, che nessun i
 quattro item con script quando sono sette. Nessun test la leggeva, quindi ha retto mesi. Mossa:
 una tabella accanto alla copy (`BEHAVIOUR_IDS`) e un test che la confronta con i sorgenti di ogni
 framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i falsi noti.
+
+## A phone tab dies without a log: the page that crashed cannot report itself
+
+- **Signal:** a heavy repo (`traidue.com`, 87 MB of files, 70 MB of them images) opens on an iPhone, the editor shows, then Safari reloads the tab. No `cloud boot failure` line, and emulated iPhone in Playwright passes because it has no memory cap.
+- **Move:** a boot leaves a trail in `sessionStorage` at every stage (`crash-trail.ts`); the next load that finds it stale reports `outcome: crashed` with the last stage and shows the memory screen instead of retrying the same path. Measure with `MEMORY=1 node scripts/cloud-matrix.mjs <repo> chromium` (process RSS, page heap, IndexedDB puts); `textByPath` over binaries and `vm.snapshot` of `node_modules` right after `ready` were the two page-side costs.
+
+## A Platform field the session reads is silently dropped when `nodePlatform` does not list it
+
+- **Signal:** a new `Platform` port works in the VS Code host and in unit tests, but the `npx feega` editor shows nothing (no team section): `nodePlatform` builds the object field by field, so a port passed by `cli.ts` and not named in `NodeHost` never arrives.
+- **Move:** add the port to `NodeHost` and to the returned object, with a `node-platform.test.ts` case that reads it back, and look at the real `npx feega` editor signed in before calling it wired.
+
+## A worktree that symlinks the main repo's `node_modules` tests the main repo's packages
+
+- **Signal:** a new export of `packages/live-edit` is `undefined` in a webview test of the worktree, though the file is there: `node_modules/@feega/*` are relative symlinks, so a symlinked `node_modules` resolves them to the main checkout.
+- **Move:** make `node_modules` a real directory in the worktree, symlink each entry of the main one except `@feega`, and recreate `@feega/*` with the same relative links so they point inside the worktree.
+
+## A new `/app/...` page redirects to `/app` until it is in `REACHABLE_PATHS`
+
+- **Signal:** a new settings section has its route, API and tests green, but opening the URL signed in lands on the projects dashboard.
+- **Move:** add the path to `src/lib/app-routes.ts` and its test; open the page signed in before calling it wired.
+
+## A remote image in the editor webview is blocked by its `img-src` until the host is listed
+
+- **Signal:** a picture URL arrives in the right data (relay presence, tests green) but the editor draws initials: `panel-html.ts` allows only `cspSource data:` for images, and the browser drops the request without an error in the UI.
+- **Move:** list the host in `AVATAR_HOSTS` in `inspect/src/host/panel-html.ts` with its policy test, and open the editor with a real remote picture before calling it wired.
+
+## `schema-drift-check` blames `orgs_members.first_name` when a profiles column is not applied yet
+
+- **Signal:** "columns the code names that no migration adds" for a table that only appears as an embed, e.g. `orgs_members.first_name` from `profiles!inner(first_name)`, next to the real "migration not applied" for `profiles`.
+- **Move:** apply the migration and rerun: the embed probe passes once the column exists. Do not rename the embed.
+
+### Una tab Cloud non entra nella stanza senza GitHub collegato
+Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this session` anche su un repo pubblico, e `feegaCloud.room` resta vuoto, mentre `/app/p/...` si apre. L'account di test non ha una riga in `github_connections`. Mossa: per provare ciò che passa dalla stanza serve un account con GitHub collegato dall'utente; non si forgia un codice di stanza. Il lato server (entra, invia) e il lato pagina (iframe che risponde a `agent-ask`) si provano separatamente.
+
+## Cloud tab says "kernel worker failed to load" on a hand-started dev server
+
+**Signal:** `/cloud-vm/feega.json` and `/assets/kernel-worker-*.js` answer 404 in the vite log; the boot fails at "booting the VM". Cause: `vite dev` started directly skips `predev`. **Move:** `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`, then restart the server.
+
+## Two browsers on a local relay: the Chrome extension cannot reach localhost and the host needs a signed-in account
+
+- **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
+- **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.
+
+## Local two-browser run of comments: sign in with a magic link, no password
+
+- **Signal:** a second browser must sign in as the test account without a password.
+- **Move:** `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context.
+
+## A client preview's module scripts answer 403: the sandboxed page sends no cookie
+
+- **Signal:** the link opens a blank page, CSS loads, every `type="module"` script and chunk of the built app is a 403 from `/p/<id>/`.
+- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. The signed token therefore lives in the path, `/p/<id>/<token>/...`, and every document and asset is checked against it. Test the preview in a real browser, not only through `servePreview`.
+
+## `npm install` in the VM removes packages the VM added
+
+- **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
+- **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.

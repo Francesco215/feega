@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { include: ['e2e/**/*.e2e.test.ts'], testTimeout: 30_000, hookTimeout: 90_000 }
+  test: { fileParallelism: false, include: ['e2e/**/*.e2e.test.ts'], testTimeout: 30_000, hookTimeout: 90_000 }
 });

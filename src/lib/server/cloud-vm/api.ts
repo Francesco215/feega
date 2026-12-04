@@ -54,11 +54,13 @@ export type CloudCall = {
   app: GitHubApp | null;
   login: string;
   avatar: string;
+  who?: () => Promise<{ name: string; avatar: string | null }>;
   hub: Hub | null;
   realtime: Realtime;
   sessionToken: string;
   gate: RoomGate;
   store: PreviewStore;
+  clientPreview: () => Promise<boolean>;
   send: typeof fetch;
   log: (entry: Record<string, unknown>) => void;
 };
@@ -72,6 +74,7 @@ const COMPUTER = 'computer';
 const MAX_NAME = 60;
 const NO_SIGN_IN = 'sign in with GitHub first';
 const BAD_REPO = 'repo must look like owner/name';
+const NEEDS_CLOUD = 'Client links need Feega Cloud. Subscribe in Team settings.';
 const TARBALL_TYPE = 'application/gzip';
 const COMMIT_HEADER = 'x-feega-commit';
 const PREVIEW_PATH = '/p/';
@@ -79,7 +82,7 @@ const ROOM_SEAT_MS = 8 * 60 * 60 * 1000;
 const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
-  [Verdict.SignIn]: { status: Http.Unauthorized, message: 'sign in to join this session' },
+  [Verdict.SignIn]: { status: Http.Unauthorized, message: 'connect GitHub to join this session' },
   [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' },
   [Verdict.Unavailable]: { status: Http.Unavailable, message: 'GitHub is not responding, retry' }
 };
@@ -131,15 +134,16 @@ export function failed(error: unknown): Response {
   return text(error instanceof Error ? error.message : String(error), { status: Http.BadGateway });
 }
 
-function me(call: CloudCall): Response {
+async function me(call: CloudCall): Promise<Response> {
+  const clientPreview = await call.clientPreview();
   if (!call.app) {
-    return json({ signIn: SignIn.Unavailable });
+    return json({ signIn: SignIn.Unavailable, clientPreview });
   }
   if (!call.hub) {
-    return json({ signIn: SignIn.SignedOut });
+    return json({ signIn: SignIn.SignedOut, clientPreview });
   }
 
-  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call) });
+  return json({ signIn: SignIn.SignedIn, login: call.login, avatar: call.avatar, installUrl: installUrlFor(call), clientPreview });
 }
 
 async function access(call: CloudCall): Promise<Response> {
@@ -215,7 +219,9 @@ const room = (call: CloudCall, url: URL) =>
     const channel = channelOf(repo, ref, call.secret);
     await call.gate.admit({ room: channel, userId: call.userId, until: Date.now() + ROOM_SEAT_MS });
 
-    return json({ id: roomIdOf(repo, ref), channel, name: call.login, role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
+    const person = await call.who?.();
+
+    return json({ id: roomIdOf(repo, ref), channel, name: person?.name || call.login, ...(person?.avatar && { avatar: person.avatar }), role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
   });
 
 async function computerRoom({ secret, realtime, gate, mint }: ComputerSeat, url: URL): Promise<Response> {
@@ -241,6 +247,9 @@ async function canPublish(call: CloudCall, repo: string): Promise<boolean> {
 }
 
 async function publishPreview(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
   const { repo: name = '', days, sizes = {} } = body as { repo?: string; days: number; sizes?: Record<string, number> };
   if (!REPO.test(name)) {
     return text(BAD_REPO, { status: Http.BadRequest });
@@ -253,6 +262,10 @@ async function publishPreview(call: CloudCall, _url: URL, body: Record<string, u
 }
 
 async function finishPreview(call: CloudCall, url: URL, body: Record<string, unknown>): Promise<Response> {
+  if (!(await call.clientPreview())) {
+    return text(NEEDS_CLOUD, { status: Http.Forbidden });
+  }
+
   return asked(async () => {
     const { id, expiresAt } = await call.store.finish(String(body.id ?? ''), call.userId);
     return { id, expiresAt, url: `${url.origin}${PREVIEW_PATH}${id}?t=${previewTokenOf(id, expiresAt, call.secret)}` };

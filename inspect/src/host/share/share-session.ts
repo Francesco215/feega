@@ -1,10 +1,12 @@
 import { basename } from 'node:path';
 import { HOST_PEER, type Point, type Present, type VisitorRole } from '../../../../packages/share-protocol/src/frame';
+import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { ShareState, ToView, type Source, type ViewMessage } from '../../messages';
 import { CLOUD_BASE, CloudError, CloudFailure } from '../cloud-api';
 import type { ShareVisibility } from '../share-port';
 import { Stored, type Platform } from '../platform';
 import { Ended } from './client';
+import type { HostAnswers } from './host-answers';
 
 type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -14,6 +16,7 @@ export type ShareSessionDeps = {
   appUrl: () => string | null;
   projectId?: () => string | null;
   answers: (url: string) => Promise<boolean>;
+  hostAnswers?: HostAnswers;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -45,20 +48,20 @@ const reasonOf = (failure: unknown): string => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, answers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, answers, hostAnswers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
-  let canEdit = false;
   let visibility: ShareVisibility = DEFAULT_VISIBILITY;
   let orgSharing = false;
   let live: { id: string; url: string; expiresAt: string } | null = null;
   let visitors: Present[] = [];
   let error: string | undefined;
-  let hostSignal: { selection?: string; cursor?: Point } = {};
+  let hostSignal: { selection?: string; cursor?: Point; view?: ViewState } = {};
   const control = port?.control({
+    answers: hostAnswers,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
-    onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (error = ENDED_TEXT[why]), show())
+    onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (visibility = DEFAULT_VISIBILITY), (error = ENDED_TEXT[why]), show())
   });
 
   const view = (): ShareView => ({
@@ -66,7 +69,6 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     state,
     available: Boolean(port),
     name,
-    canEdit,
     visibility,
     orgSharing,
     teamUrl: `${CLOUD_BASE}${TEAM_PATH}`,
@@ -77,13 +79,15 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     error
   });
 
-  const hostPeer = (): Present[] => (hostSignal.selection || hostSignal.cursor ? [{ userId: HOST_PEER, name: 'Host', role: 'editor', ...hostSignal }] : []);
+  const hostPeer = (): Present[] => (hostSignal.selection || hostSignal.cursor || hostSignal.view ? [{ userId: HOST_PEER, name: 'Host', role: 'editor', ...hostSignal }] : []);
 
   const showPeers = async () => void (state === ShareState.Live && (await post({ kind: ToView.Peers, peers: [...visitors, ...hostPeer()] })));
 
   const hostSelected = (at: Source | null) => ((hostSignal = { ...hostSignal, selection: at ? `${at.file}:${at.line}:${at.col}` : undefined }), showPeers());
 
   const hostPointed = (at: Point | null) => ((hostSignal = { ...hostSignal, cursor: at ?? undefined }), showPeers());
+
+  const hostViewed = (at: unknown) => ((hostSignal = { ...hostSignal, view: viewOf(at) ?? undefined }), showPeers());
 
   const planAllowsOrg = async () => (await control?.plan().catch(() => ({ shareOrg: false })))?.shareOrg ?? false;
 
@@ -99,12 +103,11 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     }
   };
 
-  async function start(projectName: string, visitorsCanEdit: boolean, chosen: ShareVisibility = DEFAULT_VISIBILITY) {
+  async function start(projectName: string, chosen: ShareVisibility = DEFAULT_VISIBILITY) {
     if (!port || !control || state !== ShareState.Idle) {
       return;
     }
     name = projectName;
-    canEdit = visitorsCanEdit;
     visibility = chosen;
     error = undefined;
     state = ShareState.Starting;
@@ -118,7 +121,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
       if (app && !(await answers(app))) {
         throw new Error(NO_APP);
       }
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visitorsCanEdit, visibility, teamProjectId: projectId?.() ?? undefined });
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visibility, teamProjectId: projectId?.() ?? undefined });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {
@@ -135,6 +138,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     const { id } = live;
     live = null;
     visitors = [];
+    visibility = DEFAULT_VISIBILITY;
     state = ShareState.Idle;
     await show();
     await control.stop(id).catch((failure: Error) => ((error = failure.message), show()));
@@ -149,5 +153,5 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     await show();
   }
 
-  return { show, start, stop, setRole, hostSelected, hostPointed, kick: (userId: string) => live && control?.kick(live.id, userId) };
+  return { show, start, stop, setRole, hostSelected, hostPointed, hostViewed, kick: (userId: string) => live && control?.kick(live.id, userId) };
 }

@@ -92,6 +92,10 @@ describe('PLAN_RULES', () => {
     [PlanState.TeamPaid, CloudAction.ShareOrg, member, true],
     [PlanState.TeamPaid, CloudAction.AddEditor, owner, true],
     [PlanState.TeamPaid, CloudAction.AddEditor, member, false],
+    [PlanState.SoloFree, CloudAction.ClientPreview, owner, false],
+    [PlanState.TeamUnpaid, CloudAction.ClientPreview, owner, false],
+    [PlanState.TeamPaid, CloudAction.ClientPreview, member, true],
+    [PlanState.Bypass, CloudAction.ClientPreview, member, true],
     [PlanState.Bypass, CloudAction.UseCloud, member, true],
     [PlanState.Bypass, CloudAction.ShareOrg, member, true],
     [PlanState.Bypass, CloudAction.AddEditor, member, true]
@@ -114,6 +118,10 @@ describe('refusalFor', () => {
 
   it('asks for a team plan when org sharing is not allowed', () => {
     expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ShareOrg, 'owner')).toBe(PlanRefusal.TeamRequired);
+  });
+
+  it('asks for Feega Cloud when a client preview is not allowed', () => {
+    expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ClientPreview, 'owner')).toBe(PlanRefusal.CloudRequired);
   });
 
   it('asks for seats when an unpaid team uses Cloud', () => {

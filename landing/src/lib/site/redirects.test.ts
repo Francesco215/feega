@@ -36,7 +36,9 @@ const OLD_PRODUCT_URLS: [string, string][] = [
   ['/guides', '/alternatives'],
   ['/guides/can-claude-code-make-videos', '/alternatives'],
   ['/guides/launch-video-with-claude-code', '/alternatives'],
-  ['/guides/animate-ui-with-ai-agent', '/alternatives']
+  ['/guides/animate-ui-with-ai-agent', '/alternatives'],
+  ['/work/pulse', '/'],
+  ['/work/rift-studio', '/']
 ];
 
 describe('the old video product URLs', () => {

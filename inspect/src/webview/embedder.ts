@@ -3,9 +3,10 @@ import { plain } from './plain';
 
 export type Link = { send: (message: HostMessage) => void; listen: (handle: (message: ViewMessage) => void) => void };
 
-const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected]);
-const ONLY_FOR_EMBEDDER = new Set<string>([ToHost.ClientPreview, ToHost.ClientPreviewRevoke]);
-const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers, ToView.ClientPreview]);
+const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected, ToHost.Ready]);
+const ONLY_FOR_EMBEDDER = new Set<string>([ToHost.ClientPreview, ToHost.ClientPreviewRevoke, ToHost.CloudAction, ToHost.SignOut, ToHost.AgentAnswer]);
+const NEVER_FROM_HOST = new Set<string>([ToView.Account]);
+const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers, ToView.ClientPreview, ToView.CloudState, ToView.Account, ToView.AgentAsk]);
 
 export function embedderOf(own: Window): Window | null {
   if (own.parent === own) {
@@ -32,7 +33,7 @@ export const embeddedLink = (link: Link, own: Window, embedder: Window): Link =>
     }
   },
   listen: (handle) => {
-    link.listen(handle);
+    link.listen((message) => (NEVER_FROM_HOST.has(message.kind) ? undefined : handle(message)));
     own.addEventListener('message', (event) => {
       if (event.source === embedder && TAKEN_FROM_EMBEDDER.has(event.data?.kind)) {
         handle(event.data as ViewMessage);

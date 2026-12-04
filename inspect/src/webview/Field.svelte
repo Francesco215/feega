@@ -14,6 +14,7 @@
     px: Shared<number>;
     units?: Unit[];
     unit?: string;
+    start?: Unit | null;
     css?: string;
     context?: UnitContext;
     min?: number;
@@ -25,14 +26,14 @@
     onpreview?: (value: string) => void;
   };
 
-  let { name, prefix = '', icon, px, units, unit = '', css = '', context, min = -100000, max = 100000, title, override = '', steps = null, onchange, onpreview = () => undefined }: Props = $props();
+  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, override = '', steps = null, onchange, onpreview = () => undefined }: Props = $props();
 
   const COARSE = 10;
   const DRAG_PX_PER_STEP = 2;
   const DECIMALS = 3;
   const TICK_HALF_WIDTH_PX = 40;
 
-  let picked = $state<Unit | null>(null);
+  let picked = $state<Unit | null>(untrack(() => start));
   let scrub = $state<{ x: number; start: number } | null>(null);
   let draft = $state<number | null>(null);
   let held = $state<Held | null>(null);

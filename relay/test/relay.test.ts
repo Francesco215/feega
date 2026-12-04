@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
-import { decodeVisitor, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
+import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 import { IDLE_MS, MAX_VISITORS } from '../src/limits';
 import { HOUR_S, ORIGIN, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, tokenFor, visit, visitorUrl, type Peer } from './harness';
 
@@ -295,6 +295,16 @@ describe('presence and kick', () => {
     return visitors;
   };
 
+  it('tells the host the picture and guest marker the visitor signed in with', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    await presence(host);
+
+    await connectVisitor(sid, '/feega-host', { sub: 'ada', name: 'Ada', role: 'editor', avatar: 'https://s.co/a.webp', guest: true });
+
+    expect(await latest(host, 1)).toEqual([{ userId: 'ada', name: 'Ada', role: 'editor', avatar: 'https://s.co/a.webp', guest: true }]);
+  });
+
   it('tells the host who is here, once per person, on join and leave', async () => {
     const sid = freshSid();
     const host = await connectHost(sid);
@@ -331,6 +341,34 @@ describe('presence and kick', () => {
 
 describe('role changes from the host', () => {
   const lastPresence = async (host: Peer) => jsonOf<{ visitors: { userId: string; role: string }[] }>(await host.next((f) => f.type === FrameType.Presence))!.visitors;
+
+  it('forces a guest to viewer even when the token says editor', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = visit(sid, '/', { sub: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'editor' });
+    const head = await host.next((f) => f.type === FrameType.ReqHead);
+    host.sendJson(head.streamId, FrameType.ResHead, { status: 200, headers: {} });
+    host.send(emptyFrame(head.streamId, FrameType.ResEnd));
+    await pending;
+
+    expect(decodeVisitor(headOf(head).headers[VISITOR_HEADER])).toEqual({ userId: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'viewer' });
+  });
+
+  it('refuses to promote a guest', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const guest = { sub: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'viewer' as const };
+
+    host.sendJson(0, FrameType.Role, { userId: guest.sub, role: 'editor' });
+    const response = visit(sid, '/a', guest);
+    const head = await host.next((f) => f.type === FrameType.ReqHead);
+    host.sendJson(head.streamId, FrameType.ResHead, { status: 200, headers: {} });
+    host.send(emptyFrame(head.streamId, FrameType.ResEnd));
+    await response;
+
+    expect(decodeVisitor(headOf(head).headers[VISITOR_HEADER])?.role).toBe('viewer');
+  });
 
   it('promotes a visitor over the role in the cookie and announces it', async () => {
     const sid = freshSid();
@@ -466,5 +504,99 @@ describe('limits', () => {
 
     await expect.poll(() => host.closes.map((c) => c.code)).toEqual([4002]);
     await expect.poll(() => visitor.closes.length).toBe(1);
+  });
+});
+
+describe('asking the host', () => {
+  const ASK_URL = (kind: string) => `http://127.0.0.1:8787/ask?kind=${kind}`;
+  const asking = async (sid: string, kind: string, over: Record<string, unknown> = {}) => {
+    const token = await tokenFor(sid, { role: 'agent', ask: kind as never, exp: nowS() + 60, ...over });
+    return exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  };
+
+  it('puts the question to the host and returns its answer', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'selection');
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(ask)).toEqual({ kind: 'selection' });
+    host.sendJson(ask.streamId, FrameType.Answer, { text: 'src/App.svelte:4:2', png: null });
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: 'src/App.svelte:4:2', png: null });
+  });
+
+  it('refuses a request without a server signed agent token for that question', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const post = (token: string | null, kind = 'selection') => exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+    expect((await post(null)).status).toBe(401);
+    expect((await post('garbage')).status).toBe(401);
+    expect((await post(await tokenFor(sid, { role: 'viewer', ask: 'selection' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent', ask: 'changes' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent', ask: 'selection', exp: nowS() - 1 }))).status).toBe(401);
+    expect((await exports.default.fetch(ASK_URL('selection'), { method: 'GET' })).status).toBe(405);
+  });
+
+  it('says 503 when the host is not connected', async () => {
+    expect((await asking(freshSid(), 'changes')).status).toBe(503);
+  });
+
+  it('says 504 when the host does not answer in time', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+
+    expect((await asking(sid, 'screenshot')).status).toBe(504);
+  });
+
+  it('fails the question when the host leaves meanwhile', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'changes');
+    await host.next((f) => f.type === FrameType.Ask);
+    host.socket.close(CLOSE_NORMAL);
+
+    expect((await pending).status).toBe(503);
+  });
+
+  it('keeps two questions apart', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const first = asking(sid, 'selection');
+    const firstAsk = await host.next((f) => f.type === FrameType.Ask);
+    const second = asking(sid, 'changes');
+    const secondAsk = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(secondAsk.streamId, FrameType.Answer, { text: 'two', png: null });
+    host.sendJson(firstAsk.streamId, FrameType.Answer, { text: 'one', png: null });
+
+    expect(await (await first).json()).toEqual({ text: 'one', png: null });
+    expect(await (await second).json()).toEqual({ text: 'two', png: null });
+  });
+
+  it('drops a screenshot above the cap', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'screenshot');
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(ask.streamId, FrameType.Answer, { text: null, png: 'x'.repeat(1_500_001) });
+
+    expect(await (await pending).json()).toEqual({ text: null, png: null });
+  });
+
+  it('never lets an agent token sign a visitor in', async () => {
+    const sid = freshSid();
+    const token = await tokenFor(sid, { role: 'agent', ask: 'selection' });
+    const auth = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${token}`), { redirect: 'manual' });
+    const visitor = await visit(sid, '/', { role: 'agent' as never, ask: 'selection' });
+
+    expect(auth.status).toBe(403);
+    expect(visitor.headers.get('location')).toContain('next=');
   });
 });
