@@ -46,9 +46,14 @@
   {#if connected}
     <Panel title={$_('app.settings.github.repos')}>
       <Field label={data.installationCount > 0 ? $_('app.settings.github.installations', { values: { count: data.installationCount } }) : $_('app.settings.github.noInstallation')} layout={FieldLayout.Row}>
+        <div class="actions">
         <a class={buttonVariants({ variant: 'secondary' })} href={data.manageUrl} target="_blank" rel="noreferrer" data-testid="github-manage">
           {data.installationCount > 0 ? $_('app.settings.github.manage') : $_('app.settings.github.install')}
         </a>
+        {#if data.installationCount > 0 && data.addAccountUrl}
+          <a class={buttonVariants({ variant: 'secondary' })} href={data.addAccountUrl} target="_blank" rel="noreferrer" data-testid="github-add-account">{$_('app.settings.github.addAccount')}</a>
+        {/if}
+        </div>
       </Field>
     </Panel>
   {/if}

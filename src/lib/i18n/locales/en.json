@@ -143,6 +143,7 @@
         "installations": "The Feega GitHub App is installed on {count} account(s).",
         "noInstallation": "The Feega GitHub App is not installed on any account yet.",
         "manage": "Manage repos on GitHub",
+        "addAccount": "Add an account or organization",
         "install": "Give Feega access to your repos",
         "connect": "Connect GitHub",
         "refresh": "Refresh from GitHub",

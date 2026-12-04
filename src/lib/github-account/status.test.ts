@@ -21,6 +21,10 @@ describe('githubStatusOf', () => {
     expect(githubStatusOf(APP, { ...CONNECTION, installationIds: [] })).toMatchObject({ installationCount: 0, manageUrl: 'https://github.com/apps/feega/installations/new' });
   });
 
+  it('adds another account or organisation through the GitHub account picker', () => {
+    expect(githubStatusOf(APP, CONNECTION)).toMatchObject({ addAccountUrl: 'https://github.com/apps/feega/installations/select_target' });
+  });
+
   it('connects through the page that returns to GitHub settings', () => {
     expect(GITHUB_CONNECT_PATH).toBe(`/api/cloud/github?next=${encodeURIComponent(GITHUB_SETTINGS_PATH)}`);
   });
