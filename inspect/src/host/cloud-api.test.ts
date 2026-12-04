@@ -46,6 +46,28 @@ describe('cloud api client', () => {
     ]);
   });
 
+  it('lists the teams of the signed in user', async () => {
+    const orgs = [{ id: 'o1', name: 'Acme', slug: 'acme', role: 'owner', active: true }];
+    const { api, calls } = recorder(200, { orgs });
+
+    expect(await api.teams()).toEqual(orgs);
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/orgs', method: 'GET', auth: 'Bearer jwt-1', body: undefined }]);
+  });
+
+  it('keeps the chosen team on the account', async () => {
+    const { api, calls } = recorder(200, { outcome: 'switched', org_id: 'o2' });
+
+    await api.chooseTeam('o2');
+
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/orgs/active', method: 'PUT', auth: 'Bearer jwt-1', body: { org_id: 'o2' } }]);
+  });
+
+  it('says so when the team is not the user\'s', async () => {
+    const { api } = recorder(404, { outcome: 'not_member' });
+
+    await expect(api.chooseTeam('o9')).rejects.toMatchObject({ failure: CloudFailure.Http, status: 404 });
+  });
+
   it('never calls the network for project sync without a token', async () => {
     const { api, calls } = recorder(200, {}, null);
 

@@ -4,7 +4,9 @@ import { desktopAlerts } from './alerts';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { accountStore } from './account';
-import { CLOUD_BASE } from '../../../inspect/src/host/cloud-api';
+import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
+import { teamsHost } from '../../../inspect/src/host/teams-host';
+import type { Team } from '../../../inspect/src/host/teams';
 import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } from './deep-link';
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
@@ -101,6 +103,7 @@ app.whenReady().then(() => {
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
+  let teams: Team[] = [];
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -109,6 +112,7 @@ app.whenReady().then(() => {
     tabs: tabs.list(),
     active: tabs.active(),
     email: account.email(),
+    teams,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
@@ -198,10 +202,23 @@ app.whenReady().then(() => {
     accountProjects = account.email() ? await fetchProjects() : null;
     publish();
   };
+  const teamsApi = cloudApi({ base: CLOUD_BASE, token: account.token });
+  const teamList = teamsHost({
+    api: teamsApi,
+    signedIn: async () => account.email() !== null,
+    shown: (list) => {
+      teams = list;
+      publish();
+    },
+    openExternal: (url) => void shell.openExternal(url),
+    reseen: () => void refreshProjects()
+  });
   const projectById = (id: string) => accountProjects?.find((candidate) => candidate.id === id);
 
   ipcMain.handle(Channel.GetState, state);
   ipcMain.handle(Channel.RefreshProjects, refreshProjects);
+  ipcMain.handle(Channel.ChooseTeam, (_event, id: string) => teamList.choose(id));
+  ipcMain.handle(Channel.ManageTeam, () => teamList.manage());
   ipcMain.handle(Channel.OpenInBrowser, (_event, id: string) => {
     const found = projectById(id);
     return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.repo.replace('/', '--')}`) : undefined;
@@ -240,12 +257,14 @@ app.whenReady().then(() => {
     await account.start(publish);
     publish();
     void refreshProjects();
+    void teamList.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
   ipcMain.handle(Channel.SignOut, () => {
     account.clear();
     settings.unskip();
     void refreshProjects();
+    void teamList.show();
   });
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
@@ -373,6 +392,7 @@ app.whenReady().then(() => {
   };
   window.webContents.once('did-finish-load', () => {
     void refreshProjects();
+    void teamList.show();
     void readLoginPath({ platform: process.platform, env: process.env, run: runShell })
       .then(checkRuntime)
       .then((ready) => ready && reopenLast());

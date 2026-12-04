@@ -28,6 +28,7 @@ const toOthers = (message: View, _origin: string, visitor: VisitorInfo): Filtere
 const FILTERS: Partial<Record<string, (message: View, origin: string, visitor: VisitorInfo) => Filtered>> = {
   [ToView.App]: toVisitorApp,
   [ToView.Account]: () => ({ text: null }),
+  [ToView.Teams]: () => ({ text: null }),
   [ToView.Share]: () => ({ text: null }),
   [ToView.Server]: toVisitorServer,
   [ToView.Preview]: toAuthor,

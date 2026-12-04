@@ -122,6 +122,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
   }
 
   const account = secretAccountStore(context.secrets);
+  const accountApi = cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) });
 
   const alertWindows: Record<AlertKind, (text: string, action: string) => Thenable<string | undefined>> = {
     [AlertKind.Finished]: (text, action) => vscode.window.showInformationMessage(text, action),
@@ -174,7 +175,8 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     watchFiles: vsCodeWatch,
     proFiles: (id, framework) => cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) }).libraryPro(id, framework),
     account,
-    projects: cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) }),
+    projects: accountApi,
+    teams: accountApi,
     onboarding: deviceOnboardingStore(globalStateOnboardingStore(context.globalState)),
     notices: { store: globalStateNoticeStore(context.globalState), entries: changelogFile(join(dirname(host.launcher), 'changelog.json')), subscribe: subscribeAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE) },
     support: globalStateSupportStore(context.globalState),
