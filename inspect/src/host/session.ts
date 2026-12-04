@@ -59,6 +59,7 @@ import { PRICING_URL, ProRefusal, SEE_PRICING, SIGN_IN, SIGN_IN_FOR_PRO, proItem
 import { pluginCalls } from './plugin-calls';
 import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
+import { revertPlan } from './revert-plan';
 import { Recovery, commandFor, friendlyReason, recoveryOf } from './first-run';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
@@ -85,7 +86,6 @@ const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SYNC_SELECTION_DELAY_MS = 200;
-const LATER_EDITS = 'later edits depend on this change: undo them first';
 enum Install {
   Ask = 'ask',
   Yes = 'yes'
@@ -729,11 +729,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       await postHistory();
       return;
     }
-    if (edits.latest() !== id) {
-      await post({ kind: ToView.Edited, ok: false, reason: LATER_EDITS });
+    const later = edits.later(id);
+    if (later.length) {
+      await post({ kind: ToView.RevertNeeds, id, ...revertPlan(later) });
       return;
     }
     await undo();
+  }
+
+  async function revertThrough(id: number) {
+    reverted();
+    await edited(await edits.undoThrough(id), null, Replay.History);
   }
 
   async function showDiff(id: number) {
@@ -1039,6 +1045,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.FontLoad]: (m) => edits.loadFont(m.family).then((out) => edited(out, null)),
     [ToHost.Redo]: () => edits.redo().then((out) => edited(out, null, Replay.History)),
     [ToHost.Revert]: (m) => revert(m.id),
+    [ToHost.RevertThrough]: (m) => revertThrough(m.id),
     [ToHost.Diff]: (m) => showDiff(m.id),
     [ToHost.SourceControl]: () => platform.sourceControl(),
     [ToHost.Move]: (m) => edits.move(m.from, m.to, m.place).then((out) => edited(out, null)),

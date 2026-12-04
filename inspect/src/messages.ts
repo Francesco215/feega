@@ -249,6 +249,7 @@ export enum ToHost {
   FontLoad = 'font-load',
   SaveVariable = 'save-variable',
   Revert = 'revert',
+  RevertThrough = 'revert-through',
   Diff = 'diff',
   SourceControl = 'source-control',
   AttachUrl = 'attach-url',
@@ -379,6 +380,8 @@ export enum GitFix {
 
 export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
 
+export type LaterEdit = { file: string; text: string };
+
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
 export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
@@ -436,6 +439,7 @@ export enum ToView {
   Phase = 'phase',
   Settings = 'settings',
   History = 'history',
+  RevertNeeds = 'revert-needs',
   IconResults = 'icon-results',
   IconPreview = 'icon-preview',
   Account = 'account',
@@ -557,6 +561,7 @@ export type HostMessage =
   | { kind: ToHost.FontLoad; family: string }
   | { kind: ToHost.SaveVariable; ask: EditAsk; name: string }
   | { kind: ToHost.Revert; id: number | null }
+  | { kind: ToHost.RevertThrough; id: number }
   | { kind: ToHost.Diff; id: number }
   | { kind: ToHost.SourceControl }
   | { kind: ToHost.AttachUrl; url: string }
@@ -645,6 +650,7 @@ export type ViewMessage =
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
+  | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Status; text: string }
   | { kind: ToView.Design; items: DesignItem[] }
