@@ -326,6 +326,7 @@
   let tracking = new Map<string, string>();
   let lastPointAt = 0;
   const COMMENTS_POLL_MS = 15_000;
+  const COMMENTS_BADGE_CAP = 9;
   const CURSOR_THROTTLE_MS = 50;
   const PIN_SIZE_PX = 20;
   const PIN_STACK_PX = 22;
@@ -1990,7 +1991,7 @@
       <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab"><TabLayers size={14} />Layers</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab"><TabPages size={14} />Pages</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab"><TabComponents size={14} />Components</Tabs.Trigger>
-      {#if cloudOn}<Tabs.Trigger value={LeftTab.Comments} class="tab" data-testid="comments-tab"><TabComments size={14} />Comments{#if tabCount(unreadComments)}{@const badge = tabCount(unreadComments)}<span class="count" class:pill={badge?.pill} data-testid="comments-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
+      {#if cloudOn}<Tabs.Trigger value={LeftTab.Comments} class="tab" data-testid="comments-tab"><TabComments size={14} />Comments{#if tabCount(unreadComments, COMMENTS_BADGE_CAP)}{@const badge = tabCount(unreadComments, COMMENTS_BADGE_CAP)}<span class="count corner" class:pill={badge?.pill} data-testid="comments-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
     </ScrollTabs>
     <Tabs.Content value={LeftTab.Layers}>
     <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
@@ -2824,6 +2825,19 @@
 
   .count.pill {
     padding: 0 5px;
+  }
+
+  .count.corner {
+    top: 2px;
+    right: auto;
+    left: calc(50% - 14px);
+    min-width: 14px;
+    height: 14px;
+    font-size: 9px;
+  }
+
+  .count.corner.pill {
+    padding: 0 4px;
   }
 
   .scope {
