@@ -1,7 +1,8 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { bootCloudVm } from '../vm';
-import { CLOUD_API, COMMIT_HEADER, FEEGA_BUNDLE } from './api-paths';
+import { CLOUD_API, COMMIT_HEADER } from './api-paths';
+import { editorBundle, forgetEditorBundle } from './editor-bundle';
 import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
@@ -32,7 +33,7 @@ import { bootWithRepair, type Report } from './boot-repair';
 import { bootReportOf, browserMemory, crashReportOf, markOpened, temperatureOf } from './boot-report';
 import { CRASH_EVENT, type Explained } from './crash-screen';
 import { Entry, browserTrailMemory, clearTrail, entryFor, grantRetry, leaveTrail, settled, takeStaleTrail } from './crash-trail';
-import { firstStart } from './first-start';
+import { devServerUp, firstStart } from './first-start';
 import { browserBudget, keepsDeps } from './memory-budget';
 import { detached, onlyText } from './text-files';
 import { tailOf } from './dev-exit';
@@ -90,6 +91,7 @@ const TEXT_ASSET = /\.(js|mjs|css)$/;
 const OCTET_STREAM = 'application/octet-stream';
 const FIRST_START_MS = 15_000;
 const FIRST_START_POLL_MS = 500;
+const DEV_SERVER_MS = 90_000;
 const ASSET_VERSION = String(import.meta.env.VITE_CLOUD_ASSET_VERSION);
 
 let original: Files = {};
@@ -327,13 +329,8 @@ function watchDevServer(proc: Awaited<ReturnType<typeof run>>) {
   });
 }
 
-const once = <T>(start: () => Promise<T>) => {
-  let started: Promise<T> | undefined;
-  return () => (started ??= start());
-};
-
 const vms = vmSlot(bootCloudVm);
-const feegaBundle = once(() => json(FEEGA_BUNDLE));
+const feegaBundle = async () => (await editorBundle()).bundle;
 
 async function prepared(input: string) {
   const { repo, ref } = repoOf(input);
@@ -417,6 +414,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   $<HTMLButtonElement>('local').disabled = false;
   $<HTMLButtonElement>('pull').disabled = account.signIn !== SignIn.SignedIn;
   await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
   markOpened(browserMemory());
   watchDevServer(feegaProc);
 }
@@ -528,6 +526,7 @@ function showFailure(error: unknown) {
 
 async function repair() {
   await vms.discard();
+  forgetEditorBundle();
   await wipeStorage(browserStorage());
 }
 
