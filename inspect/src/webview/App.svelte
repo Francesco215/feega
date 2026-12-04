@@ -148,6 +148,8 @@
   import RuntimeBadge from './RuntimeBadge.svelte';
   import { runtimeBadgeOf } from './runtime-badge';
   import { peerIdOf, peerSlot, peerSourceOf, strangersOf } from './peers';
+  import { jumpToPeer as jumpTo, viewOfState, viewSender, type JumpEnv } from './peer-view';
+  import { ViewKind as SharedView, type ViewState } from '../../../packages/share-protocol/src/view';
   import { AddKind, AddPlace } from '@feega/live-edit/add-node';
   import { WrapTag } from '@feega/live-edit/wrap-node';
   import { ADD_DRAG_TYPE, insertSpot, type InsertSpot } from './insert-drop';
@@ -519,8 +521,9 @@
       visited(routeOf(path, url));
       untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
       untrack(() => viewing === View.Page && syncView());
+      untrack(selectPending);
     },
-    focusReady: () => untrack(() => viewing === View.Focus && syncView()),
+    focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),
     motion: motionLiveHeard,
     moved: (path) => (visited(routeOf(path, url)), bridge.tree()),
     links: (paths) => (linked = linkedRoutes(linked, paths)),
@@ -1236,12 +1239,41 @@
   const openInBrowser = () =>
     toHost({ kind: ToHost.External, url: browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }) });
 
-  function jumpToPeer(selection: string) {
+  let pendingSelect: Source | null = null;
+
+  const selectPending = () => {
+    const source = pendingSelect;
+    pendingSelect = null;
+    source && select(source);
+  };
+
+  const selectText = (selection: string, run: (source: Source) => void) => {
     const source = peerSourceOf(selection);
-    if (source) {
-      select(source);
+    source && run(source);
+  };
+
+  const CANVAS_OF_VIEW: Record<SharedView.PagesCanvas | SharedView.ComponentsCanvas, CanvasKind> = { [SharedView.PagesCanvas]: CanvasKind.Pages, [SharedView.ComponentsCanvas]: CanvasKind.Components };
+
+  function matchLook(view: ViewState) {
+    if (view.size && view.size in SIZES) {
+      size = view.size as Size;
+      custom = view.width ?? custom;
+    }
+    if (view.scheme && Object.values(Scheme).includes(view.scheme as Scheme)) {
+      switchScheme(view.scheme as Scheme);
     }
   }
+
+  const jumpEnv: JumpEnv = {
+    openPage,
+    openComponent: (component) => enterFocus(componentFocus(component)),
+    showCanvas: (kind) => openCanvas(CANVAS_OF_VIEW[kind]),
+    look: matchLook,
+    select: (selection) => selectText(selection, select),
+    selectOnLoad: (selection) => selectText(selection, (source) => (pendingSelect = source))
+  };
+
+  const jumpToPeer = (target: { selection?: string; view?: ViewState }) => jumpTo(target, { route, shown, focus, size, custom, scheme: userScheme }, jumpEnv);
 
   async function select(source: Source, instance = 0) {
     bridge.reveal(source, instance);
@@ -1632,6 +1664,14 @@
       return;
     }
     desktopShell?.views({ tabs: shellTabsOf(viewTabs).map(({ id, title, closable }) => ({ id, title, closable })), active: shown });
+  });
+
+  const sendView = viewSender((view) => toHost({ kind: ToHost.View, at: view }));
+
+  $effect(() => {
+    const view = viewOfState({ route, shown, focus, size, custom, scheme: userScheme });
+    const crowded = peers.length > 0;
+    untrack(() => (crowded ? sendView.push(view) : sendView.reset()));
   });
 
   desktopShell?.onShow((id) => showView(id as ViewKind));

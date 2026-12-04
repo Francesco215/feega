@@ -24,8 +24,14 @@ describe('avatars', () => {
     expect(avatarsOf([{ ...person('ada', 'Ada'), guest: true }]).shown[0].title).toBe('Ada · Editor · Guest');
   });
 
-  it('leaves out the host', () => {
-    expect(avatarsOf([person(HOST_PEER, 'Host'), person('ada', 'Ada')]).shown.map((a) => a.userId)).toEqual(['ada']);
+  it('lists the host, so a guest can jump to what the host sees', () => {
+    expect(avatarsOf([person(HOST_PEER, 'Host'), person('ada', 'Ada')]).shown.map((a) => a.userId)).toEqual([HOST_PEER, 'ada']);
+  });
+
+  it('carries the view and selection to jump to', () => {
+    const view = { route: '/', kind: 'page' as never };
+
+    expect(avatarsOf([{ ...person('ada', 'Ada'), selection: 'a:1:1', view }]).shown[0]).toMatchObject({ selection: 'a:1:1', view });
   });
 
   it('counts a person once', () => {

@@ -1,5 +1,6 @@
 import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
+import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
 import { CLOUD_BASE } from '../cloud-api';
 import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
@@ -40,7 +41,7 @@ export type ShareClientOptions = {
 
 export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; visitors: () => Present[]; kick: (userId: string) => void; setRole: (userId: string, role: VisitorRole) => void; close: () => void };
 
-type Signal = { selection?: string; cursor?: Point };
+type Signal = { selection?: string; cursor?: Point; view?: ViewState };
 
 type Stream = { abort: () => void; visitor?: VisitorInfo; request?: ClientRequest };
 
@@ -56,7 +57,8 @@ const pointOf = (at: unknown): Point | undefined => {
 
 const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
   [ToHost.Selected]: (at, known) => ({ ...known, selection: sourceText(at) }),
-  [ToHost.Cursor]: (at, known) => ({ ...known, cursor: pointOf(at) })
+  [ToHost.Cursor]: (at, known) => ({ ...known, cursor: pointOf(at) }),
+  [ToHost.View]: (view, known) => ({ ...known, view: viewOf(view) ?? undefined })
 };
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

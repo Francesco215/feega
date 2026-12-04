@@ -1098,6 +1098,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
+    [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: ai.list,
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),

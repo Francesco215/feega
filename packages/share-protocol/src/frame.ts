@@ -1,3 +1,5 @@
+import type { ViewState } from './view';
+
 export enum FrameType {
   ReqHead = 1,
   ReqBody = 2,
@@ -54,7 +56,7 @@ export type Role = 'host' | 'editor' | 'viewer';
 export type VisitorRole = Exclude<Role, 'host'>;
 export type VisitorInfo = { userId: string; name: string; role: VisitorRole; avatar?: string; guest?: true };
 export type Point = { x: number; y: number };
-export type Present = VisitorInfo & { selection?: string; cursor?: Point };
+export type Present = VisitorInfo & { selection?: string; cursor?: Point; view?: ViewState };
 export type Presence = { visitors: Present[] };
 export type Kick = { userId: string };
 export type Roled = { userId: string; role: VisitorRole };

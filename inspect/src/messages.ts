@@ -40,6 +40,7 @@ import type { DiffFile } from './host/diff-preview';
 import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
 import type { Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
+import type { ViewState } from '../../packages/share-protocol/src/view';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
@@ -300,6 +301,7 @@ export enum ToHost {
   PluginInstall = 'plugin-install',
   PreviewReady = 'preview-ready',
   Cursor = 'cursor',
+  View = 'view',
   AiList = 'ai-list',
   AiStart = 'ai-start',
   AiSend = 'ai-send',
@@ -612,6 +614,7 @@ export type HostMessage =
   | { kind: ToHost.PluginInstall; source: string }
   | { kind: ToHost.PreviewReady }
   | { kind: ToHost.Cursor; at: Point | null }
+  | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
   | { kind: ToHost.AiStart; agent: AcpId }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: string[] }

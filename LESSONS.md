@@ -1562,3 +1562,8 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** "columns the code names that no migration adds" for a table that only appears as an embed, e.g. `orgs_members.first_name` from `profiles!inner(first_name)`, next to the real "migration not applied" for `profiles`.
 - **Move:** apply the migration and rerun: the embed probe passes once the column exists. Do not rename the embed.
+
+## Two browsers on a local relay: the Chrome extension cannot reach localhost and the host needs a signed-in account
+
+- **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
+- **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.

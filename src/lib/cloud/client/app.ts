@@ -87,6 +87,7 @@ const timings: Record<string, number> = {};
 const started = performance.now();
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 const SELECTED = 'selected';
+const VIEWED = 'view';
 const PEERS = 'peers';
 const CLOUD_STATE = 'cloud-state';
 const COMPUTER = 'computer';
@@ -510,10 +511,11 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
   const link = joinRoom(ticket, (message) => fromRoom[message.kind]?.(message as never));
   setInterval(() => shareWrites(link).catch((error) => log(`\nsharing edits: ${error}\n`)), SHARE_EVERY_MS);
   window.addEventListener('message', (event) => {
-    if (event.source !== editor.contentWindow || event.data?.kind !== SELECTED) {
+    if (event.source !== editor.contentWindow) {
       return;
     }
-    link.send({ kind: 'select', selection: selectionOf(event.data.at) });
+    event.data?.kind === SELECTED && link.send({ kind: 'select', selection: selectionOf(event.data.at) });
+    event.data?.kind === VIEWED && link.send({ kind: 'view', view: event.data.at });
   });
 
   return { link, id: ticket.id };
