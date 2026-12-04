@@ -34,7 +34,7 @@ Detach does this:
 2. Renames the component inside the copy.
 3. Points only that usage, its import and its tag, at the copy.
 
-Edits to the copy no longer reach the other instances. Detach is one undo step and shows in the diff.
+Edits to the copy no longer reach the other instances. Detach is one undo step. Undo removes the copy and restores the usage.
 
 Detach works on React (`.tsx`, `.jsx`), Svelte, Vue and Astro components. On other files the action is disabled and says why. Feega also refuses, with the reason, when the usage is rendered in a loop or is a dynamic component.
 
