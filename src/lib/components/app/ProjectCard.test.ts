@@ -47,6 +47,10 @@ describe('project card', () => {
     expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*data-sveltekit-reload/);
   });
 
+  it('opens the browser editor in a new tab, detached from the dashboard', () => {
+    expect(draw({})).toMatch(/<a[^>]*href="\/app\/p\/ada--site\?ref=main"[^>]*target="_blank"[^>]*rel="noopener"/);
+  });
+
   it('asks to push a project with no repo, and offers no browser link', () => {
     const body = draw({ repo: null, branch: null });
 

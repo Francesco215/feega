@@ -42,6 +42,10 @@ export function isProjectPath(pathname: string): boolean {
   return PROJECT_PAGE.test(pathname);
 }
 
+export function isEditorPath(pathname: string): boolean {
+  return isProjectPath(pathname) && pathname.replace(/\/$/, '') !== NEW_PROJECT_PATH;
+}
+
 export function projectLocationOf(params: URLSearchParams): string {
   const repo = params.get('repo') ?? '';
   if (!REPO.test(repo)) {

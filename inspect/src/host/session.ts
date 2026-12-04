@@ -1064,6 +1064,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.GitPush]: () => gitChanges.push(),
     [ToHost.ClientPreview]: answeredByCloudPage,
     [ToHost.ClientPreviewRevoke]: answeredByCloudPage,
+    [ToHost.CloudAction]: answeredByCloudPage,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),

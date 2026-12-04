@@ -1,18 +1,7 @@
 export const SHELL_MARKUP = `
-<header id="bar" class="tab-bar"></header>
 <section id="project" hidden>
   <iframe id="editor" title="Feega editor"></iframe>
 </section>
-<div id="project-tools" class="project-tools" hidden>
-  <span id="people"></span>
-  <span id="editing"></span>
-  <span id="refused" hidden></span>
-  <a id="join" class="pill primary small" hidden>connect github</a>
-  <a id="pr" target="_blank" rel="noopener" hidden></a>
-  <button id="local" class="pill outline small" disabled>use with local agent</button>
-  <button id="export" class="pill outline small" disabled>download patch</button>
-  <button id="pull" class="pill primary small" disabled hidden>open pull request</button>
-</div>
 <div hidden>
   <span id="phase"></span>
   <pre id="log"></pre>
