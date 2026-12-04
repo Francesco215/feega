@@ -1,29 +1,17 @@
+import type { Database } from '$lib/database.types';
 import type { Db } from '$lib/server/db/client';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 
 export type GithubConnection = { githubUserId: number; login: string; avatar: string; installationIds: number[] };
 
-type Failure = { message: string } | null;
-type Answer<T> = PromiseLike<{ data: T; error: Failure }>;
-type Row = Record<string, any>;
-
-type Filter<T> = Answer<T> & { eq: (column: string, value: string) => Filter<T>; select: (columns: string) => Filter<T>; maybeSingle: () => Answer<Row | null> };
-
-type Table = {
-  select: (columns: string) => Filter<Row[] | null>;
-  upsert: (row: Row, options: { onConflict: string }) => Answer<null>;
-  delete: () => Filter<null>;
-  update: (row: Row) => Filter<null>;
-};
-
-type Client = { from: (name: string) => Table };
+type Row = Database['public']['Tables']['github_connections']['Row'];
 
 const TABLE = 'github_connections';
 const VAULT_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/repos/github-connections.ts'));
 const PUBLIC_COLUMNS = 'github_user_id, login, avatar_url, installation_ids';
 
-function checked<T>(result: { data: T; error: Failure }): T {
+function checked<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) {
     throw new Error(`github connections: ${result.error.message}`);
   }
@@ -31,7 +19,7 @@ function checked<T>(result: { data: T; error: Failure }): T {
   return result.data;
 }
 
-const connectionFrom = (row: Row): GithubConnection => ({
+const connectionFrom = (row: Pick<Row, 'github_user_id' | 'login' | 'avatar_url' | 'installation_ids'>): GithubConnection => ({
   githubUserId: Number(row.github_user_id),
   login: row.login,
   avatar: row.avatar_url ?? '',
@@ -39,21 +27,20 @@ const connectionFrom = (row: Row): GithubConnection => ({
 });
 
 export async function connectionOf(db: Db, userId: string): Promise<GithubConnection | null> {
-  const table = (db as unknown as Client).from(TABLE);
-  const row = checked(await table.select(PUBLIC_COLUMNS).eq('user_id', userId).maybeSingle());
+  const row = checked(await db.from(TABLE).select(PUBLIC_COLUMNS).eq('user_id', userId).maybeSingle());
 
   return row ? connectionFrom(row) : null;
 }
 
-function serviceClient(): Client {
+function serviceClient(): Db {
   if (!VAULT_USE) {
     throw new Error('github connections service-role use not declared');
   }
 
-  return createServiceRoleDb(VAULT_USE) as unknown as Client;
+  return createServiceRoleDb(VAULT_USE);
 }
 
-export function githubVault(client: () => Client = serviceClient) {
+export function githubVault(client: () => Db = serviceClient) {
   const table = () => client().from(TABLE);
 
   async function sealedGrantOf(userId: string): Promise<string | null> {
