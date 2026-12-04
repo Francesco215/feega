@@ -15,6 +15,14 @@ If the browser does not reach your computer within 90 seconds, or you run `npx f
 
 With `npx feega`, the session is stored on your machine in `~/.config/feega/session.json`, readable only by you.
 
+## Teams
+
+While you are signed in, the Feega logo menu shows your current team. Choose another team there to switch. **Manage team** opens the team page at `oh.feega.app/app/team` in your browser, where you invite people, set roles and see the plan.
+
+In the desktop app, the same switch and **manage** button are in **Settings**, under **team**.
+
+The team you pick is saved on your account, the same as the team switcher on the web. It decides which team sees your projects and whose plan a shared link uses, in every editor you are signed in to. With one team, the menu shows its name and **Manage team**. Signed out, there is no team section.
+
 ## Projects across devices
 
 While you are signed in, the editor tells your team which project you have open, so everyone sees one entry per project, whoever opened it and wherever.

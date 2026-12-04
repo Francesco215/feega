@@ -2,16 +2,20 @@
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Check from '@lucide/svelte/icons/check';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import type { Contributed } from '@feega/plugin-api/host';
   import SupportList from './SupportList.svelte';
   import { AccountState, ToHost } from '../messages';
+  import type { Team } from '../host/teams';
+  import { teamMenuOf } from './team-view';
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], onaccount, onsupport = () => undefined, onsetting, onlink }: { onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink }: { onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
+  const team = $derived(teamMenuOf(teams));
   const groups = groupedSettings();
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
@@ -51,6 +55,30 @@
         </div>
 
         <DropdownMenu.Separator class="dropdown-sep" />
+
+        {#if team}
+          <p class="hint">Team</p>
+          {#if team.switchable}
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger class="dropdown-item fm-item" data-testid="team-switcher">
+                <span class="name" data-testid="team-current">{team.current.name}</span>
+                <ChevronRight size={12} />
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+                {#each teams as option (option.id)}
+                  <DropdownMenu.Item class="dropdown-item fm-item" data-testid="team-option" onSelect={() => onteam(option.id)}>
+                    <span class="name">{option.name}</span>
+                    {#if option.id === team.current.id}<Check size={12} />{/if}
+                  </DropdownMenu.Item>
+                {/each}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+          {:else}
+            <p class="team-name" data-testid="team-current">{team.current.name}</p>
+          {/if}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="manage-team" onSelect={() => onmanage()}>Manage team</DropdownMenu.Item>
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
 
         {#if onsettings}
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>Settings</DropdownMenu.Item>
@@ -283,6 +311,19 @@
     flex: 1;
     min-width: 0;
     margin: 0;
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .team-name {
+    margin: 0;
+    padding: 0 8px;
+    height: 32px;
+    display: flex;
+    align-items: center;
     overflow: hidden;
     color: var(--ui-text);
     font-size: var(--ui-text-sm);
