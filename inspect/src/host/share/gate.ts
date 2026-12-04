@@ -29,6 +29,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Picked]: READ,
   [ToHost.Selected]: READ,
   [ToHost.Cursor]: READ,
+  [ToHost.View]: READ,
   [ToHost.Wiring]: READ,
   [ToHost.Comments]: READ,
   [ToHost.IconSearch]: READ,

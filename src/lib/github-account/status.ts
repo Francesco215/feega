@@ -16,6 +16,7 @@ export type GithubStatus = {
   installationCount: number;
   manageUrl: string | null;
   installUrl: string | null;
+  addAccountUrl: string | null;
   connectPath: string;
 };
 
@@ -29,11 +30,13 @@ export const GITHUB_CONNECT_PATH = `/api/cloud/github?next=${encodeURIComponent(
 export const DISCONNECT_PATH = '/api/cloud/github/logout';
 
 const installUrlOf = (slug: string) => `https://github.com/apps/${slug}/installations/new`;
+const addAccountUrlOf = (slug: string) => `https://github.com/apps/${slug}/installations/select_target`;
 const manageUrlOf = (installationId: number) => `https://github.com/settings/installations/${installationId}`;
 
 export function githubStatusOf(app: AppSlug | null, connection: Connection | null): GithubStatus {
   const installUrl = app ? installUrlOf(app.slug) : null;
-  const base = { login: null, avatar: null, installationCount: 0, manageUrl: null, installUrl, connectPath: GITHUB_CONNECT_PATH };
+  const addAccountUrl = app ? addAccountUrlOf(app.slug) : null;
+  const base = { login: null, avatar: null, installationCount: 0, manageUrl: null, installUrl, addAccountUrl, connectPath: GITHUB_CONNECT_PATH };
   if (!app) {
     return { ...base, state: GithubState.Unavailable };
   }

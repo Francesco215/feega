@@ -243,6 +243,7 @@
     grid-area: main;
     min-width: 0;
     overflow-y: auto;
+    container-type: inline-size;
   }
 
   .menu-host {

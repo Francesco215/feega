@@ -2,6 +2,7 @@
   import { _ } from 'svelte-i18n';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import ProjectCard from '$lib/components/app/ProjectCard.svelte';
+  import HeroGlow from '$lib/components/app/HeroGlow.svelte';
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
@@ -15,7 +16,8 @@
 
 <svelte:head><title>Projects · Feega</title></svelte:head>
 
-<div data-testid="projects">
+<div class="page" data-testid="projects">
+  <HeroGlow />
   <AppHead title={$_('app.projects.title')}>
     {#snippet actions()}
       <a class="fd-pill primary" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.projects.newProjectLabel')}>{$_('app.projects.newProject')}</a>
@@ -52,6 +54,15 @@
 </div>
 
 <style>
+  .page {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .page > :global(*:not(.glow)) {
+    position: relative;
+  }
+
   .starts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -65,8 +76,10 @@
     gap: 8px;
     min-height: 190px;
     padding: 24px;
-    border: 1px solid var(--sx-line, rgb(128 128 128 / 0.3));
+    border: 1px solid rgb(255 255 255 / 0.12);
     border-radius: var(--sx-radius-xl);
+    background: rgb(20 6 4 / 0.45);
+    backdrop-filter: blur(24px) saturate(1.2);
     color: var(--sx-ink);
     text-decoration: none;
   }
