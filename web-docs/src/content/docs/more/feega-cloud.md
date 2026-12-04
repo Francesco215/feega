@@ -19,6 +19,14 @@ Free while your team has one editor. From the second editor on, the team subscri
 
 Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 
+## New project
+
+1. On the projects page, choose **New project**, then a framework (Next.js, Nuxt, SvelteKit, Astro, React with Vite or Vue with Vite), a template (Blank, Landing, Portfolio or Dashboard) and a name. These are the same choices as in the desktop app.
+2. The project starts in a new tab, in the browser, from the template files. Nothing is created on GitHub and GitHub does not need to be connected.
+3. **Save to GitHub**, in the Feega menu and in the notice at the bottom left, creates a private repo with the project's name in your GitHub account and pushes the current files as its first commit. If GitHub is not connected, it opens the connection in another tab and carries on here once you are connected. The project then reopens from the repo like any other.
+
+Until you save, the project exists only in the tab: it counts as unsaved changes, and **Download patch** gives every file as a patch. If GitHub refuses to create the repo, Feega says so and links to GitHub, where you can create an empty repo and push the patch.
+
 ## Restart the app
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:
@@ -31,7 +39,7 @@ The preview says **Restarting dev server…** until the app is back. If the VM i
 
 ## Unsaved changes
 
-Edits live in the browser tab until you download a patch or open a pull request. While there are edits you have not saved that way, closing or reloading the tab asks for confirmation, and **Back to projects** and **Reboot VM** show a dialog with **Download patch**, **Open pull request** and **Leave anyway**. Right after a patch or a pull request nothing is asked.
+Edits live in the browser tab until you download a patch or open a pull request. A new project that is not on GitHub yet is unsaved from the start, and its dialog offers **Save to GitHub** in place of **Open pull request**. While there are edits you have not saved that way, closing or reloading the tab asks for confirmation, and **Back to projects** and **Reboot VM** show a dialog with **Download patch**, **Open pull request** and **Leave anyway**. Right after a patch or a pull request nothing is asked.
 
 ## Share
 

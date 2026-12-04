@@ -6,7 +6,7 @@
 
   let { data, children } = $props();
 
-  const bare = $derived(isEditorPath($page.url.pathname));
+  const bare = $derived(isEditorPath($page.url.pathname, $page.url.search));
 </script>
 
 {#if bare}

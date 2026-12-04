@@ -4,6 +4,8 @@ export const CLOUD_API = {
   branches: '/api/cloud/branches',
   repo: '/api/cloud/repo',
   pull: '/api/cloud/pull',
+  template: '/api/cloud/template',
+  save: '/api/cloud/projects/save',
   connect: '/api/cloud/connect',
   room: '/api/cloud/room',
   previews: '/api/cloud/previews',

@@ -63,6 +63,8 @@ describe('editor path', () => {
     expect(isEditorPath('/app/p/ada--site')).toBe(true);
     expect(isEditorPath('/app/p/ada--site/')).toBe(true);
     expect(isEditorPath('/app/p/new')).toBe(false);
+    expect(isEditorPath('/app/p/new', '?stack=next&template=blank&name=Shop')).toBe(true);
+    expect(isEditorPath('/app/p/new', '?stack=rails&template=blank&name=Shop')).toBe(false);
     expect(isEditorPath('/app')).toBe(false);
     expect(isEditorPath('/app/links')).toBe(false);
   });

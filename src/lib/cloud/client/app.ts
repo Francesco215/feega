@@ -9,6 +9,9 @@ import { editorBundle, forgetEditorBundle } from './editor-bundle';
 import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
+import { draftOfInput, type Draft } from '$lib/projects/draft';
+import { GITHUB_CONNECT_PATH } from '$lib/github-account/status';
+import { Waited, untilSignedIn } from './connect-wait';
 import { LOGIN_PATH } from '$lib/dashboard/answers';
 import { pageAsker } from './agent-ask';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
@@ -23,7 +26,7 @@ import { EXIT_EVENT, watchExit } from './dev-exit';
 import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
-import { repoOf } from './picker';
+import { sourceOf } from './source';
 import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
@@ -107,6 +110,7 @@ const ASSET_VERSION = String(import.meta.env.VITE_CLOUD_ASSET_VERSION);
 let original: Files = {};
 let mounted: Bytes = {};
 let opened: Opened = { repo: '', ref: '', commit: null };
+let draft: Draft | null = null;
 let account: Account = { signIn: SignIn.Unavailable };
 let vm: Vivari;
 const deps = depCache(browserStore());
@@ -207,6 +211,13 @@ async function fetched(url: string) {
 }
 
 const json = async (url: string) => (await fetched(url)).json();
+
+async function templateAt({ stack, template, name }: Draft) {
+  const { files } = await json(`${CLOUD_API.template}?${new URLSearchParams({ stack, template, name })}`);
+  const encoder = new TextEncoder();
+
+  return { files: Object.fromEntries(Object.entries(files as Files).map(([path, text]) => [path, encoder.encode(text)])), commit: null };
+}
 
 async function repoAt(repo: string, ref: string) {
   const response = await fetched(`${CLOUD_API.repo}?${new URLSearchParams({ repo, ref })}`);
@@ -345,8 +356,8 @@ const vms = vmSlot(bootCloudVm);
 const feegaBundle = async () => (await editorBundle()).bundle;
 
 async function prepared(input: string) {
-  const { repo, ref } = repoOf(input);
-  const { files, commit } = await repoAt(repo, ref);
+  const { repo, ref, draft: fresh } = sourceOf(input);
+  const { files, commit } = fresh ? await templateAt(fresh) : await repoAt(repo, ref);
   const installing = installable(files);
   const key = await depKeyOf(lockOf(installing), PATCHES_VERSION);
   const cached = key ? deps.lookup(key) : Promise.resolve(null);
@@ -363,12 +374,13 @@ function prefetch(input: string) {
 }
 
 async function open(input: string, { room = '' }: { room?: string } = {}) {
-  const { repo, ref } = repoOf(input);
+  const { repo, ref, trail, draft: fresh } = sourceOf(input);
+  draft = fresh;
   enter(Phase.Fetching);
   const booted = vms.take();
   log(startedLine(Phase.Booting, Math.round(performance.now() - started)));
   const feega = feegaBundle();
-  const ticket = roomTicket(repo, ref);
+  const ticket = fresh ? null : roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
   mark('repo fetched');
   const envNotice = envNoticeOf(files);
@@ -408,22 +420,24 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   original[NPM_LOCKFILE] = await vm.fs.readFile(`${APP_DIR}/${NPM_LOCKFILE}`, 'utf-8');
 
   Object.entries(original).forEach(([path, content]) => (writes.took(path, content), syncedWrites.took(path, content)));
-  const joined = await joinCloudRoom(await ticket, repo, ref);
+  const joined = ticket ? await joinCloudRoom(await ticket, repo, ref) : null;
   if (joined && room) {
     joined.link.opened.then(() => joined.link.send({ kind: 'sync' }));
   }
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
-  setTimeout(() => settled(trailMemory, repo), IDLE_READY_MS);
+  setTimeout(() => settled(trailMemory, trail), IDLE_READY_MS);
   projectSync?.stop();
-  projectSync = cloudProjectSync({ repo, ref, edits: editedInVm });
-  projectSync.start();
+  projectSync = fresh ? null : cloudProjectSync({ repo, ref, edits: editedInVm });
+  projectSync?.start();
   if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
   facts.ready = true;
+  facts.draft = Boolean(fresh);
   tellState();
+  showDraftNotice();
   await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
   await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
   markOpened(browserMemory());
@@ -432,7 +446,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
 
 const tellEditor = () => cloud.room && editor.contentWindow?.postMessage({ kind: PEERS, peers: othersOf(cloud.room) }, location.origin);
 
-const facts: { ready: boolean; refused?: string; pullRequest?: string } = { ready: false };
+const facts: { ready: boolean; refused?: string; pullRequest?: string; draft?: boolean } = { ready: false };
 
 let webEmail = '';
 
@@ -536,10 +550,12 @@ async function current() {
 let saved: Files | null = null;
 let pending = Pending.No;
 
+const baseline = (): Files => (draft ? {} : original);
+
 const withoutLock = ({ [NPM_LOCKFILE]: _, ...rest }: Files) => rest;
 
 async function refreshPending() {
-  pending = pendingOf({ original: withoutLock(original), now: withoutLock(await current()), saved: saved && withoutLock(saved) });
+  pending = pendingOf({ original: withoutLock(baseline()), now: withoutLock(await current()), saved: saved && withoutLock(saved) });
 }
 
 const unload = guardUnload(window, () => pending);
@@ -551,7 +567,7 @@ cloud.pending = () => pending;
 async function download() {
   const now = await current();
   saved = now;
-  const patch = patchOf(original, now);
+  const patch = patchOf(baseline(), now);
   cloud.patch = patch;
 
   const link = document.createElement('a');
@@ -597,23 +613,23 @@ const bootRepo = (input: string, link?: { room?: string }) =>
       enter(Phase.Repairing);
     },
     wipe: repair,
-    report: (report) => reportBoot(repoOf(input).repo, report),
+    report: (report) => reportBoot(sourceOf(input).trail, report),
     failed: showFailure
   });
 
 cloud.open = (input, link) => {
-  const { repo } = repoOf(input);
-  const entry = entryFor(trailMemory, repo);
+  const { trail } = sourceOf(input);
+  const entry = entryFor(trailMemory, trail);
   if (entry !== Entry.Boot) {
     return Promise.resolve(explainCrash(entry));
   }
 
-  Object.assign(booting, { repo, attempt: 1 });
+  Object.assign(booting, { repo: trail, attempt: 1 });
   return bootRepo(input, link);
 };
 
 cloud.retry = (input, link) => {
-  grantRetry(trailMemory, repoOf(input).repo);
+  grantRetry(trailMemory, sourceOf(input).trail);
   return cloud.open?.(input, link) ?? Promise.resolve();
 };
 
@@ -640,6 +656,76 @@ async function openPull() {
   window.open(url, '_blank', 'noopener');
 }
 
+const SAVE_LABEL = 'Save to GitHub';
+const PULL_LABEL = 'Open pull request';
+const CONNECT_WAIT = { everyMs: 2000, attempts: 150 };
+
+enum Notice {
+  Unsaved = 'This project is not on GitHub yet. Your changes live only in this tab.',
+  Connecting = 'Connect GitHub in the other tab. Saving continues here.',
+  NotConnected = 'GitHub was not connected. Try Save to GitHub again.',
+  Saving = 'Saving to GitHub…'
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function showNotice(text: string, link: { url: string; label: string } | null = null) {
+  $('draft-text').textContent = text;
+  const anchor = $<HTMLAnchorElement>('draft-link');
+  anchor.hidden = !link;
+  anchor.href = link?.url ?? '';
+  anchor.textContent = link?.label ?? '';
+}
+
+function showDraftNotice() {
+  $('draft-notice').hidden = !draft;
+  showNotice(Notice.Unsaved);
+}
+
+async function signedInToGithub() {
+  account = await json(CLOUD_API.me);
+  cloud.account = account;
+  tellState();
+
+  return account.signIn === SignIn.SignedIn;
+}
+
+async function connectInOtherTab() {
+  window.open(GITHUB_CONNECT_PATH, '_blank');
+  showNotice(Notice.Connecting);
+  const waited = await untilSignedIn({ signedIn: signedInToGithub, sleep, ...CONNECT_WAIT });
+  if (waited === Waited.GaveUp) {
+    showNotice(Notice.NotConnected);
+  }
+
+  return waited;
+}
+
+async function saveToGithub() {
+  if (!draft) {
+    return;
+  }
+
+  if (account.signIn !== SignIn.SignedIn && (await connectInOtherTab()) === Waited.GaveUp) {
+    return;
+  }
+
+  showNotice(Notice.Saving);
+  const response = await postJson(CLOUD_API.save, { stack: draft.stack, name: draft.name, files: await current() });
+  const answer = await response.json();
+  if (!response.ok) {
+    const url = answer.installUrl ?? answer.fallbackUrl;
+
+    return showNotice(answer.message, url ? { url, label: 'Open GitHub' } : null);
+  }
+
+  unload.release();
+  window.location.assign(`${answer.path}?${new URLSearchParams({ ref: answer.branch })}`);
+}
+
+$('draft-save').addEventListener('click', () => saveToGithub().catch(failed('save to GitHub')));
+$('draft-patch').addEventListener('click', () => download().catch(failed('patch')));
+
 async function loadAccount() {
   account = await json(CLOUD_API.me);
   cloud.account = account;
@@ -662,6 +748,7 @@ const cloudHandlers: CloudHandlers = {
   [CloudAction.LocalAgent]: () => showConnect().catch(failed('connect')),
   [CloudAction.DownloadPatch]: () => download().catch(failed('patch')),
   [CloudAction.OpenPullRequest]: () => openPull().catch(failed('pull request')),
+  [CloudAction.SaveToGithub]: () => saveToGithub().catch(failed('save to GitHub')),
   [CloudAction.ViewPullRequest]: () => window.open(facts.pullRequest, '_blank', 'noopener'),
   [CloudAction.ConnectGithub]: () => window.location.assign(linkBack(opened.repo, opened.ref)),
   [CloudAction.DisconnectGithub]: () => signOut().catch(failed('sign out')),
@@ -697,7 +784,8 @@ async function leave(kind: Leaving) {
   $('leave-text').textContent = view.text;
   $('leave-go').textContent = view.go;
   $('leave-patch').hidden = !saving;
-  $('leave-pr').hidden = !saving || account.signIn !== SignIn.SignedIn;
+  $('leave-pr').hidden = !saving || (!draft && account.signIn !== SignIn.SignedIn);
+  $('leave-pr').textContent = draft ? SAVE_LABEL : PULL_LABEL;
   $<HTMLDialogElement>('leave').showModal();
 }
 
@@ -713,7 +801,7 @@ async function saveThenLeave(save: () => Promise<unknown>) {
 }
 
 $('leave-patch').addEventListener('click', () => saveThenLeave(download).catch(failed('patch')));
-$('leave-pr').addEventListener('click', () => saveThenLeave(openPull).catch(failed('pull request')));
+$('leave-pr').addEventListener('click', () => saveThenLeave(draft ? saveToGithub : openPull).catch(failed('save')));
 $('leave-go').addEventListener('click', () => leaving && LEAVES[leaving].run());
 
 async function showConnect() {
