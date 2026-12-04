@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
+  import FeegaMark from '$lib/components/FeegaMark.svelte';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import { DASHBOARD_PATH } from '$lib/settings/paths';
   import type { Refusal } from '../client/account';
@@ -59,8 +60,9 @@
     </div>
   </section>
 {:else}
-  <AppHead title={name} lead={repo} />
-  <section class="fd-card" data-testid="boot-starting">
+  <section class="loader" data-testid="boot-starting">
+    <FeegaMark size={28} />
+    <p class="name">{name}</p>
     <div class="track" aria-hidden="true"></div>
     <p class="phase" data-testid="boot-phase" aria-live="polite">{phase}</p>
   </section>
@@ -71,6 +73,22 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  .loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: min(320px, 100%);
+    margin: 0 auto;
+    color: var(--sx-ink-2);
+  }
+
+  .name {
+    margin: 0;
+    color: #fff;
+    font-size: 17px;
   }
 
   .cause {

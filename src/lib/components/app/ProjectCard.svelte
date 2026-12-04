@@ -49,7 +49,7 @@
 
     <div class="actions">
       {#if actions.primary === CardAction.OpenBrowser}
-        <a class="action" href={browserHref} data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
+        <a class="action" href={browserHref} target="_blank" rel="noopener" data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
       {:else}
         <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
       {/if}

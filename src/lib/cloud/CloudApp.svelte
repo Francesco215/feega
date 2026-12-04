@@ -3,7 +3,6 @@
   import { browserStorage, clearedForBuild } from './client/stale-storage';
   import '../../../desktop/src/renderer/fonts.css';
   import tokens from '../../../packages/desktop-ui/tokens.css?inline';
-  import tabBar from '../../../inspect/src/webview/tab-bar.css?inline';
   import desktop from '../../../desktop/src/renderer/style.css?inline';
   import cloud from './client/cloud.css?inline';
   import { mountShell } from './client/root';
@@ -141,7 +140,7 @@
     listeners.forEach(([name, listener]) => window.addEventListener(name, listener));
     refetchOnFocus(window, picking, () => void loadRepos());
 
-    mountShell(host as HTMLElement, shadowCss(tokens, tabBar, desktop, cloud), SHELL_MARKUP);
+    mountShell(host as HTMLElement, shadowCss(tokens, desktop, cloud), SHELL_MARKUP);
     clientReady = clearedForBuild(browserStorage(), import.meta.env.VITE_CLOUD_ASSET_VERSION)
       .then(() => import('./client/app'))
       .then(() => import('./client/shell'));

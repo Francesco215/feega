@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { CloudAction, CloudSignIn, type CloudState } from '../messages';
+import { cloudRowsOf } from './cloud-menu';
+
+const state = (over: Partial<CloudState> = {}): CloudState => ({ signIn: CloudSignIn.SignedOut, ready: true, ...over });
+const actions = (s: CloudState) => cloudRowsOf(s).map((row) => row.action);
+
+describe('cloudRowsOf', () => {
+  it('always offers the way back to the projects', () => {
+    expect(actions(state({ ready: false }))).toContain(CloudAction.Projects);
+  });
+
+  it('offers the local agent and the patch once the project is ready', () => {
+    expect(actions(state())).toEqual(expect.arrayContaining([CloudAction.LocalAgent, CloudAction.DownloadPatch]));
+    expect(actions(state({ ready: false }))).not.toContain(CloudAction.LocalAgent);
+  });
+
+  it('offers connecting GitHub to a signed-out user, and no pull request', () => {
+    expect(actions(state())).toContain(CloudAction.ConnectGithub);
+    expect(actions(state())).not.toContain(CloudAction.OpenPullRequest);
+  });
+
+  it('offers the pull request, not the connect, to a signed-in user', () => {
+    const rows = actions(state({ signIn: CloudSignIn.SignedIn }));
+
+    expect(rows).toContain(CloudAction.OpenPullRequest);
+    expect(rows).not.toContain(CloudAction.ConnectGithub);
+  });
+
+  it('offers disconnecting only to a signed-in user', () => {
+    expect(actions(state({ signIn: CloudSignIn.SignedIn }))).toContain(CloudAction.DisconnectGithub);
+    expect(actions(state())).not.toContain(CloudAction.DisconnectGithub);
+  });
+
+  it('offers to view the pull request once there is one', () => {
+    expect(actions(state({ signIn: CloudSignIn.SignedIn, pullRequest: 'https://github.com/a/b/pull/1' }))).toContain(CloudAction.ViewPullRequest);
+    expect(actions(state())).not.toContain(CloudAction.ViewPullRequest);
+  });
+
+  it('does not offer connecting when sign-in is unavailable', () => {
+    expect(actions(state({ signIn: CloudSignIn.Unavailable }))).not.toContain(CloudAction.ConnectGithub);
+  });
+
+  it('words the connect row as joining the session when the room refused', () => {
+    const row = cloudRowsOf(state({ refused: 'private session' })).find((r) => r.action === CloudAction.ConnectGithub);
+
+    expect(row?.label).toBe('Connect GitHub to join this session');
+  });
+});

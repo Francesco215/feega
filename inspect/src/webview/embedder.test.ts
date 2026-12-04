@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 
 type Listener = (event: { data: unknown; source: unknown }) => void;
@@ -68,6 +68,28 @@ describe('embeddedLink', () => {
 
     expect(sent).toEqual([]);
     expect(posted).toEqual([{ kind: ToHost.ClientPreview, days: 7 }, { kind: ToHost.ClientPreviewRevoke, id: 'p1' }]);
+  });
+
+  it('asks only the embedder for a cloud action', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.CloudAction, action: CloudAction.DownloadPatch });
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([{ kind: ToHost.CloudAction, action: CloudAction.DownloadPatch }]);
+  });
+
+  it('takes the cloud state from the embedder', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const state = { kind: ToView.CloudState, state: { signIn: CloudSignIn.SignedOut, ready: true } };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(state, parent);
+
+    expect(got).toEqual([state]);
   });
 
   it('takes the client preview answer from the embedder', () => {

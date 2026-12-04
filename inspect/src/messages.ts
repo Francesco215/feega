@@ -195,6 +195,24 @@ export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?:
 
 export type ClientPreview = { id: string; url: string; expiresAt: number };
 
+export enum CloudAction {
+  LocalAgent = 'local-agent',
+  DownloadPatch = 'download-patch',
+  OpenPullRequest = 'open-pull-request',
+  ConnectGithub = 'connect-github',
+  DisconnectGithub = 'disconnect-github',
+  ViewPullRequest = 'view-pull-request',
+  Projects = 'projects'
+}
+
+export enum CloudSignIn {
+  SignedIn = 'signed-in',
+  SignedOut = 'signed-out',
+  Unavailable = 'unavailable'
+}
+
+export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string };
+
 export enum ToHost {
   LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
@@ -202,6 +220,7 @@ export enum ToHost {
   ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
+  CloudAction = 'cloud-action',
   Ready = 'ready',
   Edit = 'edit',
   EditMany = 'edit-many',
@@ -435,6 +454,7 @@ export enum ToView {
   PropsPreview = 'props-preview',
   UsageProps = 'usage-props',
   Peers = 'peers',
+  CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AiState = 'ai-state',
   AiEvent = 'ai-event',
@@ -597,6 +617,7 @@ export type HostMessage =
   | { kind: ToHost.ShareShow }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
+  | { kind: ToHost.CloudAction; action: CloudAction }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
   | { kind: ToHost.GitIdentity; name: string; email: string }
@@ -649,6 +670,7 @@ export type ViewMessage =
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
   | { kind: ToView.PropsPreview; ask: ApplyAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.Peers; peers: Present[] }
+  | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }

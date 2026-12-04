@@ -8,12 +8,14 @@ const base = { repo: 'acme/site', phase: 'installing dependencies', failure: '',
 const status = (props: Record<string, unknown> = {}) => render(BootStatus, { props: { ...base, ...props } as never }).body;
 
 describe('the boot status', () => {
-  it('names the repo and the step in the Feega look', () => {
+  it('while starting, is a bare loader with the project name and the step, no page chrome', () => {
     const body = status();
 
-    expect(body).toMatch(/<h1[^>]*>site<\/h1>/);
-    expect(body).toContain('feega cloud');
+    expect(body).toContain('data-testid="boot-starting"');
+    expect(body).toContain('>site<');
     expect(body).toContain('installing dependencies');
+    expect(body).not.toMatch(/<h1/);
+    expect(body).not.toContain('feega cloud');
   });
 
   it('says it could not start, with the cause and a way back', () => {

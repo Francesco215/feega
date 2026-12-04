@@ -15,13 +15,13 @@ Free while your team has one editor. From the second editor on, the team subscri
 
 1. Sign in to Feega, then sign in with GitHub, or continue without GitHub for public repos.
 2. On the projects page, choose **Open a GitHub repo in the browser**, pick the repository, then the branch. The old address `/app/cloud` and its links keep working.
-3. The app starts in the browser and opens in the editor.
+3. The app opens in a new tab, starts in the browser and shows the editor alone. The project actions live in the Feega menu: **Use with local agent**, **Download patch**, **Connect GitHub** and **Back to projects**.
 
 Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 
 ## Share
 
-- **Use with local agent** gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
+- **Use with local agent**, in the Feega menu, gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
 - **Share** in the editor creates a Live link, not a Cloud link: see [Collaborate live](/editing/collaborate-live/).
 - A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
 

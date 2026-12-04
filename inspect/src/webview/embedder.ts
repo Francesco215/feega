@@ -4,8 +4,8 @@ import { plain } from './plain';
 export type Link = { send: (message: HostMessage) => void; listen: (handle: (message: ViewMessage) => void) => void };
 
 const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected]);
-const ONLY_FOR_EMBEDDER = new Set<string>([ToHost.ClientPreview, ToHost.ClientPreviewRevoke]);
-const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers, ToView.ClientPreview]);
+const ONLY_FOR_EMBEDDER = new Set<string>([ToHost.ClientPreview, ToHost.ClientPreviewRevoke, ToHost.CloudAction]);
+const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers, ToView.ClientPreview, ToView.CloudState]);
 
 export function embedderOf(own: Window): Window | null {
   if (own.parent === own) {
