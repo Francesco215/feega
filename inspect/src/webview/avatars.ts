@@ -1,7 +1,7 @@
 import { HOST_PEER, type Present, type VisitorRole } from '../../../packages/share-protocol/src/frame';
 import { colourOf } from './peers';
 
-export const MAX_AVATARS = 4;
+export const MAX_AVATARS = 2;
 
 const MAX_INITIALS = 2;
 

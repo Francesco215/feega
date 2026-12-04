@@ -22,7 +22,7 @@ describe('avatars', () => {
     expect(avatarsOf([person('ada', 'Ada'), person('ada', 'Ada')]).shown).toHaveLength(1);
   });
 
-  it('stacks up to four and counts the rest', () => {
+  it('stacks up to two and counts the rest', () => {
     const many = Array.from({ length: MAX_AVATARS + 3 }, (_, i) => person(`u${i}`, `User ${i}`));
 
     expect(avatarsOf(many)).toMatchObject({ more: 3 });
