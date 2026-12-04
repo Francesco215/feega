@@ -1,6 +1,6 @@
 export type TokenRole = 'host' | 'editor' | 'viewer';
 
-export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string };
+export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string; avatar?: string; guest?: true };
 
 export enum TokenCheck {
   Valid = 'valid',

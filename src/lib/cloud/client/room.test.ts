@@ -18,6 +18,12 @@ describe('peersOf', () => {
     });
   });
 
+  it('carries a member https avatar and drops an unsafe one', () => {
+    const state = { a: [{ name: 'ada', avatar: 'https://s.co/a.webp', joinedAt: 1 }], b: [{ name: 'bo', avatar: 'javascript:alert(1)', joinedAt: 2 }] };
+
+    expect(peersOf(state, 'a').peers.map((p) => p.avatar)).toEqual(['https://s.co/a.webp', undefined]);
+  });
+
   it('skips a member whose presence carries no name', () => {
     expect(peersOf({ x: [{}], a: [{ name: 'ada', role: RoomRole.Editor, joinedAt: 1 }] }, 'a').peers.map((p) => p.userId)).toEqual(['a']);
   });

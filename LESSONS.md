@@ -1552,3 +1552,13 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a new settings section has its route, API and tests green, but opening the URL signed in lands on the projects dashboard.
 - **Move:** add the path to `src/lib/app-routes.ts` and its test; open the page signed in before calling it wired.
+
+## A remote image in the editor webview is blocked by its `img-src` until the host is listed
+
+- **Signal:** a picture URL arrives in the right data (relay presence, tests green) but the editor draws initials: `panel-html.ts` allows only `cspSource data:` for images, and the browser drops the request without an error in the UI.
+- **Move:** list the host in `AVATAR_HOSTS` in `inspect/src/host/panel-html.ts` with its policy test, and open the editor with a real remote picture before calling it wired.
+
+## `schema-drift-check` blames `orgs_members.first_name` when a profiles column is not applied yet
+
+- **Signal:** "columns the code names that no migration adds" for a table that only appears as an embed, e.g. `orgs_members.first_name` from `profiles!inner(first_name)`, next to the real "migration not applied" for `profiles`.
+- **Move:** apply the migration and rerun: the embed probe passes once the column exists. Do not rename the embed.

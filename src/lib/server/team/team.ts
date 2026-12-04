@@ -59,7 +59,7 @@ export type TeamRequest =
 
 export type TeamResult = { ok: true; data: Record<string, unknown> } | { ok: false; refusal: TeamRefusal; detail?: Record<string, unknown> };
 
-export type TeamMember = { userId: string; email: string; name: string | null; role: OrgRole };
+export type TeamMember = { userId: string; email: string; name: string | null; avatarUrl: string | null; role: OrgRole };
 
 export type Team = { orgId: string; role: OrgRole; members: TeamMember[]; invites: Invite[]; linkActive: boolean; seats: SeatStatus | null };
 

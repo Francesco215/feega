@@ -18,8 +18,8 @@ describe('panel content security policy', () => {
     expect(policy).not.toMatch(/jsdelivr|unpkg/);
   });
 
-  it('loads no remote image', () => {
-    expect(directive('img-src')).toBe("img-src 'self' data:");
+  it('loads remote images only from the sign-in providers and Feega storage', () => {
+    expect(directive('img-src')).toBe("img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://*.supabase.co");
   });
 
   it('frames the pro previews and local apps, nothing else', () => {

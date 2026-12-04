@@ -15,6 +15,16 @@ If the browser does not reach your computer within 90 seconds, or you run `npx f
 
 With `npx feega`, the session is stored on your machine in `~/.config/feega/session.json`, readable only by you.
 
+## Your name and picture
+
+Open `oh.feega.app/app/settings/profile` to set your **first name** and **last name** and to upload a **photo**.
+
+- **Name:** your first and last name are shown wherever you appear. Without them Feega shows the name from your sign-in provider, then the part of your email before the `@`.
+- **Photo:** a PNG, JPG or WebP image. Feega crops it to a square in your browser before uploading, and the file is capped at 512 KB. **Remove** goes back to the picture from Google or GitHub, and to your initial if there is none.
+- **Where it shows:** the account menu and team list on the web, the circles next to **Share** and the **Who is here** list in the editor, Feega Cloud sessions, and the people listed on a project.
+
+A guest who opens a live link sees and is seen with the same name and picture. The link marks people outside your team as guests.
+
 ## Teams
 
 While you are signed in, the Feega logo menu shows your current team. Choose another team there to switch. **Manage team** opens the team page at `oh.feega.app/app/team` in your browser, where you invite people, set roles and see the plan.

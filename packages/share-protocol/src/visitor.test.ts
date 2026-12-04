@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { VISITOR_HEADER, canEdit, decodeVisitor, encodeVisitor, withVisitor } from './visitor';
+import { AVATAR_URL_MAX_CHARS, VISITOR_HEADER, canEdit, decodeVisitor, encodeVisitor, withVisitor } from './visitor';
 
 const visitor = { userId: 'u1', name: 'Ada', role: 'editor' as const };
 
 describe('visitor header', () => {
   it('round-trips a visitor', () => {
     expect(decodeVisitor(encodeVisitor(visitor))).toEqual(visitor);
+  });
+
+  it('round-trips an avatar and the guest marker', () => {
+    const dressed = { ...visitor, avatar: 'https://s.co/a.webp', guest: true as const };
+
+    expect(decodeVisitor(encodeVisitor(dressed))).toEqual(dressed);
+  });
+
+  it('drops an avatar that is not a short https url, keeping the visitor', () => {
+    for (const avatar of ['http://s.co/a.png', 'javascript:alert(1)', 'data:image/png;base64,AA', `https://s.co/${'x'.repeat(AVATAR_URL_MAX_CHARS)}`]) {
+      expect(decodeVisitor(encodeVisitor({ ...visitor, avatar }))).toEqual(visitor);
+    }
+  });
+
+  it('ignores a guest value that is not true', () => {
+    expect(decodeVisitor('{"userId":"u1","name":"Ada","role":"editor","guest":"yes"}')).toEqual(visitor);
   });
 
   it('keeps the header value ascii so any name travels', () => {

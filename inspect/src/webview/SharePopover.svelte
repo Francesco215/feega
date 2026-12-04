@@ -6,6 +6,8 @@
   import { AccountState, ShareState, ToView, type ViewMessage } from '../messages';
   import { PreviewAsk, PreviewState, previewViewOf } from './client-preview-view';
   import CopyButton from './CopyButton.svelte';
+  import PersonFace from './PersonFace.svelte';
+  import { avatarUrlOf } from '../../../packages/share-protocol/src/visitor';
   import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
@@ -92,7 +94,7 @@
         <h3 class="part">Who is here</h3>
         <ul class="people" data-testid="share-visitors">
           {#each share.visitors as person (person.userId)}
-            <li><span class="who">{person.name}</span><span class="role">{roleLabel(person.role)}</span><button type="button" class="text" data-testid="share-role" aria-label={`${roleToggleLabel(person.role)}: ${person.name}`} onclick={() => onrole(person.userId, otherRole(person.role))}>{roleToggleLabel(person.role)}</button><button type="button" class="text" aria-label={`Remove ${person.name}`} onclick={() => onkick(person.userId)}>Remove</button></li>
+            <li><PersonFace name={person.name} image={avatarUrlOf(person.avatar)} /><span class="who">{person.name}{person.guest ? ' (guest)' : ''}</span><span class="role">{roleLabel(person.role)}</span><button type="button" class="text" data-testid="share-role" aria-label={`${roleToggleLabel(person.role)}: ${person.name}`} onclick={() => onrole(person.userId, otherRole(person.role))}>{roleToggleLabel(person.role)}</button><button type="button" class="text" aria-label={`Remove ${person.name}`} onclick={() => onkick(person.userId)}>Remove</button></li>
           {:else}
             <li class="note">Nobody yet</li>
           {/each}

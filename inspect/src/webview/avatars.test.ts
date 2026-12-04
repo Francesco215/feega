@@ -14,6 +14,16 @@ describe('avatars', () => {
     expect(shown.map((a) => a.title)).toEqual(['Ada Lovelace · Editor', 'bob · Viewer']);
   });
 
+  it('carries an https picture and drops an unsafe one', () => {
+    const { shown } = avatarsOf([{ ...person('ada', 'Ada'), avatar: 'https://s.co/a.webp' }, { ...person('bob', 'Bob'), avatar: 'javascript:alert(1)' }]);
+
+    expect(shown.map((a) => a.image)).toEqual(['https://s.co/a.webp', undefined]);
+  });
+
+  it('marks a guest in the tooltip', () => {
+    expect(avatarsOf([{ ...person('ada', 'Ada'), guest: true }]).shown[0].title).toBe('Ada · Editor · Guest');
+  });
+
   it('leaves out the host', () => {
     expect(avatarsOf([person(HOST_PEER, 'Host'), person('ada', 'Ada')]).shown.map((a) => a.userId)).toEqual(['ada']);
   });
