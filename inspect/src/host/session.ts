@@ -86,6 +86,11 @@ const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SYNC_SELECTION_DELAY_MS = 200;
 const LATER_EDITS = 'later edits depend on this change: undo them first';
+enum Install {
+  Ask = 'ask',
+  Yes = 'yes'
+}
+
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
@@ -813,7 +818,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     void watchServer({ started, restarts, current: () => current() && running === started, act: (step) => carryOut(step, started) });
   }
 
-  async function startServer(attach = Attach.IfRunning): Promise<Running | Refused> {
+  async function startServer(attach = Attach.IfRunning, install = Install.Ask): Promise<Running | Refused> {
     const parked = attach === Attach.IfRunning && !running ? (kept?.take(root) ?? null) : null;
     const mine = ++starts;
     if (parked) {
@@ -822,6 +827,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return parked;
     }
     const current = () => starts === mine;
+    const restarting = running !== null;
     running?.stop();
     running = null;
     cancel?.abort();
@@ -829,13 +835,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     lastError = '';
     lastOutput = '';
     phases.begin();
-    post({ kind: ToView.Server, state: ServerState.Starting });
+    post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
       installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: `Installing dependencies for ${dir} (first run)…` }),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
-      confirmInstall: (dir: string) => platform.consentInstall(dir),
+      confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),
       signal
     };
     const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app);
@@ -847,10 +853,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     if ('refused' in started) {
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
-        return startServer(attach);
+        return startServer(attach, install);
       }
       if ((await recovered(started)) === Recovered.Yes) {
-        return startServer(attach);
+        return startServer(attach, install);
       }
       phases.finish();
       startFailed(started);
@@ -981,12 +987,25 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer();
   }
 
+  async function reinstallDeps() {
+    if (!(await platform.confirm('Delete node_modules, install dependencies again and restart the dev server?', 'Reinstall and restart'))) {
+      return;
+    }
+    const appRoot = join(root, running?.plan.appDir ?? '');
+    running?.stop();
+    running = null;
+    post({ kind: ToView.Server, state: ServerState.Restarting });
+    await rm(join(appRoot, 'node_modules'), { recursive: true, force: true });
+    await startServer(Attach.Never, Install.Yes);
+  }
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
     [ServerAction.Stop]: stopServer,
     [ServerAction.ReloadPage]: () => showApp(),
     [ServerAction.ClearCache]: clearCache,
+    [ServerAction.ReinstallDeps]: reinstallDeps,
     [ServerAction.ShowLogs]: () => platform.showLogs(),
     [ServerAction.ChangeCommand]: () => platform.openSettings(SettingKey.DevCommand),
     [ServerAction.RestartUnderFeega]: () => startServer(Attach.Never),

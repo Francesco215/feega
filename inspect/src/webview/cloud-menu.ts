@@ -16,6 +16,7 @@ const CLOUD_ENTRIES: Entry[] = [
   { action: CloudAction.OpenPullRequest, label: () => 'Open pull request', shown: (s) => s.ready && s.signIn === CloudSignIn.SignedIn },
   { action: CloudAction.ViewPullRequest, label: () => 'View pull request', shown: (s) => s.pullRequest !== undefined },
   { action: CloudAction.DisconnectGithub, label: () => 'Disconnect GitHub', shown: (s) => s.signIn === CloudSignIn.SignedIn },
+  { action: CloudAction.RebootVm, label: () => 'Reboot VM', shown: (s) => s.ready },
   { action: CloudAction.Projects, label: () => 'Back to projects', shown: () => true }
 ];
 

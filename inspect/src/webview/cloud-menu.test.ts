@@ -10,6 +10,11 @@ describe('cloudRowsOf', () => {
     expect(actions(state({ ready: false }))).toContain(CloudAction.Projects);
   });
 
+  it('offers rebooting the VM once the project is ready', () => {
+    expect(actions(state())).toContain(CloudAction.RebootVm);
+    expect(actions(state({ ready: false }))).not.toContain(CloudAction.RebootVm);
+  });
+
   it('offers the local agent and the patch once the project is ready', () => {
     expect(actions(state())).toEqual(expect.arrayContaining([CloudAction.LocalAgent, CloudAction.DownloadPatch]));
     expect(actions(state({ ready: false }))).not.toContain(CloudAction.LocalAgent);
