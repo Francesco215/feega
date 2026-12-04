@@ -162,7 +162,7 @@ async function proxyTo(base, repo) {
     }
     if (pathname === '/api/v1/me/bootstrap') {
       res.writeHead(OK, { 'content-type': JSON_TYPE });
-      res.end(JSON.stringify(BOOTSTRAP));
+      res.end(JSON.stringify({ data: BOOTSTRAP }));
       return;
     }
     if (tarball && pathname === '/api/cloud/repo' && searchParams.get('repo') === repo) {
