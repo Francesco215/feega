@@ -40,6 +40,17 @@ describe('projectsSync', () => {
     expect(sync.projectId()).toBe('p1');
   });
 
+  it('reports the project again under the new team after a switch', async () => {
+    const { sync, calls } = setup();
+    sync.start();
+    await flush();
+
+    sync.reseen();
+    await flush();
+
+    expect(calls).toEqual(['seen:shop', 'presence', 'seen:shop', 'presence']);
+  });
+
   it('sends the local surface with the device name', async () => {
     const { sync, presences } = setup();
 

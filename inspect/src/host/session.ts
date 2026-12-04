@@ -77,6 +77,7 @@ import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
 import { execGit, hereLinkOf } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
+import { teamsHost } from './teams-host';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -247,6 +248,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
     device: deviceNameOf(hostname())
   });
+  const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list }), openExternal: platform.openExternal, reseen: projects.reseen });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;
   usage?.begin();
@@ -542,6 +544,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await platform.account.write(outcome.account);
     usage?.signedIn();
     await postAccount(AccountState.SignedIn, outcome.account.user.email);
+    await teams.show();
     await platform.notify(`Signed in as ${outcome.account.user.email}`);
   }
 
@@ -621,6 +624,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await platform.account.clear();
     usage?.signedOut();
     await postAccount(AccountState.SignedOut);
+    await teams.show();
   }
 
   async function wiringShown(at: string, instance?: number) {
@@ -1002,7 +1006,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1042,6 +1046,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SignIn]: startSignIn,
     [ToHost.CancelSignIn]: () => signing?.abort(),
     [ToHost.SignOut]: signOut,
+    [ToHost.ChooseTeam]: (m) => teams.choose(m.id),
+    [ToHost.ManageTeam]: teams.manage,
     [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.OnboardingDone]: (m) => (onboardingStep && usage?.track(UsageKind.OnboardingStep, { step: onboardingStep, outcome: ONBOARDING_OUTCOME[m.outcome] }), usage?.track(ONBOARDING_END[m.outcome]), platform.onboarding.markSeen()),
     [ToHost.Support]: (m) => supportAct(m.item),

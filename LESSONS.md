@@ -1537,3 +1537,8 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a heavy repo (`traidue.com`, 87 MB of files, 70 MB of them images) opens on an iPhone, the editor shows, then Safari reloads the tab. No `cloud boot failure` line, and emulated iPhone in Playwright passes because it has no memory cap.
 - **Move:** a boot leaves a trail in `sessionStorage` at every stage (`crash-trail.ts`); the next load that finds it stale reports `outcome: crashed` with the last stage and shows the memory screen instead of retrying the same path. Measure with `MEMORY=1 node scripts/cloud-matrix.mjs <repo> chromium` (process RSS, page heap, IndexedDB puts); `textByPath` over binaries and `vm.snapshot` of `node_modules` right after `ready` were the two page-side costs.
+
+## A Platform field the session reads is silently dropped when `nodePlatform` does not list it
+
+- **Signal:** a new `Platform` port works in the VS Code host and in unit tests, but the `npx feega` editor shows nothing (no team section): `nodePlatform` builds the object field by field, so a port passed by `cli.ts` and not named in `NodeHost` never arrives.
+- **Move:** add the port to `NodeHost` and to the returned object, with a `node-platform.test.ts` case that reads it back, and look at the real `npx feega` editor signed in before calling it wired.
