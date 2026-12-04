@@ -18,6 +18,10 @@ describe('viewForVisitor', () => {
     expect(viewForVisitor(asText({ kind: ToView.Account, state: 'signed-in', email: 'me@x.com' }), ORIGIN, ADA).text).toBeNull();
   });
 
+  it('never tells a visitor which teams the host belongs to', () => {
+    expect(viewForVisitor(asText({ kind: ToView.Teams, teams: [{ id: 'o1', name: 'Acme' }] }), ORIGIN, ADA).text).toBeNull();
+  });
+
   it('does not show a visitor the share controls', () => {
     expect(viewForVisitor(asText({ kind: ToView.Share, state: 'live', url: 'https://x' }), ORIGIN, ADA).text).toBeNull();
   });

@@ -176,8 +176,9 @@ async function main(): Promise<number> {
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
+  const accountApi = cloudApiOf(process.env, account);
   const ports = cloudPorts(cloud, () => cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), send: fetch, editorUrl: async () => editor.url }));
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, ...ports, projects: cloudApiOf(process.env, account), plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, ...ports, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
   const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
   await killOrphans(memoOf(platform));
   const session = inspectSession(platform, root);

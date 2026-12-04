@@ -20,6 +20,7 @@ import { HomeAction, type HomeRow } from '../main/home-projects';
 import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { editorHidden } from './overlay';
+import { teamMenuOf } from '../../../inspect/src/webview/team-view';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
 
@@ -45,6 +46,8 @@ type Bridge = {
   openLink: (link: Link) => Promise<void>;
   overlay: (open: boolean) => Promise<void>;
   menu: (state: MenuState) => Promise<void>;
+  chooseTeam: (id: string) => Promise<void>;
+  manageTeam: () => Promise<void>;
   openSettings: () => void;
   checkUpdates: () => Promise<void>;
   installUpdate: () => Promise<void>;
@@ -279,6 +282,22 @@ const editorControl = (row: SettingRow, value: SettingValue): HTMLElement => {
 
 const group = (name: string, ...rows: HTMLElement[]) => el('section', { class: 'group' }, el('h2', { class: 'group-title', text: name.toLowerCase() }), el('div', { class: 'panel' }, ...rows));
 
+const teamControl = (state: ShellState, current: string) => {
+  const select = el('select', { class: 'choice' }) as HTMLSelectElement;
+  select.append(...state.teams.map((team) => new Option(team.name, team.id, false, team.id === current)));
+  select.addEventListener('change', () => void bridge.chooseTeam(select.value));
+  return select;
+};
+
+const teamGroup = (state: ShellState) => {
+  const menu = teamMenuOf(state.teams);
+  if (!state.email || !menu) {
+    return [];
+  }
+  const current = menu.switchable ? teamControl(state, menu.current.id) : el('span', { class: 'desc', text: menu.current.name });
+  return [group('Team', settingRow('team', 'the team your projects and sharing belong to.', current), settingRow('manage team', 'invite people, set roles and see the plan in the web app.', pill('manage', 'outline small', run(() => bridge.manageTeam()))))];
+};
+
 const settingsPanel = (state: ShellState) => {
   const { editorPort, reopenOnLaunch, automaticUpdates, cloud } = state.preferences;
   const app = group(
@@ -290,7 +309,7 @@ const settingsPanel = (state: ShellState) => {
     settingRow('onboarding', 'walk through the welcome steps again.', pill('show again', 'outline small', run(() => bridge.replayOnboarding())))
   );
   const editor = groupedSettings().map(({ group: name, rows }) => group(name, ...rows.map((row) => settingRow(row.label, row.hint, editorControl(row, state.editor[row.key])))));
-  return el('div', { class: 'groups' }, app, ...editor);
+  return el('div', { class: 'groups' }, ...teamGroup(state), app, ...editor);
 };
 
 const settingsView = (state: ShellState): View => ({

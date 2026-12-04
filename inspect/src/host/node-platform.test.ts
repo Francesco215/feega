@@ -82,3 +82,14 @@ describe('nodePlatform opening the editor without the code command', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe('nodePlatform teams', () => {
+  it('hands the team api to the session, so the Feega menu can list teams', () => {
+    const root = mkdtempSync(join(tmpdir(), 'feega-np-'));
+    const teams = { teamUrl: 'https://oh.test/app/team', teams: async () => [], chooseTeam: async () => undefined };
+
+    const platform = nodePlatform({ root, launcher: join(root, 'launcher', 'x.js'), version: '0', transport, print: () => undefined, teams });
+
+    expect(platform.teams).toBe(teams);
+  });
+});

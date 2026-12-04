@@ -1,4 +1,5 @@
 import type { ShareVisibility } from './host/share-port';
+import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
@@ -237,6 +238,8 @@ export enum ToHost {
   SignIn = 'sign-in',
   CancelSignIn = 'cancel-sign-in',
   SignOut = 'sign-out',
+  ChooseTeam = 'choose-team',
+  ManageTeam = 'manage-team',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
@@ -399,6 +402,7 @@ export enum ToView {
   IconResults = 'icon-results',
   IconPreview = 'icon-preview',
   Account = 'account',
+  Teams = 'teams',
   Onboarding = 'onboarding',
   Support = 'support',
   Agents = 'agents',
@@ -520,6 +524,8 @@ export type HostMessage =
   | { kind: ToHost.SignIn }
   | { kind: ToHost.CancelSignIn }
   | { kind: ToHost.SignOut }
+  | { kind: ToHost.ChooseTeam; id: string }
+  | { kind: ToHost.ManageTeam }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
   | { kind: ToHost.Support; item: SupportItem }
@@ -601,6 +607,7 @@ export type ViewMessage =
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
   | { kind: ToView.Account; state: AccountState; email?: string }
+  | { kind: ToView.Teams; teams: Team[] }
   | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
