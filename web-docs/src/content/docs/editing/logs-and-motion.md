@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Two icons sit in the toolbar, left of the device sizes. Each opens a panel at the bottom of the preview. Only one panel is open at a time: opening one closes the other.
+Two icons sit at the right end of the strip along the bottom of the preview. Each opens a panel at the bottom of the preview. Only one panel is open at a time: opening one closes the other.
 
 ## Logs
 

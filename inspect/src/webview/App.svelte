@@ -46,8 +46,6 @@
   import CloseButton from './CloseButton.svelte';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
-  import DockTab from './DockTab.svelte';
-  import { dockedEdge, isDocked, slideAway, tabBox, type Docked } from './dock';
   import FeegaMenu from './FeegaMenu.svelte';
   import PluginBrowser from './PluginBrowser.svelte';
   import AddRow from './AddRow.svelte';
@@ -151,7 +149,6 @@
   import { libraryTarget } from './library-target';
   import { modeOfKey } from './modes';
   import { browseHistory } from './history';
-  import { DEFAULT_ANCHOR, anchorBox, isAnchor, nearestAnchor, nextAnchor, type Anchor } from './anchors';
   import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeForKey, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
   import { Where } from '@feega/plugin-api/manifest';
@@ -424,16 +421,12 @@
     flagTick++;
     savePrefs();
   }
-  let anchor = $state<Anchor>(DEFAULT_ANCHOR);
-  let docked = $state<Docked | null>(null);
-  let bar = $state({ w: 0, h: 0 });
   let toolbarH = $state(0);
   let rowH = $state(0);
   let tabRow = $state(TabRow.Shown);
   const viewsAt = presentationOf(hostKind);
   const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs, inCloud ? Embedding.Cloud : Embedding.Standalone));
   const rowPx = $derived(rowShown ? rowH : 0);
-  let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
   let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
@@ -471,8 +464,6 @@
       }
     });
   });
-  const area = $derived({ x: leftPx, y: rowPx + toolbarH, w: stage.w, h: stage.h });
-  const barAt = $derived(moving ? { x: moving.x, y: moving.y } : anchorBox(anchor, area, bar));
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
 
@@ -897,7 +888,7 @@
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -909,8 +900,6 @@
     custom = prefs.custom;
     barClosed = prefs.barClosed;
     route = prefs.route ?? route;
-    anchor = isAnchor(prefs.anchor) ? prefs.anchor : anchor;
-    docked = isDocked(prefs.dock) ? prefs.dock : null;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
     leftClosed = prefs.leftClosed ?? leftClosed;
@@ -1069,42 +1058,6 @@
     hovering = true;
     const { x, y } = pagePoint(e);
     bridge.at(x, y).then((p) => ((hover = p && passThrough(p, lockedNow) && sourceText(passThrough(p, lockedNow)!) === sourceText(p.source) ? p : null), (hovering = false)));
-  }
-
-  function grabBar(e: PointerEvent) {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    moving = { dx: e.clientX - barAt.x, dy: e.clientY - barAt.y, x: barAt.x, y: barAt.y };
-  }
-
-  function dragBar(e: PointerEvent) {
-    if (moving) {
-      moving = { ...moving, x: e.clientX - moving.dx, y: e.clientY - moving.dy };
-    }
-  }
-
-  function dropBar() {
-    if (!moving) {
-      return;
-    }
-    docked = dockedEdge({ x: moving.x, y: moving.y }, area, bar);
-    anchor = docked ? anchor : nearestAnchor({ x: moving.x, y: moving.y }, area, bar);
-    moving = null;
-    savePrefs();
-  }
-
-  function undock() {
-    docked = null;
-    savePrefs();
-  }
-
-  function onHandleKey(e: KeyboardEvent) {
-    const next = nextAnchor(anchor, e.key);
-    if (next !== anchor) {
-      e.preventDefault();
-      e.stopPropagation();
-      anchor = next;
-      savePrefs();
-    }
   }
 
   const DRAG_SLOP_PX = 6;
@@ -2085,22 +2038,6 @@
       {/if}
       {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
       {#if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
-      <div class="float" class:moving class:docked={!!docked} inert={!!docked} style:--away={docked ? slideAway(docked.edge) : 'none'} bind:clientWidth={bar.w} bind:clientHeight={bar.h} style={`left:${barAt.x}px;top:${barAt.y}px`} data-anchor={anchor}>
-        <button type="button" class="grip" title="Drag to move (arrow keys)" aria-label="Move the bar" onpointerdown={grabBar} onpointermove={dragBar} onpointerup={dropBar} onkeydown={onHandleKey}>
-          <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">{#each [0, 1, 2] as row (row)}{#each [0, 1] as col (col)}<circle cx={2 + col * 4} cy={2 + row * 4} r="1.1" fill="currentColor" />{/each}{/each}</svg>
-        </button>
-        <ModeSwitch {mode} onmode={setMode} />
-        <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={14} /></button>
-        <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={14} /></button>
-        <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={14} /></button>
-        <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
-          <TerminalIcon size={14} />
-          {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
-        </button>
-        {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
-      </div>
-
-      {#if docked}<DockTab edge={docked.edge} box={tabBox(docked, area)} onrestore={undock} />{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
@@ -2120,6 +2057,18 @@
       {/if}
     </div>
     {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
+    <footer class="strip" data-testid="strip">
+      <ModeSwitch {mode} onmode={setMode} />
+      <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
+      <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
+      <span class="spacer"></span>
+      {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
+      <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>
+      <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
+        <TerminalIcon size={13} />
+        {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
+      </button>
+    </footer>
   </section>
 
   <aside class="right" class:closed={barClosed}>
@@ -2590,57 +2539,45 @@
     color: var(--ui-accent-ink);
   }
 
-  .float {
-    position: fixed;
-    z-index: 5;
-    transition:
-      left 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      top 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 180ms ease,
-      visibility 180ms;
+  .strip {
+    --strip-icon: 22px;
+    --mode-segment: 72px;
+    --mode-height: 20px;
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 6px;
-    padding: 4px;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-float);
-    box-shadow: 0 0 0 1px var(--ui-divider), 0 8px 24px rgb(0 0 0 / 0.22);
-    backdrop-filter: blur(12px);
-  }
-
-  .float.moving {
-    transition: none;
-  }
-
-  .float.docked {
-    visibility: hidden;
-    opacity: 0;
-    transform: var(--away);
-    pointer-events: none;
-  }
-
-  .grip {
-    display: grid;
-    place-items: center;
-    width: 16px;
+    gap: 4px;
     height: 28px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text);
-    opacity: 0.5;
-    cursor: grab;
-    touch-action: none;
+    box-sizing: border-box;
+    padding: 0 var(--ui-space-2);
+    border-top: 1px solid var(--ui-divider);
+    background: var(--ui-panel);
+    container-type: inline-size;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  .float.moving .grip {
-    cursor: grabbing;
+  .strip > :global(*) {
+    flex: none;
   }
 
-  .grip:focus-visible {
-    opacity: 1;
-    outline: 1px solid var(--ui-accent);
+  @container (max-width: 420px) {
+    .strip :global(.track) {
+      --mode-segment: 28px;
+    }
+
+    .strip :global(.track button span) {
+      display: none;
+    }
+  }
+
+  .strip .spacer {
+    flex: 1 0 0;
+  }
+
+  .strip .icon {
+    width: var(--strip-icon);
+    height: var(--strip-icon);
   }
 
   .pill {
@@ -3075,7 +3012,7 @@
 
   main.phone .edge,
   main.phone .edge-right,
-  main.phone .float,
+  main.phone .strip,
   main.phone .pill,
   main.phone .notice,
   main.phone :global(.add-bar),
