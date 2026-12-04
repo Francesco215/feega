@@ -3,6 +3,12 @@
   import AppHead from '$lib/components/app/AppHead.svelte';
   import ProjectCard from '$lib/components/app/ProjectCard.svelte';
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
+  import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
+  import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
+  import GitBranchIcon from '@lucide/svelte/icons/git-branch';
+  import { STACK_FRAMEWORK, STACK_ORDER } from '$lib/projects/draft';
+
+  const LOGOS = STACK_ORDER.map((stack) => frameworkIconPath(STACK_FRAMEWORK[stack])).filter((path): path is string => Boolean(path));
 
   let { data } = $props();
 </script>
@@ -12,11 +18,27 @@
 <div data-testid="projects">
   <AppHead title={$_('app.projects.title')}>
     {#snippet actions()}
-      {#if data.projects.length}
-        <a class="fd-pill" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
-      {/if}
+      <a class="fd-pill primary" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.projects.newProjectLabel')}>{$_('app.projects.newProject')}</a>
+      <a class="fd-pill" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
     {/snippet}
   </AppHead>
+
+  <div class="starts">
+    <a class="start" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
+      <span class="logos">
+        {#each LOGOS as path (path)}
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={path} /></svg>
+        {/each}
+      </span>
+      <span class="name">{$_('app.projects.newProject')}</span>
+      <span class="hint">{$_('app.projects.newProjectHint')}</span>
+    </a>
+    <a class="start" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="start-open">
+      <span class="logos"><GitBranchIcon size={22} aria-hidden="true" /></span>
+      <span class="name">{$_('app.projects.openRepo')}</span>
+      <span class="hint">{$_('app.projects.openRepoHint')}</span>
+    </a>
+  </div>
 
   {#if data.projects.length}
     <div class="grid">
@@ -25,14 +47,56 @@
       {/each}
     </div>
   {:else}
-    <div class="empty" data-testid="projects-empty">
-      <p>{$_('app.projects.empty')}</p>
-      <a class="fd-pill primary" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
-    </div>
+    <p class="empty" data-testid="projects-empty">{$_('app.projects.empty')}</p>
   {/if}
 </div>
 
 <style>
+  .starts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 190px;
+    padding: 24px;
+    border: 1px solid var(--sx-line, rgb(128 128 128 / 0.3));
+    border-radius: var(--sx-radius-xl);
+    color: var(--sx-ink);
+    text-decoration: none;
+  }
+
+  .start:hover {
+    border-color: var(--sx-ink-2);
+  }
+
+  .logos {
+    display: flex;
+    gap: 10px;
+    margin-bottom: auto;
+  }
+
+  .logos svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .name {
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .hint {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--sx-ink-2);
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
@@ -40,24 +104,10 @@
   }
 
   .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 40px;
-    min-height: 300px;
-    padding: 36px;
-    border: 1px solid rgb(255 81 0 / 0.35);
-    border-radius: var(--sx-radius-xl);
-    background: var(--sx-tint-accent);
-  }
-
-  .empty p {
     max-width: 640px;
     margin: 0;
-    font-size: 17px;
+    font-size: 15px;
     line-height: 1.5;
     color: var(--sx-ink-2);
-    text-wrap: balance;
   }
 </style>

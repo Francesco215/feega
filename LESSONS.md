@@ -1565,3 +1565,7 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 ### Una tab Cloud non entra nella stanza senza GitHub collegato
 Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this session` anche su un repo pubblico, e `feegaCloud.room` resta vuoto, mentre `/app/p/...` si apre. L'account di test non ha una riga in `github_connections`. Mossa: per provare ciò che passa dalla stanza serve un account con GitHub collegato dall'utente; non si forgia un codice di stanza. Il lato server (entra, invia) e il lato pagina (iframe che risponde a `agent-ask`) si provano separatamente.
+
+## Cloud tab says "kernel worker failed to load" on a hand-started dev server
+
+**Signal:** `/cloud-vm/feega.json` and `/assets/kernel-worker-*.js` answer 404 in the vite log; the boot fails at "booting the VM". Cause: `vite dev` started directly skips `predev`. **Move:** `node npx/build.mjs && node scripts/cloud-vm-assets.mjs`, then restart the server.

@@ -20,3 +20,14 @@ export function draftOfParams(params: URLSearchParams): Draft | null {
 export const draftInputOf = (draft: Draft): string => `${DRAFT_INPUT}${new URLSearchParams(draft)}`;
 
 export const draftOfInput = (input: string): Draft | null => (input.startsWith(DRAFT_INPUT) ? draftOfParams(new URLSearchParams(input.slice(DRAFT_INPUT.length))) : null);
+
+export const STACK_FRAMEWORK: Record<Stack, string> = {
+  [Stack.ReactVite]: 'react',
+  [Stack.Next]: 'next',
+  [Stack.SvelteKit]: 'sveltekit',
+  [Stack.VueVite]: 'vue',
+  [Stack.Astro]: 'astro',
+  [Stack.Nuxt]: 'nuxt'
+};
+
+export const STACK_ORDER: Stack[] = [Stack.Next, Stack.Nuxt, Stack.SvelteKit, Stack.Astro, Stack.ReactVite, Stack.VueVite];

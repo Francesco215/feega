@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Stack } from '../../../../cli/lib/scaffold/stacks';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import { installUrlOf } from '$lib/server/cloud-vm/github';
-import { MAX_DRAFT_NAME } from '$lib/projects/draft';
+import { MAX_DRAFT_NAME, STACK_FRAMEWORK } from '$lib/projects/draft';
 import { projectPathOf } from '$lib/projects/paths';
 import { hostOf } from './github-host';
 import { asBearer, markSeen } from './handlers';
@@ -30,15 +30,6 @@ const askSchema = z.object({
   name: z.string().trim().min(1).max(MAX_DRAFT_NAME),
   files: z.record(z.string().min(1), z.string()).refine((files) => Object.keys(files).length > 0 && Object.keys(files).length <= MAX_FILES)
 });
-
-const SEEN_FRAMEWORK: Record<Stack, string> = {
-  [Stack.ReactVite]: 'react',
-  [Stack.Next]: 'next',
-  [Stack.SvelteKit]: 'sveltekit',
-  [Stack.VueVite]: 'vue',
-  [Stack.Astro]: 'astro',
-  [Stack.Nuxt]: 'nuxt'
-};
 
 const REFUSALS: Record<SaveRefusal, { status: Http; message: string }> = {
   [SaveRefusal.NameTaken]: { status: Http.Conflict, message: 'You already have a repo with that name. Pick another name.' },
@@ -73,7 +64,7 @@ export async function saveHandler(call: CloudCall, body: Record<string, unknown>
     return fail(status, saved.refusal, message, { installUrl, fallbackUrl: NEW_REPO_ON_GITHUB });
   }
 
-  const seen = await markSeen(asBearer(call.sessionToken, { name: saved.name, framework: SEEN_FRAMEWORK[stack], repo: saved.repo, branch: saved.branch }));
+  const seen = await markSeen(asBearer(call.sessionToken, { name: saved.name, framework: STACK_FRAMEWORK[stack], repo: saved.repo, branch: saved.branch }));
   const { id } = seen.ok ? ((await seen.json()) as { id: string }) : { id: null };
 
   return json({ repo: saved.repo, branch: saved.branch, path: projectPathOf(saved.repo), id }, { status: Http.Ok });
