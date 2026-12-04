@@ -213,8 +213,7 @@ describe('a share started and stopped through the host and the sessions API', ()
     const info = await share.start({
       dir: '/work/landing',
       editorUrl: `http://${LOOPBACK}:${(editor.address() as AddressInfo).port}`,
-      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`,
-      visitorsCanEdit: false
+      appUrl: `http://${LOOPBACK}:${(app.address() as AddressInfo).port}`
     });
     const cookie = await cookieOf(info.id, 'viewer');
     expect((await get(relay, info.id, '/page', { cookie })).status).toBe(HTTP_OK);

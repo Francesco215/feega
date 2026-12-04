@@ -449,7 +449,7 @@
     share,
     account: account.state,
     onshow: () => toHost({ kind: ToHost.ShareShow }),
-    onstart: (name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility }),
+    onstart: (name, visibility) => toHost({ kind: ToHost.ShareStart, name, visibility }),
     onstop: () => toHost({ kind: ToHost.ShareStop }),
     onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
     onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),

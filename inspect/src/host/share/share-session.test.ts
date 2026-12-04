@@ -36,7 +36,7 @@ describe('shareSession', () => {
 
     await session.show();
 
-    expect(last()).toMatchObject({ state: ShareState.Idle, available: true, name: 'My App', canEdit: false, notice: true, visitors: [], visibility: 'link' });
+    expect(last()).toMatchObject({ state: ShareState.Idle, available: true, name: 'My App', notice: true, visitors: [], visibility: 'link' });
   });
 
   it('reports that sharing is not available where there is no share port', async () => {
@@ -50,17 +50,17 @@ describe('shareSession', () => {
   it('shares through the port and goes live with the link', async () => {
     const { session, posted, requests, last } = rig();
 
-    await session.start('Landing', true, 'link');
+    await session.start('Landing', 'link');
 
-    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visitorsCanEdit: true, visibility: 'link' }]);
+    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visibility: 'link' }]);
     expect(posted[0]).toMatchObject({ state: ShareState.Starting, name: 'Landing' });
-    expect(last()).toMatchObject({ state: ShareState.Live, url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z', canEdit: true });
+    expect(last()).toMatchObject({ state: ShareState.Live, url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
   });
 
   it('shares under the project the session already reported', async () => {
     const { session, requests } = rig({ projectId: 'p1' });
 
-    await session.start('Landing', false, 'link');
+    await session.start('Landing', 'link');
 
     expect(requests[0]).toMatchObject({ teamProjectId: 'p1' });
   });
@@ -68,7 +68,7 @@ describe('shareSession', () => {
   it('shares without a project when none was reported', async () => {
     const { session, requests } = rig({ projectId: null });
 
-    await session.start('Landing', false, 'link');
+    await session.start('Landing', 'link');
 
     expect(requests[0]).not.toHaveProperty('teamProjectId', expect.anything());
   });
@@ -76,10 +76,19 @@ describe('shareSession', () => {
   it('shares with collaborators only and remembers the choice in the view', async () => {
     const { session, requests, last } = rig();
 
-    await session.start('Landing', false, 'org');
+    await session.start('Landing', 'org');
 
     expect(requests[0]).toMatchObject({ visibility: 'org' });
     expect(last()).toMatchObject({ state: ShareState.Live, visibility: 'org' });
+  });
+
+  it('offers Anyone with the link again for the next share, whatever the last one was', async () => {
+    const { session, last } = rig();
+
+    await session.start('Landing', 'org');
+    await session.stop();
+
+    expect(last()).toMatchObject({ state: ShareState.Idle, visibility: 'link' });
   });
 
   it('offers collaborators-only sharing when the plan allows it', async () => {
@@ -109,7 +118,7 @@ describe('shareSession', () => {
   it('refuses to share while the app does not answer', async () => {
     const { session, requests, last } = rig({ answers: false });
 
-    await session.start('Landing', false);
+    await session.start('Landing');
 
     expect(requests).toEqual([]);
     expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The app does not answer. Check its dev server, then share again.' });
@@ -118,7 +127,7 @@ describe('shareSession', () => {
   it('remembers that the notice was seen', async () => {
     const { session, stored, last } = rig();
 
-    await session.start('x', false);
+    await session.start('x');
     await session.show();
 
     expect(stored.get(Stored.ShareNotice)).toBe(true);
@@ -127,7 +136,7 @@ describe('shareSession', () => {
 
   it('shows who is here', async () => {
     const { session, hooks, last } = rig();
-    await session.start('x', false);
+    await session.start('x');
 
     hooks().onPresence([{ userId: 'u', name: 'Ada', role: 'viewer' }]);
 
@@ -136,7 +145,7 @@ describe('shareSession', () => {
 
   it('shows each guest to everyone, with the host among them', async () => {
     const { session, hooks, peers } = rig();
-    await session.start('x', false);
+    await session.start('x');
 
     session.hostSelected({ file: 'a.svelte', line: 2, col: 3 });
     hooks().onPresence([{ userId: 'u', name: 'Ada', role: 'editor', cursor: { x: 1, y: 2 } }]);
@@ -149,7 +158,7 @@ describe('shareSession', () => {
 
   it('shows the host pointer, and clears it on leave', async () => {
     const { session, peers } = rig();
-    await session.start('x', false);
+    await session.start('x');
 
     session.hostPointed({ x: 5, y: 6 });
     expect(peers.at(-1)?.peers).toEqual([{ userId: HOST_PEER, name: 'Host', role: 'editor', cursor: { x: 5, y: 6 } }]);
@@ -168,7 +177,7 @@ describe('shareSession', () => {
 
   it('goes back to idle with the reason when the session ends', async () => {
     const { session, hooks, last } = rig();
-    await session.start('x', false);
+    await session.start('x');
 
     hooks().onEnded('idle' as never);
 
@@ -179,7 +188,7 @@ describe('shareSession', () => {
     for (const [failure, text] of [[CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan'], [CloudFailure.NotSignedIn, 'Sign in to Feega to share']] as const) {
       const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
 
-      await session.start('x', false);
+      await session.start('x');
 
       expect(last()).toMatchObject({ state: ShareState.Idle, error: text });
     }
@@ -191,7 +200,7 @@ describe('shareSession', () => {
   ] as const)('explains a %s refusal in plain words', async (failure, text) => {
     const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
 
-    await session.start('x', false);
+    await session.start('x');
 
     expect(last()).toMatchObject({ state: ShareState.Idle, error: text });
   });
@@ -199,7 +208,7 @@ describe('shareSession', () => {
   it('shows any other failure as it is', async () => {
     const { session, last } = rig({ control: { start: async () => Promise.reject(new Error('relay down')) } });
 
-    await session.start('x', false);
+    await session.start('x');
 
     expect(last()).toMatchObject({ state: ShareState.Idle, error: 'relay down' });
   });
@@ -207,7 +216,7 @@ describe('shareSession', () => {
   it('needs an editor to share', async () => {
     const { session, last } = rig({ editorUrl: null });
 
-    await session.start('x', false);
+    await session.start('x');
 
     expect(last().error).toBe('The editor is not running');
   });
@@ -215,7 +224,7 @@ describe('shareSession', () => {
   it('stops the session it started and clears the link', async () => {
     const stopped: string[] = [];
     const { session, last } = rig({ control: { stop: async (id) => void stopped.push(id) } });
-    await session.start('x', false);
+    await session.start('x');
 
     await session.stop();
 
@@ -226,7 +235,7 @@ describe('shareSession', () => {
   it('kicks a visitor of the live session', async () => {
     const kicked: string[][] = [];
     const { session } = rig({ control: { kick: (id, userId) => void kicked.push([id, userId]) } });
-    await session.start('x', false);
+    await session.start('x');
 
     session.kick('u-1');
 
@@ -236,7 +245,7 @@ describe('shareSession', () => {
   it('promotes a visitor of the live session', async () => {
     const changed: string[][] = [];
     const { session } = rig({ control: { setRole: async (id, userId, role) => void changed.push([id, userId, role]) } });
-    await session.start('x', false);
+    await session.start('x');
 
     await session.setRole('u-1', 'editor');
 
@@ -245,7 +254,7 @@ describe('shareSession', () => {
 
   it('says why a promotion was refused', async () => {
     const { session, last } = rig({ control: { setRole: async () => Promise.reject(new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', 402)) } });
-    await session.start('x', false);
+    await session.start('x');
 
     await session.setRole('u-1', 'editor');
 
@@ -255,8 +264,8 @@ describe('shareSession', () => {
   it('does not start twice', async () => {
     const { session, requests } = rig();
 
-    await session.start('x', false);
-    await session.start('x', false);
+    await session.start('x');
+    await session.start('x');
 
     expect(requests).toHaveLength(1);
   });
