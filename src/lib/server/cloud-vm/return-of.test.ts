@@ -16,3 +16,9 @@ describe('returnOf', () => {
     expect(returnOf('/app/cloud/open?repo=a/b&ref=dev')).toBe('/app/p/a--b?ref=dev');
   });
 });
+
+describe('returnOf for the GitHub account page', () => {
+  it('goes back to the GitHub settings the user connected from', () => {
+    expect(returnOf('/app/settings/github')).toBe('/app/settings/github');
+  });
+});

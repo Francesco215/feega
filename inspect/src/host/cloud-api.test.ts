@@ -16,6 +16,16 @@ const recorder = (status: number, body: unknown, token: string | null = 'jwt-1')
 
 const comment = { id: 'c1', sessionId: 's1', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: 'div.card', sourceFile: 'src/Card.svelte', sourceLine: 4, sourceCol: 2, parentId: null, createdAt: '2026-11-21T10:00:00Z', resolvedAt: null, resolvedBy: null };
 
+describe('cloud api client github line', () => {
+  it('reads the GitHub connection of the account with the bearer token', async () => {
+    const { api, calls } = recorder(200, { state: 'connected', login: 'ada' });
+
+    expect(await api.github()).toEqual({ link: 'connected', login: 'ada', settingsUrl: 'https://oh.test/app/settings/github' });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/github', method: 'GET', auth: 'Bearer jwt-1' });
+    expect(api.githubUrl).toBe('https://oh.test/app/settings/github');
+  });
+});
+
 describe('cloud api client', () => {
   it('starts a session with the bearer token and the visitor role', async () => {
     const { api, calls } = recorder(201, { id: 's1', url: 'https://s1.sessions.test', hostToken: 'h', expiresAt: '2026-11-21T22:00:00Z' });

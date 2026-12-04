@@ -9,13 +9,16 @@
   import { AccountState, ToHost } from '../messages';
   import type { Team } from '../host/teams';
   import { teamMenuOf } from './team-view';
+  import { githubRowOf } from './github-view';
+  import type { GithubMenu } from '../host/github-account';
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink }: { onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, github = null, ongithub = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink }: { onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; github?: GithubMenu | null; ongithub?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
+  const githubRow = $derived(githubRowOf(github));
   const groups = groupedSettings();
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
@@ -77,6 +80,11 @@
             <p class="team-name" data-testid="team-current">{team.current.name}</p>
           {/if}
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="manage-team" onSelect={() => onmanage()}>Manage team</DropdownMenu.Item>
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
+
+        {#if githubRow}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="github-account" onSelect={() => ongithub()}>{githubRow}</DropdownMenu.Item>
           <DropdownMenu.Separator class="dropdown-sep" />
         {/if}
 

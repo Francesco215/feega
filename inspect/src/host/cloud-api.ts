@@ -1,5 +1,6 @@
 import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
+import { githubMenuOf, githubSettingsUrl } from './github-account';
 import { teamPageUrl, type Team } from './teams';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
@@ -123,6 +124,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
 
   return {
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }) }),
+    githubUrl: githubSettingsUrl(base),
+    github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
     teamUrl: teamPageUrl(base),
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),

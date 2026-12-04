@@ -1,4 +1,5 @@
 import type { ShareVisibility } from './host/share-port';
+import type { GithubMenu } from './host/github-account';
 import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
@@ -241,6 +242,7 @@ export enum ToHost {
   SignOut = 'sign-out',
   ChooseTeam = 'choose-team',
   ManageTeam = 'manage-team',
+  ManageGithub = 'manage-github',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
@@ -417,6 +419,7 @@ export enum ToView {
   IconPreview = 'icon-preview',
   Account = 'account',
   Teams = 'teams',
+  Github = 'github',
   Onboarding = 'onboarding',
   Support = 'support',
   Agents = 'agents',
@@ -541,6 +544,7 @@ export type HostMessage =
   | { kind: ToHost.SignOut }
   | { kind: ToHost.ChooseTeam; id: string }
   | { kind: ToHost.ManageTeam }
+  | { kind: ToHost.ManageGithub }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
   | { kind: ToHost.Support; item: SupportItem }
@@ -623,6 +627,7 @@ export type ViewMessage =
   | { kind: ToView.IconPreview; name: string; svg: string | null }
   | { kind: ToView.Account; state: AccountState; email?: string }
   | { kind: ToView.Teams; teams: Team[] }
+  | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }

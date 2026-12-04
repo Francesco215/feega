@@ -35,12 +35,12 @@ async function projectOf({ projects }: McpPorts, { orgIds }: Caller, ref: string
   return found;
 }
 
-function targetOf({ repo, branch }: ProjectInfo): RepoTarget {
+function targetOf({ repo, branch }: ProjectInfo, { userId }: Caller): RepoTarget {
   if (!repo) {
     throw new ToolRefusal('This project has no GitHub repo. Push it to GitHub from Feega first.');
   }
 
-  return { repo, branch: branch ?? 'main' };
+  return { repo, branch: branch ?? 'main', userId };
 }
 
 function replaced(source: string, oldText: string, newText: string): string {
@@ -95,7 +95,7 @@ const TOOLS: Tool[] = [
     description: "Read a text file from the project's GitHub repo, on the project's branch.",
     input: { project: projectField, path: z.string().describe('Path inside the repo, e.g. src/App.svelte') },
     run: async (ports, caller, { project, path }) => {
-      const target = targetOf(await projectOf(ports, caller, project));
+      const target = targetOf(await projectOf(ports, caller, project), caller);
       const content = await ports.repo.read(target, path);
 
       return text(content.length > MAX_FILE_CHARS ? `${content.slice(0, MAX_FILE_CHARS)}\n[truncated]` : content);
@@ -113,7 +113,7 @@ const TOOLS: Tool[] = [
       new_text: z.string().optional().describe('What replaces old_text')
     },
     run: async (ports, caller, input) => {
-      const target = targetOf(await projectOf(ports, caller, input.project));
+      const target = targetOf(await projectOf(ports, caller, input.project), caller);
       const content = await contentOf(ports, target, input);
       const { commitUrl } = await ports.repo.edit(target, { path: input.path, content, message: `${COMMIT_PREFIX}${input.summary}` });
 

@@ -1547,3 +1547,8 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a new export of `packages/live-edit` is `undefined` in a webview test of the worktree, though the file is there: `node_modules/@feega/*` are relative symlinks, so a symlinked `node_modules` resolves them to the main checkout.
 - **Move:** make `node_modules` a real directory in the worktree, symlink each entry of the main one except `@feega`, and recreate `@feega/*` with the same relative links so they point inside the worktree.
+
+## A new `/app/...` page redirects to `/app` until it is in `REACHABLE_PATHS`
+
+- **Signal:** a new settings section has its route, API and tests green, but opening the URL signed in lands on the projects dashboard.
+- **Move:** add the path to `src/lib/app-routes.ts` and its test; open the page signed in before calling it wired.
