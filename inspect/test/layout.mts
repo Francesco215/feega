@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { openPanel } from './harness.mts';
 
-const GAP_PX = 16;
+const STRIP_MAX_PX = 28;
 const TOLERANCE_PX = 1;
 
 const panel = await openPanel(process.env.INSPECT_APP_ROOT!);
 const { page } = panel;
 
 async function barAtBottom(label: string) {
-  const bar = await page.locator('.float').boundingBox();
+  const bar = await page.locator('.strip').boundingBox();
   const viewport = page.viewportSize()!;
-  const props = await page.locator('aside.right').boundingBox();
-  assert.ok(bar, `${label}: the bar is visible`);
-  assert.ok(Math.abs(bar.y + bar.height - (viewport.height - GAP_PX)) <= TOLERANCE_PX, `${label}: bottom edge ${bar.y + bar.height} is viewport − ${GAP_PX}`);
-  assert.ok(!props || props.width === 0 || bar.x + bar.width <= props.x, `${label}: the bar does not cover the Properties bar`);
+  const backdrop = await page.locator('.backdrop').boundingBox();
+  assert.ok(bar, `${label}: the strip is visible`);
+  assert.ok(Math.abs(bar.y + bar.height - viewport.height) <= TOLERANCE_PX, `${label}: bottom edge ${bar.y + bar.height} is the viewport bottom`);
+  assert.ok(bar.height <= STRIP_MAX_PX, `${label}: the strip is thin (${bar.height})`);
+  assert.ok(backdrop && Math.abs(bar.x - backdrop.x) <= TOLERANCE_PX && Math.abs(bar.width - backdrop.width) <= TOLERANCE_PX, `${label}: the strip spans the preview width`);
   console.log(`ok ${label}`);
 }
 

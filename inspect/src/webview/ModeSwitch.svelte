@@ -27,7 +27,7 @@
 
 <style>
   .track {
-    --segment: 96px;
+    --segment: var(--mode-segment, 96px);
     position: relative;
     display: grid;
     grid-template-columns: repeat(2, var(--segment));
@@ -55,7 +55,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 28px;
+    height: var(--mode-height, 28px);
     border: 0;
     background: none;
     color: var(--ui-text-2);
@@ -63,6 +63,10 @@
     font-size: var(--ui-text-sm);
     cursor: pointer;
     transition: color 200ms ease;
+  }
+
+  button :global(svg) {
+    flex: none;
   }
 
   button.on {

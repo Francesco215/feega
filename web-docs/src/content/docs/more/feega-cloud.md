@@ -22,7 +22,7 @@ Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 ## Share
 
 - **Use with local agent** gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
-- A review link opens the branch, or the live room, in the editor on any device.
+- **Share** in the editor creates a Live link, not a Cloud link: see [Collaborate live](/editing/collaborate-live/).
 - A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
 
 On a phone the editor switches to a phone layout, with the settings in a sheet. A phone does not keep the installed dependencies for the next open, so a repeat open installs again.

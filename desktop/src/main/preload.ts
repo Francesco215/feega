@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('feega', {
   detectAgents: (): Promise<AcpAgent[]> => call(Channel.DetectAgents),
   refreshProjects: () => call(Channel.RefreshProjects),
   openInBrowser: (projectId: string) => call(Channel.OpenInBrowser, projectId),
+  chooseTeam: (id: string) => call(Channel.ChooseTeam, id),
+  manageTeam: () => call(Channel.ManageTeam),
   cloneProject: (projectId: string) => call(Channel.CloneProject, projectId),
   copy: (text: string) => call(Channel.Copy, text),
   openUrl: (url: string) => call(Channel.OpenUrl, url),

@@ -68,17 +68,6 @@ describe('editorWiring platform', () => {
   it('drops them in a browser VM, so nothing calls the Feega backend', () => {
     expect(editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).notices).toBeUndefined();
   });
-
-  it('shows the dev server output in the editor in a browser VM, which has no terminal', async () => {
-    const sent: ViewMessage[] = [];
-    const vm = editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform({ notices, send: async (m: ViewMessage) => void sent.push(m), log: () => undefined, showLogs: () => undefined } as unknown as Platform);
-
-    vm.log('vite v6.4.3 starting\n');
-    vm.log('\x1b[31mfailed to load config\x1b[39m');
-    await vm.showLogs();
-
-    expect(sent).toEqual([{ kind: ToView.Logs, text: 'vite v6.4.3 starting\nfailed to load config' }]);
-  });
 });
 
 describe('editorWiring server reach', () => {

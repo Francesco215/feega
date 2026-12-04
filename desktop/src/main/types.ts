@@ -1,5 +1,6 @@
 import type { Settings } from '../../../inspect/src/settings';
 import type { HomeRow } from './home-projects';
+import type { Team } from '../../../inspect/src/host/teams';
 
 export enum TabStatus {
   Starting = 'starting',
@@ -40,7 +41,7 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; editor: Settings };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; editor: Settings };
 
 export enum Link {
   Account = 'account',
@@ -92,5 +93,7 @@ export enum Channel {
   DropView = 'drop-view',
   RefreshProjects = 'refresh-projects',
   OpenInBrowser = 'open-in-browser',
-  CloneProject = 'clone-project'
+  CloneProject = 'clone-project',
+  ChooseTeam = 'choose-team',
+  ManageTeam = 'manage-team'
 }

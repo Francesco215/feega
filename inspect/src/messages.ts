@@ -1,4 +1,5 @@
 import type { ShareVisibility } from './host/share-port';
+import type { Team } from './host/teams';
 import type { Collection } from '../../packages/library/src/collections';
 import type { SupportItem } from './support';
 import type { Notices } from './host/whats-new';
@@ -195,9 +196,10 @@ export type ReviewLink = { url: string; mode: LinkMode; warning?: string; push?:
 export type ClientPreview = { id: string; url: string; expiresAt: number };
 
 export enum ToHost {
+  LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
-  ReviewLink = 'review-link',
+  ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
@@ -237,6 +239,8 @@ export enum ToHost {
   SignIn = 'sign-in',
   CancelSignIn = 'cancel-sign-in',
   SignOut = 'sign-out',
+  ChooseTeam = 'choose-team',
+  ManageTeam = 'manage-team',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
@@ -354,7 +358,7 @@ export type GitView = { state: GitState; branch: string | null; upstream: string
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; anchor?: string; dock?: { edge: string; offset: number }; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
@@ -378,6 +382,19 @@ export enum AiState {
   Busy = 'busy'
 }
 
+export enum LogLevel {
+  Info = 'info',
+  Warn = 'warn',
+  Error = 'error'
+}
+
+export type LogLine = { id: number; level: LogLevel; text: string };
+
+export enum LogsMode {
+  Replace = 'replace',
+  Append = 'append'
+}
+
 export enum TabRow {
   Shown = 'shown',
   Hidden = 'hidden'
@@ -385,7 +402,6 @@ export enum TabRow {
 
 export enum ToView {
   Motion = 'motion',
-  ReviewLink = 'review-link',
   ClientPreview = 'client-preview-answer',
   App = 'app',
   Status = 'status',
@@ -400,6 +416,7 @@ export enum ToView {
   IconResults = 'icon-results',
   IconPreview = 'icon-preview',
   Account = 'account',
+  Teams = 'teams',
   Onboarding = 'onboarding',
   Support = 'support',
   Agents = 'agents',
@@ -495,6 +512,7 @@ export type HostMessage =
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
+  | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
   | { kind: ToHost.MotionEdit; edit: MotionEdit }
   | { kind: ToHost.Move; from: string; to: string; place: Place }
@@ -521,6 +539,8 @@ export type HostMessage =
   | { kind: ToHost.SignIn }
   | { kind: ToHost.CancelSignIn }
   | { kind: ToHost.SignOut }
+  | { kind: ToHost.ChooseTeam; id: string }
+  | { kind: ToHost.ManageTeam }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
   | { kind: ToHost.Support; item: SupportItem }
@@ -574,7 +594,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
-  | { kind: ToHost.ReviewLink }
+  | { kind: ToHost.ShareShow }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.GitPull }
@@ -590,7 +610,7 @@ export type Authored = HostMessage & { by?: Author };
 export type ViewMessage =
   | { kind: ToView.App; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
-  | { kind: ToView.Logs; text: string }
+  | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
@@ -602,6 +622,7 @@ export type ViewMessage =
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
   | { kind: ToView.Account; state: AccountState; email?: string }
+  | { kind: ToView.Teams; teams: Team[] }
   | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
@@ -619,8 +640,6 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
-  | { kind: ToView.ReviewLink; link: ReviewLink }
-  | { kind: ToView.ReviewLink; error: string }
   | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }

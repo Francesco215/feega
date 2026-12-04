@@ -5,6 +5,8 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Clapperboard from '@lucide/svelte/icons/clapperboard';
+  import TerminalIcon from '@lucide/svelte/icons/terminal';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import AppWindow from '@lucide/svelte/icons/app-window';
@@ -44,16 +46,14 @@
   import CloseButton from './CloseButton.svelte';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
-  import DockTab from './DockTab.svelte';
-  import { dockedEdge, isDocked, slideAway, tabBox, type Docked } from './dock';
   import FeegaMenu from './FeegaMenu.svelte';
+  import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
   import AddRow from './AddRow.svelte';
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
-  import ReviewLink from './ReviewLink.svelte';
-  import SharePanel from './SharePanel.svelte';
+  import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
@@ -84,8 +84,11 @@
   import TabAi from '@lucide/svelte/icons/sparkles';
   import TabDesign from '@lucide/svelte/icons/swatch-book';
   import MotionPanel from './MotionPanel.svelte';
+  import LogsPanel from './LogsPanel.svelte';
+  import { logs, logsHeard, openLogs, wireLogs } from './logs-state.svelte';
+  import { BOTTOM_PANELS, BottomPanel, shownPanel } from './bottom-panel';
   import AnimationsSection from './AnimationsSection.svelte';
-  import { motion, motionLiveHeard, wireMotion } from './motion-state.svelte';
+  import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { lastSessionOf, type LastSession } from './last-session';
   import PagesList from './PagesList.svelte';
@@ -146,7 +149,6 @@
   import { libraryTarget } from './library-target';
   import { modeOfKey } from './modes';
   import { browseHistory } from './history';
-  import { DEFAULT_ANCHOR, anchorBox, isAnchor, nearestAnchor, nextAnchor, type Anchor } from './anchors';
   import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeForKey, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
   import { Where } from '@feega/plugin-api/manifest';
@@ -180,7 +182,6 @@
   let restarting = $state(false);
   let serverReason = $state('');
   let serverReach = $state(ServerReach.Any);
-  let serverLogs: string | null = $state(null);
   let serverInfo = $state<ServerInfo | null>(null);
   let bridged = $state(false);
   let everBridged = $state(false);
@@ -307,7 +308,6 @@
   const pages = $derived(withErrorPage(listedPages, route));
   const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
-  let reviewLink = $state<Extract<ViewMessage, { kind: ToView.ReviewLink }> | null>(null);
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -326,6 +326,30 @@
   const openComments = $derived(pins.length);
   const cloudOn = $derived(Boolean(share?.available));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
+  const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
+
+  function toggleMotion() {
+    toHost({ kind: ToHost.Setting, key: SettingKey.Motion, value: !motionOn });
+    openMotion(!motionOn);
+  }
+
+  function serverAction(action: ServerAction) {
+    if (action === ServerAction.ReloadPage) {
+      go(route);
+      return;
+    }
+    if (action === ServerAction.ShowLogs) {
+      openLogs(true);
+      return;
+    }
+    toHost({ kind: ToHost.Server, action });
+  }
+
+  $effect(() => {
+    if (motion.open) {
+      logs.open = false;
+    }
+  });
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
@@ -396,20 +420,32 @@
     flagTick++;
     savePrefs();
   }
-  let anchor = $state<Anchor>(DEFAULT_ANCHOR);
-  let docked = $state<Docked | null>(null);
-  let bar = $state({ w: 0, h: 0 });
   let toolbarH = $state(0);
   let rowH = $state(0);
   let tabRow = $state(TabRow.Shown);
   const viewsAt = presentationOf(hostKind);
   const rowShown = $derived(rowShownOf(viewsAt, tabRow, viewTabs, inCloud ? Embedding.Cloud : Embedding.Standalone));
   const rowPx = $derived(rowShown ? rowH : 0);
-  let moving = $state<{ dx: number; dy: number; x: number; y: number } | null>(null);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
   let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
+  let teams = $state<Team[]>([]);
   let onboarding = $state(Onboarding.Seen);
+  const sharePopover: SharePopoverProps = $derived({
+    share,
+    account: account.state,
+    onshow: () => toHost({ kind: ToHost.ShareShow }),
+    onstart: (name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility }),
+    onstop: () => toHost({ kind: ToHost.ShareStop }),
+    onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
+    onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),
+    onsignin: () => toHost({ kind: ToHost.SignIn }),
+    onopen: (link) => toHost({ kind: ToHost.External, url: link }),
+    cloud: inCloud,
+    preview: clientPreview,
+    onpreview: (days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days })),
+    onrevoke: (id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))
+  });
   let support = $state<SupportItem[]>([]);
   let agents = $state<AgentId[]>([]);
   let adapters = $state<AdapterRow[]>([]);
@@ -443,8 +479,6 @@
       }
     });
   });
-  const area = $derived({ x: leftPx, y: rowPx + toolbarH, w: stage.w, h: stage.h });
-  const barAt = $derived(moving ? { x: moving.x, y: moving.y } : anchorBox(anchor, area, bar));
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
 
@@ -869,7 +903,7 @@
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, anchor, dock: docked ?? undefined, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -881,8 +915,6 @@
     custom = prefs.custom;
     barClosed = prefs.barClosed;
     route = prefs.route ?? route;
-    anchor = isAnchor(prefs.anchor) ? prefs.anchor : anchor;
-    docked = isDocked(prefs.dock) ? prefs.dock : null;
     barWidth = prefs.barWidth ?? barWidth;
     leftWidth = prefs.leftWidth ?? leftWidth;
     leftClosed = prefs.leftClosed ?? leftClosed;
@@ -918,7 +950,7 @@
       }
     },
     [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
-    [ToView.Logs]: (m) => (serverLogs = m.text),
+    [ToView.Logs]: logsHeard,
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -978,8 +1010,8 @@
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
+    [ToView.Teams]: (m) => (teams = m.teams),
     [ToView.Share]: (m) => (share = m),
-    [ToView.ReviewLink]: (m) => (reviewLink = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
@@ -1041,42 +1073,6 @@
     hovering = true;
     const { x, y } = pagePoint(e);
     bridge.at(x, y).then((p) => ((hover = p && passThrough(p, lockedNow) && sourceText(passThrough(p, lockedNow)!) === sourceText(p.source) ? p : null), (hovering = false)));
-  }
-
-  function grabBar(e: PointerEvent) {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    moving = { dx: e.clientX - barAt.x, dy: e.clientY - barAt.y, x: barAt.x, y: barAt.y };
-  }
-
-  function dragBar(e: PointerEvent) {
-    if (moving) {
-      moving = { ...moving, x: e.clientX - moving.dx, y: e.clientY - moving.dy };
-    }
-  }
-
-  function dropBar() {
-    if (!moving) {
-      return;
-    }
-    docked = dockedEdge({ x: moving.x, y: moving.y }, area, bar);
-    anchor = docked ? anchor : nearestAnchor({ x: moving.x, y: moving.y }, area, bar);
-    moving = null;
-    savePrefs();
-  }
-
-  function undock() {
-    docked = null;
-    savePrefs();
-  }
-
-  function onHandleKey(e: KeyboardEvent) {
-    const next = nextAnchor(anchor, e.key);
-    if (next !== anchor) {
-      e.preventDefault();
-      e.stopPropagation();
-      anchor = next;
-      savePrefs();
-    }
   }
 
   const DRAG_SLOP_PX = 6;
@@ -1819,6 +1815,7 @@
     setTimeout(() => (bridge.motionRead(), setTimeout(() => bridge.motionSeek(at), MOTION_READ_GAP_MS)), MOTION_SETTLE_MS);
   };
 
+  wireLogs({ clear: () => toHost({ kind: ToHost.LogsClear }) });
   wireMotion({
     read: (source) => bridge.motionRead(source),
     seek: (time) => bridge.motionSeek(time),
@@ -1913,7 +1910,7 @@
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
-    <FeegaMenu onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+    <FeegaMenu onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     <div class="nav">
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>
@@ -1922,7 +1919,7 @@
     </div>
     {#if CANVAS_RELEASED}<button type="button" class="icon" title="Pages canvas" aria-label="Pages canvas" data-testid="canvas-toggle" onclick={() => openCanvas(CanvasKind.Pages)}><LayoutGrid size={14} /></button>{/if}
     <form class="address" onsubmit={(e) => (e.preventDefault(), go(address))}>
-      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={(action) => (action === ServerAction.ReloadPage ? go(route) : toHost({ kind: ToHost.Server, action }))} />
+      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => toHost({ kind: ToHost.External, url: link })} onaction={serverAction} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={route} onopen={go} onadd={typedExample} />{/if}
     </form>
     <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
@@ -1930,8 +1927,7 @@
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
-    {#if share?.available}<SharePanel view={share} onstart={(name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
-    <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} cloud={inCloud} preview={clientPreview} onpreview={(days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days }))} onrevoke={(id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))} />
+    <SharePopover {...sharePopover} />
     <button type="button" class="icon" class:on={!barClosed} title="Sidebar (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
   </header>
   <aside class="left" class:closed={leftClosed}>
@@ -1954,13 +1950,14 @@
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     </Tabs.Root>
+    {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
     {#if !leftClosed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
     {#if phone && sheet === Sheet.Open}
-      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} review={reviewLink} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onreview={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
+      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
     {/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
@@ -2019,12 +2016,6 @@
               <button type="submit" class="action">Attach to a running server</button>
             </form>
           {/if}
-          {#if serverLogs !== null}
-            <div class="server-logs" data-testid="server-logs">
-              <CloseButton onclose={() => (serverLogs = null)} />
-              <pre>{serverLogs || 'The dev server printed nothing yet.'}</pre>
-            </div>
-          {/if}
         </div>
       {/if}
       {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
@@ -2060,19 +2051,7 @@
           <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
         </div>
       {/if}
-      {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
       {#if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
-      <div class="float" class:moving class:docked={!!docked} inert={!!docked} style:--away={docked ? slideAway(docked.edge) : 'none'} bind:clientWidth={bar.w} bind:clientHeight={bar.h} style={`left:${barAt.x}px;top:${barAt.y}px`} data-anchor={anchor}>
-        <button type="button" class="grip" title="Drag to move (arrow keys)" aria-label="Move the bar" onpointerdown={grabBar} onpointermove={dragBar} onpointerup={dropBar} onkeydown={onHandleKey}>
-          <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">{#each [0, 1, 2] as row (row)}{#each [0, 1] as col (col)}<circle cx={2 + col * 4} cy={2 + row * 4} r="1.1" fill="currentColor" />{/each}{/each}</svg>
-        </button>
-        <ModeSwitch {mode} onmode={setMode} />
-        <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={14} /></button>
-        <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={14} /></button>
-        {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
-      </div>
-
-      {#if docked}<DockTab edge={docked.edge} box={tabBox(docked, area)} onrestore={undock} />{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
@@ -2091,7 +2070,19 @@
         </div>
       {/if}
     </div>
-    {#if motionOn && motion.open}<MotionPanel />{/if}
+    {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
+    <footer class="strip" data-testid="strip">
+      <ModeSwitch {mode} onmode={setMode} />
+      <button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>
+      <button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>
+      <span class="spacer"></span>
+      {#if barControlsOf(shown).length}<FocusControls controls={barControlsOf(shown)} notice={snapshotNotice} transparent={transparentCanvas} ontransparent={toggleTransparent} zoom={zoomNow} onzoom={(request) => bridge.zoom(request)} onstep={(direction) => bridge.zoom({ mode: 'set', value: stepZoom(zoomNow, direction) })} />{/if}
+      <button type="button" class="icon" class:on={motionOn} title="Motion" aria-label="Toggle Motion" aria-pressed={motionOn} data-testid="motion-toggle" onclick={toggleMotion}><Clapperboard size={13} /></button>
+      <button type="button" class="icon logs-toggle" class:on={logs.open} title="Logs" aria-label="Toggle Logs" aria-pressed={logs.open} data-testid="logs-toggle" onclick={() => openLogs(!logs.open)}>
+        <TerminalIcon size={13} />
+        {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
+      </button>
+    </footer>
   </section>
 
   <aside class="right" class:closed={barClosed}>
@@ -2265,6 +2256,26 @@
   .icon.on {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .logs-toggle {
+    position: relative;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: #e5484d;
+    color: #fff;
+    font-size: 9px;
+    line-height: 13px;
+    text-align: center;
   }
 
   .icon:disabled {
@@ -2542,57 +2553,45 @@
     color: var(--ui-accent-ink);
   }
 
-  .float {
-    position: fixed;
-    z-index: 5;
-    transition:
-      left 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      top 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 180ms ease,
-      visibility 180ms;
+  .strip {
+    --strip-icon: 22px;
+    --mode-segment: 84px;
+    --mode-height: 20px;
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 6px;
-    padding: 4px;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-float);
-    box-shadow: 0 0 0 1px var(--ui-divider), 0 8px 24px rgb(0 0 0 / 0.22);
-    backdrop-filter: blur(12px);
-  }
-
-  .float.moving {
-    transition: none;
-  }
-
-  .float.docked {
-    visibility: hidden;
-    opacity: 0;
-    transform: var(--away);
-    pointer-events: none;
-  }
-
-  .grip {
-    display: grid;
-    place-items: center;
-    width: 16px;
+    gap: 4px;
     height: 28px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text);
-    opacity: 0.5;
-    cursor: grab;
-    touch-action: none;
+    box-sizing: border-box;
+    padding: 0 var(--ui-space-2);
+    border-top: 1px solid var(--ui-divider);
+    background: var(--ui-panel);
+    container-type: inline-size;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  .float.moving .grip {
-    cursor: grabbing;
+  .strip > :global(*) {
+    flex: none;
   }
 
-  .grip:focus-visible {
-    opacity: 1;
-    outline: 1px solid var(--ui-accent);
+  @container (max-width: 420px) {
+    .strip :global(.track) {
+      --mode-segment: 28px;
+    }
+
+    .strip :global(.track button span) {
+      display: none;
+    }
+  }
+
+  .strip .spacer {
+    flex: 1 0 0;
+  }
+
+  .strip .icon {
+    width: var(--strip-icon);
+    height: var(--strip-icon);
   }
 
   .pill {
@@ -2975,23 +2974,6 @@
   .server-dot-inline.green { background: #30d158; }
   .server-dot-inline.grey { background: #8e8e93; }
 
-  .server-logs {
-    position: relative;
-    width: 100%;
-    max-height: 40vh;
-    overflow: auto;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: var(--ui-radius-sm);
-    padding: 8px;
-  }
-
-  .server-logs pre {
-    text-align: left;
-    margin: 0;
-    white-space: pre-wrap;
-    font-size: var(--ui-text-xs);
-    color: var(--ui-text-2);
-  }
 
   .server-reason {
     margin: 0;
@@ -3044,7 +3026,7 @@
 
   main.phone .edge,
   main.phone .edge-right,
-  main.phone .float,
+  main.phone .strip,
   main.phone .pill,
   main.phone .notice,
   main.phone :global(.add-bar),

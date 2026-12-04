@@ -8,6 +8,7 @@ import type { AccountStore } from './account';
 import type { CommentsCloud } from './comments';
 import type { SharePort } from './share/share-port-factory';
 import type { ProjectsApi } from './projects-sync';
+import type { TeamsApi } from './teams';
 import type { OnboardingStore } from './onboarding';
 import type { SupportStore } from './support';
 import type { PluginsHost } from './plugins-session';
@@ -74,6 +75,7 @@ export type Platform = Transport & {
   account: AccountStore;
   cloud?: CommentsCloud;
   projects?: ProjectsApi;
+  teams?: TeamsApi;
   share?: SharePort;
   onboarding: OnboardingStore;
   notices?: NoticeHost;
