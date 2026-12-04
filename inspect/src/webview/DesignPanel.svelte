@@ -4,17 +4,17 @@
   import type { DesignEdit } from '@feega/live-edit/design-system';
   import { Kind } from '@feega/live-edit/design-kind';
   import type { DesignItem, Palette } from '../messages';
-  import { affectedOf, editOf, groupsOf, placeOf, placesLabel, tokenEditOf, type Draft, type TokenChange } from './design-groups';
+  import { affectedOf, editOf, groupsOf, placeOf, placesLabel, placeParts, seeMoreLabel, tokenEditOf, usesShown, USES_SHOWN, type Draft, type TokenChange } from './design-groups';
   import { modeOfTheme, valueIn } from './design-controls';
   import TokenEditor from './TokenEditor.svelte';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: string) => void; onpreview: (name: string, value: string | null) => void };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: string) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void };
 
-  let { items, palette, theme, onedit, onopen, onpreview }: Props = $props();
+  let { items, palette, theme, onedit, onopen, onpreview, onsettle }: Props = $props();
 
   const mode = $derived(modeOfTheme(theme));
-  const previews = tokenPreview((name, value) => onpreview(name, value));
+  const previews = tokenPreview({ show: onpreview, release: (name) => onpreview(name, null), settle: onsettle });
 
   $effect(() => {
     items;
@@ -33,6 +33,7 @@
   let openId = $state<string | null>(null);
   let draft = $state<Draft>({});
   let confirming = $state(false);
+  let expandedId = $state<string | null>(null);
 
   const draftOf = (item: DesignItem): Draft => (item.parts ? { parts: { ...item.parts } } : { value: item.value });
   const labelOf = (item: DesignItem) => item.token ?? item.value;
@@ -85,17 +86,26 @@
                 {/snippet}
               </Popover.Trigger>
               <Popover.Portal>
-                <Popover.Content class="fill-popover" side="left" sideOffset={8} collisionPadding={8} data-testid="token-popover">
+                <Popover.Content class="fill-popover token-popover" side="left" sideOffset={8} collisionPadding={8} data-testid="token-popover">
                   <header class="pop-head">{labelOf(item)}</header>
                   <TokenEditor {item} {mode} {palette} onpreview={(value) => previews.show(item.token!, value)} oncommit={(change) => commitToken(item, change)} />
                   <p class="note">Edits the token where it is defined. Every place that uses it follows.</p>
-                  <ul class="places" data-testid="design-where">
-                    {#each item.uses as use (placeOf(use) + use.part)}
-                      <li><button type="button" class="link" onclick={() => onopen(placeOf(use))}>{placeOf(use)}</button> <code>{use.text}</code></li>
-                    {:else}
-                      <li class="muted">Not used yet</li>
-                    {/each}
-                  </ul>
+                  <div class="where" data-testid="design-where" data-expanded={expandedId === item.id}>
+                    <ul class="places">
+                      {#each usesShown(item.uses, expandedId === item.id) as use (placeOf(use) + use.part)}
+                        {@const parts = placeParts(use)}
+                        <li data-testid="design-use">
+                          <button type="button" class="link place" title={placeOf(use)} onclick={() => onopen(placeOf(use))}><span class="dir">{parts.dir}</span><span class="name">{parts.name}</span><span class="tail">{parts.position}</span></button>
+                          <code title={use.text}>{use.text}</code>
+                        </li>
+                      {:else}
+                        <li class="muted">Not used yet</li>
+                      {/each}
+                    </ul>
+                    {#if item.uses.length > USES_SHOWN && expandedId !== item.id}
+                      <button type="button" class="link" data-testid="design-see-more" onclick={() => (expandedId = item.id)}>{seeMoreLabel(item.uses.length)}</button>
+                    {/if}
+                  </div>
                 </Popover.Content>
               </Popover.Portal>
             </Popover.Root>
@@ -263,7 +273,69 @@
   }
 
   .places code {
+    min-width: 0;
+    overflow: hidden;
     color: var(--ui-text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .places li {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .place {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .place .dir {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .place .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .place .tail {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .where > .places {
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .where {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    overflow: auto;
+  }
+
+  :global(.token-popover) {
+    box-sizing: border-box;
+    max-width: min(248px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    overflow: hidden;
+  }
+
+  :global(.token-popover) > :not(.where) {
+    flex: none;
   }
 
   .actions {

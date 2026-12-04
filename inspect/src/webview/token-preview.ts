@@ -1,30 +1,34 @@
-export type SendToken = (name: string, value: string | null) => void;
+export type TokenPreviewPorts = {
+  show: (name: string, value: string) => void;
+  release: (name: string) => void;
+  settle: (name: string, value: string) => void;
+};
 
-export function tokenPreview(send: SendToken) {
-  const shown = new Set<string>();
+export function tokenPreview(ports: TokenPreviewPorts) {
+  const shown = new Map<string, string>();
   const saved = new Set<string>();
-
-  const release = (name: string) => {
-    shown.delete(name);
-    saved.delete(name);
-    send(name, null);
-  };
 
   return {
     show(name: string, value: string) {
-      shown.add(name);
-      send(name, value);
+      shown.set(name, value);
+      saved.delete(name);
+      ports.show(name, value);
     },
     save(name: string) {
       saved.add(name);
     },
     close(name: string) {
       if (shown.has(name) && !saved.has(name)) {
-        release(name);
+        shown.delete(name);
+        ports.release(name);
       }
     },
     caughtUp() {
-      [...shown].forEach(release);
+      for (const [name, value] of [...shown].filter(([name]) => saved.has(name))) {
+        shown.delete(name);
+        saved.delete(name);
+        ports.settle(name, value);
+      }
     }
   };
 }

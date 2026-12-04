@@ -742,6 +742,7 @@ export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
+export const TOKEN_SETTLE = 'feega:token:settle';
 export const MOTION_READ = 'feega:motion:read';
 export const MOTION_STATE = 'feega:motion:state';
 export const MOTION_SEEK = 'feega:motion:seek';

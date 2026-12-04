@@ -34,3 +34,15 @@ export function editOf(item: DesignItem, draft: Draft): DesignEdit {
 export type TokenChange = { value: string; loads?: string };
 
 export const tokenEditOf = (item: DesignItem, mode: string, change: TokenChange): DesignEdit => ({ id: item.id, mode, ...change });
+
+export const USES_SHOWN = 5;
+
+export const usesShown = (uses: DesignUse[], expanded: boolean) => (expanded ? uses : uses.slice(0, USES_SHOWN));
+
+export const seeMoreLabel = (count: number) => `See ${count - USES_SHOWN} more`;
+
+export function placeParts(use: DesignUse): { dir: string; name: string; position: string } {
+  const cut = use.file.lastIndexOf('/') + 1;
+
+  return { dir: use.file.slice(0, cut), name: use.file.slice(cut), position: `:${use.line}:${use.col}` };
+}

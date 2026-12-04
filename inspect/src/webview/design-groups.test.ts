@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kind } from '@feega/live-edit/design-system';
 import type { DesignItem } from '../messages';
-import { affectedOf, editOf, groupsOf, placeOf, placesLabel, tokenEditOf } from './design-groups';
+import { affectedOf, editOf, groupsOf, placeOf, placesLabel, placeParts, seeMoreLabel, tokenEditOf, usesShown, USES_SHOWN } from './design-groups';
 
 const item = (id: string, kind: Kind, extra: Partial<DesignItem> = {}): DesignItem => ({ id, kind, value: id.split(':')[1], count: 1, uses: [], ...extra });
 
@@ -71,5 +71,24 @@ describe('tokenEditOf', () => {
 
   it('carries the font family to load with it', () => {
     expect(tokenEditOf(token, 'Light', { value: "'Geist', sans-serif", loads: 'Geist' })).toEqual({ id: 'colour:--color-brand', value: "'Geist', sans-serif", mode: 'Light', loads: 'Geist' });
+  });
+});
+
+describe('usage list', () => {
+  const uses = Array.from({ length: 12 }, (_, i) => ({ file: 'src/a.css', line: i + 1, col: 1, text: 'x', part: '' }));
+
+  it('shows the first few usages until asked for the rest', () => {
+    expect(usesShown(uses, false)).toHaveLength(USES_SHOWN);
+    expect(usesShown(uses, true)).toHaveLength(12);
+    expect(usesShown(uses.slice(0, 3), false)).toHaveLength(3);
+  });
+
+  it('counts what the button reveals', () => {
+    expect([seeMoreLabel(12), seeMoreLabel(USES_SHOWN + 1)]).toEqual(['See 7 more', 'See 1 more']);
+  });
+
+  it('splits a place into the folder and file name, which may be cut, and the position, which stays', () => {
+    expect(placeParts({ file: 'src/lib/components/Card.svelte', line: 3, col: 9, text: '', part: '' })).toEqual({ dir: 'src/lib/components/', name: 'Card.svelte', position: ':3:9' });
+    expect(placeParts({ file: 'app.css', line: 1, col: 2, text: '', part: '' })).toEqual({ dir: '', name: 'app.css', position: ':1:2' });
   });
 });
