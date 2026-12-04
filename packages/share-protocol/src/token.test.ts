@@ -88,6 +88,16 @@ describe('token', () => {
     expect(bad).toEqual({ ok: false, fault: TokenFault.Claims });
   });
 
+  it('carries an optional https avatar and guest marker and rejects malformed ones', async () => {
+    const dressed = await verifyToken(await signToken(claims({ avatar: 'https://s.co/a.webp', guest: true }), SECRET), SECRET, NOW);
+    const badAvatar = await verifyToken(await signToken({ ...claims(), avatar: 5 } as never, SECRET), SECRET, NOW);
+    const badGuest = await verifyToken(await signToken({ ...claims(), guest: 'yes' } as never, SECRET), SECRET, NOW);
+
+    expect(dressed).toEqual({ ok: true, claims: claims({ avatar: 'https://s.co/a.webp', guest: true }) });
+    expect(badAvatar).toEqual({ ok: false, fault: TokenFault.Claims });
+    expect(badGuest).toEqual({ ok: false, fault: TokenFault.Claims });
+  });
+
   it('refuses an empty secret', async () => {
     await expect(signToken(claims(), '')).rejects.toThrow();
     expect(await verifyToken('a.b.c', '', NOW)).toEqual({ ok: false, fault: TokenFault.Malformed });

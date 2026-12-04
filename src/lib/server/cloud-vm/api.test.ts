@@ -86,6 +86,13 @@ describe('room', () => {
     expect(seats[0].until).toBeGreaterThan(Date.now());
   });
 
+  it('names the editor by their Feega profile and shows its picture', async () => {
+    const who = async () => ({ name: 'Ada Lovelace', avatar: 'https://s.co/a.webp' });
+    const answer = await (await cloudApi.room(callOf({ who }), at('/api/cloud/room?repo=ada/site&ref=main'))).json();
+
+    expect(answer).toMatchObject({ name: 'Ada Lovelace', avatar: 'https://s.co/a.webp' });
+  });
+
   it('tells a signed in Feega user without a GitHub grant to connect GitHub, not to sign in', async () => {
     const response = await cloudApi.room(callOf({ hub: null, gate: gateOf().gate }), at('/api/cloud/room?repo=ada/site'));
 

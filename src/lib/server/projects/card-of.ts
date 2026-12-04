@@ -3,7 +3,7 @@ import type { PresenceLine, ProjectEntry } from './list';
 import { Surface } from './store';
 
 const lineOf = (line: PresenceLine): Presence =>
-  line.surface === Surface.Local ? { kind: PresenceKind.Local, who: line.name, device: line.device ?? '' } : { kind: PresenceKind.Cloud, who: line.name };
+  line.surface === Surface.Local ? { kind: PresenceKind.Local, who: line.name, avatar: line.avatar, device: line.device ?? '' } : { kind: PresenceKind.Cloud, who: line.name, avatar: line.avatar };
 
 function presenceOf(entry: ProjectEntry): Presence[] {
   const active: Presence[] = entry.presence.map(lineOf);
@@ -14,7 +14,7 @@ function presenceOf(entry: ProjectEntry): Presence[] {
     return active;
   }
 
-  return [{ kind: PresenceKind.Idle, who: entry.lastEditedBy?.name ?? null, at: entry.lastEditedAt }];
+  return [{ kind: PresenceKind.Idle, who: entry.lastEditedBy?.name ?? null, avatar: entry.lastEditedBy?.avatar ?? null, at: entry.lastEditedAt }];
 }
 
 export function cardOf(entry: ProjectEntry): ProjectCard {

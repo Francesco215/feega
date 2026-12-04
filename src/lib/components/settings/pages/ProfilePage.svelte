@@ -3,8 +3,7 @@
   import { enhance } from '$lib/settings/enhance';
   import { _ } from 'svelte-i18n';
   import { SvelteSet } from 'svelte/reactivity';
-  import { jpegIfHeicFormFiles } from '$lib/raster-image-client';
-  import { RASTER_IMAGE_ACCEPT } from '$lib/raster-image';
+  import { AVATAR_ACCEPT, squareAvatar } from '$lib/profile/crop';
   import { Panel } from '$lib/components/ui/panel';
   import { Field, FieldLayout } from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
@@ -73,7 +72,10 @@
           action="?/uploadProfileAvatar"
           enctype="multipart/form-data"
           use:enhance={async ({ formData }) => {
-            await jpegIfHeicFormFiles(formData, 'avatar');
+            const picked = formData.get('avatar');
+            if (picked instanceof File) {
+              formData.set('avatar', await squareAvatar(picked), 'avatar.webp');
+            }
             return withBusy('avatar')();
           }}
         >
@@ -82,7 +84,7 @@
             <input
               type="file"
               name="avatar"
-              accept={RASTER_IMAGE_ACCEPT}
+              accept={AVATAR_ACCEPT}
               hidden
               onchange={(e) => e.currentTarget.form?.requestSubmit()}
             />

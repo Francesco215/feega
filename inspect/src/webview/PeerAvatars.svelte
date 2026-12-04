@@ -16,7 +16,7 @@
 {#if view.shown.length}
   <div class="avatars" data-testid="peer-avatars">
     {#each view.shown as avatar (avatar.userId)}
-      <button type="button" class="avatar" class:jump={!!avatar.selection} style={`--peer:${avatar.colour}`} data-tip={avatar.title} aria-label={avatar.title} data-testid="peer-avatar" onclick={() => pick(avatar)}>{avatar.initials}</button>
+      <button type="button" class="avatar" class:jump={!!avatar.selection} style={`--peer:${avatar.colour}`} data-tip={avatar.title} aria-label={avatar.title} data-testid="peer-avatar" onclick={() => pick(avatar)}>{#if avatar.image}<img src={avatar.image} alt="" referrerpolicy="no-referrer" />{:else}{avatar.initials}{/if}</button>
     {/each}
     {#if view.more}<span class="avatar more" data-testid="peer-more">+{view.more}</span>{/if}
   </div>
@@ -47,6 +47,13 @@
     font-size: 10px;
     font-weight: 600;
     cursor: default;
+  }
+
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
   }
 
   .avatar.jump {

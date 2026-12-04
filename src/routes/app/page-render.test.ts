@@ -10,7 +10,7 @@ const CARD: ProjectCard = {
   framework: 'next',
   repo: 'ada/site',
   branch: 'main',
-  presence: [{ kind: PresenceKind.Cloud, who: 'Marco' }],
+  presence: [{ kind: PresenceKind.Cloud, who: 'Marco', avatar: null }],
   liveLinkId: null,
   at: '2026-12-03T10:00:00Z'
 };

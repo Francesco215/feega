@@ -54,6 +54,7 @@ export type CloudCall = {
   app: GitHubApp | null;
   login: string;
   avatar: string;
+  who?: () => Promise<{ name: string; avatar: string | null }>;
   hub: Hub | null;
   realtime: Realtime;
   sessionToken: string;
@@ -215,7 +216,9 @@ const room = (call: CloudCall, url: URL) =>
     const channel = channelOf(repo, ref, call.secret);
     await call.gate.admit({ room: channel, userId: call.userId, until: Date.now() + ROOM_SEAT_MS });
 
-    return json({ id: roomIdOf(repo, ref), channel, name: call.login, role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
+    const person = await call.who?.();
+
+    return json({ id: roomIdOf(repo, ref), channel, name: person?.name || call.login, ...(person?.avatar && { avatar: person.avatar }), role: RoomRole.Editor, realtime: call.realtime, token: call.sessionToken });
   });
 
 async function computerRoom({ secret, realtime, gate, mint }: ComputerSeat, url: URL): Promise<Response> {

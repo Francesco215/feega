@@ -6,10 +6,10 @@ export enum PresenceKind {
 }
 
 export type Presence =
-  | { kind: PresenceKind.Local; who: string; device: string }
-  | { kind: PresenceKind.Cloud; who: string }
+  | { kind: PresenceKind.Local; who: string; avatar: string | null; device: string }
+  | { kind: PresenceKind.Cloud; who: string; avatar: string | null }
   | { kind: PresenceKind.Live; viewers: number }
-  | { kind: PresenceKind.Idle; who: string | null; at: string | null };
+  | { kind: PresenceKind.Idle; who: string | null; avatar: string | null; at: string | null };
 
 export type ProjectCard = {
   id: string;

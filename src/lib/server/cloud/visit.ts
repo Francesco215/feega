@@ -4,7 +4,7 @@ import { visitorAuthUrl } from './hosts';
 import { listComments, type Comment } from './comments';
 import { listRevisions, ReviewStatus, type Revision } from './revisions';
 import { isSid } from './sid';
-import { joinSession, mayOpen, namesOf, roleIn, sessionById, SESSION_MAX_MS, type SessionRow } from './sessions';
+import { isOrgMember, joinSession, mayOpen, peopleOf, roleIn, sessionById, SESSION_MAX_MS, type SessionRow } from './sessions';
 import { signToken } from './token';
 
 export enum VisitKind {
@@ -88,8 +88,10 @@ export async function visit(
 
   const visitorRole = role === 'host' ? 'editor' : role;
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
-  const name = (await namesOf(db, [input.userId])).get(input.userId);
-  const token = await signToken({ sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name }, input.secret);
+  const person = (await peopleOf(db, [input.userId])).get(input.userId);
+  const guest = role !== 'host' && !(await isOrgMember(db, session.org_id, input.userId));
+  const claims = { sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(guest && { guest: true as const }) };
+  const token = await signToken(claims, input.secret);
 
   return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)) };
 }
