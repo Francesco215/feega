@@ -4171,11 +4171,14 @@ export type Database = {
           active_org_id: string | null
           agent_memory: string | null
           agent_memory_updated_at: string | null
+          avatar_upload_url: string | null
           avatar_url: string | null
           campaign_template_at: string | null
           created_at: string
           email: string
+          first_name: string | null
           id: string
+          last_name: string | null
           name: string | null
           onboarding_seen_at: string | null
           onboarding_status: string | null
@@ -4189,11 +4192,14 @@ export type Database = {
           active_org_id?: string | null
           agent_memory?: string | null
           agent_memory_updated_at?: string | null
+          avatar_upload_url?: string | null
           avatar_url?: string | null
           campaign_template_at?: string | null
           created_at?: string
           email: string
+          first_name?: string | null
           id: string
+          last_name?: string | null
           name?: string | null
           onboarding_seen_at?: string | null
           onboarding_status?: string | null
@@ -4206,11 +4212,14 @@ export type Database = {
           active_org_id?: string | null
           agent_memory?: string | null
           agent_memory_updated_at?: string | null
+          avatar_upload_url?: string | null
           avatar_url?: string | null
           campaign_template_at?: string | null
           created_at?: string
           email?: string
+          first_name?: string | null
           id?: string
+          last_name?: string | null
           name?: string | null
           onboarding_seen_at?: string | null
           onboarding_status?: string | null

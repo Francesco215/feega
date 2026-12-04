@@ -1,7 +1,7 @@
 import { isSid } from './sid';
 import type { Role } from './frame';
 
-export type Claims = { sid: string; role: Role; sub: string; org: string; exp: number; name?: string };
+export type Claims = { sid: string; role: Role; sub: string; org: string; exp: number; name?: string; avatar?: string; guest?: true };
 
 export enum TokenFault {
   Malformed = 'malformed',
@@ -54,7 +54,7 @@ export async function signToken(claims: Claims, secret: string): Promise<string>
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
 function claimsOf(value: Record<string, unknown>): Claims | null {
-  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string');
+  const valid = isSid(value.sid) && ROLES.includes(value.role as string) && nonEmpty(value.sub) && nonEmpty(value.org) && typeof value.exp === 'number' && Number.isFinite(value.exp) && (value.name === undefined || typeof value.name === 'string') && (value.avatar === undefined || typeof value.avatar === 'string') && (value.guest === undefined || value.guest === true);
   return valid ? (value as Claims) : null;
 }
 

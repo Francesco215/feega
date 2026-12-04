@@ -8,12 +8,21 @@ export const GUEST_PREFIX = 'guest:';
 
 export const isGuest = (userId: string) => userId.startsWith(GUEST_PREFIX);
 
+export const AVATAR_URL_MAX_CHARS = 512;
+
+const HTTPS_PREFIX = 'https://';
 const ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
 const NON_ASCII = /[\u007f-￿]/g;
 
 const asciiJson = (value: unknown) => JSON.stringify(value).replace(NON_ASCII, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
-export const encodeVisitor = (visitor: VisitorInfo) => asciiJson({ userId: visitor.userId, name: visitor.name, role: visitor.role });
+export function avatarUrlOf(value: unknown): string | undefined {
+  const usable = typeof value === 'string' && value.startsWith(HTTPS_PREFIX) && value.length <= AVATAR_URL_MAX_CHARS;
+
+  return usable ? value : undefined;
+}
+
+export const encodeVisitor = (visitor: VisitorInfo) => asciiJson({ userId: visitor.userId, name: visitor.name, role: visitor.role, avatar: visitor.avatar, guest: visitor.guest });
 
 export function decodeVisitor(header: string | null | undefined): VisitorInfo | null {
   if (!header) {
@@ -22,7 +31,13 @@ export function decodeVisitor(header: string | null | undefined): VisitorInfo | 
   try {
     const value = JSON.parse(header) as Partial<VisitorInfo>;
     const valid = typeof value.userId === 'string' && value.userId !== '' && typeof value.name === 'string' && ROLES.includes(value.role as string);
-    return valid ? { userId: value.userId!, name: value.name!, role: value.role! } : null;
+    if (!valid) {
+      return null;
+    }
+
+    const avatar = avatarUrlOf(value.avatar);
+
+    return { userId: value.userId!, name: value.name!, role: value.role!, ...(avatar && { avatar }), ...(value.guest === true && { guest: true as const }) };
   } catch {
     return null;
   }

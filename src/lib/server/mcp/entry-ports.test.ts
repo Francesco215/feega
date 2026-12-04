@@ -11,8 +11,8 @@ const entry: ProjectEntry = {
   branch: 'main',
   lastOpenedAt: '2026-12-03T09:00:00Z',
   lastEditedAt: '2026-12-03T10:00:00Z',
-  lastEditedBy: { id: 'u1', name: 'Ada' },
-  presence: [{ userId: 'u2', name: 'Bo', surface: Surface.Local, device: 'MacBook', since: '2026-12-03T10:05:00Z' }],
+  lastEditedBy: { id: 'u1', name: 'Ada', avatar: null },
+  presence: [{ userId: 'u2', name: 'Bo', avatar: null, surface: Surface.Local, device: 'MacBook', since: '2026-12-03T10:05:00Z' }],
   links: { live: 0, viewers: 0 },
   liveLinkId: null
 };

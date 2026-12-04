@@ -6,7 +6,7 @@ import { visitorAuthUrl } from './hosts';
 import { listComments, type Comment } from './comments';
 import { listRevisions, ReviewStatus, type Revision } from './revisions';
 import { isSid } from './sid';
-import { joinSession, mayOpen, Visibility, namesOf, roleIn, sessionById, SESSION_MAX_MS, type SessionRow } from './sessions';
+import { isOrgMember, joinSession, mayOpen, peopleOf, roleIn, sessionById, SESSION_MAX_MS, Visibility, type SessionRow } from './sessions';
 import { signToken } from './token';
 
 export enum VisitKind {
@@ -33,9 +33,10 @@ export type Visit =
   | { kind: VisitKind.NotFound }
   | { kind: VisitKind.Removed }
   | { kind: VisitKind.OrgOnly }
-  | { kind: VisitKind.SignInRequired }
   | { kind: VisitKind.Enter; url: string }
   | { kind: VisitKind.Ended; ended: Ended };
+
+export type GuestVisit = Visit | { kind: VisitKind.SignInRequired };
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_NEXT = '/';
@@ -92,13 +93,15 @@ export async function visit(
 
   const visitorRole = role === 'host' ? 'editor' : role;
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
-  const name = (await namesOf(db, [input.userId])).get(input.userId);
-  const token = await signToken({ sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name }, input.secret);
+  const person = (await peopleOf(db, [input.userId])).get(input.userId);
+  const guest = role !== 'host' && !(await isOrgMember(db, session.org_id, input.userId));
+  const claims = { sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(guest && { guest: true as const }) };
+  const token = await signToken(claims, input.secret);
 
   return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)) };
 }
 
-export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: string; now: Date }): Promise<Visit> {
+export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: string; now: Date }): Promise<GuestVisit> {
   const session = isSid(input.sid) ? await sessionById(db, input.sid) : null;
   if (!session) {
     return { kind: VisitKind.NotFound };
@@ -108,7 +111,7 @@ export async function visitAsGuest(db: SupabaseClient, input: { sid: string; nex
   }
 
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
-  const claims = { sid: session.id, role: 'viewer' as const, sub: `${GUEST_PREFIX}${randomUUID()}`, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: GUEST_NAME };
+  const claims = { sid: session.id, role: 'viewer' as const, sub: `${GUEST_PREFIX}${randomUUID()}`, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: GUEST_NAME, guest: true as const };
 
   return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, await signToken(claims, input.secret), safeVisitorPath(input.next)) };
 }

@@ -295,6 +295,16 @@ describe('presence and kick', () => {
     return visitors;
   };
 
+  it('tells the host the picture and guest marker the visitor signed in with', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    await presence(host);
+
+    await connectVisitor(sid, '/feega-host', { sub: 'ada', name: 'Ada', role: 'editor', avatar: 'https://s.co/a.webp', guest: true });
+
+    expect(await latest(host, 1)).toEqual([{ userId: 'ada', name: 'Ada', role: 'editor', avatar: 'https://s.co/a.webp', guest: true }]);
+  });
+
   it('tells the host who is here, once per person, on join and leave', async () => {
     const sid = freshSid();
     const host = await connectHost(sid);

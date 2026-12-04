@@ -1,3 +1,5 @@
+import { ensureProfile } from '$lib/server/repos/profiles';
+import type { Db } from '$lib/server/db/client';
 import { randomBytes } from 'node:crypto';
 import { redirect, text, type Cookies, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
 import { NEW_PROJECT_PATH, projectReturnOf } from '$lib/projects/paths';
@@ -76,6 +78,11 @@ async function openCloud(event: RequestEvent): Promise<CloudCall | Response> {
     app,
     login: held?.user.login ?? '',
     avatar: held?.user.avatar ?? '',
+    who: async () => {
+      const profile = await ensureProfile((await event.locals.db()) as Db, user);
+
+      return { name: profile.displayName, avatar: profile.picture };
+    },
     hub: keeper && app ? github(keeper, { installUrl: installUrlOf(app.slug) }) : null,
     realtime: realtimeOf(),
     sessionToken: session?.access_token ?? '',

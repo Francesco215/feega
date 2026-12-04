@@ -106,6 +106,31 @@ describe('visit', () => {
     expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { name: 'Ada Lovelace' } });
   });
 
+  const claimsOf = async (result: Awaited<ReturnType<typeof run>>) => {
+    const verdict = await verifyToken(new URL((result as { url: string }).url).searchParams.get('token')!, SECRET, NOW.getTime());
+    return (verdict as { claims: Record<string, unknown> }).claims;
+  };
+
+  it('puts the chosen name and picture of the visitor in the token', async () => {
+    const profile = { id: 'ada', name: 'Provider Ada', first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.test', avatar_url: 'https://g.co/p.png', avatar_upload_url: 'https://s.co/up.webp' };
+    const db = fakeDb({ share_sessions: [session()], profiles: [profile] });
+
+    expect(await claimsOf(await run(db, 'ada'))).toMatchObject({ name: 'Ada Lovelace', avatar: 'https://s.co/up.webp' });
+  });
+
+  it('leaves the picture out when the visitor has none or an unsafe one', async () => {
+    const db = fakeDb({ share_sessions: [session()], profiles: [{ id: 'ada', name: 'Ada', email: 'a@x.test', avatar_url: 'http://insecure.test/a.png' }] });
+
+    expect(await claimsOf(await run(db, 'ada'))).not.toHaveProperty('avatar');
+  });
+
+  it('marks a visitor outside the host org as a guest', async () => {
+    const db = fakeDb({ share_sessions: [session()], profiles: [{ id: 'ada', name: 'Ada', email: 'a@x.test' }], orgs_members: [{ org_id: 'org-1', user_id: 'bob' }] });
+
+    expect(await claimsOf(await run(db, 'ada'))).toMatchObject({ guest: true });
+    expect(await claimsOf(await run(db, 'bob'))).not.toHaveProperty('guest');
+  });
+
   it('records the visitor as a member with the session role', async () => {
     const db = fakeDb({ share_sessions: [session({ visitor_role: 'editor' })] });
 

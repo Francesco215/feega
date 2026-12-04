@@ -1,3 +1,4 @@
+import { avatarOf, fullNameOf } from '$lib/profile/identity';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isEnded } from '$lib/cloud/links';
 import { newSid } from './sid';
@@ -142,15 +143,33 @@ export async function liveSessions(db: SupabaseClient, orgId: string, now: Date)
   return rows.map((row) => ({ row, hostName: names.get(row.host_user_id) ?? UNKNOWN_HOST }));
 }
 
-export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {
+export type Person = { name: string; avatar: string | null };
+
+type PersonRow = { id: string; name: string | null; email: string | null; first_name?: string | null; last_name?: string | null; avatar_url?: string | null; avatar_upload_url?: string | null };
+
+export async function peopleOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, Person>> {
   if (!userIds.length) {
     return new Map();
   }
 
-  const { data } = await db.from('profiles').select('id, name, email').in('id', userIds);
-  const people = (data ?? []) as { id: string; name: string | null; email: string | null }[];
+  const { data } = await db.from('profiles').select('id, name, email, first_name, last_name, avatar_url, avatar_upload_url').in('id', userIds);
+  const rows = (data ?? []) as PersonRow[];
 
-  return new Map(people.map((person) => [person.id, person.name || person.email?.split('@')[0] || UNKNOWN_HOST]));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        name: fullNameOf({ firstName: row.first_name ?? null, lastName: row.last_name ?? null, name: row.name }) || row.email?.split('@')[0] || UNKNOWN_HOST,
+        avatar: avatarOf({ uploadedUrl: row.avatar_upload_url ?? null, providerUrl: row.avatar_url ?? null })
+      }
+    ])
+  );
+}
+
+export async function namesOf(db: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {
+  const people = await peopleOf(db, userIds);
+
+  return new Map([...people].map(([id, person]) => [id, person.name]));
 }
 
 export async function isOrgMember(db: SupabaseClient, orgId: string, userId: string): Promise<boolean> {
