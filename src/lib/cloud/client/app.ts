@@ -1,5 +1,8 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
+import { cloudStateOf, onCloudAction, type CloudHandlers } from './cloud-actions';
+import { CloudAction } from '../../../../inspect/src/messages';
+import { DASHBOARD_PATH } from '$lib/settings/paths';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
 import { editorBundle, forgetEditorBundle } from './editor-bundle';
@@ -9,7 +12,7 @@ import { projectPathOf } from '$lib/projects/paths';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
-import { editingOf, othersOf, selectionOf, type Room } from './presence';
+import { othersOf, selectionOf, type Room } from './presence';
 import { shared, writesLedger } from './coedit';
 import { vmLockfile } from './lockfile';
 import { EXIT_EVENT, watchExit } from './dev-exit';
@@ -84,6 +87,7 @@ const started = performance.now();
 const SignIn = { Unavailable: 'unavailable', SignedOut: 'signed-out', SignedIn: 'signed-in' };
 const SELECTED = 'selected';
 const PEERS = 'peers';
+const CLOUD_STATE = 'cloud-state';
 const COMPUTER = 'computer';
 const SHARE_EVERY_MS = 1500;
 const ClientPreviewKind = { Ask: 'client-preview', Revoke: 'client-preview-revoke', Answer: 'client-preview-answer' };
@@ -410,9 +414,8 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
-  $<HTMLButtonElement>('export').disabled = false;
-  $<HTMLButtonElement>('local').disabled = false;
-  $<HTMLButtonElement>('pull').disabled = account.signIn !== SignIn.SignedIn;
+  facts.ready = true;
+  tellState();
   await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
   await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
   markOpened(browserMemory());
@@ -421,10 +424,14 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
 
 const tellEditor = () => cloud.room && editor.contentWindow?.postMessage({ kind: PEERS, peers: othersOf(cloud.room) }, location.origin);
 
+const facts: { ready: boolean; refused?: string; pullRequest?: string } = { ready: false };
+
+function tellState() {
+  editor.contentWindow?.postMessage({ kind: CLOUD_STATE, state: cloudStateOf({ account, ...facts }) }, location.origin);
+}
+
 function showRoom(room: PeersMessage) {
   cloud.room = room;
-  $('people').replaceChildren(...room.peers.map((p) => Object.assign(document.createElement('span'), { className: 'avatar', textContent: p.name[0], title: p.userId === room.self ? `${p.name} (you)` : p.name })));
-  $('editing').textContent = editingOf(room).join(' · ');
   const computer = room.peers.find((p) => p.role === COMPUTER);
   $('computer').textContent = computer ? `connected: ${computer.name}` : 'waiting for your computer…';
   tellEditor();
@@ -468,21 +475,21 @@ function linkBack(repo: string, ref: string) {
   return `${CLOUD_API.signIn}?${new URLSearchParams({ next: open })}`;
 }
 
-const retryAction = () => ({ textContent: 'retry', href: location.href });
+async function showRefused(response: Response) {
+  const text = await response.text();
+  if (response.status === HTTP_UNAVAILABLE) {
+    return log(`\n${text}\n`);
+  }
 
-const signInAction = (repo: string, ref: string) => ({ textContent: 'connect github', href: linkBack(repo, ref) });
-
-async function showRefused(response: Response, repo: string, ref: string) {
-  const action = response.status === HTTP_UNAVAILABLE ? retryAction() : signInAction(repo, ref);
-  Object.assign($('refused'), { textContent: await response.text(), hidden: false });
-  Object.assign($('join'), { ...action, hidden: false });
+  facts.refused = text;
+  tellState();
 }
 
 const roomTicket = (repo: string, ref: string) => fetch(`${CLOUD_API.room}?${new URLSearchParams({ repo, ref })}`);
 
 async function joinCloudRoom(response: Response, repo: string, ref: string): Promise<Joined | null> {
   if (!response.ok) {
-    await showRefused(response, repo, ref);
+    await showRefused(response);
     return null;
   }
 
@@ -573,11 +580,9 @@ cloud.retry = (input, link) => {
 };
 
 async function openPull() {
-  $<HTMLButtonElement>('pull').disabled = true;
   const now = await current();
   const files = changesOf(original, now);
   if (!Object.keys(files).length) {
-    $<HTMLButtonElement>('pull').disabled = false;
     return log('\nnothing changed yet\n');
   }
 
@@ -586,25 +591,43 @@ async function openPull() {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...opened, files, patch: patchOf(original, now) })
   });
-  $<HTMLButtonElement>('pull').disabled = false;
   if (!response.ok) {
     return log(`\npull request failed: ${await refusal(response)}\n`);
   }
 
   const { url } = await response.json();
-  Object.assign($('pr'), { href: url, textContent: url.replace('https://github.com/', ''), hidden: false });
+  facts.pullRequest = url;
+  tellState();
+  window.open(url, '_blank', 'noopener');
 }
 
 async function loadAccount() {
   account = await json(CLOUD_API.me);
   cloud.account = account;
-  $<HTMLButtonElement>('pull').hidden = account.signIn !== SignIn.SignedIn;
+  tellState();
 }
+
+async function signOut() {
+  await fetch(CLOUD_API.signOut, { method: 'POST' });
+  window.location.reload();
+}
+
+const failed = (what: string) => (error: unknown) => log(`\n${what}: ${error}\n`);
+
+const cloudHandlers: CloudHandlers = {
+  [CloudAction.LocalAgent]: () => showConnect().catch(failed('connect')),
+  [CloudAction.DownloadPatch]: () => download().catch(failed('patch')),
+  [CloudAction.OpenPullRequest]: () => openPull().catch(failed('pull request')),
+  [CloudAction.ViewPullRequest]: () => window.open(facts.pullRequest, '_blank', 'noopener'),
+  [CloudAction.ConnectGithub]: () => window.location.assign(linkBack(opened.repo, opened.ref)),
+  [CloudAction.DisconnectGithub]: () => signOut().catch(failed('sign out')),
+  [CloudAction.Projects]: () => window.location.assign(DASHBOARD_PATH)
+};
 
 async function showConnect() {
   const response = await fetch(`${CLOUD_API.connect}?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);
   if (!response.ok) {
-    return showRefused(response, opened.repo, opened.ref);
+    return showRefused(response);
   }
 
   const { code } = await response.json();
@@ -677,11 +700,9 @@ window.addEventListener('message', (event) => {
   ask(event.data as never).catch((error) => tellPreview({ error: error.message }));
 });
 
-$('export').addEventListener('click', download);
-$('local').addEventListener('click', () => showConnect().catch((error) => log(`\nconnect: ${error}\n`)));
 $('copy').addEventListener('click', () => navigator.clipboard.writeText($('command').textContent ?? ''));
-editor.addEventListener('load', tellEditor);
-$<HTMLButtonElement>('pull').addEventListener('click', () => openPull().catch((error) => log(`\n${error}\n`)));
+editor.addEventListener('load', () => (tellEditor(), tellState()));
+window.addEventListener('message', onCloudAction(() => editor.contentWindow, cloudHandlers));
 loadAccount().catch((error) => log(`\naccount: ${error}\n`));
 const crashedBefore = takeStaleTrail(trailMemory);
 if (crashedBefore) {
