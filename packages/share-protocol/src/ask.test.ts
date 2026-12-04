@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { ASK_KINDS, AskKind, MAX_PNG_CHARS, answeredOf, isAskKind } from './ask';
+import { FRAME_PAYLOADS, FrameType, Payload } from './frame';
+import { signToken, verifyToken, TokenFault, type Claims } from './token';
+
+const SECRET = 'secret';
+const NOW = 1_700_000_000;
+const agent = (over: Partial<Claims> = {}): Claims => ({ sid: 'abcdefghij', role: 'agent', sub: 'user-1', org: 'org-1', exp: NOW + 60, ask: AskKind.Selection, ...over });
+
+describe('ask kinds', () => {
+  it('lists the three questions the MCP can put to a host', () => {
+    expect([...ASK_KINDS].sort()).toEqual(['changes', 'screenshot', 'selection']);
+  });
+
+  it('recognises only those', () => {
+    expect(isAskKind('screenshot')).toBe(true);
+    expect(isAskKind('files')).toBe(false);
+    expect(isAskKind(undefined)).toBe(false);
+  });
+});
+
+describe('ask frames', () => {
+  it('carry json both ways', () => {
+    expect(FRAME_PAYLOADS[FrameType.Ask]).toBe(Payload.Json);
+    expect(FRAME_PAYLOADS[FrameType.Answer]).toBe(Payload.Json);
+  });
+});
+
+describe('answeredOf', () => {
+  it('keeps text and a png within the cap', () => {
+    expect(answeredOf({ text: 'a', png: 'iVBOR' })).toEqual({ text: 'a', png: 'iVBOR' });
+  });
+
+  it('drops a png over the cap', () => {
+    expect(answeredOf({ text: null, png: 'x'.repeat(MAX_PNG_CHARS + 1) })).toEqual({ text: null, png: null });
+  });
+
+  it('turns anything else into no answer', () => {
+    expect(answeredOf(null)).toEqual({ text: null, png: null });
+    expect(answeredOf({ text: 4, png: {} })).toEqual({ text: null, png: null });
+  });
+});
+
+describe('agent token', () => {
+  it('carries the question it was signed for', async () => {
+    const verified = await verifyToken(await signToken(agent(), SECRET), SECRET, NOW);
+
+    expect(verified).toEqual({ ok: true, claims: agent() });
+  });
+
+  it('is refused when the question is not one we know', async () => {
+    const token = await signToken(agent({ ask: 'files' as AskKind }), SECRET);
+
+    expect(await verifyToken(token, SECRET, NOW)).toEqual({ ok: false, fault: TokenFault.Claims });
+  });
+});

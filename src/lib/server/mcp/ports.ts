@@ -1,3 +1,5 @@
+import type { Answered, AskKind } from '../../../../packages/share-protocol/src/ask';
+
 export type ProjectInfo = {
   id: string;
   orgId: string;
@@ -25,15 +27,19 @@ export type RepoPort = {
   edit: (target: RepoTarget, edit: FileEdit) => Promise<{ commitUrl: string }>;
 };
 
-export type LiveSession = { id: string; hostName: string };
+export enum Surface {
+  Relay = 'relay',
+  Cloud = 'cloud'
+}
 
-export type Shot = { mimeType: string; data: string };
+export type Place = { surface: Surface; seenAt: string; session: string | null };
+
+export type Question = { project: ProjectInfo; caller: Caller; kind: AskKind; place: Place };
+
+export type Asker = (question: Question) => Promise<Answered>;
 
 export type LivePort = {
-  sessionOf: (project: ProjectInfo) => Promise<LiveSession | null>;
-  selection: (session: LiveSession) => Promise<string | null>;
-  changes: (session: LiveSession) => Promise<string[] | null>;
-  screenshot: (session: LiveSession) => Promise<Shot | null>;
+  ask: (project: ProjectInfo, caller: Caller, kind: AskKind) => Promise<Answered | null>;
 };
 
 export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort };

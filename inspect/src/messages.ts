@@ -390,7 +390,8 @@ export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: numb
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
-  Context = 'context'
+  Context = 'context',
+  Changes = 'changes'
 }
 
 export enum AdapterState {

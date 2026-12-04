@@ -4,6 +4,7 @@ import { VisitorRole, type CloudApi } from '../cloud-api';
 import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
+import type { HostAnswers } from './host-answers';
 
 export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
 
@@ -15,6 +16,7 @@ export type ShareHostDeps = {
   heartbeatMs?: number;
   onPresence?: (id: string, visitors: Present[]) => void;
   onEnded?: (id: string, why: Ended) => void;
+  answers?: HostAnswers;
 };
 
 export type SharePlan = { shareOrg: boolean };
@@ -34,7 +36,7 @@ const ZIP_TYPE = 'application/zip';
 const LINK_VISITOR_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
 
-export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded, answers }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
   const beats = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -58,6 +60,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
       editorUrl,
       appUrl,
       visitorOrigin: new URL(session.url).origin,
+      answers,
       webUrl,
       hostName,
       onPresence: (visitors) => onPresence?.(session.id, visitors),

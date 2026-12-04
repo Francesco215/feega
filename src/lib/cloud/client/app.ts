@@ -1,7 +1,7 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
-import { CloudAction } from '../../../../inspect/src/messages';
+import { CloudAction, ToHost } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
@@ -10,6 +10,7 @@ import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
 import { LOGIN_PATH } from '$lib/dashboard/answers';
+import { pageAsker } from './agent-ask';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
@@ -510,7 +511,8 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
   }
 
   const ticket = await response.json();
-  const fromRoom: Record<string, (message: never) => unknown> = { [PEERS]: showRoom, write: takeWrite };
+  const asker = pageAsker({ toEditor: (message) => editor.contentWindow?.postMessage(message, location.origin), toRoom: (answer) => link.send(answer) });
+  const fromRoom: Record<string, (message: never) => unknown> = { [PEERS]: showRoom, write: takeWrite, ask: asker.asked };
   const link = joinRoom(ticket, (message) => fromRoom[message.kind]?.(message as never));
   setInterval(() => shareWrites(link).catch((error) => log(`\nsharing edits: ${error}\n`)), SHARE_EVERY_MS);
   window.addEventListener('message', (event) => {
@@ -519,6 +521,7 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
     }
     link.send({ kind: 'select', selection: selectionOf(event.data.at) });
   });
+  window.addEventListener('message', (event) => event.source === editor.contentWindow && event.data?.kind === ToHost.AgentAnswer && asker.answered(event.data));
 
   return { link, id: ticket.id };
 }

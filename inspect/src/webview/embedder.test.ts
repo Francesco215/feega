@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AccountState, CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AccountState, AgentAsk, CloudAction, CloudSignIn, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 
 type Listener = (event: { data: unknown; source: unknown }) => void;
@@ -102,6 +102,30 @@ describe('embeddedLink', () => {
     deliver(answer, parent);
 
     expect(got).toEqual([answer]);
+  });
+
+  it('answers a question of the embedder to the embedder alone', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+    const answer = { kind: ToHost.AgentAnswer, id: 1, png: null, text: 'src/App.svelte:4:2' } as HostMessage;
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send(answer);
+
+    expect(sent).toEqual([]);
+    expect(posted).toEqual([answer]);
+  });
+
+  it('takes a question from the embedder and from nobody else', () => {
+    const { own, parent, deliver } = frames('http://localhost:4710');
+    const { link } = socket();
+    const got: ViewMessage[] = [];
+    const ask = { kind: ToView.AgentAsk, id: 1, ask: AgentAsk.Context, selection: false };
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).listen((m) => got.push(m));
+    deliver(ask, parent);
+    deliver(ask, {});
+
+    expect(got).toEqual([ask]);
   });
 
   it('keeps every other message between the editor and its host', () => {

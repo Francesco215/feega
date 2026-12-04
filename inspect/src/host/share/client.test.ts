@@ -5,7 +5,9 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type Present } from '../../../../packages/share-protocol/src/frame';
 import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
+import { AskKind } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
+import type { HostAnswers } from './host-answers';
 
 const WAIT_MS = 3000;
 const ada = { userId: 'ada', name: 'Ada', role: 'editor' as const };
@@ -80,11 +82,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onEnded?: (why: string) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onEnded?: (why: string) => void } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onEnded: options.onEnded });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onEnded: options.onEnded, answers: options.answers });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -464,5 +466,32 @@ describe('shareClient', () => {
     const client = shareClient({ relayUrl: `ws://127.0.0.1:${port}/host`, hostToken: 'bad', editorUrl: 'http://127.0.0.1:1/', visitorOrigin: VISITOR_ORIGIN });
 
     await expect(client.ready).rejects.toThrow(/401/);
+  });
+
+  it('answers a question from the relay with what the editor knows', async () => {
+    const { relay } = await rig({ answers: async (kind) => ({ text: `answer to ${kind}`, png: null }) });
+
+    await relay.send(jsonFrame(9, FrameType.Ask, { kind: AskKind.Selection }));
+    const reply = await relay.next((f) => f.streamId === 9 && f.type === FrameType.Answer);
+
+    expect(jsonOf(reply)).toEqual({ text: 'answer to selection', png: null });
+  });
+
+  it('answers with nothing when the host cannot answer', async () => {
+    const { relay } = await rig();
+
+    await relay.send(jsonFrame(3, FrameType.Ask, { kind: AskKind.Screenshot }));
+    const reply = await relay.next((f) => f.streamId === 3 && f.type === FrameType.Answer);
+
+    expect(jsonOf(reply)).toEqual({ text: null, png: null });
+  });
+
+  it('ignores a question it does not know', async () => {
+    const { relay } = await rig({ answers: async () => ({ text: 'x', png: null }) });
+
+    await relay.send(jsonFrame(4, FrameType.Ask, { kind: 'files' }));
+    await relay.send(jsonFrame(5, FrameType.Ask, { kind: AskKind.Changes }));
+
+    expect((await relay.next((f) => f.type === FrameType.Answer)).streamId).toBe(5);
   });
 });

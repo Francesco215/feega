@@ -8,7 +8,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.toml' },
       miniflare: {
-        bindings: { RELAY_SIGNING_SECRET: TEST_SECRET, VISITOR_BASE: 'localhost:8787', WEB_ORIGIN: 'http://web.test' }
+        bindings: { RELAY_SIGNING_SECRET: TEST_SECRET, VISITOR_BASE: 'localhost:8787', WEB_ORIGIN: 'http://web.test', ASK_TIMEOUT_MS: '300' }
       }
     })
   ],

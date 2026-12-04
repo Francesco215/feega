@@ -12,6 +12,8 @@ export const AVATAR_URL_MAX_CHARS = 512;
 
 const HTTPS_PREFIX = 'https://';
 const ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
+
+export const isVisitorRole = (role: unknown): role is VisitorRole => ROLES.includes(role as string);
 const NON_ASCII = /[\u007f-￿]/g;
 
 const asciiJson = (value: unknown) => JSON.stringify(value).replace(NON_ASCII, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
