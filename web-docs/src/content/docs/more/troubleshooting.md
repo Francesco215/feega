@@ -9,6 +9,10 @@ sidebar:
 
 Set [`feegaInspect.devCommand`](/more/settings/) to the command you use, such as `npm run dev`. With several apps in one folder, pass the app folder: `npx feega ./apps/web`.
 
+## The dev server stopped while the editor was open
+
+A notice at the bottom of the left bar says why: the exit code or signal, and the last lines the server printed. When Feega started the server, it restarts it on the same port and reloads the preview. After three stops in a minute it gives up and the notice shows **Restart**. When the server was already running before Feega attached, Feega does not start one: the notice says nothing answers, with **Let Feega start it**.
+
 ## No app found here
 
 Run Feega in your app's folder, the one with `package.json` and a dev script. When the folder holds apps in subfolders (up to two levels deep), Feega lists them and asks which one to open: a prompt in `npx feega`, a picker in the editor.

@@ -155,7 +155,9 @@ export enum ServerAction {
   ChooseApp = 'choose-app'
 }
 
-export type ServerInfo = { url: string; framework: string; command: string; pid: number | null; port: number; attached: boolean; startedAt: number; lastError: string; keptMinutes: number };
+export type DevStop = { headline: string; detail: string; output: string; action: { kind: ServerAction; label: string } | null };
+
+export type ServerInfo ={ url: string; framework: string; command: string; pid: number | null; port: number; attached: boolean; startedAt: number; lastError: string; keptMinutes: number };
 
 export type Wiring = { link: LinkRead | null; events: EventHandler[]; routes: string[]; offsets: OffsetSide[] };
 
@@ -467,6 +469,7 @@ export enum ToView {
   Plugin = 'plugin',
   Plugins = 'plugins',
   Reload = 'reload',
+  DevStopped = 'dev-stopped',
   Impact = 'impact',
   Preview = 'preview',
   PropsPreview = 'props-preview',
@@ -692,6 +695,7 @@ export type ViewMessage =
   | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string; notices?: string[] }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
+  | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
