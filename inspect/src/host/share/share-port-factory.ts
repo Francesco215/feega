@@ -11,17 +11,19 @@ export type SharePort = { editorUrl: () => Promise<string | null>; control: (hoo
 export type CloudShareDeps = {
   api: ShareApi & CommentsCloud['api'];
   relayUrl: string;
+  webUrl?: string;
   send: typeof fetch;
   editorUrl: () => Promise<string | null>;
 };
 
-export function cloudShare({ api, relayUrl, send, editorUrl }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
+export function cloudShare({ api, relayUrl, webUrl, send, editorUrl }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
   let active: string | null = null;
 
   const control = (hooks: ShareHooks): ShareControl => {
     const inner = shareHost({
       api,
       relayUrl,
+      webUrl,
       send,
       answers: hooks.answers,
       onPresence: (_id, visitors) => hooks.onPresence(visitors),

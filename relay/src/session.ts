@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
 import { ASK_TIMEOUT_MS, answeredOf, isAskKind, type Answered } from '../../packages/share-protocol/src/ask';
-import { VISITOR_HEADER, decodeVisitor, withVisitor } from '../../packages/share-protocol/src/visitor';
+import { VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
 import { Deadline, MAX_VISITORS, deadlineOf } from './limits';
@@ -13,6 +13,7 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_GONE = 410;
 const HTTP_FOUND = 302;
 const VISITOR_ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
+const GUEST_ROLE: VisitorRole = 'viewer';
 const HTTP_UNAVAILABLE = 503;
 const HTTP_GATEWAY_TIMEOUT = 504;
 const WS_OPEN_STATE = 1;
@@ -164,6 +165,9 @@ export class Session extends DurableObject<Env> {
   }
 
   private async roleOf(visitor: VisitorInfo): Promise<VisitorInfo> {
+    if (isGuest(visitor.userId)) {
+      return { ...visitor, role: GUEST_ROLE };
+    }
     const roles = (await this.ctx.storage.get<Record<string, VisitorRole>>(Key.Roles)) ?? {};
     return { ...visitor, role: roles[visitor.userId] ?? visitor.role };
   }
@@ -288,7 +292,7 @@ export class Session extends DurableObject<Env> {
   }
 
   private async setRole(change: Roled | null) {
-    if (!change?.userId || !VISITOR_ROLES.includes(change.role)) {
+    if (!change?.userId || isGuest(change.userId) || !VISITOR_ROLES.includes(change.role)) {
       return;
     }
     const roles = (await this.ctx.storage.get<Record<string, VisitorRole>>(Key.Roles)) ?? {};

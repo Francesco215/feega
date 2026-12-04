@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AccountState, ShareState } from '../messages';
-import { COPIED_HOLD_MS, CopyState, LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, copyFlash, expiryLabel, popoverOf, statusOf, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
+import { COPIED_HOLD_MS, ORG_NEEDS_PLAN, CopyState, LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, copyFlash, expiryLabel, popoverOf, statusOf, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
 const NOW = Date.parse('2026-11-21T10:00:00Z');
 
@@ -38,7 +38,7 @@ describe('share visibility labels', () => {
   });
 
   it('says what a visitor needs to open it', () => {
-    expect(openedBy('link')).toBe('Anyone with the link can open it after signing in to Feega with a free account.');
+    expect(openedBy('link')).toBe('Anyone with the link can open it. Visitors who sign in to Feega can edit, guests can only view.');
     expect(openedBy('org')).toBe('Only members of your team can open it, after signing in to Feega.');
   });
 });
@@ -52,7 +52,7 @@ describe('the kind of link the panel creates', () => {
   });
 });
 
-const shareOf = (over: Partial<Parameters<typeof popoverOf>[0] & object> = {}) => ({ kind: 'share', state: ShareState.Idle, available: true, name: 'site', canEdit: false, visibility: 'link', orgSharing: false, teamUrl: 'https://t', visitors: [], notice: false, ...over }) as never;
+const shareOf = (over: Partial<Parameters<typeof popoverOf>[0] & object> = {}) => ({ kind: 'share', state: ShareState.Idle, available: true, name: 'site', visibility: 'link', orgSharing: false, teamUrl: 'https://t', visitors: [], notice: false, ...over }) as never;
 
 describe('the Share popover', () => {
   it('says sharing is unavailable where there is no share port', () => {
@@ -124,5 +124,11 @@ describe('the copy button feedback', () => {
 
   it('is 1.5 seconds', () => {
     expect(COPIED_HOLD_MS).toBe(1500);
+  });
+});
+
+describe('collaborators only without a paid plan', () => {
+  it('says what it needs', () => {
+    expect(ORG_NEEDS_PLAN).toBe('Needs Feega Cloud');
   });
 });

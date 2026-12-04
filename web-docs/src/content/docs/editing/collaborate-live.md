@@ -12,15 +12,15 @@ Share the app you are editing and teammates open it in their browser, see the sa
 Click **Share** in the editor header. The popover shows **Live** or **Offline** next to the title.
 
 - Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account.
-- Signed in and offline, name the project, choose who can open the link and whether visitors can edit, then **Start live link**. The first time, Feega explains that your dev server goes on the internet for the people you invite.
+- Signed in and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
 - While live, the popover shows the link, who can open it, who is here and when it ends. The link field has two buttons: **Open in a browser** opens it in a new tab, and **Copy link** copies it, showing a check mark for a moment. **Stop sharing** ends the session.
 
 Opening the popover again while the session is live shows the same link: nothing starts twice.
 
 ## Who can open the link
 
-- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it. Free for everyone, including a lone editor.
-- **Only collaborators**: only members of your team can open it. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
+- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Signing in from the account menu later gives them the link's normal role. Free for everyone, including a lone editor.
+- **Only collaborators**: only members of your team can open it, and they must sign in: there is no guest option. Without a paid Feega Cloud team it is disabled and shows **Needs Feega Cloud**, a link to your team page. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
 
 ## Plans and editors
 
@@ -42,11 +42,13 @@ The dashboard at oh.feega.app lists the Live links you shared and the ones you o
 
 ## What everyone sees
 
+In the account menu a visitor sees their own name and role, **Editor** or **Viewer**, never yours. **Sign out** opens the Feega account page in a new tab. A guest sees **Sign in** instead.
+
 Each person gets a colour. Their selected element is outlined in that colour with their name, and their pointer is drawn on the preview. You see the guests this way in the editor, and guests see you and each other.
 
 Everyone in the session also appears as a circle next to **Share**: up to two, then **+N**. It shows the person's [profile picture](/more/account/#your-name-and-picture), or a coloured circle with their initials. Hover one to see the name and role, and **Guest** for someone outside your team. Click one to jump to the element that person selected.
 
-A guest who is **Editor** can edit. A **Viewer** can only look and comment. In **Who is here** you can switch a person between the two, or remove them.
+Visitors who sign in are **Editors** and can edit. A guest who joined with **Not now** is always a **Viewer** and can only look and comment. In **Who is here** you can switch a person between the two, or remove them.
 
 ## Edits are applied by you, in order
 

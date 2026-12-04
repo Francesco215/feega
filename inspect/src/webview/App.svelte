@@ -51,10 +51,12 @@
   import type { GithubMenu } from '../host/github-account';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
+  import RevertDialog from './RevertDialog.svelte';
   import AddRow from './AddRow.svelte';
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
+  import { type AccountView, AccountVia, accountRouteOf, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
@@ -431,16 +433,25 @@
   const rowPx = $derived(rowShown ? rowH : 0);
   let settings = $state<Settings | null>(null);
   let facts = $state<ReportFacts | null>(null);
-  let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
+  let account = $state<AccountView>({ state: AccountState.SignedOut });
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
   let github = $state<GithubMenu | null>(null);
   let onboarding = $state(Onboarding.Seen);
+  function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
+    const route = accountRouteOf(account);
+    if (route.via === AccountVia.Web) {
+      window.open(route.url, '_blank', 'noopener');
+      return;
+    }
+    toHost({ kind });
+  }
+
   const sharePopover: SharePopoverProps = $derived({
     share,
     account: account.state,
     onshow: () => toHost({ kind: ToHost.ShareShow }),
-    onstart: (name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility }),
+    onstart: (name, visibility) => toHost({ kind: ToHost.ShareStart, name, visibility }),
     onstop: () => toHost({ kind: ToHost.ShareStop }),
     onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
     onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),
@@ -945,6 +956,7 @@
 
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
+    [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Settings]: (m) => {
       settings = m.values;
@@ -1014,7 +1026,7 @@
     },
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
-    [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
+    [ToView.Account]: (m) => (account = { state: m.state, email: m.email, visitor: m.visitor }),
     [ToView.Teams]: (m) => (teams = m.teams),
     [ToView.Github]: (m) => (github = m.menu),
     [ToView.Share]: (m) => (share = m),
@@ -1288,6 +1300,7 @@
   let addMenu = $state<{ x: number; y: number } | null>(null);
   let pluginsOpen = $state(false);
   let libraryOpen = $state(false);
+  let revertNeeds = $state<Extract<ViewMessage, { kind: ToView.RevertNeeds }> | null>(null);
   let libraryItems = $state<LibraryEntry[]>([]);
 
   function openLibrary() {
@@ -1928,7 +1941,7 @@
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
-    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={accountAction} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     </div>
     <div class="tb-center">
@@ -1946,6 +1959,7 @@
     <DeviceBar {size} {fit} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
+    {#if isViewOnly(account)}<span class="zoom" data-testid="view-only">View only</span>{/if}
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     </div>
     <div class="tb-right">
@@ -2050,6 +2064,7 @@
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
         </div>
       {/if}
+      {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} onclose={() => (pluginsOpen = false)} />{/if}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
@@ -2109,7 +2124,7 @@
     </footer>
   </section>
 
-  <aside class="right" class:closed={barClosed}>
+  <aside class="right" class:closed={barClosed} inert={isViewOnly(account)} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <ScrollTabs class="tab-list">
@@ -2170,7 +2185,7 @@
         {/if}
       </Tabs.Content>
       <Tabs.Content value={Tab.Changes}>
-        <ChangesList {changes} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
+        <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={() => (tab = Tab.Ai)} />
       </Tabs.Content>
       {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}
         <Tabs.Content value={`plugin:${panel.plugin}/${panel.entry.id}`}>

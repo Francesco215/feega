@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
-import { decodeVisitor, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
+import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 import { IDLE_MS, MAX_VISITORS } from '../src/limits';
 import { HOUR_S, ORIGIN, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, tokenFor, visit, visitorUrl, type Peer } from './harness';
 
@@ -341,6 +341,34 @@ describe('presence and kick', () => {
 
 describe('role changes from the host', () => {
   const lastPresence = async (host: Peer) => jsonOf<{ visitors: { userId: string; role: string }[] }>(await host.next((f) => f.type === FrameType.Presence))!.visitors;
+
+  it('forces a guest to viewer even when the token says editor', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = visit(sid, '/', { sub: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'editor' });
+    const head = await host.next((f) => f.type === FrameType.ReqHead);
+    host.sendJson(head.streamId, FrameType.ResHead, { status: 200, headers: {} });
+    host.send(emptyFrame(head.streamId, FrameType.ResEnd));
+    await pending;
+
+    expect(decodeVisitor(headOf(head).headers[VISITOR_HEADER])).toEqual({ userId: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'viewer' });
+  });
+
+  it('refuses to promote a guest', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const guest = { sub: `${GUEST_PREFIX}abc`, name: 'Guest', role: 'viewer' as const };
+
+    host.sendJson(0, FrameType.Role, { userId: guest.sub, role: 'editor' });
+    const response = visit(sid, '/a', guest);
+    const head = await host.next((f) => f.type === FrameType.ReqHead);
+    host.sendJson(head.streamId, FrameType.ResHead, { status: 200, headers: {} });
+    host.send(emptyFrame(head.streamId, FrameType.ResEnd));
+    await response;
+
+    expect(decodeVisitor(headOf(head).headers[VISITOR_HEADER])?.role).toBe('viewer');
+  });
 
   it('promotes a visitor over the role in the cookie and announces it', async () => {
     const sid = freshSid();

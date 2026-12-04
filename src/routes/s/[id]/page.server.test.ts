@@ -69,6 +69,24 @@ describe('/s/[id] load', () => {
     expect(mocks.stash).toHaveBeenCalledWith(expect.anything(), `/s/${SID}?next=/pricing`);
   });
 
+  it('lets a signed-out visitor into a link session as a guest', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] });
+
+    const error = (await thrown(run(null, '?guest=1&next=/about', service))) as { status: number; location: string };
+
+    expect(error.status).toBe(303);
+    expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
+    expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-out visitor to login when the session is collaborators only, even with guest=1', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'org' })] });
+
+    const error = (await thrown(run(null, '?guest=1', service))) as { location: string };
+
+    expect(error.location).toBe('/login');
+  });
+
   it('detours through onboarding and comes back to the same session', async () => {
     mocks.onboardingPathFor.mockResolvedValueOnce('/onboarding?next=x');
 

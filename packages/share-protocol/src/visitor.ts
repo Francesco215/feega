@@ -4,6 +4,9 @@ export const VISITOR_HEADER = 'x-feega-visitor';
 export const VISIT_COOKIE = 'feega_visit';
 export const AUTH_PATH = '/__feega/auth';
 export const HOST_PATH = '/host';
+export const GUEST_PREFIX = 'guest:';
+
+export const isGuest = (userId: string) => userId.startsWith(GUEST_PREFIX);
 
 export const AVATAR_URL_MAX_CHARS = 512;
 

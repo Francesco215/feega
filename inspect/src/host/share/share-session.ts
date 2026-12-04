@@ -51,7 +51,6 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
-  let canEdit = false;
   let visibility: ShareVisibility = DEFAULT_VISIBILITY;
   let orgSharing = false;
   let live: { id: string; url: string; expiresAt: string } | null = null;
@@ -61,7 +60,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
   const control = port?.control({
     answers: hostAnswers,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
-    onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (error = ENDED_TEXT[why]), show())
+    onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (visibility = DEFAULT_VISIBILITY), (error = ENDED_TEXT[why]), show())
   });
 
   const view = (): ShareView => ({
@@ -69,7 +68,6 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     state,
     available: Boolean(port),
     name,
-    canEdit,
     visibility,
     orgSharing,
     teamUrl: `${CLOUD_BASE}${TEAM_PATH}`,
@@ -102,12 +100,11 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     }
   };
 
-  async function start(projectName: string, visitorsCanEdit: boolean, chosen: ShareVisibility = DEFAULT_VISIBILITY) {
+  async function start(projectName: string, chosen: ShareVisibility = DEFAULT_VISIBILITY) {
     if (!port || !control || state !== ShareState.Idle) {
       return;
     }
     name = projectName;
-    canEdit = visitorsCanEdit;
     visibility = chosen;
     error = undefined;
     state = ShareState.Starting;
@@ -121,7 +118,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
       if (app && !(await answers(app))) {
         throw new Error(NO_APP);
       }
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visitorsCanEdit, visibility, teamProjectId: projectId?.() ?? undefined });
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visibility, teamProjectId: projectId?.() ?? undefined });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {
@@ -138,6 +135,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     const { id } = live;
     live = null;
     visitors = [];
+    visibility = DEFAULT_VISIBILITY;
     state = ShareState.Idle;
     await show();
     await control.stop(id).catch((failure: Error) => ((error = failure.message), show()));

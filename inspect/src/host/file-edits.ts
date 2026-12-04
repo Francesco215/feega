@@ -145,6 +145,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   let nextId = Math.max(0, ...log.map((c) => c.id));
   let meta: Omit<Change, 'id' | 'files' | 'time'> = { at: '', prop: '', value: '', scope: '' };
   let turn: Promise<unknown> = Promise.resolve();
+  const batchOf = new Map<Step, number>();
+  let nextBatch = 0;
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = turn.then(work, work);
@@ -457,11 +459,37 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
-  async function redoStep(): Promise<Written> {
+  async function redoOne(): Promise<Written> {
     const out = await replay(undone, steps, 'before', 'after', NOTHING_TO_REDO);
     const step = steps.at(-1);
     if (out.ok && step) {
       log.unshift(paths.get(step)!);
+    }
+    return out;
+  }
+
+  async function redoStep(): Promise<Written> {
+    const batch = batchOf.get(undone.at(-1)!);
+    let out = await redoOne();
+    while (out.ok && batch !== undefined && batchOf.get(undone.at(-1)!) === batch) {
+      out = await redoOne();
+    }
+    return out;
+  }
+
+  async function undoThroughStep(id: number): Promise<Written> {
+    const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
+    if (!target) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+    const batch = ++nextBatch;
+    let out: Written = { ok: true, path: '', written: '' };
+    while (out.ok && steps.includes(target)) {
+      const step = steps.at(-1)!;
+      out = await undoStep();
+      if (out.ok) {
+        batchOf.set(step, batch);
+      }
     }
     return out;
   }
@@ -621,6 +649,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     go: (at: string, ask: GoAsk) => inTurn(() => goWritten(at, ask)),
     undo: () => inTurn(undoStep),
     redo: () => inTurn(redoStep),
+    undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
+    later: (id: number): Change[] => {
+      const at = log.findIndex((c) => c.id === id);
+      return at < 0 ? [] : log.slice(0, at).map((c) => ({ ...c }));
+    },
     history: (): Change[] => log.map((c) => ({ ...c })),
     canUndo: () => steps.length > 0,
     canRedo: () => undone.length > 0,

@@ -114,7 +114,7 @@ describe('guest edits in the host session', () => {
 
   it('shows the host selection and pointer to the guests while live', async () => {
     const { send, sent } = setup(true);
-    await send({ kind: ToHost.ShareStart, name: 'x', canEdit: true, visibility: 'link' });
+    await send({ kind: ToHost.ShareStart, name: 'x', visibility: 'link' });
 
     await send({ kind: ToHost.Selected, at: { file: 'a.tsx', line: 1, col: 2 } });
     await send({ kind: ToHost.Cursor, at: { x: 3, y: 4 } });

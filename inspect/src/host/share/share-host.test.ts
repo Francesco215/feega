@@ -42,9 +42,9 @@ describe('shareHost project link', () => {
     const started: unknown[][] = [];
     const host = shareHost({ api: { ...api, startSession: async (...args) => (started.push(args), api.startSession(...args)) }, relayUrl: url, send: fetch });
 
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, teamProjectId: 'p1' });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', teamProjectId: 'p1' });
 
-    expect(started).toEqual([['a', 'viewer', 'link', 'p1']]);
+    expect(started).toEqual([['a', 'editor', 'link', 'p1']]);
     await host.stop('sess-1');
   });
 });
@@ -58,7 +58,7 @@ describe('shareHost heartbeat', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
 
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
     await settle(BEAT_MS * 4);
 
     expect(calls.beats.length).toBeGreaterThanOrEqual(3);
@@ -70,7 +70,7 @@ describe('shareHost heartbeat', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
     await host.stop('sess-1');
     const count = calls.beats.length;
 
@@ -83,7 +83,7 @@ describe('shareHost heartbeat', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub({ heartbeat: async () => Promise.reject(new Error('offline')) });
     const host = shareHost({ api, relayUrl: url, send: fetch, heartbeatMs: BEAT_MS });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await settle(BEAT_MS * 3);
 
@@ -98,7 +98,7 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    const info = await host.start({ dir: '/work/My App', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: true });
+    const info = await host.start({ dir: '/work/My App', editorUrl: 'http://127.0.0.1:1/' });
 
     expect(info).toEqual({ id: 'sess-1', url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
     expect(calls.started).toEqual([['My App', VisitorRole.Editor, 'link']]);
@@ -111,20 +111,9 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false, visibility: 'org' });
+    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visibility: 'org' });
 
     expect(calls.started[0][2]).toBe('org');
-    await host.stop('sess-1');
-  });
-
-  it('shares read only unless visitors can edit', async () => {
-    const { url } = await relay(true);
-    const { api, calls } = apiStub();
-    const host = shareHost({ api, relayUrl: url, send: fetch });
-
-    await host.start({ dir: '/work/app', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
-
-    expect(calls.started[0][1]).toBe(VisitorRole.Viewer);
     await host.stop('sess-1');
   });
 
@@ -133,7 +122,7 @@ describe('shareHost', () => {
     const { api } = apiStub({ startSession: async () => Promise.reject(new CloudError(CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan', 402)) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false })).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' })).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
     expect(tokens).toEqual([]);
   });
 
@@ -142,7 +131,7 @@ describe('shareHost', () => {
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
-    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false })).rejects.toThrow(/401/);
+    await expect(host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' })).rejects.toThrow(/401/);
     expect(calls.closed).toEqual(['sess-1']);
   });
 
@@ -161,7 +150,7 @@ describe('shareHost', () => {
     }) as typeof fetch;
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', appUrl: `http://127.0.0.1:${(app.address() as AddressInfo).port}/`, visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', appUrl: `http://127.0.0.1:${(app.address() as AddressInfo).port}/` });
 
     await host.stop('sess-1');
 
@@ -175,7 +164,7 @@ describe('shareHost', () => {
     const { url } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.stop('sess-1');
 
@@ -186,7 +175,7 @@ describe('shareHost', () => {
     const { url, frames } = await relay(true);
     const { api, calls } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.setRole('sess-1', 'ada', 'editor');
 
@@ -199,7 +188,7 @@ describe('shareHost', () => {
     const { url, frames } = await relay(true);
     const { api } = apiStub({ setMember: async () => Promise.reject(new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', 402)) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await expect(host.setRole('sess-1', 'ada', 'editor')).rejects.toMatchObject({ failure: CloudFailure.SeatsExhausted });
     await host.stop('sess-1');
@@ -211,7 +200,7 @@ describe('shareHost', () => {
     const { url, frames } = await relay(true);
     const { api } = apiStub();
     const host = shareHost({ api, relayUrl: url, send: fetch });
-    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', visitorsCanEdit: false });
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
 
     await host.stop('sess-1');
 
