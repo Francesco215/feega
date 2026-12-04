@@ -52,8 +52,7 @@
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
-  import ReviewLink from './ReviewLink.svelte';
-  import SharePanel from './SharePanel.svelte';
+  import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
   import FocusControls from './FocusControls.svelte';
@@ -307,7 +306,6 @@
   const pages = $derived(withErrorPage(listedPages, route));
   const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
-  let reviewLink = $state<Extract<ViewMessage, { kind: ToView.ReviewLink }> | null>(null);
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -410,6 +408,21 @@
   let facts = $state<ReportFacts | null>(null);
   let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
   let onboarding = $state(Onboarding.Seen);
+  const sharePopover: SharePopoverProps = $derived({
+    share,
+    account: account.state,
+    onshow: () => toHost({ kind: ToHost.ShareShow }),
+    onstart: (name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility }),
+    onstop: () => toHost({ kind: ToHost.ShareStop }),
+    onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
+    onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),
+    onsignin: () => toHost({ kind: ToHost.SignIn }),
+    onopen: (link) => toHost({ kind: ToHost.External, url: link }),
+    cloud: inCloud,
+    preview: clientPreview,
+    onpreview: (days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days })),
+    onrevoke: (id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))
+  });
   let support = $state<SupportItem[]>([]);
   let agents = $state<AgentId[]>([]);
   let adapters = $state<AdapterRow[]>([]);
@@ -979,7 +992,6 @@
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
     [ToView.Share]: (m) => (share = m),
-    [ToView.ReviewLink]: (m) => (reviewLink = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
     [ToView.Library]: (m) => (libraryItems = m.items),
@@ -1930,8 +1942,7 @@
     <SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />
     {#if fit.scale < 1}<span class="zoom" data-testid="zoom">{Math.round(fit.scale * 100)}%</span>{/if}
     <button type="button" class="icon" title="Open in browser" onclick={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })}><ExternalLink size={14} /></button>
-    {#if share?.available}<SharePanel view={share} onstart={(name, canEdit, visibility) => toHost({ kind: ToHost.ShareStart, name, canEdit, visibility })} onstop={() => toHost({ kind: ToHost.ShareStop })} onkick={(userId) => toHost({ kind: ToHost.ShareKick, userId })} onrole={(userId, role) => toHost({ kind: ToHost.ShareRole, userId, role })} />{/if}
-    <ReviewLink answer={reviewLink} onask={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} cloud={inCloud} preview={clientPreview} onpreview={(days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days }))} onrevoke={(id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))} />
+    <SharePopover {...sharePopover} />
     <button type="button" class="icon" class:on={!barClosed} title="Sidebar (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
   </header>
   <aside class="left" class:closed={leftClosed}>
@@ -1960,7 +1971,7 @@
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
     {#if phone && sheet === Sheet.Open}
-      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} review={reviewLink} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onreview={() => ((reviewLink = null), toHost({ kind: ToHost.ReviewLink }))} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
+      <PhoneSheet {route} {mode} {size} {fit} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={() => (sheet = Sheet.Closed)} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onmode={setMode} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onsize={pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} onscheme={switchScheme} onbrowser={() => toHost({ kind: ToHost.External, url: pageUrlOf(route, url) })} />
     {/if}
     {#if shown === ViewKind.PagesCanvas && url}<PagesCanvas rows={pages} base={url} onopen={openFromCanvas} onadd={typedExample} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} />{/if}

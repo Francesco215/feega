@@ -197,7 +197,7 @@ export type ClientPreview = { id: string; url: string; expiresAt: number };
 export enum ToHost {
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
-  ReviewLink = 'review-link',
+  ShareShow = 'share-show',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
   Ready = 'ready',
@@ -385,7 +385,6 @@ export enum TabRow {
 
 export enum ToView {
   Motion = 'motion',
-  ReviewLink = 'review-link',
   ClientPreview = 'client-preview-answer',
   App = 'app',
   Status = 'status',
@@ -574,7 +573,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
-  | { kind: ToHost.ReviewLink }
+  | { kind: ToHost.ShareShow }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.GitPull }
@@ -619,8 +618,6 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
-  | { kind: ToView.ReviewLink; link: ReviewLink }
-  | { kind: ToView.ReviewLink; error: string }
   | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }

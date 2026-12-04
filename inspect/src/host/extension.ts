@@ -16,7 +16,7 @@ import type { Running } from './dev-server';
 import { appOf, inspectSession, type Session } from './session';
 import { signInFromUri } from './sign-in';
 import { DEV_PLUGINS_SETTING, approveInModal, beforeProvider, vsCodePlatform, type VsCodeHost } from './vscode-platform';
-import { CLOUD_SETTING, cloudEnabled } from '../cloud-flag';
+import { CLOUD_SETTING, cloudEnabled, cloudPorts } from '../cloud-flag';
 import { accountToken } from './account';
 import { cloudApi } from './cloud-api';
 import { editorServer } from './editor-server';
@@ -61,14 +61,11 @@ const RELAY_URL_VAR = 'FEEGA_RELAY_URL';
 const ANY_PORT = 0;
 
 function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { platform: Platform; stopRemote: () => Promise<void> } {
-  if (!cloudEnabled({ setting: vscode.workspace.getConfiguration().get<boolean>(CLOUD_SETTING), env: process.env })) {
-    return { platform: base, stopRemote: async () => {} };
-  }
-
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
-  const { share, cloud } = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, send: fetch, editorUrl: remote.editorUrl });
-  return { platform: { ...base, ...remote.transport, share, cloud }, stopRemote: remote.stop };
+  const enabled = cloudEnabled({ setting: vscode.workspace.getConfiguration().get<boolean>(CLOUD_SETTING), env: process.env });
+  const ports = cloudPorts(enabled, () => cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, send: fetch, editorUrl: remote.editorUrl }));
+  return { platform: { ...base, ...remote.transport, ...ports }, stopRemote: remote.stop };
 }
 
 const tree: Tree = {
