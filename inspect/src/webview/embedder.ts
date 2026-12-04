@@ -3,7 +3,7 @@ import { plain } from './plain';
 
 export type Link = { send: (message: HostMessage) => void; listen: (handle: (message: ViewMessage) => void) => void };
 
-const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected]);
+const TOLD_TO_EMBEDDER = new Set<string>([ToHost.Selected, ToHost.Ready]);
 const ONLY_FOR_EMBEDDER = new Set<string>([ToHost.ClientPreview, ToHost.ClientPreviewRevoke, ToHost.CloudAction, ToHost.SignOut]);
 const NEVER_FROM_HOST = new Set<string>([ToView.Account]);
 const TAKEN_FROM_EMBEDDER = new Set<string>([ToView.Peers, ToView.ClientPreview, ToView.CloudState, ToView.Account]);

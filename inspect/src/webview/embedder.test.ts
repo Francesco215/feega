@@ -108,7 +108,7 @@ describe('embeddedLink', () => {
     const { own, parent, posted } = frames('http://localhost:4710');
     const { link } = socket();
 
-    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Ready } as HostMessage);
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Routes } as HostMessage);
 
     expect(posted).toEqual([]);
   });
@@ -149,5 +149,15 @@ describe('embeddedLink', () => {
 
     expect(sent).toEqual([]);
     expect(posted).toEqual([{ kind: ToHost.SignOut }]);
+  });
+
+  it('tells the embedder when the editor is ready, so it can send what the editor missed, and still tells the host', () => {
+    const { own, parent, posted } = frames('http://localhost:4710');
+    const { link, sent } = socket();
+
+    embeddedLink(link, own as unknown as Window, parent as unknown as Window).send({ kind: ToHost.Ready });
+
+    expect(sent).toEqual([{ kind: ToHost.Ready }]);
+    expect(posted).toEqual([{ kind: ToHost.Ready }]);
   });
 });

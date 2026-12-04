@@ -24,3 +24,9 @@ export const onEditorSignOut = (editor: () => Window | null, signOut: () => unkn
     signOut();
   }
 };
+
+export const onEditorReady = (editor: () => Window | null, tell: () => unknown) => (event: MessageEvent) => {
+  if (event.source === editor() && event.data?.kind === ToHost.Ready) {
+    tell();
+  }
+};

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AccountState, CloudAction, CloudSignIn, ToHost, ToView } from '../../../../inspect/src/messages';
 import { SignIn } from './account';
-import { accountMessageOf, cloudStateOf, onCloudAction, onEditorSignOut } from './cloud-actions';
+import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut } from './cloud-actions';
 
 const EDITOR = {};
 const asked = (action: CloudAction, source: unknown = EDITOR) => ({ source, data: { kind: ToHost.CloudAction, action } }) as unknown as MessageEvent;
@@ -72,5 +72,25 @@ describe('onEditorSignOut', () => {
     onEditorSignOut(() => EDITOR as Window, signOut)({ source: {}, data: { kind: ToHost.SignOut } } as unknown as MessageEvent);
 
     expect(signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe('onEditorReady', () => {
+  it('sends the state again each time the editor says it is ready', () => {
+    const tell = vi.fn();
+    const listener = onEditorReady(() => EDITOR as Window, tell);
+
+    listener({ source: EDITOR, data: { kind: ToHost.Ready } } as unknown as MessageEvent);
+    listener({ source: EDITOR, data: { kind: ToHost.Ready } } as unknown as MessageEvent);
+
+    expect(tell).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores another sender', () => {
+    const tell = vi.fn();
+
+    onEditorReady(() => EDITOR as Window, tell)({ source: {}, data: { kind: ToHost.Ready } } as unknown as MessageEvent);
+
+    expect(tell).not.toHaveBeenCalled();
   });
 });
