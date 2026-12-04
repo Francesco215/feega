@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browserStorage, clearedForBuild } from './client/stale-storage';
+  import { buildOf, editorBundle } from './client/editor-bundle';
   import '../../../desktop/src/renderer/fonts.css';
   import tokens from '../../../packages/desktop-ui/tokens.css?inline';
   import desktop from '../../../desktop/src/renderer/style.css?inline';
@@ -141,7 +142,10 @@
     refetchOnFocus(window, picking, () => void loadRepos());
 
     mountShell(host as HTMLElement, shadowCss(tokens, desktop, cloud), SHELL_MARKUP);
-    clientReady = clearedForBuild(browserStorage(), import.meta.env.VITE_CLOUD_ASSET_VERSION)
+    clientReady = editorBundle()
+      .then(({ hash }) => buildOf(import.meta.env.VITE_CLOUD_ASSET_VERSION, hash))
+      .catch(() => import.meta.env.VITE_CLOUD_ASSET_VERSION)
+      .then((build) => clearedForBuild(browserStorage(), build))
       .then(() => import('./client/app'))
       .then(() => import('./client/shell'));
     void loadAccount();
