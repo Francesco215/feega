@@ -72,6 +72,7 @@ function renderBar() {
   tools.hidden = !inProject();
   if (!inProject()) {
     bar.replaceChildren();
+    shellRoot().append(tools);
     return;
   }
 
