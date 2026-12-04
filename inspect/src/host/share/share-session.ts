@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { HOST_PEER, type Point, type Present, type VisitorRole } from '../../../../packages/share-protocol/src/frame';
+import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { ShareState, ToView, type Source, type ViewMessage } from '../../messages';
 import { CLOUD_BASE, CloudError, CloudFailure } from '../cloud-api';
 import type { ShareVisibility } from '../share-port';
@@ -56,7 +57,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
   let live: { id: string; url: string; expiresAt: string } | null = null;
   let visitors: Present[] = [];
   let error: string | undefined;
-  let hostSignal: { selection?: string; cursor?: Point } = {};
+  let hostSignal: { selection?: string; cursor?: Point; view?: ViewState } = {};
   const control = port?.control({
     answers: hostAnswers,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
@@ -78,13 +79,15 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     error
   });
 
-  const hostPeer = (): Present[] => (hostSignal.selection || hostSignal.cursor ? [{ userId: HOST_PEER, name: 'Host', role: 'editor', ...hostSignal }] : []);
+  const hostPeer = (): Present[] => (hostSignal.selection || hostSignal.cursor || hostSignal.view ? [{ userId: HOST_PEER, name: 'Host', role: 'editor', ...hostSignal }] : []);
 
   const showPeers = async () => void (state === ShareState.Live && (await post({ kind: ToView.Peers, peers: [...visitors, ...hostPeer()] })));
 
   const hostSelected = (at: Source | null) => ((hostSignal = { ...hostSignal, selection: at ? `${at.file}:${at.line}:${at.col}` : undefined }), showPeers());
 
   const hostPointed = (at: Point | null) => ((hostSignal = { ...hostSignal, cursor: at ?? undefined }), showPeers());
+
+  const hostViewed = (at: unknown) => ((hostSignal = { ...hostSignal, view: viewOf(at) ?? undefined }), showPeers());
 
   const planAllowsOrg = async () => (await control?.plan().catch(() => ({ shareOrg: false })))?.shareOrg ?? false;
 
@@ -150,5 +153,5 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     await show();
   }
 
-  return { show, start, stop, setRole, hostSelected, hostPointed, kick: (userId: string) => live && control?.kick(live.id, userId) };
+  return { show, start, stop, setRole, hostSelected, hostPointed, hostViewed, kick: (userId: string) => live && control?.kick(live.id, userId) };
 }
