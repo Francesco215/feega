@@ -22,6 +22,13 @@ describe('viewForVisitor', () => {
     expect(out.text).not.toContain('host@x.com');
   });
 
+  it('tells a visitor the name of the host, never the email', () => {
+    const out = viewForVisitor(asText({ kind: ToView.Account, state: 'signed-in', email: 'host@x.com' }), ORIGIN, ADA, WEB, 'Grace');
+
+    expect(JSON.parse(out.text!).visitor.host).toBe('Grace');
+    expect(out.text).not.toContain('host@x.com');
+  });
+
   it('shows a guest as signed out, with the way to sign in to the same session', () => {
     const guest = { userId: 'guest:abc', name: 'Guest', role: 'viewer' as const };
     const out = viewForVisitor(asText({ kind: ToView.Account, state: 'signed-in', email: 'host@x.com' }), ORIGIN, guest, WEB);
