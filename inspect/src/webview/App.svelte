@@ -48,6 +48,7 @@
   import type { Notices } from '../host/whats-new';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING } from './cloud-menu';
+  import type { GithubMenu } from '../host/github-account';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
   import AddRow from './AddRow.svelte';
@@ -432,6 +433,7 @@
   let account = $state<{ state: AccountState; email?: string }>({ state: AccountState.SignedOut });
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
+  let github = $state<GithubMenu | null>(null);
   let onboarding = $state(Onboarding.Seen);
   const sharePopover: SharePopoverProps = $derived({
     share,
@@ -1013,6 +1015,7 @@
     [ToView.Plugins]: (m) => plugins.sync(m.catalog, m.canInstall),
     [ToView.Account]: (m) => (account = { state: m.state, email: m.email }),
     [ToView.Teams]: (m) => (teams = m.teams),
+    [ToView.Github]: (m) => (github = m.menu),
     [ToView.Share]: (m) => (share = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.CloudState]: (m) => (cloudState = m.state),
@@ -1913,7 +1916,7 @@
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
-    <FeegaMenu cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
+    <FeegaMenu {github} ongithub={() => toHost({ kind: ToHost.ManageGithub })} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={() => toHost({ kind: ToHost.ManageTeam })} onaccount={(kind) => toHost({ kind })} onsupport={(item) => toHost({ kind: ToHost.Support, item })} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => toHost({ kind: ToHost.External, url: link })} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     <div class="nav">
       <button type="button" class="icon" title="Back (⌘[)" disabled={!canBack} onclick={() => go(history.back())}><ArrowLeft size={15} /></button>

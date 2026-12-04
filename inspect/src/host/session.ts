@@ -77,6 +77,7 @@ import { listComponents, scanComponents } from './component-list';
 import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
+import { githubHost } from './github-account';
 import { teamsHost } from './teams-host';
 import { answerEmail, noticesFor } from './whats-new';
 
@@ -249,6 +250,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     device: deviceNameOf(hostname())
   });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list }), openExternal: platform.openExternal, reseen: projects.reseen });
+  const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
   let lastImpact: string | undefined;
   let onboardingStep: string | undefined;
   usage?.begin();
@@ -533,6 +535,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     usage?.signedIn();
     await postAccount(AccountState.SignedIn, outcome.account.user.email);
     await teams.show();
+    await github.show();
     await platform.notify(`Signed in as ${outcome.account.user.email}`);
   }
 
@@ -613,6 +616,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     usage?.signedOut();
     await postAccount(AccountState.SignedOut);
     await teams.show();
+    await github.show();
   }
 
   async function wiringShown(at: string, instance?: number) {
@@ -994,7 +998,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1036,6 +1040,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.SignOut]: signOut,
     [ToHost.ChooseTeam]: (m) => teams.choose(m.id),
     [ToHost.ManageTeam]: teams.manage,
+    [ToHost.ManageGithub]: github.open,
     [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.OnboardingDone]: (m) => (onboardingStep && usage?.track(UsageKind.OnboardingStep, { step: onboardingStep, outcome: ONBOARDING_OUTCOME[m.outcome] }), usage?.track(ONBOARDING_END[m.outcome]), platform.onboarding.markSeen()),
     [ToHost.Support]: (m) => supportAct(m.item),

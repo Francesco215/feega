@@ -16,7 +16,7 @@ export type ProjectsPort = {
   presence: (project: ProjectInfo) => Promise<Presence[]>;
 };
 
-export type RepoTarget = { repo: string; branch: string };
+export type RepoTarget = { repo: string; branch: string; userId: string };
 
 export type FileEdit = { path: string; content: string; message: string };
 

@@ -10,14 +10,17 @@
   import { cloudRowsOf } from './cloud-menu';
   import type { Team } from '../host/teams';
   import { teamMenuOf } from './team-view';
+  import { githubRowOf } from './github-view';
+  import type { GithubMenu } from '../host/github-account';
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined }: { cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined }: { github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
   const cloudRows = $derived(cloud ? cloudRowsOf(cloud) : []);
+  const githubRow = $derived(githubRowOf(github));
   const groups = groupedSettings();
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
@@ -87,6 +90,11 @@
           {#each cloudRows as row (row.action)}
             <DropdownMenu.Item class="dropdown-item fm-item" data-testid="cloud-{row.action}" onSelect={() => oncloud(row.action)}>{row.label}</DropdownMenu.Item>
           {/each}
+          <DropdownMenu.Separator class="dropdown-sep" />
+        {/if}
+
+        {#if githubRow}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="github-account" onSelect={() => ongithub()}>{githubRow}</DropdownMenu.Item>
           <DropdownMenu.Separator class="dropdown-sep" />
         {/if}
 

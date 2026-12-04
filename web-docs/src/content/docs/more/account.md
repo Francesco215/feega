@@ -23,6 +23,18 @@ In the desktop app, the same switch and **manage** button are in **Settings**, u
 
 The team you pick is saved on your account, the same as the team switcher on the web. It decides which team sees your projects and whose plan a shared link uses, in every editor you are signed in to. With one team, the menu shows its name and **Manage team**. Signed out, there is no team section.
 
+## GitHub
+
+Connect GitHub once to your Feega account and it holds on every surface: Feega Cloud in the browser, the desktop app, the editor and the remote MCP. Cloud no longer asks you to connect GitHub in each browser or session.
+
+Open **Connect GitHub** in the Feega logo menu, or **Settings** in the desktop app, under **GitHub**. Both open `oh.feega.app/app/settings/github` in your browser. There you connect with GitHub, install the Feega GitHub App on the accounts and repos Feega may reach, and see who you are connected as. Once connected, the menu reads **GitHub: connected as @you**.
+
+- **Manage repos on GitHub** opens the App installation on GitHub, where you add or remove repos.
+- **Refresh from GitHub** reads your installations again, for example after you install the App on another account.
+- **Disconnect** forgets the connection on every surface. The App stays installed on GitHub until you remove it there.
+
+Feega stores your GitHub user, the installations you can reach and the sign-in token, which is encrypted. The remote MCP `edit_file` commits only to repos on installations your account is connected to. If you have not connected, it answers with a link to the settings page.
+
 ## Projects across devices
 
 While you are signed in, the editor tells your team which project you have open, so everyone sees one entry per project, whoever opened it and wherever.
