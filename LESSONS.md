@@ -1575,10 +1575,10 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 - **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
 - **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.
 
-## Local two-browser run of comments: sign in with a magic link, restart the host between runs
+## Local two-browser run of comments: sign in with a magic link, no password
 
 - **Signal:** a second browser must sign in as the test account without a password.
-- **Move:** `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context. A host that stops and re-shares in the same run keeps a late `onEnded` from the old client that nulls the new share: restart `npx feega` between runs.
+- **Move:** `admin.auth.admin.generateLink` for the test account, then `/auth/confirm?token_hash=...&type=magiclink&next=/s/<sid>` in a fresh Playwright context.
 
 ## A client preview's module scripts answer 403: the sandboxed page sends no cookie
 
