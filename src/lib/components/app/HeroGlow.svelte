@@ -114,16 +114,11 @@
 <style>
   .glow {
     position: absolute;
-    top: -40px;
-    left: 50%;
-    width: 100cqw;
+    inset: -40px -40px auto;
     height: 520px;
-    transform: translateX(-50%);
     overflow: hidden;
     pointer-events: none;
-    mask-image: linear-gradient(to bottom, black 55%, transparent), linear-gradient(to right, transparent, black 14%, black 86%, transparent);
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, black 55%, transparent);
     opacity: 0.85;
   }
 
