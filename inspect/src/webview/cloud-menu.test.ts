@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CloudAction, CloudSignIn, type CloudState } from '../messages';
-import { cloudRowsOf } from './cloud-menu';
+import { cloudRowsOf, refusalHintOf } from './cloud-menu';
 
 const state = (over: Partial<CloudState> = {}): CloudState => ({ signIn: CloudSignIn.SignedOut, ready: true, ...over });
 const actions = (s: CloudState) => cloudRowsOf(s).map((row) => row.action);
@@ -8,6 +8,11 @@ const actions = (s: CloudState) => cloudRowsOf(s).map((row) => row.action);
 describe('cloudRowsOf', () => {
   it('always offers the way back to the projects', () => {
     expect(actions(state({ ready: false }))).toContain(CloudAction.Projects);
+  });
+
+  it('offers rebooting the VM once the project is ready', () => {
+    expect(actions(state())).toContain(CloudAction.RebootVm);
+    expect(actions(state({ ready: false }))).not.toContain(CloudAction.RebootVm);
   });
 
   it('offers the local agent and the patch once the project is ready', () => {
@@ -45,5 +50,15 @@ describe('cloudRowsOf', () => {
     const row = cloudRowsOf(state({ refused: 'private session' })).find((r) => r.action === CloudAction.ConnectGithub);
 
     expect(row?.label).toBe('Connect GitHub to join this session');
+  });
+});
+
+describe('refusalHintOf', () => {
+  it('stays silent when the connect row already says it', () => {
+    expect(refusalHintOf(state({ refused: 'private session' }))).toBeUndefined();
+  });
+
+  it('shows the refusal when no connect row carries it', () => {
+    expect(refusalHintOf(state({ signIn: CloudSignIn.SignedIn, refused: 'private session' }))).toBe('private session');
   });
 });

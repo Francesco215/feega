@@ -146,6 +146,7 @@ export enum ServerAction {
   Stop = 'stop',
   ReloadPage = 'reload-page',
   ClearCache = 'clear-cache',
+  ReinstallDeps = 'reinstall-deps',
   ShowLogs = 'show-logs',
   ChangeCommand = 'change-command',
   RestartUnderFeega = 'restart-under-feega',
@@ -203,6 +204,7 @@ export enum CloudAction {
   ConnectGithub = 'connect-github',
   DisconnectGithub = 'disconnect-github',
   ViewPullRequest = 'view-pull-request',
+  RebootVm = 'reboot-vm',
   Projects = 'projects'
 }
 

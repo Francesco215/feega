@@ -39,3 +39,7 @@ body {
   padding: 0 14px;
   font-size: 13px;
 }
+
+.connect [hidden] {
+  display: none;
+}

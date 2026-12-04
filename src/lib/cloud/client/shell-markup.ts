@@ -12,4 +12,8 @@ export const SHELL_MARKUP = `
   <p id="computer">waiting for your computer…</p>
   <form method="dialog"><button id="copy" class="pill outline small" type="button">copy</button> <button class="pill primary small">close</button></form>
 </dialog>
+<dialog id="leave" class="connect">
+  <p id="leave-text"></p>
+  <form method="dialog"><button id="leave-patch" class="pill outline small" type="button">Download patch</button> <button id="leave-pr" class="pill outline small" type="button">Open pull request</button> <button id="leave-go" class="pill outline small" type="button">Leave anyway</button> <button class="pill primary small">Stay</button></form>
+</dialog>
 `;
