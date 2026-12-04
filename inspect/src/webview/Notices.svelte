@@ -1,16 +1,25 @@
 <script lang="ts">
+  import { fade } from 'svelte/transition';
   import CloseButton from './CloseButton.svelte';
   import type { WhatsNew } from '../host/whats-new';
+  import { NoticeKind, closeNotice, openNotices, peekOf, peekTotalPx, testIdOf } from './notice-stack';
 
   type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; onlink: (url: string) => void; onemail: (email: string | null) => void };
 
   let { whatsNew, update, updateHow, askEmail, onlink, onemail }: Props = $props();
 
-  let newClosed = $state(false);
-  let updateClosed = $state(false);
+  const LEAVE_MS = 160;
+  const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+  let closed = $state<ReadonlySet<NoticeKind>>(new Set());
   let email = $state('');
   let thanked = $state(false);
-  let emailClosed = $state(false);
+  let frontHeight = $state(0);
+
+  const kinds = $derived(openNotices({ whatsNew, update, askEmail, closed }));
+  const stackHeight = $derived(frontHeight + peekTotalPx(kinds.length));
+  const leave = () => ({ duration: matchMedia(REDUCED_MOTION).matches ? 0 : LEAVE_MS });
+  const close = (kind: NoticeKind) => (closed = closeNotice(closed, kind));
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -19,60 +28,82 @@
   };
 </script>
 
-<div class="stack">
-  {#if update && !updateClosed}
-    <div class="card" data-testid="update-notice" role="status">
-      <div class="head"><b>Feega {update} is out</b><CloseButton onclose={() => (updateClosed = true)} /></div>
-      {#if updateHow}<span class="muted">{updateHow}</span>{/if}
-    </div>
-  {/if}
-  {#if whatsNew && !newClosed}
-    <div class="card" data-testid="whats-new" role="status">
-      <div class="head"><b>New in Feega {whatsNew.version}</b><CloseButton onclose={() => (newClosed = true)} /></div>
-      <ul>
-        {#each whatsNew.highlights as line (line)}<li>{line}</li>{/each}
-      </ul>
-      <button type="button" class="link" onclick={() => onlink(whatsNew.url)}>Full changelog</button>
-    </div>
-  {/if}
-  {#if askEmail && !emailClosed}
-    <div class="card" data-testid="email-ask" role="status">
-      {#if thanked}
-        <div class="head"><span>Thanks. Updates will reach you.</span><CloseButton onclose={() => (emailClosed = true)} /></div>
-      {:else}
-        <div class="head"><b>Get Feega updates?</b><CloseButton onclose={() => onemail(null)} /></div>
-        <form onsubmit={submit}>
-          <input type="email" required placeholder="you@example.com" aria-label="Email" bind:value={email} />
-          <button type="submit" class="send">Send</button>
-        </form>
-        <span class="muted">No account needed.</span>
-      {/if}
-    </div>
-  {/if}
-</div>
+{#if kinds.length}
+  <div class="stack" data-testid="notice-stack" style:top={`calc(100% - ${stackHeight}px)`} style:height={`${stackHeight}px`}>
+    {#each kinds as kind, depth (kind)}
+      {@const peek = peekOf(depth)}
+      <div
+        class="card"
+        class:behind={depth > 0}
+        data-testid={testIdOf(kind)}
+        role="status"
+        inert={depth > 0}
+        style:--peek-y={`${peek.y}px`}
+        style:--peek-scale={peek.scale}
+        style:--front-height={`${frontHeight}px`}
+        style:z-index={kinds.length - depth}
+        out:fade={leave()}
+        bind:clientHeight={() => 0, (h) => depth === 0 && (frontHeight = h)}
+      >
+        {#if kind === NoticeKind.Update}
+          <div class="head"><b>Feega {update} is out</b><CloseButton onclose={() => close(kind)} /></div>
+          {#if updateHow}<span class="muted">{updateHow}</span>{/if}
+        {:else if kind === NoticeKind.WhatsNew && whatsNew}
+          <div class="head"><b>New in Feega {whatsNew.version}</b><CloseButton onclose={() => close(kind)} /></div>
+          <ul>
+            {#each whatsNew.highlights as line (line)}<li>{line}</li>{/each}
+          </ul>
+          <button type="button" class="link" onclick={() => onlink(whatsNew.url)}>Full changelog</button>
+        {:else if thanked}
+          <div class="head"><span>Thanks. Updates will reach you.</span><CloseButton onclose={() => close(kind)} /></div>
+        {:else}
+          <div class="head"><b>Get Feega updates?</b><CloseButton onclose={() => onemail(null)} /></div>
+          <form onsubmit={submit}>
+            <input type="email" required placeholder="you@example.com" aria-label="Email" bind:value={email} />
+            <button type="submit" class="send">Send</button>
+          </form>
+          <span class="muted">No account needed.</span>
+        {/if}
+      </div>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .stack {
-    position: absolute;
-    right: 16px;
-    bottom: 16px;
+    position: sticky;
     z-index: 3;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 260px;
+    margin: 0 8px 8px;
+    transition: height 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .card {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    box-sizing: border-box;
+    transform: translateY(var(--peek-y)) scale(var(--peek-scale));
+    transform-origin: bottom center;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 8px 10px;
     border-radius: var(--ui-radius-md);
-    background: var(--ui-float);
+    background: linear-gradient(var(--ui-float), var(--ui-float)), var(--ui-panel);
     box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
     color: var(--ui-text);
     font-size: var(--ui-text-sm);
+  }
+
+  .card.behind {
+    height: var(--front-height);
+    overflow: hidden;
+  }
+
+  .card.behind > :global(*) {
+    visibility: hidden;
   }
 
   .head {
@@ -136,5 +167,12 @@
     font: inherit;
     font-size: var(--ui-text-xs);
     cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stack,
+    .card {
+      transition: none;
+    }
   }
 </style>
