@@ -1,5 +1,5 @@
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settlePreview } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
@@ -43,6 +43,7 @@ export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
+export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const KEY = 'feega:key';
 
@@ -129,6 +130,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [FORCE]: (request) => forceState(doc, request.source, request.state),
     [THEME]: (request) => applyTheme(doc, request),
     [TOKEN]: (request) => previewToken(doc, request.name, request.value),
+    [TOKEN_SETTLE]: (request) => settleToken(win, request),
     [MODE]: (request) => (mode = request.mode),
     [PALETTE]: () => reply({ type: PALETTE_RESULT, ...paletteOf(doc), missing: missingFontsOf(doc) }),
     [HIDE]: (request) => hidePreview(doc, request.source, request.hidden),

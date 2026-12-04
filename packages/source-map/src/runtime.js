@@ -292,13 +292,41 @@ export function clearPreview(doc, source, state) {
   render(doc);
 }
 
+const settling = new Map();
+
+function stopSettling(win, name) {
+  win.clearInterval(settling.get(name));
+  settling.delete(name);
+}
+
 export function previewToken(doc, name, value) {
+  stopSettling(doc.defaultView, name);
   const root = doc.documentElement.style;
   if (value === null) {
     root.removeProperty(name);
     return;
   }
   root.setProperty(name, value);
+}
+
+const SETTLE_EVERY_MS = 100;
+const SETTLE_TIMEOUT_MS = 8000;
+const squeezed = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export function settleToken(win, { name, value, every = SETTLE_EVERY_MS, timeout = SETTLE_TIMEOUT_MS }) {
+  const root = win.document.documentElement;
+  const startedAt = Date.now();
+  stopSettling(win, name);
+  const timer = win.setInterval(() => {
+    root.style.removeProperty(name);
+    const shown = squeezed(win.getComputedStyle(root).getPropertyValue(name)) === squeezed(value);
+    if (shown || Date.now() - startedAt >= timeout) {
+      stopSettling(win, name);
+      return;
+    }
+    root.style.setProperty(name, value);
+  }, every);
+  settling.set(name, timer);
 }
 
 export function clearPreviews(doc) {
