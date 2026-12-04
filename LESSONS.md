@@ -1542,3 +1542,8 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a new `Platform` port works in the VS Code host and in unit tests, but the `npx feega` editor shows nothing (no team section): `nodePlatform` builds the object field by field, so a port passed by `cli.ts` and not named in `NodeHost` never arrives.
 - **Move:** add the port to `NodeHost` and to the returned object, with a `node-platform.test.ts` case that reads it back, and look at the real `npx feega` editor signed in before calling it wired.
+
+## A new `/app/...` page redirects to `/app` until it is in `REACHABLE_PATHS`
+
+- **Signal:** a new settings section has its route, API and tests green, but opening the URL signed in lands on the projects dashboard.
+- **Move:** add the path to `src/lib/app-routes.ts` and its test; open the page signed in before calling it wired.
