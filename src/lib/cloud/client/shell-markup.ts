@@ -2,6 +2,12 @@ export const SHELL_MARKUP = `
 <section id="project" hidden>
   <iframe id="editor" title="Feega editor"></iframe>
 </section>
+<div id="draft-notice" class="draft-notice" role="status" hidden>
+  <span id="draft-text"></span>
+  <a id="draft-link" target="_blank" rel="noreferrer" hidden></a>
+  <button id="draft-save" class="pill primary small" type="button">Save to GitHub</button>
+  <button id="draft-patch" class="pill outline small" type="button">Download patch</button>
+</div>
 <div hidden>
   <span id="phase"></span>
   <pre id="log"></pre>

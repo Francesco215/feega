@@ -201,6 +201,7 @@ export enum CloudAction {
   LocalAgent = 'local-agent',
   DownloadPatch = 'download-patch',
   OpenPullRequest = 'open-pull-request',
+  SaveToGithub = 'save-to-github',
   ConnectGithub = 'connect-github',
   DisconnectGithub = 'disconnect-github',
   ViewPullRequest = 'view-pull-request',
@@ -214,7 +215,7 @@ export enum CloudSignIn {
   Unavailable = 'unavailable'
 }
 
-export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string };
+export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string; draft?: boolean };
 
 export enum ToHost {
   LogsClear = 'logs-clear',
