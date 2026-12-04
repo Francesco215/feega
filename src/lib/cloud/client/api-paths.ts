@@ -15,5 +15,6 @@ export const CLOUD_API = {
 };
 
 export const FEEGA_BUNDLE = '/cloud-vm/feega.json';
+export const FEEGA_VERSION = '/cloud-vm/feega.version';
 
 export const COMMIT_HEADER = 'x-feega-commit';
