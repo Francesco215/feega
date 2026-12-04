@@ -4,7 +4,7 @@
   import { DASHBOARD_PATH } from '$lib/settings/paths';
   import type { Refusal } from '../client/account';
   import { BootView, bootViewOf } from '../client/boot-view';
-  import type { DevExit } from '../client/dev-exit';
+  import { tailOf, type DevExit } from '../client/dev-exit';
   import { CrashAction, crashScreenOf, type Explained } from '../client/crash-screen';
 
   type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string };
@@ -20,6 +20,9 @@
   <AppHead title={$_('app.cloud.boot.failedTitle')} lead={repo} />
   <section class="fd-card" data-testid="boot-failed">
     <p class="cause">{refused ? refused.error : failure}</p>
+    {#if !refused}
+      <pre data-testid="boot-failed-log">{tailOf(log())}</pre>
+    {/if}
     <div class="actions">
       {#if refused}
         <a class="fd-pill primary" href={refused.installUrl} target="_blank" rel="noopener">{$_('app.cloud.boot.giveAccess')}</a>
