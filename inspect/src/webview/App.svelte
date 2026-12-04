@@ -2830,7 +2830,7 @@
   .count.corner {
     top: 2px;
     right: auto;
-    left: calc(50% - 14px);
+    left: 50%;
     min-width: 14px;
     height: 14px;
     font-size: 9px;
