@@ -10,7 +10,6 @@ enum Http {
   NotFound = 404
 }
 
-export const PREVIEW_COOKIE = 'feega_preview';
 const TOKEN_PARAM = 't';
 const INDEX = 'index.html';
 const HTML = 'text/html';
@@ -43,35 +42,32 @@ const PREVIEW_HEADERS = {
   'x-robots-tag': 'noindex'
 };
 
-export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; cookie: string | undefined; now?: number };
+export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; now?: number };
 
 const answer = (status: Http, body: BodyInit | null, headers: Record<string, string> = {}) => new Response(body, { status, headers: { ...PREVIEW_HEADERS, ...headers } });
 
 const page = (status: Http, message: string) =>
   answer(status, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feega preview</title><body style="font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0;background:#111;color:#eee"><p>${message}</p></body>`, { 'content-type': HTML });
 
-export const previewCookieOf = (id: string, token: string) => `${PREVIEW_COOKIE}=${token}; Path=/p/${id}; HttpOnly; Secure; SameSite=None`;
-
-export async function servePreview({ store, secret, id, pathname, search, cookie, now = Date.now() }: PreviewAsk): Promise<Response> {
-  const found = await store.meta(id);
-  if (!found) {
+export async function servePreview({ store, secret, id, pathname, search, now = Date.now() }: PreviewAsk): Promise<Response> {
+  if (!(await store.meta(id))) {
     return page(Http.NotFound, GONE);
   }
 
-  const root = `/p/${id}/`;
   const given = search.get(TOKEN_PARAM);
   if (given !== null) {
-    return tokenExpiry(id, given, secret) ? answer(Http.Found, null, { location: root, 'set-cookie': previewCookieOf(id, given) }) : page(Http.Forbidden, EXPIRED);
+    return tokenExpiry(id, given, secret, now) ? answer(Http.Found, null, { location: `/p/${id}/${given}/` }) : page(Http.Forbidden, EXPIRED);
   }
 
-  const path = decodeURIComponent(pathname.slice(root.length));
+  const [token = '', ...rest] = pathname.slice(`/p/${id}`.length).split('/').filter((_, index) => index > 0);
+  if (!tokenExpiry(id, token, secret, now)) {
+    return page(Http.Forbidden, EXPIRED);
+  }
+
+  const root = `/p/${id}/${token}/`;
+  const path = decodeURIComponent(rest.join('/'));
   const asset = extname(path) !== '';
-  const allowed = asset ? now < (found.expiresAt ?? 0) : tokenExpiry(id, cookie, secret);
-  if (!allowed) {
-    return page(asset ? Http.NotFound : Http.Forbidden, asset ? GONE : EXPIRED);
-  }
-
-  if (pathname === `/p/${id}`) {
+  if (pathname === root.slice(0, -1)) {
     return answer(Http.Found, null, { location: root });
   }
 

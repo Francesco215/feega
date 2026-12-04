@@ -1578,7 +1578,7 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 ## A client preview's module scripts answer 403: the sandboxed page sends no cookie
 
 - **Signal:** the link opens a blank page, CSS loads, every `type="module"` script and chunk of the built app is a 403 from `/p/<id>/`.
-- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. `servePreview` therefore asks for the token only on documents; assets need an unexpired preview. Test the preview in a real browser, not only through `servePreview`.
+- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. The signed token therefore lives in the path, `/p/<id>/<token>/...`, and every document and asset is checked against it. Test the preview in a real browser, not only through `servePreview`.
 
 ## `npm install` in the VM removes packages the VM added
 
