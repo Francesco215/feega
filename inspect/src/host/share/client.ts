@@ -1,6 +1,7 @@
 import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
+import { CLOUD_BASE } from '../cloud-api';
 import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView, type Author } from '../../messages';
 import { editGate } from './gate';
@@ -30,6 +31,7 @@ export type ShareClientOptions = {
   editorUrl: string;
   appUrl?: string;
   visitorOrigin: string;
+  webUrl?: string;
   onPresence?: (visitors: Present[]) => void;
   onEnded?: (why: Ended) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -59,7 +61,7 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, editorUrl, visitorOrigin, onPresence, onEnded, sleep = pause } = options;
+  const { relayUrl, hostToken, editorUrl, visitorOrigin, webUrl = CLOUD_BASE, onPresence, onEnded, sleep = pause } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
@@ -102,7 +104,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       send(bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
-    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor) : { text: String(data), appUrl: undefined };
+    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl) : { text: String(data), appUrl: undefined };
     filtered.appUrl && (app = new URL(filtered.appUrl));
     filtered.text !== null && send(textFrame(streamId, filtered.text));
   }

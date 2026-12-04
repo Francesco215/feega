@@ -6,6 +6,7 @@
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import type { Contributed } from '@feega/plugin-api/host';
   import SupportList from './SupportList.svelte';
+  import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
   import { AccountState, type CloudAction, type CloudState, ToHost } from '../messages';
   import { cloudRowsOf } from './cloud-menu';
   import type { Team } from '../host/teams';
@@ -15,7 +16,7 @@
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined }: { github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: { state: AccountState; email?: string }; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
+  let { onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined }: { github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
@@ -49,12 +50,13 @@
           <CircleUser size={20} />
           {#if account.state === AccountState.SignedIn}
             <p class="email" data-testid="account-email">{account.email}</p>
+            {#if roleOfAccount(account)}<span class="hint" data-testid="account-role">{roleOfAccount(account)}</span>{/if}
             <button type="button" class="ghost" data-testid="sign-out" onclick={() => onaccount(ToHost.SignOut)}>Sign out</button>
           {:else if account.state === AccountState.Waiting}
             <p class="hint grow">Waiting for the browser…</p>
             <button type="button" class="ghost" data-testid="cancel-sign-in" onclick={() => onaccount(ToHost.CancelSignIn)}>Cancel</button>
           {:else}
-            <p class="hint grow">{account.state === AccountState.Cancelled ? 'Sign-in cancelled or timed out.' : 'Optional. Everything works without an account.'}</p>
+            <p class="hint grow">{isGuestAccount(account) ? 'Viewing as a guest. Sign in to edit.' : account.state === AccountState.Cancelled ? 'Sign-in cancelled or timed out.' : 'Optional. Everything works without an account.'}</p>
             <button type="button" class="sign-in" data-testid="sign-in" onclick={() => onaccount(ToHost.SignIn)}>Sign in</button>
           {/if}
         </div>

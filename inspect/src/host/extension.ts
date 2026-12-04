@@ -64,7 +64,7 @@ function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { plat
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
   const enabled = cloudEnabled({ setting: vscode.workspace.getConfiguration().get<boolean>(CLOUD_SETTING), env: process.env });
-  const ports = cloudPorts(enabled, () => cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, send: fetch, editorUrl: remote.editorUrl }));
+  const ports = cloudPorts(enabled, () => cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl }));
   return { platform: { ...base, ...remote.transport, ...ports }, stopRemote: remote.stop };
 }
 

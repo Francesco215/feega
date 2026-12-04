@@ -26,6 +26,8 @@ export const LIVE_LINK_NAME = 'Live link';
 
 export const LIVE_LINK_EXPLAINER = 'Your app runs on your computer. Others see and edit it live while your editor is open. Works with every app Feega supports.';
 
+export const ORG_NEEDS_PLAN = 'Needs Feega Cloud';
+
 export const roleLabel = (role: string) => (role === 'editor' ? 'Editor' : 'Viewer');
 
 export const otherRole = (role: VisitorRole): VisitorRole => (role === 'editor' ? 'viewer' : 'editor');
@@ -35,7 +37,7 @@ export const roleToggleLabel = (role: VisitorRole) => `Make ${otherRole(role)}`;
 const VISIBILITY_LABEL: Record<ShareVisibility, string> = { link: 'Anyone with the link', org: 'Only collaborators' };
 
 const OPENED_BY: Record<ShareVisibility, string> = {
-  link: 'Anyone with the link can open it after signing in to Feega with a free account.',
+  link: 'Anyone with the link can open it. Visitors who sign in to Feega can edit, guests can only view.',
   org: 'Only members of your team can open it, after signing in to Feega.'
 };
 

@@ -514,6 +514,11 @@ export enum Onboarding {
   Seen = 'seen'
 }
 
+export enum VisitorKind {
+  Member = 'member',
+  Guest = 'guest'
+}
+
 export enum AccountState {
   SignedOut = 'signed-out',
   Waiting = 'waiting',
@@ -587,7 +592,7 @@ export type HostMessage =
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string }
   | { kind: ToHost.RevisionPublish; summary: string }
-  | { kind: ToHost.ShareStart; name: string; canEdit: boolean; visibility: ShareVisibility }
+  | { kind: ToHost.ShareStart; name: string; visibility: ShareVisibility }
   | { kind: ToHost.ShareStop }
   | { kind: ToHost.ShareKick; userId: string }
   | { kind: ToHost.ShareRole; userId: string; role: VisitorRole }
@@ -646,7 +651,7 @@ export type ViewMessage =
   | { kind: ToView.Pick; id: number; x: number; y: number }
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
-  | { kind: ToView.Account; state: AccountState; email?: string }
+  | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string } }
   | { kind: ToView.Teams; teams: Team[] }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Onboarding; state: Onboarding }
@@ -658,7 +663,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
-  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; canEdit: boolean; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
+  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }

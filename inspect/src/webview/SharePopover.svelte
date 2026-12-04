@@ -2,13 +2,13 @@
   import { Popover } from 'bits-ui';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
+  import { avatarUrlOf, isGuest } from '../../../packages/share-protocol/src/visitor';
   import type { ShareVisibility } from '../host/share-port';
   import { AccountState, ShareState, ToView, type ViewMessage } from '../messages';
   import { PreviewAsk, PreviewState, previewViewOf } from './client-preview-view';
   import CopyButton from './CopyButton.svelte';
   import PersonFace from './PersonFace.svelte';
-  import { avatarUrlOf } from '../../../packages/share-protocol/src/visitor';
-  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
+  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, SignInLabel, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -16,7 +16,7 @@
     share: ShareView | null;
     account: AccountState;
     onshow: () => void;
-    onstart: (name: string, canEdit: boolean, visibility: ShareVisibility) => void;
+    onstart: (name: string, visibility: ShareVisibility) => void;
     onstop: () => void;
     onkick: (userId: string) => void;
     onrole: (userId: string, role: VisitorRole) => void;
@@ -37,7 +37,6 @@
   let days = $state(DEFAULT_DAYS);
   let ask = $state(PreviewAsk.Idle);
   let name = $state('');
-  let canEdit = $state(false);
   let visibility = $state<ShareVisibility>('link');
 
   const view = $derived(popoverOf(share, account));
@@ -48,8 +47,6 @@
   $effect(() => {
     if (share && !open) {
       name = share.name;
-      canEdit = share.canEdit;
-      visibility = share.visibility;
     }
   });
 
@@ -88,13 +85,12 @@
         </div>
         <dl>
           <dt>Who can open</dt><dd>{visibilityLabel(share.visibility)}</dd>
-          <dt>Visitors</dt><dd>{share.canEdit ? 'Can edit' : 'Can view'}</dd>
           <dt>Ends</dt><dd>{expiryLabel(share.expiresAt)}</dd>
         </dl>
         <h3 class="part">Who is here</h3>
         <ul class="people" data-testid="share-visitors">
           {#each share.visitors as person (person.userId)}
-            <li><PersonFace name={person.name} image={avatarUrlOf(person.avatar)} /><span class="who">{person.name}{person.guest ? ' (guest)' : ''}</span><span class="role">{roleLabel(person.role)}</span><button type="button" class="text" data-testid="share-role" aria-label={`${roleToggleLabel(person.role)}: ${person.name}`} onclick={() => onrole(person.userId, otherRole(person.role))}>{roleToggleLabel(person.role)}</button><button type="button" class="text" aria-label={`Remove ${person.name}`} onclick={() => onkick(person.userId)}>Remove</button></li>
+            <li><PersonFace name={person.name} image={avatarUrlOf(person.avatar)} /><span class="who">{person.name}{person.guest ? ' (guest)' : ''}</span><span class="role">{roleLabel(person.role)}</span>{#if !isGuest(person.userId)}<button type="button" class="text" data-testid="share-role" aria-label={`${roleToggleLabel(person.role)}: ${person.name}`} onclick={() => onrole(person.userId, otherRole(person.role))}>{roleToggleLabel(person.role)}</button>{/if}<button type="button" class="text" aria-label={`Remove ${person.name}`} onclick={() => onkick(person.userId)}>Remove</button></li>
           {:else}
             <li class="note">Nobody yet</li>
           {/each}
@@ -103,17 +99,16 @@
         <button type="button" class="secondary danger" data-testid="share-stop" onclick={() => (onstop(), (open = false))}>Stop sharing</button>
       {:else if share}
         {#if share.notice}
-          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. They must sign in to Feega, and with Only collaborators they must also belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
+          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Visitors who sign in to Feega can edit, guests can only view, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         <label class="field-label">Project name<input class="text-input" bind:value={name} data-testid="share-name" spellcheck="false" /></label>
         <fieldset class="visibility" data-testid="share-visibility">
           <legend>Who can open it</legend>
-          <label class="choice"><input type="radio" name="visibility" value="link" bind:group={visibility} data-testid="share-visibility-link" /><span class="stack">{visibilityLabel('link')}<small>Visitors sign in to Feega with a free account.</small></span></label>
-          <label class="choice" class:disabled={!share.orgSharing}><input type="radio" name="visibility" value="org" bind:group={visibility} disabled={!share.orgSharing} data-testid="share-visibility-org" /><span class="stack">{visibilityLabel('org')}<small>{#if share.orgSharing}Only members of your team.{:else}<a href={share.teamUrl} target="_blank" rel="noreferrer" data-testid="share-team-link">Needs a Feega Cloud team</a>{/if}</small></span></label>
+          <label class="choice"><input type="radio" name="visibility" value="link" bind:group={visibility} data-testid="share-visibility-link" /><span class="stack">{visibilityLabel('link')}<small>Signed-in visitors edit, guests only view.</small></span></label>
+          <label class="choice" class:disabled={!share.orgSharing}><input type="radio" name="visibility" value="org" bind:group={visibility} disabled={!share.orgSharing} data-testid="share-visibility-org" /><span class="stack">{visibilityLabel('org')}<small>{#if share.orgSharing}Only members of your team.{:else}<a href={share.teamUrl} target="_blank" rel="noreferrer" data-testid="share-team-link">{ORG_NEEDS_PLAN}</a>{/if}</small></span></label>
         </fieldset>
-        <label class="choice"><input type="checkbox" bind:checked={canEdit} data-testid="share-edit-switch" /><span class="stack">Visitors can edit<small>{canEdit ? 'Their changes are written to your files.' : 'Visitors can look and comment, nothing more.'}</small></span></label>
         {#if share.error}<p class="error" data-testid="share-error">{share.error}</p>{/if}
-        <button type="button" class="primary" data-testid="share-go" disabled={share.state === ShareState.Starting || !name.trim()} onclick={() => onstart(name.trim(), canEdit, chosen)}>{share.state === ShareState.Starting ? 'Starting' : share.notice ? 'I understand, share' : 'Start live link'}</button>
+        <button type="button" class="primary" data-testid="share-go" disabled={share.state === ShareState.Starting || !name.trim()} onclick={() => onstart(name.trim(), chosen)}>{share.state === ShareState.Starting ? 'Starting' : share.notice ? 'I understand, share' : 'Start live link'}</button>
       {/if}
 
       {#if cloud}

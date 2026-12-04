@@ -71,7 +71,7 @@ describe('a host and two guests editing through the real relay and the real sess
     panel = { socket, inbox: [] };
     socket.on('message', (data) => panel.inbox.push(String(data)));
     await new Promise<void>((resolve) => socket.on('open', () => resolve()));
-    send(panel, { kind: ToHost.ShareStart, name: 'Landing', canEdit: true });
+    send(panel, { kind: ToHost.ShareStart, name: 'Landing' });
     await until(() => heard(panel).find((m) => m.kind === ToView.Share && m.state === ShareState.Live));
 
     ada = await openVisitor(relay, sid, SOCKET_PATH, await cookieOf(sid, 'editor', 'ada', 'Ada'));
