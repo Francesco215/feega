@@ -141,7 +141,7 @@
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
-  import { pinIdOf, pinSlot, pinsOf, sourceOfComment, threadsOf } from './comments';
+  import { CommentsTab, pinIdOf, pinSlot, pinsOf, seenAfter, sourceOfComment, threadsOf, unreadOf } from './comments';
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
@@ -328,7 +328,8 @@
   const PIN_SIZE_PX = 20;
   const PIN_STACK_PX = 22;
   const pins = $derived(pinsOf(threadsOf(cloud.comments, false)));
-  const openComments = $derived(pins.length);
+  let commentsSeenAt = $state<string | null>(null);
+  const unreadComments = $derived(unreadOf(cloud.comments, commentsSeenAt));
   const cloudOn = $derived(Boolean(share?.available));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
@@ -669,6 +670,15 @@
     return () => clearInterval(timer);
   });
 
+  $effect(() => {
+    const next = seenAfter(commentsSeenAt, cloud.comments, leftTab === LeftTab.Comments ? CommentsTab.Open : CommentsTab.Closed);
+    if (next === commentsSeenAt) {
+      return;
+    }
+    commentsSeenAt = next;
+    untrack(savePrefs);
+  });
+
   function startComment() {
     if (!picked) {
       return;
@@ -677,8 +687,8 @@
       showToast('Comments need a shared session');
       return;
     }
-    barClosed = false;
-    tab = Tab.Comments;
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
     composing = true;
   }
 
@@ -716,7 +726,8 @@
     if (thread) {
       select(sourceOfComment(thread.root));
     }
-    tab = Tab.Comments;
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
   }
 
   function visited(path: string) {
@@ -919,7 +930,7 @@
   const componentProps = new ExampleProps(() => (savePrefs(), showChosenProps()));
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { size, custom, barClosed, route, barWidth, leftWidth, leftClosed, examples: $state.snapshot(manual), components: componentProps.saved(), sectionsClosed, layers: layerFlags.saved(), componentFolders, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
   }
 
   function restore(prefs: Prefs | null) {
@@ -940,6 +951,7 @@
     componentFolders = prefs.componentFolders ?? componentFolders;
     reopen(lastSessionOf(prefs.session));
     pageFolders = prefs.pageFolders ?? pageFolders;
+    commentsSeenAt = prefs.commentsSeenAt ?? commentsSeenAt;
     for (const [r, flags] of Object.entries((prefs.layers ?? {}) as SavedLayers)) {
       flags.hidden.forEach((k) => layerFlags.toggle('hidden', r, k));
       flags.locked.forEach((k) => layerFlags.toggle('locked', r, k));
@@ -1512,7 +1524,8 @@
   const TAB_LIST: Record<LeftTab, (() => void) | null> = {
     [LeftTab.Layers]: null,
     [LeftTab.Pages]: () => toHost({ kind: ToHost.Routes }),
-    [LeftTab.Components]: () => toHost({ kind: ToHost.Components })
+    [LeftTab.Components]: () => toHost({ kind: ToHost.Components }),
+    [LeftTab.Comments]: null
   };
 
   const listTab = (tab: string) => TAB_LIST[tab as LeftTab]?.();
@@ -1974,6 +1987,7 @@
       <Tabs.Trigger value={LeftTab.Layers} class="tab" data-testid="layers-tab"><TabLayers size={14} />Layers</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Pages} class="tab" data-testid="pages-tab"><TabPages size={14} />Pages</Tabs.Trigger>
       <Tabs.Trigger value={LeftTab.Components} class="tab" data-testid="components-tab"><TabComponents size={14} />Components</Tabs.Trigger>
+      {#if cloudOn}<Tabs.Trigger value={LeftTab.Comments} class="tab" data-testid="comments-tab"><TabComments size={14} />Comments{#if tabCount(unreadComments)}{@const badge = tabCount(unreadComments)}<span class="count" class:pill={badge?.pill} data-testid="comments-badge">{badge?.text}</span>{/if}</Tabs.Trigger>{/if}
     </ScrollTabs>
     <Tabs.Content value={LeftTab.Layers}>
     <AddRow disabled={!picked} onadd={(kind) => addElement(kind)} onmore={(e) => openAddMenu(e.clientX, e.clientY)} onlibrary={openLibrary} />
@@ -1986,6 +2000,9 @@
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components}>
       <ComponentsList rows={projectComponents} listing={componentsListing} open={componentFolders} onfolders={(open) => ((componentFolders = open), savePrefs())} onopen={openComponent} oncanvas={CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+    </Tabs.Content>
+    <Tabs.Content value={LeftTab.Comments}>
+      <CommentsList {cloud} {picked} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
     </Tabs.Content>
     </Tabs.Root>
     {#if notices}<NoticesStack whatsNew={notices.notices.whatsNew} update={notices.notices.update} updateHow={notices.updateHow} askEmail={emailDue} onlink={(url) => toHost({ kind: ToHost.External, url })} onemail={answerEmail} />{/if}
@@ -2132,7 +2149,6 @@
         <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />Style</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
         <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
-        {#if cloudOn}<Tabs.Trigger value={Tab.Comments} class="tab" data-testid="comments-tab"><TabComments size={14} />Comments{openComments ? ` ${openComments}` : ''}</Tabs.Trigger>{/if}
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
       <Tabs.Content value={Tab.Properties}>
@@ -2197,9 +2213,6 @@
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
-      </Tabs.Content>
-      <Tabs.Content value={Tab.Comments}>
-        <CommentsList {cloud} {picked} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={() => (composing = false)} onresolve={(id) => toHost({ kind: ToHost.CommentResolve, id })} onselect={select} oncopy={copyComment} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
       </Tabs.Content>
     </Tabs.Root>
   </aside>

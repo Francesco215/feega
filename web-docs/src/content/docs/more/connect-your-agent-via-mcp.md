@@ -64,8 +64,8 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Review rounds
 
-A shared session is reviewed in rounds. In the Comments tab, write what changed and choose Publish new round: the round records the edits listed in the Changes tab. Each round starts awaiting review.
+A shared session is reviewed in rounds. In the Comments tab of the left bar, write what changed and choose Publish new round: the round records the edits listed in the Changes tab. Each round starts awaiting review.
 
 Reviewers open the session link after it ends. For each round they choose Approve or Request changes, with an optional note. The status of the session follows its latest round: changes requested if any reviewer asked for changes, approved if at least one approved and none asked, awaiting review otherwise. The host cannot decide on their own round.
 
-The Comments tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_resolve`. Review rounds follow the same plan rules as sharing.
+The Comments tab is the last one in the left bar, after Layers, Pages and Components. A badge on it counts the comments and replies you have not seen yet; it clears when you open the tab. The tab shows the status of the latest round and who decided. `feega_review` gives your agent the same: the status, the round, each verdict with its note and the comments still unresolved, so it can act on the feedback and then call `feega_resolve`. Review rounds follow the same plan rules as sharing.
