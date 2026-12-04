@@ -38,7 +38,8 @@
     height: 24px;
     margin-left: -6px;
     padding: 0;
-    border: 2px solid var(--ui-bg, #fff);
+    border: 0;
+    box-shadow: 0 0 0 2px var(--ui-panel);
     border-radius: 50%;
     background: var(--peer, var(--ui-input));
     color: #fff;
@@ -66,7 +67,7 @@
     padding: 4px 8px;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-text);
-    color: var(--ui-bg, #fff);
+    color: var(--ui-panel);
     font-size: var(--ui-text-xs);
     font-weight: 500;
     white-space: nowrap;
