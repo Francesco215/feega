@@ -63,6 +63,15 @@
     gap: 8px;
   }
 
+  .token-editor :global(.unit) {
+    flex: none;
+    width: 52px;
+    max-width: none;
+    height: auto;
+    padding-right: 4px;
+    background: none;
+  }
+
   .token-text {
     padding: 0 8px;
   }
