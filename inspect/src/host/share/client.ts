@@ -32,6 +32,7 @@ export type ShareClientOptions = {
   appUrl?: string;
   visitorOrigin: string;
   webUrl?: string;
+  hostName?: string;
   onPresence?: (visitors: Present[]) => void;
   onEnded?: (why: Ended) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -61,7 +62,7 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, editorUrl, visitorOrigin, webUrl = CLOUD_BASE, onPresence, onEnded, sleep = pause } = options;
+  const { relayUrl, hostToken, editorUrl, visitorOrigin, webUrl = CLOUD_BASE, hostName, onPresence, onEnded, sleep = pause } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
@@ -104,7 +105,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       send(bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
-    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl) : { text: String(data), appUrl: undefined };
+    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName) : { text: String(data), appUrl: undefined };
     filtered.appUrl && (app = new URL(filtered.appUrl));
     filtered.text !== null && send(textFrame(streamId, filtered.text));
   }
