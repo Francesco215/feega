@@ -1,28 +1,26 @@
-import { FEEGA_BUNDLE } from './api-paths';
-
-const HASH_CHARS = 16;
-const HEX_RADIX = 16;
-const HEX_WIDTH = 2;
-
-export async function hashOf(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(HEX_RADIX).padStart(HEX_WIDTH, '0'))
-    .join('')
-    .slice(0, HASH_CHARS);
-}
+import { FEEGA_BUNDLE, FEEGA_VERSION } from './api-paths';
 
 export const buildOf = (assetVersion: string, bundleHash: string) => `${assetVersion}:${bundleHash}`;
 
+const NEVER_CACHED = { cache: 'no-store' } as const;
+
+async function versionOf(): Promise<string> {
+  const response = await fetch(`${FEEGA_VERSION}?${Date.now()}`, NEVER_CACHED);
+  if (!response.ok) {
+    throw new Error(`the editor version answered ${response.status}`);
+  }
+
+  return (await response.text()).trim();
+}
+
 async function fetchBundle() {
-  const response = await fetch(FEEGA_BUNDLE, { cache: 'no-cache' });
+  const version = await versionOf();
+  const response = await fetch(`${FEEGA_BUNDLE}?v=${version}`, NEVER_CACHED);
   if (!response.ok) {
     throw new Error(`the editor bundle answered ${response.status}`);
   }
-  const text = await response.text();
 
-  return { bundle: JSON.parse(text) as Record<string, string>, hash: await hashOf(text) };
+  return { bundle: (await response.json()) as Record<string, string>, hash: version };
 }
 
 let started: ReturnType<typeof fetchBundle> | undefined;

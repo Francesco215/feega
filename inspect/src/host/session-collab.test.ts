@@ -121,4 +121,13 @@ describe('guest edits in the host session', () => {
 
     expect(sent.filter((m) => m.kind === ToView.Peers).at(-1)).toMatchObject({ peers: [{ userId: 'host', selection: 'a.tsx:1:2', cursor: { x: 3, y: 4 } }] });
   });
+
+  it('shows the host view to the guests while live', async () => {
+    const { send, sent } = setup(true);
+    await send({ kind: ToHost.ShareStart, name: 'x', visibility: 'link' });
+
+    await send({ kind: ToHost.View, at: { route: '/about', kind: 'page' } as never });
+
+    expect(sent.filter((m) => m.kind === ToView.Peers).at(-1)).toMatchObject({ peers: [{ userId: 'host', view: { route: '/about', kind: 'page' } }] });
+  });
 });

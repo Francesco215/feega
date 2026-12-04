@@ -286,6 +286,22 @@ describe('shareClient', () => {
     expect(editor.sockets[0].messages).toEqual([]);
   });
 
+  it('shows the view a visitor is in, dropping local paths', async () => {
+    const { relay, editor, client } = await rig({});
+    await relay.send(jsonFrame(0, FrameType.Presence, { visitors: [{ ...ada }] }));
+    await relay.send(jsonFrame(5, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+    const view = { route: '/pricing', kind: 'component', component: { name: 'Card', file: 'src/Card.svelte' }, size: 'phone' };
+
+    await relay.send(textFrame(5, JSON.stringify({ kind: ToHost.View, at: view })));
+    await waitFor(() => client.visitors()[0]?.view, 'the view');
+    expect(client.visitors()[0].view).toEqual(view);
+
+    await relay.send(textFrame(5, JSON.stringify({ kind: ToHost.View, at: { ...view, component: { name: 'Card', file: '/Users/ada/Card.svelte' } } })));
+    await waitFor(() => !client.visitors()[0]?.view?.component, 'the path dropped');
+    expect(editor.sockets[0].messages).toEqual([]);
+  });
+
   it('forgets the pointer and selection when the visitor clears them or leaves', async () => {
     const seen: Present[][] = [];
     const { relay, editor, client } = await rig({ onPresence: (v) => seen.push(v) });
