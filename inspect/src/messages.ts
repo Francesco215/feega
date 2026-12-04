@@ -164,7 +164,7 @@ export type MissingFont = { family: string; fallback: string; declared: boolean 
 
 export type DesignUse = { file: string; line: number; col: number; text: string; part: string };
 
-export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; count: number; uses: DesignUse[] };
+export type DesignItem = { id: string; kind: DesignKind; value: string; parts?: Record<string, string>; token?: string; modes?: Record<string, string>; count: number; uses: DesignUse[] };
 
 export type Palette = { document: string[]; tokens: { name: string; value: string }[]; fonts: string[]; missing: MissingFont[] };
 
@@ -703,6 +703,7 @@ export const TRACKED = 'feega:tracked';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const THEME = 'feega:theme';
+export const TOKEN = 'feega:token';
 export const MOTION_READ = 'feega:motion:read';
 export const MOTION_STATE = 'feega:motion:state';
 export const MOTION_SEEK = 'feega:motion:seek';

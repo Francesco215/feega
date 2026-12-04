@@ -1542,3 +1542,8 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 
 - **Signal:** a new `Platform` port works in the VS Code host and in unit tests, but the `npx feega` editor shows nothing (no team section): `nodePlatform` builds the object field by field, so a port passed by `cli.ts` and not named in `NodeHost` never arrives.
 - **Move:** add the port to `NodeHost` and to the returned object, with a `node-platform.test.ts` case that reads it back, and look at the real `npx feega` editor signed in before calling it wired.
+
+## A worktree that symlinks the main repo's `node_modules` tests the main repo's packages
+
+- **Signal:** a new export of `packages/live-edit` is `undefined` in a webview test of the worktree, though the file is there: `node_modules/@feega/*` are relative symlinks, so a symlinked `node_modules` resolves them to the main checkout.
+- **Move:** make `node_modules` a real directory in the worktree, symlink each entry of the main one except `@feega`, and recreate `@feega/*` with the same relative links so they point inside the worktree.

@@ -10,9 +10,11 @@ const TITLES: [Kind, string][] = [
   [Kind.Colour, 'Colours'],
   [Kind.Font, 'Fonts'],
   [Kind.TextStyle, 'Text styles'],
+  [Kind.Size, 'Font sizes'],
   [Kind.Radius, 'Radii'],
   [Kind.Spacing, 'Spacing'],
-  [Kind.Shadow, 'Shadows']
+  [Kind.Shadow, 'Shadows'],
+  [Kind.Other, 'Other']
 ];
 
 export const groupsOf = (items: DesignItem[]): Group[] =>
@@ -28,3 +30,7 @@ export function editOf(item: DesignItem, draft: Draft): DesignEdit {
   const typed = Object.entries(draft.parts ?? {}).filter(([part, value]) => value.trim() && value !== item.parts?.[part]);
   return item.parts ? { id: item.id, parts: Object.fromEntries(typed) } : { id: item.id, value: draft.value };
 }
+
+export type TokenChange = { value: string; loads?: string };
+
+export const tokenEditOf = (item: DesignItem, mode: string, change: TokenChange): DesignEdit => ({ id: item.id, mode, ...change });
