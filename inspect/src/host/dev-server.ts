@@ -20,6 +20,7 @@ import { commandShown } from './server-info';
 
 import { StartCause } from './start-cause';
 import { LogStream } from './dev-log';
+import { exitReporter, type Exit } from './server-stop';
 
 export { Launch, StartCause };
 
@@ -45,7 +46,7 @@ const LAUNCH: Record<Framework, Launch> = {
   [Framework.Generic]: Launch.Script
 };
 
-export type Running = { url: string; upstream: string; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: () => void) => void };
+export type Running = { url: string; upstream: string; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
 
 export enum Attach {
   IfRunning = 'if-running',
@@ -297,9 +298,11 @@ function timeline(log: (line: string) => void) {
   };
 }
 
-async function plannedFor(root: string, asked: string | null, command: string): Promise<Planned> {
+const portFor = async (preferred: number | null) => (preferred !== null && !(await listening(preferred)) ? preferred : freePort());
+
+async function plannedFor(root: string, asked: string | null, command: string, preferred: number | null): Promise<Planned> {
   const facts = await factsOf(root);
-  const listen = { host: HOST, port: await freePort() };
+  const listen = { host: HOST, port: await portFor(preferred) };
   const plan = runPlan(facts, asked, listen);
   if (plan.ok || plan.refusal !== PlanRefusal.NoScript) {
     return plan;
@@ -307,8 +310,8 @@ async function plannedFor(root: string, asked: string | null, command: string): 
   return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []));
 }
 
-export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null): Promise<Running | Refused> {
-  const first = await attempt(root, launcherSource, hooks, command, attach, asked);
+export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
+  const first = await attempt(root, launcherSource, hooks, command, attach, asked, port);
   if (!('refused' in first) || !first.install || !(await hooks.confirmInstall(first.install.app))) {
     return first;
   }
@@ -320,7 +323,7 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
   if (out !== DepsOutcome.Installed) {
     return { refused: out.line, failed: out, cause: StartCause.InstallFailed, framework: first.framework };
   }
-  return attempt(root, launcherSource, hooks, command, attach, asked, Retry.Once);
+  return attempt(root, launcherSource, hooks, command, attach, asked, port, Retry.Once);
 }
 
 enum Retry {
@@ -328,9 +331,9 @@ enum Retry {
   Once = 'once'
 }
 
-async function attempt(root: string, launcherSource: string, hooks: StartHooks, command: string, attach: Attach, asked: string | null, retry = Retry.Never): Promise<Running | Refused> {
+async function attempt(root: string, launcherSource: string, hooks: StartHooks, command: string, attach: Attach, asked: string | null, preferredPort: number | null, retry = Retry.Never): Promise<Running | Refused> {
   const time = timeline(hooks.log);
-  const planned: Planned = await plannedFor(root, asked, command);
+  const planned: Planned = await plannedFor(root, asked, command, preferredPort);
   time.mark('plan');
   if (!planned.ok) {
     return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
@@ -403,5 +406,5 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const proxy = row.proxied ? await devProxy(ready, bridgeDir) : null;
   const stop = () => (proxy?.close(), stopGroup(child));
   time.done('started');
-  return { url: proxy?.url ?? ready, upstream: ready, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: (then) => child.once('exit', then) };
+  return { url: proxy?.url ?? ready, upstream: ready, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
 }
