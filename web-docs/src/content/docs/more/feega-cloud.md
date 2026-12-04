@@ -37,7 +37,8 @@ Edits live in the browser tab until you download a patch or open a pull request.
 
 - **Use with local agent**, in the Feega menu, gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
 - **Share** in the editor creates a Live link, not a Cloud link: see [Collaborate live](/editing/collaborate-live/).
-- A client preview is a signed, expiring link to a static build. It needs Vite, SvelteKit with `adapter-static`, or Next.js with `output: 'export'`.
+- A client preview is a signed, expiring link to a static build, made from **Share** > **Client preview** > **Make client link**. It is part of Feega Cloud: without a subscribed team the section is disabled and shows **Needs Feega Cloud**, a link to your team page. Links you already made keep working until they expire.
+- It builds Vite apps, SvelteKit apps with any adapter and Next.js apps with `output: 'export'`. For SvelteKit, Feega builds inside the VM with `@sveltejs/adapter-static` and a single-page fallback, so your `package.json` and `svelte.config.js` stay as they are. Pages without a server still work. Server load functions, form actions and API routes cannot run in a static preview: the link comes with a notice listing which of them your app uses.
 
 On a phone the editor switches to a phone layout, with the settings in a sheet. A phone does not keep the installed dependencies for the next open, so a repeat open installs again.
 

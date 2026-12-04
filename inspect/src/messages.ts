@@ -215,7 +215,7 @@ export enum CloudSignIn {
   Unavailable = 'unavailable'
 }
 
-export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string };
+export type CloudState = { signIn: CloudSignIn; login?: string; ready: boolean; refused?: string; pullRequest?: string; clientPreview?: boolean };
 
 export enum ToHost {
   LogsClear = 'logs-clear',
@@ -683,7 +683,7 @@ export type ViewMessage =
   | { kind: ToView.FilesChanged; files: string[] }
   | { kind: ToView.Notices; notices: Notices; updateHow: string | null }
   | { kind: ToView.Plugin; id: number; result: PluginResult }
-  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string }
+  | { kind: ToView.ClientPreview; preview?: ClientPreview; error?: string; notices?: string[] }
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.Reload }
   | { kind: ToView.PageCreated; route: string }

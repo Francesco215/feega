@@ -29,7 +29,7 @@ import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { envNoticeOf } from './env-notice';
 import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
-import { buildPlanOf, uploadOf } from './client-preview';
+import { PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
 import { startedLine } from './phase-log';
@@ -54,13 +54,13 @@ type Joined = { link: RoomLink; id: string };
 type PeersMessage = Extract<FromRoom, { kind: 'peers' }>;
 type WriteMessage = Extract<FromRoom, { kind: 'write' }>;
 type Pkg = Parameters<typeof syncStepsOf>[0] & { bin?: string | Record<string, string> };
-type Answer = { preview?: unknown; error?: string };
+type Answer = { preview?: unknown; error?: string; notices?: string[] };
 
 const APP_DIR = '/app';
 const FEEGA_DIR = '/feega';
 const EDITOR_PORT = 4000;
 const NPM_LOCKFILE = 'package-lock.json';
-const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite'];
+const BUILD_OUTPUT = ['.svelte-kit', '.next', 'dist', '.vite', PREVIEW_OUT_DIR];
 const NODE_MODULES = `${APP_DIR}/node_modules`;
 const DEV_CACHES = ['.vite', '.cache'];
 const MB = 1024 * 1024;
@@ -739,15 +739,22 @@ async function builtFiles() {
     throw new Error(plan.error);
   }
 
+  for (const args of plan.install) {
+    const installed = await (await run('npm', args, APP_DIR)).exit;
+    if (installed !== 0) {
+      throw new Error(`npm ${args[0]} exited with ${installed}, see the log`);
+    }
+  }
+
   const [command, ...args] = plan.command;
-  const code = await (await run(command, args, APP_DIR)).exit;
+  const code = await (await run(command, args, APP_DIR, plan.env)).exit;
   if (code !== 0) {
     throw new Error(`the build exited with ${code}, see the log`);
   }
 
   const { files } = await vm.export(`${APP_DIR}/${plan.outDir}`);
   const upload = uploadOf(Object.fromEntries(files.map((f) => [f.path, readable(f.path, f.contents)])));
-  return Object.fromEntries(Object.entries(upload).map(([path, content]) => [path, assetBytes(content)]));
+  return { files: Object.fromEntries(Object.entries(upload).map(([path, content]) => [path, assetBytes(content)])), notices: plan.notices };
 }
 
 async function answered<T>(response: Response): Promise<T> {
@@ -768,12 +775,12 @@ async function uploadFile(url: string, bytes: Uint8Array) {
 }
 
 async function publishPreview({ days }: { days: number }) {
-  const files = await builtFiles();
+  const { files, notices } = await builtFiles();
   const sizes = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.byteLength]));
   const { id, uploads } = await answered<{ id: string; uploads: { path: string; url: string }[] }>(await postJson(CLOUD_API.previews, { repo: opened.repo, days, sizes }));
   await Promise.all(uploads.map(({ path, url }) => uploadFile(url, files[path])));
 
-  tellPreview({ preview: await answered(await postJson(CLOUD_API.previewsFinish, { id })) });
+  tellPreview({ preview: await answered(await postJson(CLOUD_API.previewsFinish, { id })), notices });
 }
 
 async function revokePreview({ id }: { id: string }) {

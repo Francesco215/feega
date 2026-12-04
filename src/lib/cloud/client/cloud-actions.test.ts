@@ -44,6 +44,10 @@ describe('cloudStateOf', () => {
     expect(cloudStateOf({ account: { signIn: SignIn.SignedIn, login: 'ada' }, ready: true })).toEqual({ signIn: CloudSignIn.SignedIn, login: 'ada', ready: true, refused: undefined, pullRequest: undefined });
   });
 
+  it('carries whether the plan allows client links', () => {
+    expect(cloudStateOf({ account: { signIn: SignIn.SignedIn, clientPreview: false }, ready: true }).clientPreview).toBe(false);
+  });
+
   it('keeps the refusal and the pull request', () => {
     const state = cloudStateOf({ account: { signIn: SignIn.SignedOut }, ready: false, refused: 'private', pullRequest: 'u' });
 

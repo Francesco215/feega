@@ -45,6 +45,15 @@ describe('servePreview', () => {
     expect((await ask(store, id, 'missing.js', '', token)).status).toBe(404);
   });
 
+  it('serves assets to the sandboxed page, which sends no cookie, until the preview expires', async () => {
+    const { store, id } = await published();
+    const asset = (now: number) => servePreview({ store, secret: SECRET, id, pathname: `/p/${id}/a.js`, search: new URLSearchParams(), cookie: undefined, now });
+
+    expect(await (await asset(Date.now())).text()).toBe('x()');
+    expect((await asset(Date.now() + 2 * 86_400_000)).status).toBe(404);
+    expect((await ask(store, id, 'pricing', '')).status).toBe(403);
+  });
+
   it('refuses without a valid token, and says gone for an unknown preview', async () => {
     const { store, id, token } = await published();
 

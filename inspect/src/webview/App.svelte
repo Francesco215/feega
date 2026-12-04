@@ -48,6 +48,7 @@
   import type { Notices } from '../host/whats-new';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING } from './cloud-menu';
+  import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
@@ -465,6 +466,7 @@
     onsignin: () => toHost({ kind: ToHost.SignIn }),
     onopen: (link) => toHost({ kind: ToHost.External, url: link }),
     cloud: inCloud,
+    previewLocked: inCloud && previewLockedOf(cloudState),
     preview: clientPreview,
     onpreview: (days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days })),
     onrevoke: (id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))

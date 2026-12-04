@@ -1,6 +1,6 @@
 import { extname } from 'node:path';
 import type { PreviewStore } from './previews';
-import { rebased } from './previews';
+import { REBASED_TYPES, rebased } from './previews';
 import { tokenExpiry } from './signed';
 
 enum Http {
@@ -36,8 +36,6 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain'
 };
 
-const REBASED_TYPES = new Set([HTML, TYPES['.css']]);
-
 const PREVIEW_HEADERS = {
   'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals',
   'x-content-type-options': 'nosniff',
@@ -45,7 +43,7 @@ const PREVIEW_HEADERS = {
   'x-robots-tag': 'noindex'
 };
 
-export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; cookie: string | undefined };
+export type PreviewAsk = { store: PreviewStore; secret: string; id: string; pathname: string; search: URLSearchParams; cookie: string | undefined; now?: number };
 
 const answer = (status: Http, body: BodyInit | null, headers: Record<string, string> = {}) => new Response(body, { status, headers: { ...PREVIEW_HEADERS, ...headers } });
 
@@ -54,8 +52,9 @@ const page = (status: Http, message: string) =>
 
 export const previewCookieOf = (id: string, token: string) => `${PREVIEW_COOKIE}=${token}; Path=/p/${id}; HttpOnly; Secure; SameSite=None`;
 
-export async function servePreview({ store, secret, id, pathname, search, cookie }: PreviewAsk): Promise<Response> {
-  if (!(await store.meta(id))) {
+export async function servePreview({ store, secret, id, pathname, search, cookie, now = Date.now() }: PreviewAsk): Promise<Response> {
+  const found = await store.meta(id);
+  if (!found) {
     return page(Http.NotFound, GONE);
   }
 
@@ -64,16 +63,18 @@ export async function servePreview({ store, secret, id, pathname, search, cookie
   if (given !== null) {
     return tokenExpiry(id, given, secret) ? answer(Http.Found, null, { location: root, 'set-cookie': previewCookieOf(id, given) }) : page(Http.Forbidden, EXPIRED);
   }
-  if (!tokenExpiry(id, cookie, secret)) {
-    return page(Http.Forbidden, EXPIRED);
+
+  const path = decodeURIComponent(pathname.slice(root.length));
+  const asset = extname(path) !== '';
+  const allowed = asset ? now < (found.expiresAt ?? 0) : tokenExpiry(id, cookie, secret);
+  if (!allowed) {
+    return page(asset ? Http.NotFound : Http.Forbidden, asset ? GONE : EXPIRED);
   }
 
   if (pathname === `/p/${id}`) {
     return answer(Http.Found, null, { location: root });
   }
 
-  const path = decodeURIComponent(pathname.slice(root.length));
-  const asset = extname(path) !== '';
   const file = (await store.file(id, path || INDEX)) ?? (asset ? null : await store.file(id, INDEX));
   if (!file) {
     return answer(Http.NotFound, 'not found', { 'content-type': TYPES['.txt'] });
