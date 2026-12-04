@@ -57,7 +57,7 @@ beforeEach(() => {
         presence: vi.fn(async () => [])
       },
       repo: { read: vi.fn(async () => 'hello'), edit: vi.fn(async () => ({ commitUrl: 'u' })) },
-      live: { sessionOf: vi.fn(async () => null), selection: vi.fn(), changes: vi.fn(), screenshot: vi.fn() }
+      live: { ask: vi.fn(async () => null) }
     }
   };
 });

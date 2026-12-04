@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
+import { ASK_TIMEOUT_MS, answeredOf, isAskKind, type Answered } from '../../packages/share-protocol/src/ask';
 import { VISITOR_HEADER, decodeVisitor, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
+import { ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
 import { Deadline, MAX_VISITORS, deadlineOf } from './limits';
 import { forwardHeaders, isPageVisit, offlineUrl, snapshotUrl } from './routing';
 import { failure, pendingResponse, type Pending } from './streams';
@@ -13,6 +14,7 @@ const HTTP_GONE = 410;
 const HTTP_FOUND = 302;
 const VISITOR_ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
 const HTTP_UNAVAILABLE = 503;
+const HTTP_GATEWAY_TIMEOUT = 504;
 const WS_OPEN_STATE = 1;
 const WS_SWITCHING = 101;
 const STREAM_BLOCK = 1_000_000;
@@ -43,6 +45,7 @@ const isOpen = (socket: WebSocket) => socket.readyState === WS_OPEN_STATE;
 
 export class Session extends DurableObject<Env> {
   private pending = new Map<number, Pending>();
+  private asking = new Map<number, (answer: Answered | null) => void>();
   private next = 1;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -55,10 +58,44 @@ export class Session extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get(INTENT_HEADER) === Intent.Host) {
-      return this.acceptHost(request);
+    const intents: Record<Intent, () => Promise<Response>> = {
+      [Intent.Host]: () => this.acceptHost(request),
+      [Intent.Ask]: () => this.askHost(request),
+      [Intent.Visitor]: () => this.admitVisitor(request)
+    };
+    return intents[(request.headers.get(INTENT_HEADER) as Intent) ?? Intent.Visitor]?.() ?? this.admitVisitor(request);
+  }
+
+  private async askHost(request: Request): Promise<Response> {
+    const kind = request.headers.get(ASK_HEADER);
+    if (!isAskKind(kind)) {
+      return failure(HTTP_BAD_REQUEST, 'unknown question');
     }
-    return this.admitVisitor(request);
+    if (!this.hostSocket()) {
+      return failure(HTTP_UNAVAILABLE, 'the host is offline');
+    }
+    const streamId = this.next++;
+    const answered = new Promise<Answered | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), Number(this.env.ASK_TIMEOUT_MS ?? ASK_TIMEOUT_MS));
+      this.asking.set(streamId, (answer) => (clearTimeout(timer), resolve(answer)));
+    });
+    this.sendToHost(jsonFrame(streamId, FrameType.Ask, { kind }));
+    const answer = await answered;
+    const waiting = this.asking.delete(streamId);
+    if (answer) {
+      return Response.json(answer);
+    }
+    return waiting ? failure(HTTP_GATEWAY_TIMEOUT, 'the host did not answer') : failure(HTTP_UNAVAILABLE, 'the host left');
+  }
+
+  private answered(frame: Frame) {
+    this.asking.get(frame.streamId)?.(answeredOf(jsonOf(frame)));
+    this.asking.delete(frame.streamId);
+  }
+
+  private dropAsks() {
+    [...this.asking.values()].forEach((resolve) => resolve(null));
+    this.asking.clear();
   }
 
   private hostSocket(except?: WebSocket): WebSocket | null {
@@ -222,6 +259,7 @@ export class Session extends DurableObject<Env> {
       [FrameType.WsText]: () => socket?.send(textOf(frame.payload) ?? ''),
       [FrameType.WsBinary]: () => socket?.send(frame.payload),
       [FrameType.WsClose]: () => socket && this.closeFromHost(socket, jsonOf<WsClose>(frame)),
+      [FrameType.Answer]: () => this.answered(frame),
       [FrameType.Kick]: () => this.kick(jsonOf<Kick>(frame)),
       [FrameType.Role]: () => this.setRole(jsonOf<Roled>(frame)),
       [FrameType.Close]: () => this.close()
@@ -265,6 +303,7 @@ export class Session extends DurableObject<Env> {
   private async close() {
     await this.ctx.storage.put(Key.Closed, true);
     await this.ctx.storage.deleteAlarm();
+    this.dropAsks();
     this.pending.forEach((pending) => pending.fail('the session is closed'));
     this.pending.clear();
     this.visitorSockets().forEach((socket) => socket.close(CloseCode.Closed, 'the session is closed'));
@@ -296,6 +335,7 @@ export class Session extends DurableObject<Env> {
     if (this.hostSocket(socket)) {
       return;
     }
+    this.dropAsks();
     this.pending.forEach((pending) => pending.fail('the host left'));
     this.pending.clear();
     this.visitorSockets().forEach((visitor) => visitor.close(CloseCode.HostGone, 'the host left'));
@@ -315,6 +355,7 @@ export class Session extends DurableObject<Env> {
     const hostCode = deadline.why === Deadline.Idle ? CloseCode.Idle : CloseCode.Expired;
     this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(hostCode, deadline.why));
     this.visitorSockets().forEach((socket) => socket.close(CloseCode.GoingAway, deadline.why));
+    this.dropAsks();
     this.pending.forEach((pending) => pending.fail(deadline.why));
     this.pending.clear();
   }

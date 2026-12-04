@@ -478,3 +478,97 @@ describe('limits', () => {
     await expect.poll(() => visitor.closes.length).toBe(1);
   });
 });
+
+describe('asking the host', () => {
+  const ASK_URL = (kind: string) => `http://127.0.0.1:8787/ask?kind=${kind}`;
+  const asking = async (sid: string, kind: string, over: Record<string, unknown> = {}) => {
+    const token = await tokenFor(sid, { role: 'agent', ask: kind as never, exp: nowS() + 60, ...over });
+    return exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  };
+
+  it('puts the question to the host and returns its answer', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'selection');
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(ask)).toEqual({ kind: 'selection' });
+    host.sendJson(ask.streamId, FrameType.Answer, { text: 'src/App.svelte:4:2', png: null });
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: 'src/App.svelte:4:2', png: null });
+  });
+
+  it('refuses a request without a server signed agent token for that question', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const post = (token: string | null, kind = 'selection') => exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+    expect((await post(null)).status).toBe(401);
+    expect((await post('garbage')).status).toBe(401);
+    expect((await post(await tokenFor(sid, { role: 'viewer', ask: 'selection' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent', ask: 'changes' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent' }))).status).toBe(403);
+    expect((await post(await tokenFor(sid, { role: 'agent', ask: 'selection', exp: nowS() - 1 }))).status).toBe(401);
+    expect((await exports.default.fetch(ASK_URL('selection'), { method: 'GET' })).status).toBe(405);
+  });
+
+  it('says 503 when the host is not connected', async () => {
+    expect((await asking(freshSid(), 'changes')).status).toBe(503);
+  });
+
+  it('says 504 when the host does not answer in time', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+
+    expect((await asking(sid, 'screenshot')).status).toBe(504);
+  });
+
+  it('fails the question when the host leaves meanwhile', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'changes');
+    await host.next((f) => f.type === FrameType.Ask);
+    host.socket.close(CLOSE_NORMAL);
+
+    expect((await pending).status).toBe(503);
+  });
+
+  it('keeps two questions apart', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const first = asking(sid, 'selection');
+    const firstAsk = await host.next((f) => f.type === FrameType.Ask);
+    const second = asking(sid, 'changes');
+    const secondAsk = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(secondAsk.streamId, FrameType.Answer, { text: 'two', png: null });
+    host.sendJson(firstAsk.streamId, FrameType.Answer, { text: 'one', png: null });
+
+    expect(await (await first).json()).toEqual({ text: 'one', png: null });
+    expect(await (await second).json()).toEqual({ text: 'two', png: null });
+  });
+
+  it('drops a screenshot above the cap', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'screenshot');
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(ask.streamId, FrameType.Answer, { text: null, png: 'x'.repeat(1_500_001) });
+
+    expect(await (await pending).json()).toEqual({ text: null, png: null });
+  });
+
+  it('never lets an agent token sign a visitor in', async () => {
+    const sid = freshSid();
+    const token = await tokenFor(sid, { role: 'agent', ask: 'selection' });
+    const auth = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${token}`), { redirect: 'manual' });
+    const visitor = await visit(sid, '/', { role: 'agent' as never, ask: 'selection' });
+
+    expect(auth.status).toBe(403);
+    expect(visitor.headers.get('location')).toContain('next=');
+  });
+});

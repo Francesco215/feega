@@ -1,9 +1,11 @@
 import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
+import { NO_ANSWER, isAskKind } from '../../../../packages/share-protocol/src/ask';
 import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView, type Author } from '../../messages';
 import { editGate } from './gate';
+import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
@@ -32,6 +34,7 @@ export type ShareClientOptions = {
   visitorOrigin: string;
   onPresence?: (visitors: Present[]) => void;
   onEnded?: (why: Ended) => void;
+  answers?: HostAnswers;
   sleep?: (ms: number) => Promise<void>;
 };
 
@@ -59,7 +62,7 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, editorUrl, visitorOrigin, onPresence, onEnded, sleep = pause } = options;
+  const { relayUrl, hostToken, editorUrl, visitorOrigin, onPresence, onEnded, answers, sleep = pause } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
@@ -95,6 +98,14 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       fail: (message) => streams.delete(streamId) && sendError(streamId, message)
     });
     streams.set(streamId, { abort: () => request.destroy(), request });
+  }
+
+  async function asked(streamId: number, question: { kind?: unknown } | null) {
+    if (!isAskKind(question?.kind)) {
+      return;
+    }
+    const answer = (await answers?.(question.kind).catch(() => NO_ANSWER)) ?? NO_ANSWER;
+    sendJson(streamId, FrameType.Answer, answer);
   }
 
   function viewFromLocal(streamId: number, data: WebSocket.RawData, isBinary: boolean, target: Target, visitor: VisitorInfo) {
@@ -191,6 +202,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       [FrameType.WsBinary]: () => fromVisitor(frame),
       [FrameType.WsClose]: () => release(frame.streamId),
       [FrameType.Error]: () => release(frame.streamId),
+      [FrameType.Ask]: () => void asked(frame.streamId, jsonOf<{ kind?: unknown }>(frame)),
       [FrameType.Presence]: () => ((present = jsonOf<Presence>(frame)?.visitors ?? []), forgetGone(), signalled())
     };
     handlers[frame.type]?.();

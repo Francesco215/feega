@@ -5,6 +5,7 @@ import { CLOUD_BASE, CloudError, CloudFailure } from '../cloud-api';
 import type { ShareVisibility } from '../share-port';
 import { Stored, type Platform } from '../platform';
 import { Ended } from './client';
+import type { HostAnswers } from './host-answers';
 
 type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -14,6 +15,7 @@ export type ShareSessionDeps = {
   appUrl: () => string | null;
   projectId?: () => string | null;
   answers: (url: string) => Promise<boolean>;
+  hostAnswers?: HostAnswers;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -45,7 +47,7 @@ const reasonOf = (failure: unknown): string => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, answers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, answers, hostAnswers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -57,6 +59,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
   let error: string | undefined;
   let hostSignal: { selection?: string; cursor?: Point } = {};
   const control = port?.control({
+    answers: hostAnswers,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
     onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (error = ENDED_TEXT[why]), show())
   });
