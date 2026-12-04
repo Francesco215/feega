@@ -4,7 +4,7 @@ export enum SignIn {
   SignedIn = 'signed-in'
 }
 
-export type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string };
+export type Account = { signIn: SignIn; login?: string; avatar?: string; installUrl?: string; clientPreview?: boolean };
 
 export type Repo = { name: string; private: boolean; branch: string; updated?: string };
 

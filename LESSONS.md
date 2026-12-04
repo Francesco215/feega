@@ -1574,3 +1574,13 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 
 - **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.
 - **Move:** drive Playwright (`@playwright/test`) with one context per person. Run the host with `HOME` pointing at a temp dir holding `.config/feega/session.json` (`refresh_token` and `user.email`), `FEEGA_WEB_URL` at a stub answering `POST /api/v1/sessions`, `FEEGA_RELAY_URL` at your own `wrangler dev` relay. Visitors enter at `http://<sid>.localhost:<relay>/__feega/auth?token=<signed>&next=/`, one cookie per context.
+
+## A client preview's module scripts answer 403: the sandboxed page sends no cookie
+
+- **Signal:** the link opens a blank page, CSS loads, every `type="module"` script and chunk of the built app is a 403 from `/p/<id>/`.
+- **Move:** the preview is served with `sandbox` and no `allow-same-origin`, so its origin is opaque and module fetches carry no credentials. The signed token therefore lives in the path, `/p/<id>/<token>/...`, and every document and asset is checked against it. Test the preview in a real browser, not only through `servePreview`.
+
+## `npm install` in the VM removes packages the VM added
+
+- **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
+- **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.
