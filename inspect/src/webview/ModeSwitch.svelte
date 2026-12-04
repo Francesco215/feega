@@ -65,6 +65,10 @@
     transition: color 200ms ease;
   }
 
+  button :global(svg) {
+    flex: none;
+  }
+
   button.on {
     color: var(--ui-thumb-ink);
   }

@@ -2541,7 +2541,7 @@
 
   .strip {
     --strip-icon: 22px;
-    --mode-segment: 72px;
+    --mode-segment: 84px;
     --mode-height: 20px;
     display: flex;
     flex: none;
