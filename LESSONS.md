@@ -1563,6 +1563,9 @@ framework (`framework-hubs.test.ts`); la copy cita il numero e un test vieta i f
 - **Signal:** "columns the code names that no migration adds" for a table that only appears as an embed, e.g. `orgs_members.first_name` from `profiles!inner(first_name)`, next to the real "migration not applied" for `profiles`.
 - **Move:** apply the migration and rerun: the embed probe passes once the column exists. Do not rename the embed.
 
+### Una tab Cloud non entra nella stanza senza GitHub collegato
+Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this session` anche su un repo pubblico, e `feegaCloud.room` resta vuoto, mentre `/app/p/...` si apre. L'account di test non ha una riga in `github_connections`. Mossa: per provare ciò che passa dalla stanza serve un account con GitHub collegato dall'utente; non si forgia un codice di stanza. Il lato server (entra, invia) e il lato pagina (iframe che risponde a `agent-ask`) si provano separatamente.
+
 ## Two browsers on a local relay: the Chrome extension cannot reach localhost and the host needs a signed-in account
 
 - **Signal:** the Chrome tool shows an error page for `localhost:<port>` while `curl` answers 200; the Share popover says "Sign in to Feega" under `npx feega` with `FEEGA_API_KEY` set.

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { AskKind, type Answered } from '../../../../packages/share-protocol/src/ask';
 import { ToolRefusal, type Caller, type McpPorts, type ProjectInfo, type RepoTarget } from './ports';
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
@@ -14,10 +15,10 @@ type Tool = {
 };
 
 const COMMIT_PREFIX = 'Edit via Feega MCP: ';
-const NO_SESSION = 'No open session: open the project in Feega or start a Live link, then ask again.';
+const NO_SESSION = 'Nothing is open to ask. Open the project in Feega locally and start a Live link, or open it in the browser editor at oh.feega.app, then ask again.';
 const NO_SELECTION = 'Nothing is selected in the open session.';
 const NO_CHANGES = 'The open session has no unsaved changes.';
-const NO_SHOT = 'The open session did not return a screenshot.';
+const NO_SHOT = 'The open session did not return a screenshot. Make sure the preview is visible.';
 const MAX_FILE_CHARS = 200_000;
 
 const projectField = z.string().describe('Project name or id, as listed by list_projects');
@@ -66,10 +67,10 @@ async function contentOf(ports: McpPorts, target: RepoTarget, input: { path: str
   return replaced(await ports.repo.read(target, input.path), input.old_text, input.new_text);
 }
 
-async function liveOf(ports: McpPorts, caller: Caller, ref: string) {
+async function askLive(ports: McpPorts, caller: Caller, ref: string, kind: AskKind): Promise<Answered | null> {
   const project = await projectOf(ports, caller, ref);
 
-  return ports.live.sessionOf(project);
+  return ports.live.ask(project, caller, kind);
 }
 
 const TOOLS: Tool[] = [
@@ -122,43 +123,35 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'selection',
-    description: 'The element selected right now in an open Feega session of the project (Live link or browser editor).',
+    description: 'The element selected right now in an open Feega session of the project (Live link or browser editor): source file and line, element and styles.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
-      const session = await liveOf(ports, caller, project);
-      if (!session) {
-        return text(NO_SESSION);
-      }
+      const answer = await askLive(ports, caller, project, AskKind.Selection);
 
-      return text((await ports.live.selection(session)) ?? NO_SELECTION);
+      return text(answer ? (answer.text ?? NO_SELECTION) : NO_SESSION);
     }
   },
   {
     name: 'changes',
-    description: 'The files changed so far in an open Feega session of the project.',
+    description: 'The edits made so far in an open Feega session of the project: what changed, where, and by whom. The same rows as the Changes tab of the editor.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
-      const session = await liveOf(ports, caller, project);
-      if (!session) {
-        return text(NO_SESSION);
-      }
-      const files = await ports.live.changes(session);
+      const answer = await askLive(ports, caller, project, AskKind.Changes);
 
-      return files?.length ? json(files) : text(NO_CHANGES);
+      return text(answer ? (answer.text ?? NO_CHANGES) : NO_SESSION);
     }
   },
   {
     name: 'screenshot',
-    description: 'A screenshot of the open Feega session of the project.',
+    description: 'A screenshot of the preview in an open Feega session of the project.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
-      const session = await liveOf(ports, caller, project);
-      if (!session) {
+      const answer = await askLive(ports, caller, project, AskKind.Screenshot);
+      if (!answer) {
         return text(NO_SESSION);
       }
-      const shot = await ports.live.screenshot(session);
 
-      return shot ? [{ type: 'image', data: shot.data, mimeType: shot.mimeType }] : text(NO_SHOT);
+      return answer.png ? [{ type: 'image', data: answer.png, mimeType: 'image/png' }] : text(NO_SHOT);
     }
   }
 ];

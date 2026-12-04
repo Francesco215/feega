@@ -8,7 +8,7 @@
   import SupportList from './SupportList.svelte';
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
   import { AccountState, type CloudAction, type CloudState, ToHost } from '../messages';
-  import { cloudRowsOf } from './cloud-menu';
+  import { cloudRowsOf, refusalHintOf } from './cloud-menu';
   import type { Team } from '../host/teams';
   import { teamMenuOf } from './team-view';
   import { githubRowOf } from './github-view';
@@ -88,7 +88,7 @@
         {/if}
 
         {#if cloud}
-          {#if cloud.refused}<p class="hint" data-testid="cloud-refused">{cloud.refused}</p>{/if}
+          {#if refusalHintOf(cloud)}<p class="hint" data-testid="cloud-refused">{refusalHintOf(cloud)}</p>{/if}
           {#each cloudRows as row (row.action)}
             <DropdownMenu.Item class="dropdown-item fm-item" data-testid="cloud-{row.action}" onSelect={() => oncloud(row.action)}>{row.label}</DropdownMenu.Item>
           {/each}

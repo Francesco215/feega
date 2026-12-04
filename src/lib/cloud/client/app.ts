@@ -1,7 +1,7 @@
 import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
-import { CloudAction } from '../../../../inspect/src/messages';
+import { CloudAction, ToHost } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
@@ -10,9 +10,12 @@ import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
 import { LOGIN_PATH } from '$lib/dashboard/answers';
+import { pageAsker } from './agent-ask';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
 import { changesOf, patchOf } from './patch';
+import { guardUnload, Pending, pendingOf } from './unsaved';
+import { Ask, Leaving, leaveDialogOf } from './leave';
 import { othersOf, selectionOf, type Room } from './presence';
 import { shared, writesLedger } from './coedit';
 import { vmLockfile } from './lockfile';
@@ -98,6 +101,7 @@ const OCTET_STREAM = 'application/octet-stream';
 const FIRST_START_MS = 15_000;
 const FIRST_START_POLL_MS = 500;
 const DEV_SERVER_MS = 90_000;
+const PENDING_EVERY_MS = 5000;
 const ASSET_VERSION = String(import.meta.env.VITE_CLOUD_ASSET_VERSION);
 
 let original: Files = {};
@@ -114,6 +118,7 @@ const cloud: {
   original: () => Files;
   room?: Room;
   patch?: string;
+  pending?: () => Pending;
   account?: Account;
   open?: (input: string, link?: { room?: string }) => Promise<void>;
   retry?: (input: string, link?: { room?: string }) => Promise<void>;
@@ -507,7 +512,8 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
   }
 
   const ticket = await response.json();
-  const fromRoom: Record<string, (message: never) => unknown> = { [PEERS]: showRoom, write: takeWrite };
+  const asker = pageAsker({ toEditor: (message) => editor.contentWindow?.postMessage(message, location.origin), toRoom: (answer) => link.send(answer) });
+  const fromRoom: Record<string, (message: never) => unknown> = { [PEERS]: showRoom, write: takeWrite, ask: asker.asked };
   const link = joinRoom(ticket, (message) => fromRoom[message.kind]?.(message as never));
   setInterval(() => shareWrites(link).catch((error) => log(`\nsharing edits: ${error}\n`)), SHARE_EVERY_MS);
   window.addEventListener('message', (event) => {
@@ -517,6 +523,7 @@ async function joinCloudRoom(response: Response, repo: string, ref: string): Pro
     event.data?.kind === SELECTED && link.send({ kind: 'select', selection: selectionOf(event.data.at) });
     event.data?.kind === VIEWED && link.send({ kind: 'view', view: event.data.at });
   });
+  window.addEventListener('message', (event) => event.source === editor.contentWindow && event.data?.kind === ToHost.AgentAnswer && asker.answered(event.data));
 
   return { link, id: ticket.id };
 }
@@ -526,8 +533,25 @@ async function current() {
   return textByPath(nextOutOfVm(sveltekitOutOfVm(onlyText(Object.fromEntries(files.map((f) => [f.path, f.contents])))), mounted));
 }
 
+let saved: Files | null = null;
+let pending = Pending.No;
+
+const withoutLock = ({ [NPM_LOCKFILE]: _, ...rest }: Files) => rest;
+
+async function refreshPending() {
+  pending = pendingOf({ original: withoutLock(original), now: withoutLock(await current()), saved: saved && withoutLock(saved) });
+}
+
+const unload = guardUnload(window, () => pending);
+
+setInterval(() => facts.ready && refreshPending().catch(() => undefined), PENDING_EVERY_MS);
+
+cloud.pending = () => pending;
+
 async function download() {
-  const patch = patchOf(original, await current());
+  const now = await current();
+  saved = now;
+  const patch = patchOf(original, now);
   cloud.patch = patch;
 
   const link = document.createElement('a');
@@ -609,6 +633,7 @@ async function openPull() {
     return log(`\npull request failed: ${await refusal(response)}\n`);
   }
 
+  saved = now;
   const { url } = await response.json();
   facts.pullRequest = url;
   tellState();
@@ -640,8 +665,56 @@ const cloudHandlers: CloudHandlers = {
   [CloudAction.ViewPullRequest]: () => window.open(facts.pullRequest, '_blank', 'noopener'),
   [CloudAction.ConnectGithub]: () => window.location.assign(linkBack(opened.repo, opened.ref)),
   [CloudAction.DisconnectGithub]: () => signOut().catch(failed('sign out')),
-  [CloudAction.Projects]: () => window.location.assign(DASHBOARD_PATH)
+  [CloudAction.RebootVm]: () => leave(Leaving.Reboot),
+  [CloudAction.Projects]: () => leave(Leaving.Projects)
 };
+
+async function reboot() {
+  unload.release();
+  await repair();
+  window.location.reload();
+}
+
+function toProjects() {
+  unload.release();
+  window.location.assign(DASHBOARD_PATH);
+}
+
+const LEAVES = { [Leaving.Projects]: { ask: Ask.WhenPending, run: toProjects }, [Leaving.Reboot]: { ask: Ask.Always, run: reboot } };
+
+let leaving: Leaving | null = null;
+
+async function leave(kind: Leaving) {
+  await refreshPending();
+  const { ask, run } = LEAVES[kind];
+  if (ask === Ask.WhenPending && pending === Pending.No) {
+    return run();
+  }
+
+  const view = leaveDialogOf(kind, pending);
+  const saving = pending === Pending.Yes;
+  leaving = kind;
+  $('leave-text').textContent = view.text;
+  $('leave-go').textContent = view.go;
+  $('leave-patch').hidden = !saving;
+  $('leave-pr').hidden = !saving || account.signIn !== SignIn.SignedIn;
+  $<HTMLDialogElement>('leave').showModal();
+}
+
+async function saveThenLeave(save: () => Promise<unknown>) {
+  await save();
+  await refreshPending();
+  if (pending === Pending.Yes || leaving === null) {
+    return;
+  }
+
+  $<HTMLDialogElement>('leave').close();
+  await LEAVES[leaving].run();
+}
+
+$('leave-patch').addEventListener('click', () => saveThenLeave(download).catch(failed('patch')));
+$('leave-pr').addEventListener('click', () => saveThenLeave(openPull).catch(failed('pull request')));
+$('leave-go').addEventListener('click', () => leaving && LEAVES[leaving].run());
 
 async function showConnect() {
   const response = await fetch(`${CLOUD_API.connect}?${new URLSearchParams({ repo: opened.repo, ref: opened.ref })}`);

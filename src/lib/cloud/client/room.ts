@@ -1,3 +1,4 @@
+import type { AskKind } from '../../../../packages/share-protocol/src/ask';
 import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { avatarUrlOf } from '$lib/profile/identity';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
@@ -9,7 +10,9 @@ export enum RoomRole {
 
 enum Broadcast {
   Write = 'write',
-  Sync = 'sync'
+  Sync = 'sync',
+  Ask = 'ask',
+  Answer = 'answer'
 }
 
 export type RoomTicket = { id: string; channel: string; name: string; avatar?: string; role: RoomRole; realtime: { url: string; key: string }; token: string };
@@ -21,9 +24,10 @@ export type Peer = { userId: string; name: string; avatar?: string; role: RoomRo
 export type FromRoom =
   | { kind: 'peers'; self: string; peers: Peer[] }
   | { kind: 'write'; from: string; path: string; content: string }
-  | { kind: 'sync'; from: string };
+  | { kind: 'sync'; from: string }
+  | { kind: 'ask'; id: string; ask: AskKind };
 
-export type ToRoom = { kind: 'select'; selection: string | null } | { kind: 'view'; view: ViewState } | { kind: 'write'; path: string; content: string } | { kind: 'sync' };
+export type ToRoom = { kind: 'select'; selection: string | null } | { kind: 'view'; view: ViewState } | { kind: 'write'; path: string; content: string } | { kind: 'sync' } | { kind: 'answer'; id: string; text: string | null; png: string | null };
 
 export type RoomLink = { opened: Promise<void>; send: (message: ToRoom) => void; leave: () => void };
 
@@ -67,7 +71,8 @@ export function joinRoom(ticket: RoomTicket, deliver: (message: FromRoom) => voi
     select: ({ selection }) => void channel.track((me = { ...me, selection: selection ?? undefined })),
     view: ({ view }) => void channel.track((me = { ...me, view })),
     write: ({ path, content }) => broadcast(Broadcast.Write, { path, content }),
-    sync: () => broadcast(Broadcast.Sync, {})
+    sync: () => broadcast(Broadcast.Sync, {}),
+    answer: ({ id, text, png }) => broadcast(Broadcast.Answer, { id, text, png })
   };
 
   return {

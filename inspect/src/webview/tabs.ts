@@ -1,14 +1,14 @@
 export enum LeftTab {
   Layers = 'layers',
   Pages = 'pages',
-  Components = 'components'
+  Components = 'components',
+  Comments = 'comments'
 }
 
 export enum Tab {
   Properties = 'properties',
   Changes = 'changes',
   Design = 'design',
-  Comments = 'comments',
   Ai = 'ai'
 }
 

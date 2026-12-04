@@ -40,6 +40,10 @@ describe('peersOf', () => {
 });
 
 describe('roomMessageOf', () => {
+  it('turns a broadcast ask into the question the page hands to the editor', () => {
+    expect(roomMessageOf('ask', { from: 'feega', id: 'q1', ask: 'selection' })).toEqual({ kind: 'ask', from: 'feega', id: 'q1', ask: 'selection' });
+  });
+
   it('turns a broadcast write into the write message the page already handles', () => {
     expect(roomMessageOf('write', { from: 'ada', path: 'a.ts', content: 'x' })).toEqual({ kind: 'write', from: 'ada', path: 'a.ts', content: 'x' });
   });

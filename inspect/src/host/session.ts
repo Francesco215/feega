@@ -26,6 +26,7 @@ import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { commentsHost } from './comments';
+import { hostAnswers } from './share/host-answers';
 import { pageAnswers } from './share/page-answers';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
@@ -86,6 +87,16 @@ const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SYNC_SELECTION_DELAY_MS = 200;
+enum Install {
+  Ask = 'ask',
+  Yes = 'yes'
+}
+
+const INSTALLING_REASON: Record<Install, (dir: string) => string> = {
+  [Install.Ask]: (dir) => `Installing dependencies for ${dir} (first run)…`,
+  [Install.Yes]: (dir) => `Reinstalling dependencies for ${dir}…`
+};
+
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
 const MINUTE_MS = 60_000;
@@ -506,7 +517,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, post });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null }), post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -819,7 +830,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     void watchServer({ started, restarts, current: () => current() && running === started, act: (step) => carryOut(step, started) });
   }
 
-  async function startServer(attach = Attach.IfRunning): Promise<Running | Refused> {
+  async function startServer(attach = Attach.IfRunning, install = Install.Ask): Promise<Running | Refused> {
     const parked = attach === Attach.IfRunning && !running ? (kept?.take(root) ?? null) : null;
     const mine = ++starts;
     if (parked) {
@@ -828,6 +839,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return parked;
     }
     const current = () => starts === mine;
+    const restarting = running !== null;
     running?.stop();
     running = null;
     cancel?.abort();
@@ -835,13 +847,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     lastError = '';
     lastOutput = '';
     phases.begin();
-    post({ kind: ToView.Server, state: ServerState.Starting });
+    post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
-      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: `Installing dependencies for ${dir} (first run)…` }),
+      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: INSTALLING_REASON[install](dir) }),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
-      confirmInstall: (dir: string) => platform.consentInstall(dir),
+      confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),
       signal
     };
     const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app);
@@ -853,10 +865,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     if ('refused' in started) {
       if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
-        return startServer(attach);
+        return startServer(attach, install);
       }
       if ((await recovered(started)) === Recovered.Yes) {
-        return startServer(attach);
+        return startServer(attach, install);
       }
       phases.finish();
       startFailed(started);
@@ -987,12 +999,25 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await startServer();
   }
 
+  async function reinstallDeps() {
+    if (!(await platform.confirm('Delete node_modules, install dependencies again and restart the dev server?', 'Reinstall and restart'))) {
+      return;
+    }
+    const appRoot = join(root, running?.plan.appDir ?? '');
+    running?.stop();
+    running = null;
+    post({ kind: ToView.Server, state: ServerState.Restarting });
+    await rm(join(appRoot, 'node_modules'), { recursive: true, force: true });
+    await startServer(Attach.Never, Install.Yes);
+  }
+
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
     [ServerAction.Restart]: () => startServer(),
     [ServerAction.Stop]: stopServer,
     [ServerAction.ReloadPage]: () => showApp(),
     [ServerAction.ClearCache]: clearCache,
+    [ServerAction.ReinstallDeps]: reinstallDeps,
     [ServerAction.ShowLogs]: () => platform.showLogs(),
     [ServerAction.ChangeCommand]: () => platform.openSettings(SettingKey.DevCommand),
     [ServerAction.RestartUnderFeega]: () => startServer(Attach.Never),

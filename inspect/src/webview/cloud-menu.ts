@@ -16,7 +16,10 @@ const CLOUD_ENTRIES: Entry[] = [
   { action: CloudAction.OpenPullRequest, label: () => 'Open pull request', shown: (s) => s.ready && s.signIn === CloudSignIn.SignedIn },
   { action: CloudAction.ViewPullRequest, label: () => 'View pull request', shown: (s) => s.pullRequest !== undefined },
   { action: CloudAction.DisconnectGithub, label: () => 'Disconnect GitHub', shown: (s) => s.signIn === CloudSignIn.SignedIn },
+  { action: CloudAction.RebootVm, label: () => 'Reboot VM', shown: (s) => s.ready },
   { action: CloudAction.Projects, label: () => 'Back to projects', shown: () => true }
 ];
 
 export const cloudRowsOf = (state: CloudState): CloudRow[] => CLOUD_ENTRIES.filter((entry) => entry.shown(state)).map(({ action, label }) => ({ action, label: label(state) }));
+
+export const refusalHintOf = (state: CloudState) => (cloudRowsOf(state).some((row) => row.action === CloudAction.ConnectGithub) ? undefined : state.refused);

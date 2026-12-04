@@ -1,7 +1,8 @@
-import { VISIT_COOKIE, VISITOR_HEADER, encodeVisitor } from '../../packages/share-protocol/src/visitor';
+import { isAskKind } from '../../packages/share-protocol/src/ask';
+import { VISIT_COOKIE, VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/share-protocol/src/visitor';
 import { verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
-import { EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
+import { ASK_HEADER, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
 import { Route, cookieOf, loginUrl, routeOf, safeNext, visitCookie } from './routing';
 
 export { Session } from './session';
@@ -10,10 +11,12 @@ const MS = 1000;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_UPGRADE_REQUIRED = 426;
 const HTTP_FOUND = 302;
 const FALLBACK_NAME = 'Guest';
 const INTERNAL_PREFIX = 'x-feega-';
+const BEARER = /^Bearer /;
 
 const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerCase() === 'websocket';
 
@@ -43,12 +46,29 @@ async function host(request: Request, env: Env): Promise<Response> {
   return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String(exp * MS) }));
 }
 
+async function ask(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'post required');
+  }
+  const token = (request.headers.get('authorization') ?? '').replace(BEARER, '');
+  const verified = await verifyToken(token, env.RELAY_SIGNING_SECRET);
+  if (!verified.ok) {
+    return text(HTTP_UNAUTHORIZED, 'invalid token');
+  }
+  const kind = new URL(request.url).searchParams.get('kind');
+  const { role, ask: signed, sid } = verified.claims;
+  if (role !== 'agent' || !isAskKind(kind) || signed !== kind) {
+    return text(HTTP_FORBIDDEN, 'agent token for this question required');
+  }
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Ask, [ASK_HEADER]: kind }));
+}
+
 async function auth(url: URL, sid: string, env: Env): Promise<Response> {
   const verified = await verifyToken(url.searchParams.get('token') ?? '', env.RELAY_SIGNING_SECRET);
   if (!verified.ok) {
     return text(HTTP_UNAUTHORIZED, 'invalid token');
   }
-  if (verified.claims.sid !== sid || verified.claims.role === 'host') {
+  if (verified.claims.sid !== sid || !isVisitorRole(verified.claims.role)) {
     return text(HTTP_FORBIDDEN, 'token is not for this session');
   }
   const token = url.searchParams.get('token')!;
@@ -60,7 +80,7 @@ async function auth(url: URL, sid: string, env: Env): Promise<Response> {
 async function visitorOf(request: Request, sid: string, env: Env): Promise<Claims | null> {
   const token = cookieOf(request.headers.get('cookie'), VISIT_COOKIE);
   const verified = token ? await verifyToken(token, env.RELAY_SIGNING_SECRET) : null;
-  return verified?.ok && verified.claims.sid === sid && verified.claims.role !== 'host' ? verified.claims : null;
+  return verified?.ok && verified.claims.sid === sid && isVisitorRole(verified.claims.role) ? verified.claims : null;
 }
 
 async function visitor(request: Request, sid: string, env: Env): Promise<Response> {
@@ -79,6 +99,9 @@ export default {
     const route = routeOf(url, env.VISITOR_BASE);
     if (route.kind === Route.Host) {
       return host(request, env);
+    }
+    if (route.kind === Route.Ask) {
+      return ask(request, env);
     }
     if (route.kind === Route.Auth) {
       return auth(url, route.sid, env);

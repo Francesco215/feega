@@ -1,14 +1,16 @@
 import { sidOfHost } from '../../packages/share-protocol/src/sid';
+import { ASK_PATH } from '../../packages/share-protocol/src/ask';
 import { AUTH_PATH, HOST_PATH, VISIT_COOKIE, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 
 export enum Route {
   Host = 'host',
   Visitor = 'visitor',
   Auth = 'auth',
+  Ask = 'ask',
   None = 'none'
 }
 
-export type Routed = { kind: Route.Host } | { kind: Route.Visitor; sid: string } | { kind: Route.Auth; sid: string } | { kind: Route.None };
+export type Routed = { kind: Route.Host } | { kind: Route.Visitor; sid: string } | { kind: Route.Auth; sid: string } | { kind: Route.Ask } | { kind: Route.None };
 
 const INTERNAL_PREFIX = 'x-feega-';
 const EDGE_PREFIX = 'cf-';
@@ -19,7 +21,8 @@ export function routeOf(url: URL, visitorBase: string): Routed {
   if (sid) {
     return url.pathname === AUTH_PATH ? { kind: Route.Auth, sid } : { kind: Route.Visitor, sid };
   }
-  return url.pathname === HOST_PATH ? { kind: Route.Host } : { kind: Route.None };
+  const hostRoutes: Record<string, Routed> = { [HOST_PATH]: { kind: Route.Host }, [ASK_PATH]: { kind: Route.Ask } };
+  return hostRoutes[url.pathname] ?? { kind: Route.None };
 }
 
 export const safeNext = (next: string | null) => (next && LOCAL_PATH.test(next) ? next : '/');

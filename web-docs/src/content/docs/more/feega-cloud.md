@@ -15,9 +15,23 @@ Free while your team has one editor. From the second editor on, the team subscri
 
 1. Sign in to Feega, then sign in with GitHub, or continue without GitHub for public repos.
 2. On the projects page, choose **Open a GitHub repo in the browser**, pick the repository, then the branch. The old address `/app/cloud` and its links keep working.
-3. The app opens in a new tab, starts in the browser and shows the editor alone. The project actions live in the Feega menu: **Use with local agent**, **Download patch**, **Connect GitHub** and **Back to projects**.
+3. The app opens in a new tab, starts in the browser and shows the editor alone. The project actions live in the Feega menu: **Use with local agent**, **Download patch**, **Open pull request**, **Connect GitHub**, **Reboot VM** and **Back to projects**.
 
 Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
+
+## Restart the app
+
+Click the status dot left of the address bar, the same menu as in the editor on your computer:
+
+- **Restart app** stops the dev server and starts it again. Your files and edits stay.
+- **Reinstall dependencies & restart** deletes `node_modules`, installs again and restarts. Use it when an install is broken.
+- **Show logs** opens the Logs panel with the output.
+
+The preview says **Restarting dev server…** until the app is back. If the VM itself misbehaves, **Reboot VM** in the Feega menu starts it again from the repository: what you saved stays, edits you did not save are lost.
+
+## Unsaved changes
+
+Edits live in the browser tab until you download a patch or open a pull request. While there are edits you have not saved that way, closing or reloading the tab asks for confirmation, and **Back to projects** and **Reboot VM** show a dialog with **Download patch**, **Open pull request** and **Leave anyway**. Right after a patch or a pull request nothing is asked.
 
 ## Share
 

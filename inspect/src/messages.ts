@@ -147,6 +147,7 @@ export enum ServerAction {
   Stop = 'stop',
   ReloadPage = 'reload-page',
   ClearCache = 'clear-cache',
+  ReinstallDeps = 'reinstall-deps',
   ShowLogs = 'show-logs',
   ChangeCommand = 'change-command',
   RestartUnderFeega = 'restart-under-feega',
@@ -204,6 +205,7 @@ export enum CloudAction {
   ConnectGithub = 'connect-github',
   DisconnectGithub = 'disconnect-github',
   ViewPullRequest = 'view-pull-request',
+  RebootVm = 'reboot-vm',
   Projects = 'projects'
 }
 
@@ -384,13 +386,14 @@ export type LaterEdit = { file: string; text: string };
 
 export type ChangeRow = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string };
 
-export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { size: string; custom: number | null; barClosed: boolean; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; componentFolders?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
 export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: number; running: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
-  Context = 'context'
+  Context = 'context',
+  Changes = 'changes'
 }
 
 export enum AdapterState {

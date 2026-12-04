@@ -1,9 +1,10 @@
 import type { Present } from '../../../../packages/share-protocol/src/frame';
 import type { CommentsCloud } from '../comments';
 import type { Ended } from './client';
+import type { HostAnswers } from './host-answers';
 import { shareHost, type ShareApi, type ShareControl } from './share-host';
 
-export type ShareHooks = { onPresence: (visitors: Present[]) => void; onEnded: (why: Ended) => void };
+export type ShareHooks = { onPresence: (visitors: Present[]) => void; onEnded: (why: Ended) => void; answers?: HostAnswers };
 
 export type SharePort = { editorUrl: () => Promise<string | null>; control: (hooks: ShareHooks) => ShareControl };
 
@@ -24,6 +25,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl }: CloudShar
       relayUrl,
       webUrl,
       send,
+      answers: hooks.answers,
       onPresence: (_id, visitors) => hooks.onPresence(visitors),
       onEnded: (_id, why) => ((active = null), hooks.onEnded(why))
     });

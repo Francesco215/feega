@@ -47,7 +47,8 @@ describe('a host and two guests editing through the real relay and the real sess
       startSession: async () => ({ id: sid, url: `http://${sid}.localhost:${relay.port}`, hostToken: await token(sid, 'host', 'host-1', 'Host'), expiresAt: new Date(Date.now() + HOUR_S * 1000).toISOString() }),
       closeSession: async () => ({ snapshotUploadUrl: '' }),
       setMember: async () => undefined,
-      heartbeat: async () => ({ ok: true })
+      heartbeat: async () => ({ ok: true }),
+      profileName: async () => 'Host'
     };
     const { share } = cloudShare({ api: api as never, relayUrl: `ws://${LOOPBACK}:${relay.port}/host`, send: fetch, editorUrl: async () => editor.url });
     const platform = {
