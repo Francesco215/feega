@@ -11,6 +11,8 @@
 
   const COPIED_MS = 1500;
   const CLAUDE_ORANGE = '#D97757';
+  const CLAUDE_MARK_PX = 26;
+  const FEEGA_MARK_PX = 36;
 
   let tab = $state<ConnectTab>(ConnectTab.ClaudeAi);
   let copiedId = $state<string | null>(null);
@@ -36,10 +38,10 @@
 
 <section class="connect" data-testid="connect-claude">
   <div class="logos" data-testid="connect-logos">
-    <span class="chip feega"><FeegaMark size={26} /></span>
+    <span class="mark feega"><FeegaMark size={FEEGA_MARK_PX} /></span>
     <span class="glyph" data-testid="connect-link-glyph"><PlusIcon size={16} aria-hidden="true" /></span>
-    <span class="chip claude">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill={CLAUDE_ORANGE} aria-hidden="true" focusable="false"><path d={LOGO_PATHS.Claude} /></svg>
+    <span class="mark claude">
+      <svg viewBox="0 0 24 24" width={CLAUDE_MARK_PX} height={CLAUDE_MARK_PX} fill={CLAUDE_ORANGE} aria-hidden="true" focusable="false"><path d={LOGO_PATHS.Claude} /></svg>
     </span>
   </div>
 
@@ -86,20 +88,28 @@
     margin-bottom: 20px;
   }
 
-  .chip {
+  .mark {
     display: grid;
     place-items: center;
+    box-sizing: border-box;
     width: 48px;
     height: 48px;
+    padding: 0;
     border-radius: 14px;
+    line-height: 0;
   }
 
-  .chip.feega {
+  .mark :global(svg) {
+    display: block;
+    margin: 0;
+  }
+
+  .mark.feega {
     border: 1px solid rgb(255 81 0 / 0.35);
     background: var(--sx-tint-accent);
   }
 
-  .chip.claude {
+  .mark.claude {
     border: 1px solid rgb(217 119 87 / 0.35);
     background: rgb(217 119 87 / 0.1);
   }
@@ -268,12 +278,5 @@
   .code button:hover {
     background: var(--sx-hover);
     color: #fff;
-  }
-
-  @media (max-width: 720px) {
-    code {
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
   }
 </style>
