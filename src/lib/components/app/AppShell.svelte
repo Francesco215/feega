@@ -329,8 +329,14 @@
 
     .shell > :global(.team),
     .shell > :global(.account) {
+      position: sticky;
+      top: var(--sx-s3);
+      z-index: 20;
       align-self: center;
       margin: var(--sx-s3) var(--sx-s4);
+      backdrop-filter: blur(20px) saturate(1.6);
+      -webkit-backdrop-filter: blur(20px) saturate(1.6);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
     }
 
     .shell > :global(.team) {
@@ -342,7 +348,7 @@
       height: 44px;
       padding: 0 14px 0 5px;
       border: 1px solid rgb(255 255 255 / 0.08);
-      background: rgb(255 255 255 / 0.07);
+      background: rgb(30 30 30 / 0.85);
       color: #fff;
       font-weight: 600;
     }
@@ -360,6 +366,7 @@
     .shell > :global(.account) {
       padding: 0;
       height: auto;
+      border-radius: 50%;
     }
 
     .shell > :global(.account) :global(.face) {
@@ -382,7 +389,7 @@
       padding: 5px;
       border: 1px solid rgb(255 255 255 / 0.14);
       border-radius: 999px;
-      background: rgb(40 22 14 / 0.55);
+      background: rgb(30 30 30 / 0.85);
       backdrop-filter: blur(20px) saturate(1.6);
       -webkit-backdrop-filter: blur(20px) saturate(1.6);
       box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
