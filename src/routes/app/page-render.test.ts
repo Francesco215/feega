@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import '$lib/i18n';
 import Page from './+page.svelte';
 import { PresenceKind, type ProjectCard } from '$lib/projects/card';
+import { AGENT_PROMPT, CLAUDE_CODE_COMMAND, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../packages/connect/src/connect';
 
 const CARD: ProjectCard = {
   id: 'p1',
@@ -48,6 +49,26 @@ describe('the /app projects page', () => {
 
     expect(body.match(/data-testid="project-card"/g)).toHaveLength(2);
     expect(body).not.toContain('No projects yet');
+  });
+
+  it('offers one Add to Claude.ai link that opens in a new tab', () => {
+    const body = page([CARD]);
+    const links = body.match(/<a[^>]*data-testid="add-to-claude"[^>]*>/g) ?? [];
+
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain(`href="${claudeConnectorLink().replaceAll('&', '&amp;')}"`);
+    expect(links[0]).toContain('target="_blank"');
+    expect(links[0]).toContain('rel="noopener noreferrer"');
+  });
+
+  it('shows the Claude Code command, the plugin and the prompt, each with a copy button', () => {
+    const body = page([]);
+
+    for (const text of [CLAUDE_CODE_COMMAND, PLUGIN_MARKETPLACE_COMMAND, PLUGIN_INSTALL_COMMAND, AGENT_PROMPT]) {
+      expect(body).toContain(text);
+    }
+    expect(body.match(/data-testid="connect-copy"/g)).toHaveLength(3);
+    expect(body).not.toMatch(/token/i);
   });
 
   it('has no create form', () => {

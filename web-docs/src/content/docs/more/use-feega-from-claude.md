@@ -11,12 +11,53 @@ This is separate from [`npx feega mcp`](/more/connect-your-agent-via-mcp/), whic
 
 ## Add the connector
 
+The fastest way is the button. In Feega Cloud at [oh.feega.app/app](https://oh.feega.app/app), choose **Add to Claude.ai** under Use Feega from Claude. It opens this link in a new tab:
+
+```
+https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Feega&connectorUrl=https%3A%2F%2Foh.feega.app%2Fmcp
+```
+
+Confirm the connector in Claude. Feega asks you to sign in if you are not, then press allow. You sign in through OAuth, so there is no token to copy or paste.
+
+To do it by hand:
+
 1. Open Claude, then Settings, then Connectors.
 2. Choose Add custom connector.
 3. Name it Feega and enter `https://oh.feega.app/mcp`.
 4. Claude opens Feega. Sign in if you are not, then press allow.
 
 The connector is now available in every Claude app you are signed in to, including the phone.
+
+## Add it to Claude Code
+
+Pick one.
+
+One command:
+
+```bash
+claude mcp add --transport http feega https://oh.feega.app/mcp
+```
+
+The plugin, which adds the same connector and the Feega skill. Run these in Claude Code:
+
+```
+/plugin marketplace add andreabuttarelli/feega
+/plugin install feega@feega
+```
+
+The first time Claude Code uses Feega, it opens the browser for you to sign in.
+
+## Ask any agent to set it up
+
+Paste this into your agent:
+
+```
+set up feega — https://www.feega.app/llms.txt
+```
+
+The page tells the agent which of the steps above fits the client it runs, including a config for other MCP clients. It contains no token. You sign in in the browser the first time.
+
+You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, and in the editor under the Feega menu, **Connect your agent**.
 
 ## What Claude can do
 

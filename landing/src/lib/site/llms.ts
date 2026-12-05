@@ -3,6 +3,7 @@ import { DOWNLOAD_META, HOME_META, PLUGINS_META, PRICING_META } from './seo';
 import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plugins/plugins';
 import { COFFEE_URL, DOWNLOAD_PATH, EDITORS, EXTENSION_PUBLISHED, GITHUB_URL, SITE_URL } from './links';
 import { PRICING_PATH, SITE_PATHS } from './paths';
+import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
 import { LEGAL_DOCS } from './legal';
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from './alternatives';
 import { ALT_LANDINGS, ALT_LANDING_PATHS, altLandingPath } from './alt-landings';
@@ -30,6 +31,15 @@ const LIVE_SHARE = [
   '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Viewers are free and unlimited.',
   '- Starting a live link and editing together are part of Feega Cloud, with a seat for every editor who shares.',
   '- A teammate\'s edit lands in the host\'s source files as a diff in Changes, which the host can review and undo.'
+].join('\n');
+
+const SET_UP = [
+  'Do the step for the client you run. The user signs in through OAuth in the browser the first time the agent uses Feega. There is no token to create or paste, so never ask for one.',
+  `- Claude Code, one command: \`${CLAUDE_CODE_COMMAND}\``,
+  `- Claude Code plugin: run \`${PLUGIN_MARKETPLACE_COMMAND}\` then \`${PLUGIN_INSTALL_COMMAND}\``,
+  `- Claude.ai and the Claude apps: open ${claudeConnectorLink()} and confirm. Or go to Settings, Connectors, Add custom connector, and enter ${MCP_URL}`,
+  `- Any other MCP client that supports remote HTTP servers: add this server.\n\n\`\`\`json\n${MCP_CLIENT_CONFIG}\n\`\`\``,
+  '- The local visual editor: run `npx feega` in the app folder. It finds the app, starts its dev server and opens the editor in the browser.'
 ].join('\n');
 
 const HOW_IT_WORKS = [
@@ -100,6 +110,8 @@ export const llmsTxt = () =>
   [
     '# Feega',
     `> ${SUMMARY}`,
+    '## Set up Feega for your agent',
+    SET_UP,
     '## Where it runs',
     SURFACES,
     '## Live share and collaboration',
@@ -130,6 +142,8 @@ export const llmsFullTxt = () =>
   [
     '# Feega',
     `> ${SUMMARY}`,
+    '## Set up Feega for your agent',
+    SET_UP,
     '## Where it runs',
     SURFACES,
     '## Live share and collaboration',
