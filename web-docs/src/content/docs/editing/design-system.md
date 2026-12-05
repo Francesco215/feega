@@ -5,7 +5,7 @@ sidebar:
   order: 14
 ---
 
-The **Design** tab in the right bar lists what the whole app uses, grouped as Colours, Fonts, Text styles, Font sizes, Radii, Spacing, Shadows and Other.
+The **Tokens** tab in the right bar lists what the whole app uses, grouped as Colours, Fonts, Text styles, Font sizes, Radii, Spacing, Shadows and Other.
 
 ## What it reads
 

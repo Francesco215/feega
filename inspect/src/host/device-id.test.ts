@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceIdFor, deviceIdOf, type MachineProbes } from './device-id';
+import { deviceIdFor, deviceIdOf, nodeDeviceId, type MachineProbes } from './device-id';
 import type { InstallStore } from './usage';
 
 const RAW = '9F1C2A3B-1111-2222-3333-1234567890AB';
@@ -72,5 +72,12 @@ describe('deviceIdFor', () => {
 
   it('treats an empty machine id as missing', () => {
     expect(deviceIdFor(probes({ read: () => '  \n' }), memory(STORED))).toBe(deviceIdOf(STORED));
+  });
+});
+
+describe('nodeDeviceId', () => {
+  it('is the id every run on this computer sends', () => {
+    expect(nodeDeviceId()).toMatch(/^[0-9a-f]{32}$/);
+    expect(nodeDeviceId()).toBe(nodeDeviceId());
   });
 });

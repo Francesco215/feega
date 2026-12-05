@@ -1,3 +1,5 @@
+import { INTERNAL_PARAM } from './internal-scope';
+
 export enum AdminPage {
   Overview = 'overview',
   Growth = 'growth',
@@ -10,7 +12,8 @@ export enum AdminPage {
   Billing = 'billing',
   Traffic = 'traffic',
   Funnel = 'funnel',
-  Errors = 'errors'
+  Errors = 'errors',
+  Devices = 'devices'
 }
 
 export enum AdminExtra {
@@ -42,33 +45,36 @@ export type StatsKey =
   | 'editDims'
   | 'engagement';
 
-type AdminPageEntry = { id: AdminPage; href: string; label: string; stats: readonly StatsKey[]; extras: readonly AdminExtra[]; ranged: boolean };
+type AdminPageEntry = { id: AdminPage; href: string; label: string; stats: readonly StatsKey[]; extras: readonly AdminExtra[]; ranged: boolean; internal: boolean };
 
 export const ADMIN_HOME = '/app/admin/stats';
 
 const RANGE_PARAMS = ['range', 'from', 'to'];
+const KEPT_PARAMS = [...RANGE_PARAMS, INTERNAL_PARAM];
 const TRAILING_SLASHES = /\/+$/;
 
 export const ADMIN_PAGES: readonly AdminPageEntry[] = [
-  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.InsightsActive, AdminExtra.Reach], ranged: true },
-  { id: AdminPage.Growth, href: `${ADMIN_HOME}/growth`, label: 'Growth', stats: ['signups'], extras: [AdminExtra.Growth], ranged: true },
-  { id: AdminPage.Adoption, href: `${ADMIN_HOME}/adoption`, label: 'Adoption', stats: [], extras: [AdminExtra.Adoption], ranged: true },
-  { id: AdminPage.Geography, href: `${ADMIN_HOME}/geography`, label: 'Geography', stats: [], extras: [AdminExtra.InsightsCountries], ranged: true },
-  { id: AdminPage.Realtime, href: `${ADMIN_HOME}/realtime`, label: 'Realtime', stats: [], extras: [AdminExtra.InsightsActive], ranged: false },
-  { id: AdminPage.Retention, href: `${ADMIN_HOME}/retention`, label: 'Retention', stats: ['retention', 'funnel'], extras: [AdminExtra.InsightsRetention], ranged: true },
+  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.InsightsActive, AdminExtra.Reach], ranged: true, internal: true },
+  { id: AdminPage.Growth, href: `${ADMIN_HOME}/growth`, label: 'Growth', stats: ['signups'], extras: [AdminExtra.Growth], ranged: true, internal: true },
+  { id: AdminPage.Adoption, href: `${ADMIN_HOME}/adoption`, label: 'Adoption', stats: [], extras: [AdminExtra.Adoption], ranged: true, internal: true },
+  { id: AdminPage.Geography, href: `${ADMIN_HOME}/geography`, label: 'Geography', stats: [], extras: [AdminExtra.InsightsCountries], ranged: true, internal: true },
+  { id: AdminPage.Realtime, href: `${ADMIN_HOME}/realtime`, label: 'Realtime', stats: [], extras: [AdminExtra.InsightsActive], ranged: false, internal: false },
+  { id: AdminPage.Retention, href: `${ADMIN_HOME}/retention`, label: 'Retention', stats: ['retention', 'funnel'], extras: [AdminExtra.InsightsRetention], ranged: true, internal: true },
   {
     id: AdminPage.Usage,
     href: `${ADMIN_HOME}/usage`,
     label: 'Usage',
     stats: ['bySurface', 'weekly', 'surfaces', 'onboarding', 'diffs', 'editDims', 'features', 'agents', 'errors', 'frameworks'],
     extras: [],
-    ranged: false
+    ranged: false,
+    internal: true
   },
-  { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false },
-  { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true },
-  { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true },
-  { id: AdminPage.Funnel, href: `${ADMIN_HOME}/funnel`, label: 'Funnel', stats: [], extras: [], ranged: true },
-  { id: AdminPage.Errors, href: `${ADMIN_HOME}/errors`, label: 'Errors', stats: [], extras: [], ranged: true }
+  { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false, internal: false },
+  { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true, internal: false },
+  { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true, internal: false },
+  { id: AdminPage.Funnel, href: `${ADMIN_HOME}/funnel`, label: 'Funnel', stats: [], extras: [], ranged: true, internal: true },
+  { id: AdminPage.Errors, href: `${ADMIN_HOME}/errors`, label: 'Errors', stats: [], extras: [], ranged: true, internal: true },
+  { id: AdminPage.Devices, href: `${ADMIN_HOME}/devices`, label: 'Internal devices', stats: [], extras: [], ranged: false, internal: false }
 ];
 
 const trimmed = (pathname: string) => (pathname.length > 1 ? pathname.replace(TRAILING_SLASHES, '') : pathname);
@@ -81,7 +87,7 @@ export const pageEntry = (id: AdminPage) => ADMIN_PAGES.find((page) => page.id =
 
 export function adminHref(href: string, search: string) {
   const params = new URLSearchParams(search);
-  const kept = new URLSearchParams(RANGE_PARAMS.filter((name) => params.has(name)).map((name) => [name, params.get(name) as string]));
+  const kept = new URLSearchParams(KEPT_PARAMS.filter((name) => params.has(name)).map((name) => [name, params.get(name) as string]));
   const query = kept.toString();
 
   return query ? `${href}?${query}` : href;
