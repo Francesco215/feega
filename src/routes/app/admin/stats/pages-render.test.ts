@@ -10,6 +10,7 @@ import Retention from './retention/+page.svelte';
 import Usage from './usage/+page.svelte';
 import Projects from './projects/+page.svelte';
 import Billing from './billing/+page.svelte';
+import Traffic from './traffic/+page.svelte';
 
 const RANGE = { preset: '7d', from: '2026-11-29', to: '2026-12-05' };
 const days = ['2026-12-03', '2026-12-04', '2026-12-05'];
@@ -230,5 +231,96 @@ describe('projects', () => {
 
   it('says so when the read failed', () => {
     expect(page(Projects, { projects: null })).toContain("Couldn't load this table.");
+  });
+});
+
+describe('traffic', () => {
+  const weeks = [
+    { day: '2026-11-23', visitors: 200, pageviews: 300 },
+    { day: '2026-11-30', visitors: 300, pageviews: 400 }
+  ];
+  const last = { visitors: 200, pageviews: 300, visitorsChange: 100, pageviewsChange: -12 };
+  const site = (id: string, label: string, state = 'ok') => ({ id, label, href: `/app/admin/stats/traffic?site=${id}`, state, weeks: state === 'ok' ? weeks : [], last: state === 'ok' ? last : null });
+  const rows = [{ name: '/pricing', visitors: 10, pageviews: 12 }];
+  const data = {
+    traffic: {
+      status: 'ok',
+      sites: [site('landing', 'Landing'), site('app', 'App'), site('docs', 'Docs', 'disabled'), site('blog', 'Blog', 'failed')],
+      selected: { ...site('landing', 'Landing'), pages: rows, referrers: [{ name: 'Direct', visitors: 30, pageviews: 40 }], countries: [{ country: 'IT', installs: 30, share: 100 }], devices: [{ name: 'desktop', visitors: 35, pageviews: 60 }] },
+      combined: { weeks, last }
+    }
+  };
+
+  it('shows the last full week as tiles with the week over week change', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>200<\/span><span class="label[^>]*>Visitors, last full week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>\+100%<\/span><span class="label[^>]*>Visitors, week over week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>-12%<\/span><span class="label[^>]*>Pageviews, week over week/);
+  });
+
+  it('draws the weekly bars for visitors and pageviews', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toContain('<rect');
+    expect(body).toContain('Visitors per week');
+    expect(body).toContain('Pageviews per week');
+  });
+
+  it('switches between the four sites, keeping the range', () => {
+    const body = page(Traffic, data);
+
+    for (const label of ['Landing', 'App', 'Docs', 'Blog']) {
+      expect(body).toContain(`>${label}</a>`);
+    }
+    expect(body).toContain('href="/app/admin/stats/traffic?site=app"');
+    expect(body).toMatch(/aria-current="true"[^>]*>Landing/);
+  });
+
+  it('lists pages, referrers, countries and devices', () => {
+    const body = page(Traffic, data);
+
+    for (const text of ['/pricing', 'Direct', 'Italy', 'desktop']) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it('shows the combined total across sites', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toContain('All sites');
+    expect(body).toContain('Combined visitors per week');
+  });
+
+  it('mutes a site without analytics and one that failed to load', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/Docs[\s\S]*?Analytics not enabled for this project/);
+    expect(body).toMatch(/Blog[\s\S]*?Couldn't read Vercel Analytics/);
+  });
+
+  it('explains the analytics are off when the selected site has none', () => {
+    const docs = { ...site('docs', 'Docs', 'disabled'), pages: null, referrers: null, countries: null, devices: null };
+    const body = page(Traffic, { traffic: { ...data.traffic, selected: docs } });
+
+    expect(body).toContain('Analytics not enabled for this project');
+    expect(body).not.toContain('Top pages');
+  });
+
+  it('names the missing variable when there is no token', () => {
+    const body = page(Traffic, { traffic: { status: 'no-token', envVar: 'VERCEL_ANALYTICS_TOKEN' } });
+
+    expect(body).toContain('VERCEL_ANALYTICS_TOKEN');
+    expect(body).not.toContain('<rect');
+  });
+
+  it('says so when the read broke', () => {
+    expect(page(Traffic, { traffic: null })).toContain("Couldn't read Vercel Analytics.");
+  });
+
+  it('writes no semicolons in the copy', () => {
+    const text = page(Traffic, data).replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ');
+
+    expect(text).not.toContain(';');
   });
 });

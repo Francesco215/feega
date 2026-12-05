@@ -241,3 +241,14 @@
     padding: 10px 14px;
   }
 }
+
+.admin h3 {
+  margin: 28px 0 8px;
+  font-size: 15px;
+  font-weight: var(--sx-w-body);
+  color: var(--sx-ink-2);
+}
+
+.admin .muted td {
+  color: var(--sx-ink-3);
+}
