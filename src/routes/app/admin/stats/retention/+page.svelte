@@ -1,6 +1,7 @@
 <script lang="ts">
   import Failed from '$lib/components/admin/Failed.svelte';
   import CohortTable from '$lib/components/admin/CohortTable.svelte';
+  import RetentionBenchmarks from '$lib/components/admin/RetentionBenchmarks.svelte';
   import RetentionCurve from '$lib/components/admin/RetentionCurve.svelte';
 
   let { data } = $props();
@@ -14,6 +15,9 @@
   <h2>Weekly cohorts</h2>
   <CohortTable rows={data.insights.weeklyCohorts} />
   <p class="note">Share of the cohort active in the Nth week after its first week. A week shows once it is over.</p>
+
+  <h2>Benchmarks</h2>
+  <RetentionBenchmarks daily={data.insights.dailyRetention} cohorts={data.insights.weeklyCohorts} />
 {:else}
   <Failed text="Couldn't load these charts." />
 {/if}
