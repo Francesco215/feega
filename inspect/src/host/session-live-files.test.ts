@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AskKind } from '../../../packages/share-protocol/src/ask';
-import { ToView, type ChangeRow, type ViewMessage } from '../messages';
+import { AgentAsk, ToHost, ToView, type ChangeRow, type HostMessage, type ViewMessage } from '../messages';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 import type { HostAnswers } from './share/host-answers';
@@ -16,11 +16,12 @@ async function setup() {
   writeFileSync(join(dir, '.env'), 'SECRET=1\n');
   const sent: ViewMessage[] = [];
   let answers: HostAnswers | undefined;
+  let handle: (message: HostMessage) => unknown = () => undefined;
   const platform = {
     version: '1',
     launcher: '',
     send: (message: ViewMessage) => void sent.push(message),
-    receive: () => undefined,
+    receive: (h: typeof handle) => void (handle = h),
     settings: () => ({}),
     stored: () => undefined,
     store: async () => undefined,
@@ -34,7 +35,7 @@ async function setup() {
   await new Promise((resolve) => setTimeout(resolve, 50));
   const history = () => sent.flatMap((m) => (m.kind === ToView.History ? [m.changes] : [])).at(-1) as ChangeRow[];
 
-  return { dir, session, ask: answers!, history, read: (path: string) => readFileSync(join(dir, path), 'utf8') };
+  return { dir, session, sent, send: (message: HostMessage) => handle(message), ask: answers!, history, read: (path: string) => readFileSync(join(dir, path), 'utf8') };
 }
 
 describe('files of the open session, written by the MCP', () => {
@@ -72,6 +73,23 @@ describe('files of the open session, written by the MCP', () => {
     expect(await ask(AskKind.WriteFile, { path: '.env', content: 'x' })).toMatchObject({ error: expect.any(String) });
     expect(await ask(AskKind.WriteFile, { path: '../escape.txt', content: 'x' })).toMatchObject({ error: expect.any(String) });
     expect(read('.env')).toBe('SECRET=1\n');
+    await session.stop();
+  });
+
+  it('answers the browser editor, which cannot reach the relay itself', async () => {
+    const { session, send, sent, read } = await setup();
+
+    await send({ kind: ToHost.AgentFile, id: 5, ask: AgentAsk.Write, file: { path: 'src/App.svelte', content: 'from the phone\n' } });
+    await send({ kind: ToHost.AgentFile, id: 6, ask: AgentAsk.Read, file: { path: 'src/App.svelte' } });
+    await send({ kind: ToHost.AgentFile, id: 7, ask: AgentAsk.Read, file: { path: '.env' } });
+
+    const replies = sent.filter((m) => m.kind === ToView.AgentFile);
+    expect(read('src/App.svelte')).toBe('from the phone\n');
+    expect(replies).toMatchObject([
+      { id: 5, text: 'written', error: null },
+      { id: 6, text: 'from the phone\n', error: null },
+      { id: 7, text: null, error: expect.any(String) }
+    ]);
     await session.stop();
   });
 });
