@@ -3,6 +3,7 @@ export enum StartCause {
   NoScript = 'no_script',
   InstallFailed = 'install_failed',
   InstallCancelled = 'install_cancelled',
+  InstallSkipped = 'install_skipped',
   MissingDeps = 'missing_deps',
   PortInUse = 'port_in_use',
   MissingModule = 'missing_module',

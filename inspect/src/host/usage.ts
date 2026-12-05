@@ -100,6 +100,7 @@ export type UsageDims = Partial<{
   tool: string;
   error_class: string;
   found_bucket: string;
+  error_hint: string;
   action: string;
   ci: boolean;
   tty: boolean;

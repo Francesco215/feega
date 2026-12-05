@@ -1,4 +1,4 @@
-import { Browser } from './args';
+import { Browser, opensBrowser } from './args';
 
 export enum NoProject {
   Home = 'home',
@@ -14,6 +14,6 @@ export const dashboardLine = (url: string) => `Opened the Feega dashboard → ${
 
 export const isHome = (found: string | null): found is NoProject.Home | NoProject.Dashboard => found === NoProject.Home || found === NoProject.Dashboard;
 
-export type NoProjectContext = { browser: Browser; ci: boolean };
+export type NoProjectContext = { browser: Browser; ci: boolean; interactive: boolean };
 
-export const noProjectRoute = ({ browser, ci }: NoProjectContext): NoProject => (browser === Browser.Open && !ci ? NoProject.Home : NoProject.Terminal);
+export const noProjectRoute = ({ browser, ci, interactive }: NoProjectContext): NoProject => (opensBrowser(browser, interactive) && !ci ? NoProject.Home : NoProject.Terminal);

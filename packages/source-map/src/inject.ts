@@ -116,43 +116,77 @@ function htmlTags(code: string): Tag[] {
   return tags;
 }
 
+type AstroElement = { name: string; start: number };
+
 type AstroNode = { type: string; name?: string; position?: { start: { offset: number } }; children?: AstroNode[] };
 
-type AstroCompiler = { parse: (src: string) => { ast: AstroNode } };
+type AstroParser = { module: string; elementsOf: (parsed: unknown, code: string) => AstroElement[] };
 
 const MODULE_NOT_FOUND = 'MODULE_NOT_FOUND';
 
-function astroCompiler(): AstroCompiler | null {
-  try {
-    return require('@astrojs/compiler/sync') as AstroCompiler;
-  } catch (error) {
-    if ((error as { code?: string }).code === MODULE_NOT_FOUND) {
-      return null;
-    }
+const ASTRO_PARSERS: AstroParser[] = [
+  { module: '@astrojs/compiler/sync', elementsOf: legacyElements },
+  { module: '@astrojs/compiler-rs', elementsOf: rustElements }
+];
 
-    throw error;
+function legacyElements(parsed: unknown, code: string): AstroElement[] {
+  const charOffsetOf = charOffsets(code);
+  const elements: AstroElement[] = [];
+  const visit = (node: AstroNode) => {
+    const byteStart = node.position?.start.offset;
+    if (node.type === 'element' && node.name && byteStart !== undefined) {
+      elements.push({ name: node.name, start: charOffsetOf(byteStart) });
+    }
+    node.children?.forEach(visit);
+  };
+  visit((parsed as { ast: AstroNode }).ast);
+  return elements;
+}
+
+type JsxElement = { type: 'JSXElement'; openingElement: { start: number; name: { type: string; name: string } } };
+
+function rustElements(parsed: unknown): AstroElement[] {
+  const elements: AstroElement[] = [];
+  const visit = (value: unknown) => {
+    if (!value || typeof value !== 'object') {
+      return;
+    }
+    const { type, openingElement } = value as Partial<JsxElement>;
+    if (type === 'JSXElement' && openingElement?.name.type === 'JSXIdentifier') {
+      elements.push({ name: openingElement.name.name, start: openingElement.start });
+    }
+    Object.values(value).forEach(visit);
+  };
+  visit((parsed as { ast: unknown }).ast);
+  return elements;
+}
+
+function loadAstroParser(): ((code: string) => AstroElement[]) | null {
+  for (const { module, elementsOf } of ASTRO_PARSERS) {
+    try {
+      const { parse } = require(module) as { parse: (src: string) => unknown };
+      return (code) => elementsOf(parse(code), code);
+    } catch (error) {
+      if ((error as { code?: string }).code !== MODULE_NOT_FOUND) {
+        throw error;
+      }
+    }
   }
+
+  return null;
 }
 
 function astroTags(code: string): Tag[] {
-  const compiler = astroCompiler();
-  if (!compiler) {
+  const elementsOf = loadAstroParser();
+  if (!elementsOf) {
     return [];
   }
 
   const lineStarts = lineStartsOf(code);
-  const charOffsetOf = charOffsets(code);
-  const tags: Tag[] = [];
-  const visit = (node: AstroNode) => {
-    const byteStart = node.position?.start.offset;
-    if (node.type === 'element' && node.name && byteStart !== undefined && !NOT_STAMPED.has(node.name)) {
-      const start = charOffsetOf(byteStart);
-      tags.push({ nameEnd: start + 1 + node.name.length, ...position(lineStarts, start) });
-    }
-    node.children?.forEach(visit);
-  };
-  visit(compiler.parse(code).ast);
-  return tags;
+
+  return elementsOf(code)
+    .filter(({ name }) => HOST_TAG.test(name) && !NOT_STAMPED.has(name))
+    .map(({ name, start }) => ({ nameEnd: start + 1 + name.length, ...position(lineStarts, start) }));
 }
 
 function charOffsets(code: string): (byteOffset: number) => number {

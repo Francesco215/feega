@@ -4,15 +4,19 @@ import { NO_PROJECT_TIP, NoProject, dashboardLine, homeLine, isHome, noProjectRo
 
 describe('what npx feega does where there is no project', () => {
   it('opens the home in the browser by default', () => {
-    expect(noProjectRoute({ browser: Browser.Open, ci: false })).toBe(NoProject.Home);
+    expect(noProjectRoute({ browser: Browser.Open, ci: false, interactive: true })).toBe(NoProject.Home);
   });
 
   it('keeps to the terminal when the browser must stay closed', () => {
-    expect(noProjectRoute({ browser: Browser.Stay, ci: false })).toBe(NoProject.Terminal);
+    expect(noProjectRoute({ browser: Browser.Stay, ci: false, interactive: true })).toBe(NoProject.Terminal);
   });
 
   it('keeps to the terminal in CI', () => {
-    expect(noProjectRoute({ browser: Browser.Open, ci: true })).toBe(NoProject.Terminal);
+    expect(noProjectRoute({ browser: Browser.Open, ci: true, interactive: true })).toBe(NoProject.Terminal);
+  });
+
+  it('keeps to the terminal without one', () => {
+    expect(noProjectRoute({ browser: Browser.Open, ci: false, interactive: false })).toBe(NoProject.Terminal);
   });
 
   it('prints one line with the address and a tip to run it from an app', () => {

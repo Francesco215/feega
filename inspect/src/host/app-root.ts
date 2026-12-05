@@ -1,4 +1,5 @@
 import { dirname, join, relative, sep } from 'node:path';
+import { knownFramework } from '@feega/dev-run/run-plan';
 
 export type Exists = (path: string) => Promise<boolean>;
 export type Dirs = (path: string) => Promise<string[]>;
@@ -8,7 +9,7 @@ export type ChooseApp = (apps: AppChoice[]) => Promise<string | null>;
 
 const MANIFEST = 'package.json';
 const SKIPPED = new Set(['node_modules', '.git', '.claude', 'dist', 'build', '.svelte-kit', '.next', '.output', '__fixtures__', 'fixtures']);
-const DEPTH = 2;
+const DEPTH = 3;
 const DEV_SCRIPTS = ['dev', 'start', 'serve'];
 
 export function hasDevScript(manifestText: string): boolean {
@@ -19,6 +20,12 @@ export function hasDevScript(manifestText: string): boolean {
     return false;
   }
 }
+
+export const isWebProject = (manifestText: string): boolean => hasDevScript(manifestText) || knownFramework(manifestText);
+
+export const appSwitch = (current: string | null, planned: string): string | null => (planned && planned !== current ? planned : null);
+
+export const appListing = (apps: string[]): string => apps.map((app) => `  npx feega ./${app}`).join('\n');
 
 export async function appRootOf(clicked: string, workspace: string, has: Exists): Promise<string | null> {
   for (let dir = clicked; dir.startsWith(workspace); dir = dirname(dir)) {

@@ -125,6 +125,11 @@
           "default": "",
           "description": "Command that starts the dev server. Empty: detected from package.json."
         },
+        "feegaInspect.autoInstall": {
+          "type": "boolean",
+          "default": true,
+          "description": "Install dependencies with your package manager when node_modules is missing, before the dev server starts. Also off when FEEGA_NO_INSTALL=1."
+        },
         "feegaInspect.defaultSize": {
           "type": "string",
           "default": "full",

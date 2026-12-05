@@ -7,6 +7,7 @@ const QUOTA_PER_WINDOW = 30;
 const WINDOW_MS = 60_000;
 const MAX_TRACKED_CLIENTS = 5_000;
 const MAX_TEXT = 64;
+const MAX_HINT = 120;
 const MAX_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_EDITS = 1_000_000;
 
@@ -89,6 +90,7 @@ const productFields = {
   tool: identifier.optional(),
   error_class: identifier.optional(),
   found_bucket: z.string().regex(/^\d+(-\d+|\+)?$/).optional(),
+  error_hint: z.string().min(1).max(MAX_HINT).optional(),
   action: identifier.optional(),
   ci: z.boolean().optional(),
   tty: z.boolean().optional(),
