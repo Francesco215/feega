@@ -66,7 +66,9 @@ import { pluginCalls } from './plugin-calls';
 import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
-import { Recovery, commandFor, friendlyReason, recoveryOf } from './first-run';
+import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
+import { appSwitch } from './app-root';
+import { InstallPolicy, installPolicyOf } from './install-policy';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
 import { terminalLine } from '../source-missing';
@@ -101,11 +103,6 @@ enum Install {
   Ask = 'ask',
   Yes = 'yes'
 }
-
-const INSTALLING_REASON: Record<Install, (dir: string) => string> = {
-  [Install.Ask]: (dir) => `Installing dependencies for ${dir} (first run)…`,
-  [Install.Yes]: (dir) => `Reinstalling dependencies for ${dir}…`
-};
 
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
@@ -170,6 +167,7 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
   [StartCause.InstallFailed]: UsageKind.DevServerFailed,
   [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
+  [StartCause.InstallSkipped]: UsageKind.DevServerFailed,
   [StartCause.MissingDeps]: UsageKind.DevServerFailed,
   [StartCause.PortInUse]: UsageKind.DevServerFailed,
   [StartCause.MissingModule]: UsageKind.DevServerFailed,
@@ -488,7 +486,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function installOffered(now: Running, packages: string[]) {
     const { plan } = now;
-    const hooks = { log: (line: string) => platform.log(line), installing: () => undefined, spawned: () => undefined, signal: new AbortController().signal };
+    const hooks = { log: (line: string) => platform.log(line), installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, declined: () => undefined, signal: new AbortController().signal };
     return offerInstall(
       {
         command: plan.install.join(' '),
@@ -879,10 +877,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
-      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: INSTALLING_REASON[install](dir) }),
+      installing: (text: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: text }),
+      waiting: (text: string) => current() && phases.show(text),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
-      confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),
+      install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
     const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
@@ -908,6 +907,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return started;
     }
     startedAt = Date.now();
+    const owner = appSwitch(app, started.plan.appDir);
+    if (owner !== null) {
+      await useApp(owner);
+    }
     adopt(started, current);
     phases.show(COMPILING_FIRST_PAGE);
     await showApp();
@@ -922,11 +925,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return apps.length && (await chooseApp(apps)) !== null ? Recovered.Yes : Recovered.No;
     },
     [Recovery.PickScript]: async ({ scripts, run }) => {
-      const picked = scripts?.length && run ? await platform.chooseScript(scripts, app || basename(workspace)) : null;
+      const picked = run ? await platform.chooseScript(scripts ?? [], app || basename(workspace)) : null;
       if (!picked || !run) {
         return Recovered.No;
       }
-      await platform.setSetting(SettingKey.DevCommand, commandFor(run, picked));
+      await platform.setSetting(SettingKey.DevCommand, devCommandOf(run, scripts ?? [], picked));
       return Recovered.Yes;
     }
   };

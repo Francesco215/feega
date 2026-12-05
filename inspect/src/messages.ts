@@ -350,7 +350,7 @@ export enum WebviewUsage {
   ErrorWebview = 'error_webview'
 }
 
-export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; area: string }>;
+export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; error_hint: string; area: string }>;
 
 export enum GitState {
   Off = 'off',
