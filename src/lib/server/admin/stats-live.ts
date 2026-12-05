@@ -3,6 +3,7 @@ import { stripe } from '$lib/server/stripe';
 import type { AdminPage } from '$lib/admin/pages';
 import type { BillingSource } from './billing-metrics';
 import { stripeBilling, type StripeReader } from './billing-stripe';
+import { collabDb } from './collab-db';
 import { isMissingFunction, withFallback } from './fallback';
 import { growthPaged, growthSql } from './growth-db';
 import { sandboxStore } from '$lib/server/cloud-sandbox/ledger-db';
@@ -50,7 +51,7 @@ const liveTraffic: TrafficSource = {
 
 export const adminPageLoad = (page: AdminPage) => async ({ parent, url }: { parent: () => Promise<{ range: StatsRange }>; url: URL }) => {
   const { range } = await parent();
-  const sources = { stats, insights, growth, billing: liveBilling, projects, traffic: liveTraffic, sandbox: liveSandbox, search: url.search };
+  const sources = { stats, insights, growth, billing: liveBilling, projects, traffic: liveTraffic, sandbox: liveSandbox, collab: collabDb, search: url.search };
 
   return cached(page, range, url.search, () => loadAdminPage(page, range, { ...sources, now: new Date() }));
 };

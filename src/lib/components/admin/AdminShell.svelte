@@ -3,6 +3,7 @@
   import ActivityIcon from '@lucide/svelte/icons/activity';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
+  import UsersIcon from '@lucide/svelte/icons/users';
   import CreditCardIcon from '@lucide/svelte/icons/credit-card';
   import FolderGitIcon from '@lucide/svelte/icons/folder-git-2';
   import GlobeIcon from '@lucide/svelte/icons/globe';
@@ -27,6 +28,7 @@
     [AdminPage.Overview]: LayoutDashboardIcon,
     [AdminPage.Growth]: TrendingUpIcon,
     [AdminPage.Adoption]: SparklesIcon,
+    [AdminPage.Collaboration]: UsersIcon,
     [AdminPage.Geography]: GlobeIcon,
     [AdminPage.Realtime]: ActivityIcon,
     [AdminPage.Retention]: RepeatIcon,

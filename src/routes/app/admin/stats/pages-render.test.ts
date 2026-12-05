@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import '$lib/i18n';
+import { CollabMetric } from '$lib/admin/collab-metrics';
 import Overview from './+page.svelte';
 import Growth from './growth/+page.svelte';
 import Adoption from './adoption/+page.svelte';
+import Collaboration from './collaboration/+page.svelte';
 import Geography from './geography/+page.svelte';
 import Realtime from './realtime/+page.svelte';
 import Retention from './retention/+page.svelte';
@@ -357,3 +359,31 @@ describe('traffic', () => {
   });
 });
 
+
+describe('collaboration', () => {
+  const series = (inRange: number) => ({ ever: inRange, inRange, series: days.map((day, index) => ({ day, count: index, total: index })) });
+  const collab = {
+    series: Object.fromEntries(Object.values(CollabMetric).map((metric) => [metric, series(4)])),
+    figures: { inviteAcceptance: 50, invitesPending: 2, visitsPerSession: 1.5, avgParticipants: 2.3, medianMinutes: 65 },
+    notTracked: [{ section: 'visitors', label: 'Guests who opened a shared project without an account', event: 'share_visit' }]
+  };
+
+  it('shows the figures as tiles and a cumulative line per chart', () => {
+    const body = page(Collaboration, { collab });
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>50%<\/span><span class="label[^>]*>Acceptance/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>65 min<\/span>/);
+    expect(body).toContain('<polyline');
+  });
+
+  it('shows what is not tracked yet inside its section', () => {
+    const body = page(Collaboration, { collab });
+
+    expect(body).toContain('Not tracked yet: Guests who opened a shared project without an account');
+    expect(body).toContain('share_visit');
+  });
+
+  it('shows a muted empty state when the data could not be read', () => {
+    expect(page(Collaboration, { collab: null })).toContain("Couldn't load the collaboration metrics.");
+  });
+});
