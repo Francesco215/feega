@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ServerState, ToView } from '../../messages';
-import { viewForVisitor } from './view-filter';
+import { VIEW_RULES, viewForVisitor } from './view-filter';
 
 const ORIGIN = 'https://abcdefghij.sessions.test';
 const WEB = 'https://web.test';
@@ -82,10 +82,48 @@ describe('viewForVisitor', () => {
     expect(out.peers).toEqual([peers[1]]);
   });
 
-  it('passes everything else through untouched', () => {
+  it('passes a kind the visitor needs through untouched', () => {
     const text = asText({ kind: ToView.Status, text: 'hi' });
 
     expect(viewForVisitor(text, ORIGIN, ADA)).toEqual({ text });
-    expect(viewForVisitor('not json', ORIGIN, ADA)).toEqual({ text: 'not json' });
+  });
+
+  it('hides what it cannot read and what it does not know', () => {
+    expect(viewForVisitor('not json', ORIGIN, ADA).text).toBeNull();
+    expect(viewForVisitor(asText({ kind: 'brand-new-kind' }), ORIGIN, ADA).text).toBeNull();
+    expect(viewForVisitor(asText({ text: 'no kind' }), ORIGIN, ADA).text).toBeNull();
+  });
+});
+
+describe('what a visitor may see, kind by kind', () => {
+  const VIEWER = { ...ADA, userId: 'vera', role: 'viewer' as const };
+  const PRIVATE_TO_HOST = [ToView.AiChat, ToView.AiChats, ToView.AiEvent, ToView.AiState, ToView.AiPolicy, ToView.AiAgents, ToView.Alert, ToView.AlertClear, ToView.ShowChat, ToView.AgentAsk, ToView.Adapters, ToView.Logs, ToView.Git, ToView.GitResult, ToView.History, ToView.Settings, ToView.Support, ToView.Agents, ToView.Plugin, ToView.Plugins, ToView.Notices, ToView.Onboarding, ToView.SkillHint, ToView.ClientPreview, ToView.Teams, ToView.Github, ToView.CloudState, ToView.Share];
+  const EDITORS_ONLY = [ToView.Library, ToView.RevertNeeds, ToView.ImageSaved, ToView.PageCreated, ToView.Impact, ToView.FilesChanged];
+  const sample = (kind: string) => asText({ kind, peers: [], info: {}, url: 'http://127.0.0.1:1/', stop: { headline: 'h', detail: 'host-secret', output: 'host-secret', action: null } });
+  const seenBy = (kind: string, visitor: typeof ADA) => viewForVisitor(sample(kind), ORIGIN, visitor, WEB).text;
+
+  it('classifies every view kind in one table, and nothing else', () => {
+    expect(Object.keys(VIEW_RULES).sort()).toEqual(Object.values(ToView).sort());
+  });
+
+  it.each(PRIVATE_TO_HOST)('never sends %s to a visitor, editor or viewer', (kind) => {
+    expect(seenBy(kind, ADA)).toBeNull();
+    expect(seenBy(kind, VIEWER)).toBeNull();
+  });
+
+  it.each(EDITORS_ONLY)('sends %s to an editor and not to a viewer', (kind) => {
+    expect(seenBy(kind, ADA)).not.toBeNull();
+    expect(seenBy(kind, VIEWER)).toBeNull();
+  });
+
+  it('keeps the dev server output out of the stopped notice', () => {
+    expect(seenBy(ToView.DevStopped, VIEWER)).not.toContain('host-secret');
+  });
+
+  it('sends everything classified as visible to everybody', () => {
+    const listed = new Set<string>([...PRIVATE_TO_HOST, ...EDITORS_ONLY, ToView.Preview, ToView.PropsPreview]);
+    const rest = Object.values(ToView).filter((kind) => !listed.has(kind));
+
+    rest.forEach((kind) => expect(seenBy(kind, VIEWER), kind).not.toBeNull());
   });
 });
