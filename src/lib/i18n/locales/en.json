@@ -277,7 +277,7 @@
       "plan": {
         "solo": {
           "title": "Solo, free",
-          "body": "One editor uses Feega Cloud for free. Adding a second editor starts the Team plan: {price} per editor a month. Viewers are always free."
+          "body": "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
         },
         "team": {
           "title": "Team plan",

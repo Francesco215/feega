@@ -11,6 +11,7 @@ const PLAN_REQUIRED = 'plan_required';
 const SEATS_EXHAUSTED = 'seats_exhausted';
 const SEATS_REQUIRED = 'seats_required';
 const TEAM_REQUIRED = 'team_required';
+const BILLING_PATH = '/app/settings/billing';
 
 export enum VisitorRole {
   Viewer = 'viewer',
@@ -103,7 +104,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       throw new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', response.status);
     }
     if (payload.error === SEATS_REQUIRED) {
-      throw new CloudError(CloudFailure.SeatsRequired, 'Feega Cloud needs seats for every editor', response.status);
+      throw new CloudError(CloudFailure.SeatsRequired, `Live share is part of Feega Cloud. Upgrade at ${base}${BILLING_PATH}`, response.status);
     }
     if (payload.error === TEAM_REQUIRED) {
       throw new CloudError(CloudFailure.TeamRequired, 'Sharing with collaborators only needs a Feega Cloud team', response.status);

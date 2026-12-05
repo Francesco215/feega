@@ -51,6 +51,14 @@ describe('POST /api/v1/sessions/:id/heartbeat', () => {
     expect(new Date(db.tables.share_sessions[0].last_seen_at as string).getTime()).toBeGreaterThanOrEqual(before);
   });
 
+  it('keeps a live link running for a host whose org is not subscribed', async () => {
+    const db = seed();
+    as('host-1', db);
+
+    expect((await beat()).status).toBe(200);
+    expect(db.tables.share_sessions[0].status).toBe('live');
+  });
+
   it('refuses another user with 403 and leaves the session untouched', async () => {
     const db = seed();
     as('ada', db);

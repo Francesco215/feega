@@ -78,12 +78,12 @@ describe('PLAN_RULES', () => {
 
   it.each([
     [PlanState.SoloFree, CloudAction.UseCloud, owner, true],
-    [PlanState.SoloFree, CloudAction.ShareLink, owner, true],
+    [PlanState.SoloFree, CloudAction.ShareLink, owner, false],
     [PlanState.SoloFree, CloudAction.ShareOrg, owner, false],
     [PlanState.SoloFree, CloudAction.AddEditor, owner, false],
     [PlanState.TeamUnpaid, CloudAction.UseCloud, owner, true],
     [PlanState.TeamUnpaid, CloudAction.UseCloud, member, false],
-    [PlanState.TeamUnpaid, CloudAction.ShareLink, owner, true],
+    [PlanState.TeamUnpaid, CloudAction.ShareLink, owner, false],
     [PlanState.TeamUnpaid, CloudAction.ShareLink, member, false],
     [PlanState.TeamUnpaid, CloudAction.ShareOrg, owner, false],
     [PlanState.TeamUnpaid, CloudAction.AddEditor, owner, false],
@@ -113,7 +113,15 @@ describe('PLAN_RULES', () => {
 
 describe('refusalFor', () => {
   it('is nothing when the action is allowed', () => {
-    expect(refusalFor({ state: PlanState.SoloFree, editors: 1, seats: 0 }, CloudAction.ShareLink, 'owner')).toBeNull();
+    expect(refusalFor({ state: PlanState.TeamPaid, editors: 2, seats: 2 }, CloudAction.ShareLink, 'member')).toBeNull();
+  });
+
+  it.each([
+    ['a solo free user', { state: PlanState.SoloFree, editors: 1, seats: 0 }, 'owner'],
+    ['the owner of an unpaid team', { state: PlanState.TeamUnpaid, editors: 2, seats: 0 }, 'owner'],
+    ['a member of an unpaid team', { state: PlanState.TeamUnpaid, editors: 2, seats: 0 }, 'member']
+  ])('asks for seats when %s shares a live link', (_name, plan, role) => {
+    expect(refusalFor(plan, CloudAction.ShareLink, role as 'owner')).toBe(PlanRefusal.SeatsRequired);
   });
 
   it('asks for a team plan when org sharing is not allowed', () => {

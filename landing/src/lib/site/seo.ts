@@ -16,7 +16,7 @@ export const OG = {
 
 export const PRICING_META = {
   title: 'Pricing: Feega is free, Team from €15 | Feega',
-  description: 'Feega is free, with Feega Cloud for one editor. Team is €15 per editor a month, or €12 billed annually, with GitHub sync, roles, sections and templates.'
+  description: 'Feega is free. Team is €15 per editor a month, or €12 billed annually, with live share, collaboration, GitHub sync, roles, sections and templates. Viewers are free.'
 } as const;
 
 export const PLUGINS_META = {

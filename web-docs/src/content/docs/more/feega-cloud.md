@@ -5,11 +5,11 @@ sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. A link that opens an app in the browser is a **Cloud link**.
+Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. Live links are part of the paid plan. A link that opens an app in the browser is a **Cloud link**.
 
 ## Price
 
-Free while your team has one editor. From the second editor on, the team subscribes for every editor, €15 per editor per month or €12 on the annual plan, and promotion codes work at checkout. Viewers are always free. Until a team with several editors subscribes, only its owner can use Feega Cloud, and the other editors see a screen asking the owner to subscribe. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
+Opening an app in the browser is free while your team has one editor. Live links and real-time collaboration need a subscription, a seat for every editor who shares: €15 per editor per month or €12 on the annual plan, and promotion codes work at checkout. Viewers are always free. Until a team with several editors subscribes, only its owner can use Feega Cloud, and the other editors see a screen asking the owner to subscribe. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
 
 ## Open a repo
 
@@ -44,7 +44,7 @@ Edits live in the browser tab until you download a patch or open a pull request.
 ## Share
 
 - **Use with local agent**, in the Feega menu, gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
-- **Share** in the editor creates a Live link, not a Cloud link: see [Collaborate live](/editing/collaborate-live/).
+- **Share** in the editor creates a Live link, not a Cloud link, and needs a subscription: see [Collaborate live](/editing/collaborate-live/).
 - A client preview is a signed, expiring link to a static build, made from **Share** > **Client preview** > **Make client link**. It is part of Feega Cloud: without a subscribed team the section is disabled and shows **Needs Feega Cloud**, a link to your team page. Links you already made keep working until they expire.
 - It builds Vite apps, SvelteKit apps with any adapter and Next.js apps with `output: 'export'`. For SvelteKit, Feega builds inside the VM with `@sveltejs/adapter-static` and a single-page fallback, so your `package.json` and `svelte.config.js` stay as they are. Pages without a server still work. Server load functions, form actions and API routes cannot run in a static preview: the link comes with a notice listing which of them your app uses.
 
@@ -56,7 +56,7 @@ If the browser closes the tab because a project needs more memory than it gives,
 
 Open [oh.feega.app/app/team](https://oh.feega.app/app/team), or choose **Team** in the account menu.
 
-- One editor uses Feega Cloud for free. From the second editor the team pays for every editor, €15 a month each, or €12 on the annual plan. Viewers are free and unlimited.
+- One editor opens apps in Feega Cloud for free. Live links and real-time collaboration need a seat for every editor, €15 a month each, or €12 on the annual plan. Viewers are free and unlimited.
 - **Invite by email** with a role: **Viewer**, **Editor** or **Admin**. The invite expires in 7 days. **Resend** sends it again with a new link, **Revoke** cancels it.
 - **Invite link** lets anyone with the link join as a viewer. The link is shown once, when you create it. Create a new one or turn it off at any time.
 - Owners and admins rename the team, change roles and remove members. Only the owner can start the plan and make someone else the owner.
