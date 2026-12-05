@@ -1,4 +1,9 @@
+import { GUTTER } from '../../../packages/home-ui/src/chrome';
 import type { HomeHost } from '../../../packages/home-ui/src/host';
+
+const MAC_TITLEBAR_INSET = 88;
+
+const INSET: Record<string, number> = { darwin: MAC_TITLEBAR_INSET };
 
 export type HomeBridge = {
   openDir: HomeHost['open'];
@@ -9,7 +14,8 @@ export type HomeBridge = {
   cloneProject: HomeHost['clone'];
 };
 
-export const desktopHost = (bridge: HomeBridge): HomeHost => ({
+export const desktopHost = (bridge: HomeBridge, platform: string): HomeHost => ({
+  titlebarInset: INSET[platform] ?? GUTTER,
   open: (dir) => bridge.openDir(dir),
   pickFolder: () => bridge.pickFolder(),
   pickParent: () => bridge.pickParent(),

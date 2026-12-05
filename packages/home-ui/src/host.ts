@@ -19,6 +19,7 @@ export enum FolderEntry {
 }
 
 export type HomeHost = {
+  titlebarInset: number;
   open: (dir: string) => Promise<void>;
   pickFolder: () => Promise<void>;
   pickParent: () => Promise<string | null>;

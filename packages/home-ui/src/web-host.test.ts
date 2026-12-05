@@ -41,4 +41,8 @@ describe('the browser home host', () => {
 
     expect(await host.pickParent()).toBeNull();
   });
+
+  it('keeps the normal page gutter, there are no window buttons in a page', () => {
+    expect(webHost(depsOf({ ok: true })).titlebarInset).toBe(14);
+  });
 });

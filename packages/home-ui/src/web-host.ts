@@ -1,3 +1,4 @@
+import { GUTTER } from './chrome';
 import type { HomeHost, NewProjectAsk } from './host';
 
 export type Outcome = { ok: true } | { ok: false; reason: string };
@@ -26,6 +27,7 @@ export function webHost({ post, busy, failed, reload }: WebHostDeps): HomeHost {
   };
 
   return {
+    titlebarInset: GUTTER,
     open: (dir) => settle(nameOf(dir), 'open', { dir }),
     create: (ask: NewProjectAsk) => settle(ask.name, 'create', ask),
     pickFolder: nothing,

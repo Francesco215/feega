@@ -1,5 +1,6 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, badge, dashboardView as homeDashboard, emptyDraft, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { desktopHost } from './home-host';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
@@ -548,7 +549,8 @@ const rerender = () => {
   }
 };
 
-const homeHost = desktopHost(bridge);
+const homeHost = desktopHost(bridge, document.documentElement.dataset.platform ?? '');
+applyChrome(document.documentElement.style, homeHost);
 const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => showRoute(Route.Home) };
 const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native };
 const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });

@@ -1,3 +1,4 @@
+import { applyChrome } from './chrome';
 import { el, pill } from './dom';
 import { FolderEntry, type HomeModel } from './host';
 import { art, dashboardView, emptyDraft, newProjectView } from './home-view';
@@ -36,6 +37,8 @@ const host = webHost({
   failed: (name, reason) => show({ screen: Screen.Failed, name, reason }),
   reload: () => location.reload()
 });
+
+applyChrome(document.documentElement.style, host);
 
 const nav = { newProject: () => show({ screen: Screen.NewProject }), home: () => show({ screen: Screen.Home }) };
 const options = { kicker: 'feega', lead: LEAD, folder: FolderEntry.Typed };
