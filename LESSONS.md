@@ -1654,3 +1654,6 @@ Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = 
 
 ## Dopo un riposo di cinque minuti la condivisione al risveglio a volte fallisce
 Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce con `share failed` e lo stato resta `starting`; con uno stop esplicito subito prima il risveglio riesce. Mossa: l host riprova la condivisione (4 tentativi, 5 s) e stampa il motivo; leggere `/vercel/feega.log`.
+
+## A second Playwright context signed in with the same magic link is signed out
+Signal: the dialog says "You are signed out" in the second viewport of a screenshot script, with no request sent. Move: `generateLink` once per browser context, the `token_hash` is single use. Also keep scripts and logs in your own subfolder of the scratchpad, other agents overwrite shared names like `shoot.mjs` and `dev.log`.

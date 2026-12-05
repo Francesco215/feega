@@ -284,6 +284,25 @@
         "already": "You are already in {team} as {role}."
       },
       "switch": "Switch team",
+      "current": "Current team",
+      "menu": {
+        "new": "New team",
+        "settings": "Team settings"
+      },
+      "new": {
+        "title": "New team",
+        "hint": "A team has its own projects, members and plan.",
+        "label": "Team name",
+        "create": "Create team",
+        "cancel": "Cancel",
+        "upgrade": "Go to billing",
+        "error": {
+          "invalidName": "Give the team a name of up to 80 characters.",
+          "freeLimit": "You already have {limit} free teams. Upgrade one of them in billing to create another.",
+          "signedOut": "You are signed out. Sign in again to create a team.",
+          "failed": "Could not create the team. Try again in a moment."
+        }
+      },
       "name": {
         "title": "Team name",
         "hint": "Shown to everyone in the team and in invite emails.",
@@ -450,22 +469,5 @@
     "marketing": "Marketing",
     "marketingHint": "Meta Pixel and the Google gtag.js conversion tag.",
     "settings": "Cookie settings"
-  },
-  "error": {
-    "toApp": "Back to the app",
-    "toHome": "Back to the homepage",
-    "retry": "Try again",
-    "notFound": {
-      "title": "This page doesn't exist",
-      "body": "The link is wrong, or the page has moved. Everything you've made is still where you left it."
-    },
-    "denied": {
-      "title": "This page isn't accessible",
-      "body": "It belongs to another account, or your session has expired."
-    },
-    "generic": {
-      "title": "Something broke on our side",
-      "body": "The page didn't load. Try again in a moment; if it keeps failing, write to us."
-    }
   }
 }
