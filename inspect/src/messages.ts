@@ -311,6 +311,7 @@ export enum ToHost {
   PluginRemove = 'plugin-remove',
   PluginInstall = 'plugin-install',
   PreviewReady = 'preview-ready',
+  NoSource = 'no-source',
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
@@ -634,6 +635,7 @@ export type HostMessage =
   | { kind: ToHost.PluginRemove; id: string }
   | { kind: ToHost.PluginInstall; source: string }
   | { kind: ToHost.PreviewReady }
+  | { kind: ToHost.NoSource }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }

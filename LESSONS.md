@@ -1665,3 +1665,7 @@ in the environment: npx sets `npm_command=exec` and `npm_lifecycle_script="feega
 a version was given, and `npm_config_package` only exists with `-p`. Move: the opt-out is
 `FEEGA_NO_UPDATE=1`, documented next to the pin; the table in `npx/src/relaunch.ts` only detects
 `-p feega@<version>`.
+
+## Element selection does nothing on a new Astro starter
+
+Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows `html > body`, the served HTML has `data-astro-source-file` but no `data-feega-src`. Astro's own `data-astro-source-file` is stripped by its dev toolbar on every Astro version: it is not the cause and cannot be used. Cause: Astro 7 has no `@astrojs/compiler`, only `@astrojs/compiler-rs`, and the tagger found no compiler and tagged nothing. Move: `ASTRO_PARSERS` in `packages/source-map/src/inject.ts` lists one row per compiler. `hasSourceInfo` also ignored the synthetic `(html)` and `(page)` layers, so the "no source info" notice never showed.
