@@ -16,7 +16,7 @@ describe('app shell', () => {
     const nav = shell('/app').match(/<nav[^>]*data-testid="app-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 
     expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/team', '/app/settings/profile']);
-    expect([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Team', 'Settings']);
+    expect([...nav.matchAll(/<span class="nav-text[^"]*">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Team', 'Settings']);
   });
 
   it('marks only the current section', () => {
