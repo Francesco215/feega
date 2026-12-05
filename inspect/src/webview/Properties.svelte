@@ -26,7 +26,8 @@
   import { CSS_ROWS, SIZE_LIMITS, limitsSet, shownRows, Control, Group, ROWS, Section, SideMode, GROUP_MODES, type Hint, type NumberRow, type Row } from './controls';
   import { Role, roleOf, sectionsOf } from './roles';
   import { MULTI_SECTIONS, sharedValue } from './multi-props';
-  import { paintOf } from './colour';
+  import { commitTyped, paintOf } from './colour';
+  import { FillScope, fillTitle } from './fill-titles';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { scaleFor } from './snap';
@@ -177,14 +178,14 @@
   const keyOf = (row: NumberRow) => row.name.slice(row.name.lastIndexOf('-') + 1);
 </script>
 
-{#snippet header(section: Section, actions?: Snippet, inline = false)}
+{#snippet header(section: Section, actions?: Snippet, inline = false, title?: string)}
   {#if inline}
     <div class="head inline" class:differs={changed(section)} data-row={section}>
-      <span class="label title-inline">{section}</span>
+      <span class="label title-inline">{title ?? section}</span>
       <div class="control">{@render actions?.()}</div>
     </div>
   {:else}
-    <SectionHead title={section} open={!closed[section]} ontoggle={() => (closed[section] = !closed[section])} {actions} />
+    <SectionHead title={title ?? section} open={!closed[section]} ontoggle={() => (closed[section] = !closed[section])} {actions} />
   {/if}
 {/snippet}
 
@@ -197,7 +198,7 @@
 
 {#snippet field(r: NumberRow, prefix = r.label, iconSvg = '', compact = false, twin: NumberRow | null = null)}
   {#snippet glyph()}<Icon svg={iconSvg} />{/snippet}
-  <Field name={r.name} steps={scaleFor(r.name, scales)} override={overrideOf(r.name)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} {context} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
+  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} override={overrideOf(r.name)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} {context} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
 {/snippet}
 
 {#snippet segmented(r: Row, options: { value: string; label: string; icon: IconComponent }[])}
@@ -276,7 +277,7 @@
         {@const near = verdict.nearest}
         <button type="button" class="off-theme" data-off-theme title={`Off theme. Nearest: ${near.name} (${near.value}). Click to apply.`} aria-label={`Off theme, apply ${near.name}`} onclick={() => ((p) => (onpreview(r, p.css), onchange(r, p.css, p.token)))(tokenPick(near.name))}></button>
       {/if}
-      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => onchange(r, e.currentTarget.value)} />
+      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
     {:else}
       <span class="none">{mixed(name) ? 'Mixed' : 'None'}</span>
       <button type="button" class="icon" title={`Add ${r.label.toLowerCase()}`} aria-label={`Add ${r.label.toLowerCase()}`} onclick={() => onchange(r, DEFAULT_PAINT)}><Plus size={14} /></button>
@@ -413,7 +414,7 @@
         {#if multi}
           {#snippet textColour()}{@render colourRow('color')}{/snippet}
           {@render row('Colour', textColour, 'color')}
-        {:else}<FillList scope="text-fill" inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
+        {:else}<FillList scope={FillScope.Text} inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
@@ -422,7 +423,7 @@
     <section data-section={Section.Fill}>
       {#if multi}
         {#snippet background()}{@render colourRow('fill')}{/snippet}
-        {@render header(Section.Fill)}
+        {@render header(Section.Fill, undefined, false, fillTitle(FillScope.Background))}
         {@render row('Background', background, 'fill')}
       {:else}
         <FillList parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
@@ -471,7 +472,7 @@
               {:else if r.control === Control.Colour}
                 {@render colourRow(r.name)}
               {:else}
-                <input type="text" class="hex" value={readOf(r.name)} aria-label={r.label} data-field={r.name} onchange={(e) => onchange(r, e.currentTarget.value)} />
+                <input type="text" class="hex" value={readOf(r.name)} aria-label={r.label} data-field={r.name} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
               {/if}
               {#if from}<span class="muted from">{from}</span>{/if}
               <button type="button" class="icon reset" title={`Reset ${r.label.toLowerCase()}`} aria-label={`Reset ${r.label.toLowerCase()}`} onclick={() => onchange(r, '')}>×</button>
@@ -846,6 +847,11 @@
     color: var(--ui-text);
     font: inherit;
     font-variant-numeric: tabular-nums;
+  }
+
+  .hex[aria-invalid] {
+    outline: 1px solid var(--ui-danger, #e5484d);
+    outline-offset: -1px;
   }
 
   .none {
