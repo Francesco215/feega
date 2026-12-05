@@ -30,7 +30,11 @@ cd my-app
 npx feega
 ```
 
-Feega finds the app, starts its dev server and opens the editor in your browser. Options:
+Feega finds the app, starts its dev server and opens the editor in your browser.
+
+Run it where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine.
+
+Options:
 
 ```
 npx feega [dir] [--port N] [--no-open]
