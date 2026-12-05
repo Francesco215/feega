@@ -1,96 +1,90 @@
-import { isoDay, shiftDay, type StatsRange } from './stats-range';
+import { shiftDay, type StatsRange } from './stats-range';
 
 export type ActivityRow = { install_id: string; created_at: string; country: string | null };
-export type InsightsSource = { activity: (sinceDay: string) => Promise<ActivityRow[]> };
 
-type Install = { first: string; days: Set<string>; country: string | null; lastSeen: string };
+export type ActiveNowRaw = { count: number; minutes: { ago: number; installs: number }[] };
+export type CountryRaw = { country: string | null; installs: number };
+export type CohortRaw = {
+  firsts: { day: string; installs: number }[];
+  retained: { offset: number; installs: number }[];
+  weekActive: { week: string; offset: number; installs: number }[];
+};
 
-const PERCENT = 100;
-const LOOKBACK_DAYS = 30;
-const RETENTION_DAYS = 30;
-const COHORT_WEEKS = 4;
-const DAYS_PER_WEEK = 7;
-const ACTIVE_NOW_MINUTES = 5;
-const SERIES_MINUTES = 30;
-const MS_PER_MINUTE = 60_000;
+export type InsightsSource = {
+  activeNow: (now: Date) => Promise<ActiveNowRaw>;
+  countries: (range: StatsRange) => Promise<CountryRaw[]>;
+  cohorts: (range: StatsRange, today: string) => Promise<CohortRaw>;
+};
+
+export enum InsightPart {
+  ActiveNow = 'activeNow',
+  Countries = 'countries',
+  Retention = 'retention'
+}
+
+export const ALL_PARTS = [InsightPart.ActiveNow, InsightPart.Countries, InsightPart.Retention];
+
+export const PERCENT = 100;
+export const LOOKBACK_DAYS = 30;
+export const RETENTION_DAYS = 30;
+export const COHORT_WEEKS = 4;
+export const DAYS_PER_WEEK = 7;
+export const ACTIVE_NOW_MINUTES = 5;
+export const SERIES_MINUTES = 30;
 const TOP_COUNTRIES = 15;
 const UNKNOWN = 'Unknown';
 
-const day = (iso: string) => iso.slice(0, 10);
+export const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
 
-const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
-
-const weekStart = (value: string) => {
+export const weekStart = (value: string) => {
   const weekday = (new Date(value).getUTCDay() + 6) % DAYS_PER_WEEK;
   return shiftDay(value, -weekday);
 };
 
-function installsOf(rows: ActivityRow[]) {
-  const installs = new Map<string, Install>();
+const EMPTY_ACTIVE_NOW = { count: 0, series: Array.from({ length: SERIES_MINUTES }, () => 0) };
 
-  for (const { install_id, created_at, country } of rows) {
-    const date = day(created_at);
-    const own = installs.get(install_id) ?? { first: date, days: new Set<string>(), country, lastSeen: created_at };
-    own.days.add(date);
-    own.first = date < own.first ? date : own.first;
-    if (created_at >= own.lastSeen) {
-      own.lastSeen = created_at;
-      own.country = country;
+function activeNow(raw: ActiveNowRaw) {
+  const series = Array.from({ length: SERIES_MINUTES }, () => 0);
+
+  for (const { ago, installs } of raw.minutes) {
+    if (ago >= 0 && ago < SERIES_MINUTES) {
+      series[SERIES_MINUTES - 1 - ago] = installs;
     }
-    installs.set(install_id, own);
   }
 
-  return installs;
+  return { count: raw.count, series };
 }
 
-const inRange = (date: string, range: StatsRange) => date >= range.from && date <= range.to;
-
-function countries(installs: Map<string, Install>, range: StatsRange) {
-  const seen = [...installs.values()].filter((install) => [...install.days].some((date) => inRange(date, range)));
+function countries(raw: CountryRaw[]) {
   const byCountry = new Map<string, number>();
 
-  for (const install of seen) {
-    const country = install.country ?? UNKNOWN;
-    byCountry.set(country, (byCountry.get(country) ?? 0) + 1);
+  for (const { country, installs } of raw) {
+    const name = country ?? UNKNOWN;
+    byCountry.set(name, (byCountry.get(name) ?? 0) + installs);
   }
 
+  const total = [...byCountry.values()].reduce((sum, count) => sum + count, 0);
+
   return [...byCountry]
-    .map(([country, count]) => ({ country, installs: count, share: percent(count, seen.length) }))
+    .map(([country, count]) => ({ country, installs: count, share: percent(count, total) }))
     .sort((a, b) => b.installs - a.installs || a.country.localeCompare(b.country))
     .slice(0, TOP_COUNTRIES);
 }
 
-function activeNow(rows: ActivityRow[], now: Date) {
-  const since = now.getTime() - ACTIVE_NOW_MINUTES * MS_PER_MINUTE;
-  const count = new Set(rows.filter((row) => Date.parse(row.created_at) >= since).map((row) => row.install_id)).size;
-  const buckets = Array.from({ length: SERIES_MINUTES }, () => new Set<string>());
-
-  for (const { install_id, created_at } of rows) {
-    const minutesAgo = Math.floor((now.getTime() - Date.parse(created_at)) / MS_PER_MINUTE);
-    if (minutesAgo >= 0 && minutesAgo < SERIES_MINUTES) {
-      buckets[SERIES_MINUTES - 1 - minutesAgo].add(install_id);
-    }
-  }
-
-  return { count, series: buckets.map((bucket) => bucket.size) };
-}
-
-const newInstalls = (installs: Map<string, Install>, range: StatsRange) => [...installs.values()].filter((install) => inRange(install.first, range));
-
-function dailyRetention(installs: Map<string, Install>, range: StatsRange, today: string) {
-  const cohort = newInstalls(installs, range);
+function dailyRetention(raw: CohortRaw, today: string) {
+  const retained = new Map(raw.retained.map((row) => [row.offset, row.installs]));
 
   return Array.from({ length: RETENTION_DAYS }, (_, index) => {
     const offset = index + 1;
-    const eligible = cohort.filter((install) => shiftDay(install.first, offset) <= today);
-    const retained = eligible.filter((install) => install.days.has(shiftDay(install.first, offset))).length;
+    const eligible = raw.firsts.filter((first) => shiftDay(first.day, offset) <= today).reduce((sum, first) => sum + first.installs, 0);
+    const kept = retained.get(offset) ?? 0;
 
-    return { day: offset, eligible: eligible.length, retained, rate: percent(retained, eligible.length) };
+    return { day: offset, eligible, retained: kept, rate: percent(kept, eligible) };
   });
 }
 
-function weeklyCohorts(installs: Map<string, Install>, range: StatsRange, today: string) {
-  const cohort = newInstalls(installs, range);
+function weeklyCohorts(raw: CohortRaw, range: StatsRange, today: string) {
+  const active = new Map(raw.weekActive.map((row) => [`${row.week}:${row.offset}`, row.installs]));
   const weeks: string[] = [];
 
   for (let week = weekStart(range.from); week <= range.to; week = shiftDay(week, DAYS_PER_WEEK)) {
@@ -98,34 +92,37 @@ function weeklyCohorts(installs: Map<string, Install>, range: StatsRange, today:
   }
 
   return weeks.map((week) => {
-    const own = cohort.filter((install) => weekStart(install.first) === week);
+    const installs = raw.firsts.filter((first) => weekStart(first.day) === week).reduce((sum, first) => sum + first.installs, 0);
     const cells = Array.from({ length: COHORT_WEEKS }, (_, index) => {
       const start = shiftDay(week, (index + 1) * DAYS_PER_WEEK);
       const end = shiftDay(start, DAYS_PER_WEEK - 1);
-      if (end > today || own.length === 0) {
+      if (end > today || installs === 0) {
         return { week: index + 1, rate: null };
       }
 
-      const active = own.filter((install) => [...install.days].some((date) => date >= start && date <= end)).length;
-      return { week: index + 1, rate: percent(active, own.length) };
+      return { week: index + 1, rate: percent(active.get(`${week}:${index + 1}`) ?? 0, installs) };
     });
 
-    return { week, installs: own.length, cells };
+    return { week, installs, cells };
   });
 }
 
-export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date) {
+export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date, parts: readonly InsightPart[]) {
   try {
-    const rows = await source.activity(shiftDay(range.from, -LOOKBACK_DAYS));
-    const installs = installsOf(rows);
-    const today = isoDay(now);
+    const today = now.toISOString().slice(0, 10);
+    const [active, own, cohort] = await Promise.all([
+      parts.includes(InsightPart.ActiveNow) ? source.activeNow(now) : null,
+      parts.includes(InsightPart.Countries) ? source.countries(range) : null,
+      parts.includes(InsightPart.Retention) ? source.cohorts(range, today) : null
+    ]);
+    const none: CohortRaw = { firsts: [], retained: [], weekActive: [] };
 
     return {
       range,
-      countries: countries(installs, range),
-      activeNow: activeNow(rows, now),
-      dailyRetention: dailyRetention(installs, range, today),
-      weeklyCohorts: weeklyCohorts(installs, range, today)
+      countries: own ? countries(own) : [],
+      activeNow: active ? activeNow(active) : EMPTY_ACTIVE_NOW,
+      dailyRetention: cohort ? dailyRetention(cohort, today) : dailyRetention(none, today),
+      weeklyCohorts: cohort ? weeklyCohorts(cohort, range, today) : []
     };
   } catch (error) {
     console.error('admin stats: insights failed', error);

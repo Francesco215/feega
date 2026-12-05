@@ -44,6 +44,20 @@ describe('cloud api client', () => {
     expect(calls[0].body).toEqual({ projectName: 'shop', visitorRole: 'viewer', visibility: 'link', teamProjectId: 'p1' });
   });
 
+  it('sends the repo of the folder with the team project', async () => {
+    const { api, calls } = recorder(201, { id: 's1', url: 'u', hostToken: 'h', expiresAt: 'e' });
+
+    await api.startSession('shop', VisitorRole.Viewer, 'link', 'p1', 'acme/shop');
+
+    expect(calls[0].body).toEqual({ projectName: 'shop', visitorRole: 'viewer', visibility: 'link', teamProjectId: 'p1', repo: 'acme/shop' });
+  });
+
+  it('shows the reason when the session is not linked to the project', async () => {
+    const { api } = recorder(409, { error: 'project_repo_mismatch', message: 'Open the project from its own repo.' });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link', 'p1', 'evil/fork')).rejects.toThrow('Open the project from its own repo.');
+  });
+
   it('reports a project seen and its presence', async () => {
     const { api, calls } = recorder(200, { id: 'p1', ok: true });
 
@@ -181,6 +195,12 @@ describe('cloud api client', () => {
     const { api } = recorder(402, { error: 'plan_required' });
 
     await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
+  });
+
+  it('tells a refused user where to upgrade', async () => {
+    const { api } = recorder(402, { error: 'seats_required', editors: 1, seats: 0 });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toThrow('Live share is part of Feega Cloud. Upgrade at https://oh.test/app/settings/billing');
   });
 
   it('maps a 402 seats_required to its own failure', async () => {

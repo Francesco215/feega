@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { NAV_ITEMS, NavItem, activeNav } from './nav';
 
 describe('app navigation', () => {
-  it('lists Projects, Links, Team and Settings, in that order', () => {
-    expect(NAV_ITEMS.map((item) => item.id)).toEqual([NavItem.Projects, NavItem.Links, NavItem.Team, NavItem.Settings]);
+  it('lists Projects, Links, Team, Settings and Download, in that order', () => {
+    expect(NAV_ITEMS.map((item) => item.id)).toEqual([NavItem.Projects, NavItem.Links, NavItem.Team, NavItem.Settings, NavItem.Download]);
+  });
+
+  it('sends Download to the landing download page', () => {
+    expect(NAV_ITEMS.find((item) => item.id === NavItem.Download)?.href).toBe('https://www.feega.app/download');
   });
 
   it.each([

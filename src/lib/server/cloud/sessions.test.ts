@@ -96,8 +96,9 @@ describe('sessionFor', () => {
 });
 
 describe('roleIn', () => {
-  it('is host for the host, the session default for a newcomer, the stored role for a member and nothing for a removed one', async () => {
+  it('is host for the host, viewer for a stranger with the link, the session default for an org member, the stored role for a member and nothing for a removed one', async () => {
     const db = fakeDb({
+      orgs_members: [{ org_id: ORG, user_id: 'colleague' }],
       share_members: [
         { session_id: 'abcdefghij', user_id: 'promoted', role: 'viewer', removed_at: null },
         { session_id: 'abcdefghij', user_id: 'kicked', role: 'editor', removed_at: '2026-11-21T10:30:00Z' }
@@ -106,20 +107,22 @@ describe('roleIn', () => {
     const session = row();
 
     expect(await roleIn(db, session, HOST)).toBe('host');
-    expect(await roleIn(db, session, 'newcomer')).toBe('editor');
+    expect(await roleIn(db, session, 'newcomer')).toBe('viewer');
+    expect(await roleIn(db, session, 'colleague')).toBe('editor');
     expect(await roleIn(db, session, 'promoted')).toBe('viewer');
     expect(await roleIn(db, session, 'kicked')).toBeNull();
   });
 });
 
 describe('joinSession', () => {
-  it('records a visitor once with the session role and never overwrites a promotion', async () => {
+  it('records a visitor once with the role given and never overwrites a promotion', async () => {
     const db = fakeDb({}, { unique: { share_members: ['session_id', 'user_id'] } });
-    const session = row({ visitor_role: 'viewer' });
+    const session = row({ visitor_role: 'editor' });
 
-    await joinSession(db, session, 'ada');
+    await joinSession(db, session, 'ada', 'viewer');
+    expect(db.tables.share_members[0].role).toBe('viewer');
     db.tables.share_members[0].role = 'editor';
-    await joinSession(db, session, 'ada');
+    await joinSession(db, session, 'ada', 'viewer');
 
     expect(db.tables.share_members).toHaveLength(1);
     expect(db.tables.share_members[0]).toMatchObject({ role: 'editor', org_id: ORG });
@@ -133,6 +136,14 @@ describe('setMemberRole', () => {
     const db = fakeDb(members);
 
     expect(await setMemberRole(db, row(), 'ada', 'ada', 'editor')).toBe(Outcome.NotHost);
+  });
+
+  it('promotes a stranger who joined through the link', async () => {
+    const db = fakeDb({ share_members: [{ session_id: 'abcdefghij', org_id: ORG, user_id: 'stranger', role: 'viewer', removed_at: null }] });
+
+    expect(await setMemberRole(db, row(), HOST, 'stranger', 'editor')).toBe(Outcome.Done);
+    expect(db.tables.share_members[0]).toMatchObject({ role: 'editor' });
+    expect(await roleIn(db, row(), 'stranger')).toBe('editor');
   });
 
   it('refuses someone outside the org', async () => {

@@ -15,7 +15,7 @@
   </div>
 
   <h2>Installs seen per minute, last 30 minutes</h2>
-  <BarsLine points={data.insights.activeNow.series.map((value, index) => ({ day: minuteLabel(index), value }))} label="Installs seen per minute" valueName="Installs per minute" />
+  <BarsLine points={data.insights.activeNow.series.map((value, index) => ({ day: minuteLabel(index), value }))} label="Installs seen per minute" valueName="Installs per minute" unit="minute" />
   <p class="note">Active now: installs with an event in the last 5 minutes. Reload the page to refresh.</p>
 {:else}
   <Failed text="Couldn't load these charts." />

@@ -25,8 +25,6 @@ export type ProjectEventRow = {
   host_version: string | null;
 };
 
-export type ProjectsSource = { events: () => Promise<ProjectEventRow[]> };
-
 export type Count = { value: string; installs: number };
 export type PublicRepo = { name: string; first: string; last: string; installs: number };
 
@@ -46,7 +44,9 @@ export type ProjectsData = {
   devices: { os: Count[]; editors: Count[]; browsers: Count[]; formFactors: Count[]; viewports: Count[]; nodeMajors: Count[]; cpus: Count[]; rams: Count[]; hostVersions: Count[] };
 };
 
-const PROJECT_EVENT = 'project_detected';
+export type ProjectsSource = { summary: () => Promise<ProjectsData> };
+
+const PROJECT_EVENT ='project_detected';
 const DAY_LENGTH = 10;
 const MAX_PUBLIC_REPOS = 100;
 const MANY_PROJECTS = 3;
@@ -149,9 +149,60 @@ function aggregate(unsorted: ProjectEventRow[]): ProjectsData {
   };
 }
 
+export type ProjectsSummary = {
+  empty: boolean;
+  installs: number;
+  devices: number;
+  counts: { dim: string; value: string; installs: number }[];
+  perInstall: { projects: number; installs: number }[];
+  publicRepos: PublicRepo[];
+};
+
+export function projectsFromSummary(summary: ProjectsSummary): ProjectsData {
+  const dim = (name: string): Count[] =>
+    summary.counts
+      .filter((row) => row.dim === name)
+      .map(({ value, installs }) => ({ value, installs }))
+      .sort(byInstalls);
+
+  const buckets = new Map<string, number>();
+  for (const { projects, installs } of summary.perInstall) {
+    const value = projects >= MANY_PROJECTS ? `${MANY_PROJECTS}+` : String(projects);
+    buckets.set(value, (buckets.get(value) ?? 0) + installs);
+  }
+
+  return {
+    empty: summary.empty,
+    distinct: { installs: summary.installs, devices: summary.devices },
+    frameworks: dim('frameworks'),
+    frameworkVersions: dim('frameworkVersions'),
+    packageManagers: dim('packageManagers'),
+    visibility: dim('visibility'),
+    hosts: dim('hosts'),
+    sizes: dim('sizes'),
+    monorepo: dim('monorepo'),
+    typescript: dim('typescript'),
+    projectsPerInstall: [...buckets].map(([value, installs]) => ({ value, installs })).sort((a, b) => a.value.localeCompare(b.value)),
+    publicRepos: summary.publicRepos,
+    devices: {
+      os: dim('os'),
+      editors: dim('editors'),
+      browsers: dim('browsers'),
+      formFactors: dim('formFactors'),
+      viewports: dim('viewports'),
+      nodeMajors: dim('nodeMajors'),
+      cpus: dim('cpus'),
+      rams: dim('rams'),
+      hostVersions: dim('hostVersions')
+    }
+  };
+}
+
+export const pagedProjects = (events: () => Promise<ProjectEventRow[]>): ProjectsSource => ({ summary: async () => aggregate(await events()) });
+
 export async function loadProjects(source: ProjectsSource): Promise<ProjectsData | null> {
   try {
-    return aggregate(await source.events());
+    return await source.summary();
   } catch (error) {
     console.error('admin stats: projects failed', error);
     return null;

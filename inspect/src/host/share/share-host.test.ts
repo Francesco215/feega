@@ -45,7 +45,19 @@ describe('shareHost project link', () => {
 
     await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', teamProjectId: 'p1' });
 
-    expect(started).toEqual([['a', 'editor', 'link', 'p1']]);
+    expect(started).toEqual([['a', 'editor', 'link', 'p1', undefined]]);
+    await host.stop('sess-1');
+  });
+
+  it('sends the repo of the folder with the team project', async () => {
+    const { url } = await relay(true);
+    const { api } = apiStub();
+    const started: unknown[][] = [];
+    const host = shareHost({ api: { ...api, startSession: async (...args) => (started.push(args), api.startSession(...args)) }, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/', teamProjectId: 'p1', repo: 'acme/shop' });
+
+    expect(started).toEqual([['a', 'editor', 'link', 'p1', 'acme/shop']]);
     await host.stop('sess-1');
   });
 });
@@ -116,6 +128,14 @@ describe('shareHost', () => {
 
     expect(calls.started[0][2]).toBe('org');
     await host.stop('sess-1');
+  });
+
+  it('reads both share rights from the Cloud plan', async () => {
+    const { url } = await relay(true);
+    const { api } = apiStub({ cloudPlan: async () => ({ state: 'solo_free', editors: 1, seats: 0, shareLink: false, shareOrg: false }) });
+    const host = shareHost({ api, relayUrl: url, send: fetch });
+
+    expect(await host.plan()).toEqual({ shareLink: false, shareOrg: false });
   });
 
   it('passes the plan error through without connecting', async () => {

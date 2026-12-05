@@ -20,6 +20,7 @@ let store: ReturnType<typeof memoryOAuthStore>;
 let deps: McpDeps;
 
 const memberships: Record<string, string[]> = { alice: ['org-a'], bob: ['org-b'] };
+const editors: Record<string, string[]> = { bob: [] };
 
 const post = (path: string, body: URLSearchParams | object, type = 'application/x-www-form-urlencoded') =>
   new Request(`${ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': type }, body: body instanceof URLSearchParams ? body : JSON.stringify(body) });
@@ -50,6 +51,7 @@ beforeEach(() => {
     store,
     now: () => NOW_MS,
     orgIdsOf: async (userId) => memberships[userId] ?? [],
+    editOrgIdsOf: async (userId) => editors[userId] ?? memberships[userId] ?? [],
     ports: {
       projects: {
         list: vi.fn(async (orgIds: string[]) => [landing, secret].filter((p) => orgIds.includes(p.orgId))),
@@ -57,7 +59,8 @@ beforeEach(() => {
         presence: vi.fn(async () => [])
       },
       repo: { read: vi.fn(async () => 'hello'), edit: vi.fn(async () => ({ commitUrl: 'u' })) },
-      live: { ask: vi.fn(async () => null) }
+      live: { ask: vi.fn(async () => null), places: vi.fn(async () => []) },
+      cloud: { link: vi.fn(async () => ({ ok: false as const, reason: 'not in this test' })), liveLink: (session: string) => session }
     }
   };
 });
@@ -185,6 +188,24 @@ describe('/mcp over Streamable HTTP with the SDK client', () => {
 
     expect(await namesOf(alice)).toEqual(['Landing']);
     expect(await namesOf(bob)).toEqual(['Secret']);
+  });
+
+  it('returns titles and hints over HTTP', async () => {
+    const { tools } = await (await clientFor((await accessFor('alice')).access)).listTools();
+
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      expect(tool.annotations?.title, tool.name).toBeTruthy();
+      expect(tool.annotations?.readOnlyHint === true || tool.annotations?.destructiveHint === true, tool.name).toBe(true);
+    }
+  });
+
+  it('refuses a write from a token whose owner only views the org', async () => {
+    const bob = await clientFor((await accessFor('bob')).access);
+    const result = (await bob.callTool({ name: 'edit_file', arguments: { project: 'Secret', path: 'a.ts', content: 'x', summary: 's' } })) as any;
+
+    expect(result.isError).toBe(true);
+    expect(deps.ports.repo.edit).not.toHaveBeenCalled();
   });
 
   it('keeps no session between calls', async () => {

@@ -105,7 +105,7 @@ describe('POST /api/v1/sessions', () => {
   });
 
   describe('by plan state and visibility', () => {
-    const SOLO = { orgs_members: [{ org_id: ORG, user_id: 'host-1', role: 'owner' }] };
+    const SOLO = { orgs_members: [{ org_id: ORG, user_id: 'host-1', role: 'owner' }], orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] };
     const unbilled = () => delete mocks.env.CLOUD_ORG_IDS;
     const subscribed = (seats: number) => {
       unbilled();
@@ -114,23 +114,41 @@ describe('POST /api/v1/sessions', () => {
     };
     const teamDb = () => seedDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] });
 
-    it('lets a lone owner share by link for free and records the visibility', async () => {
+    it('answers 402 seats_required to a lone owner sharing a live link', async () => {
       const db = seedDb(SOLO);
       as('host-1', db);
       unbilled();
 
       const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
 
+      expect(response.status).toBe(402);
+      expect(await response.json()).toEqual({ error: 'seats_required', editors: 1, seats: 0 });
+      expect(db.tables.share_sessions).toHaveLength(1);
+    });
+
+    it('lets a subscribed lone owner share by link and records the visibility', async () => {
+      const db = seedDb(SOLO);
+      as('host-1', db);
+      subscribed(1);
+
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
       const body = await response.json();
 
       expect(response.status).toBe(201);
       expect(db.tables.share_sessions.find((row) => row.id === body.id)?.visibility).toBe('link');
     });
 
+    it('lets a member of a paid team share by link', async () => {
+      as('ada', teamDb());
+      subscribed(2);
+
+      expect((await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' })).status).toBe(201);
+    });
+
     it('defaults to link when no visibility is sent', async () => {
       const db = seedDb(SOLO);
       as('host-1', db);
-      unbilled();
+      subscribed(1);
 
       const body = await (await post({ projectName: 'P', visitorRole: 'viewer' })).json();
 
@@ -157,11 +175,14 @@ describe('POST /api/v1/sessions', () => {
       expect(await response.json()).toEqual({ error: 'team_required', editors: 1, seats: 0 });
     });
 
-    it('lets the owner of an unpaid team share by link', async () => {
+    it('answers 402 seats_required to the owner of an unpaid team sharing a live link', async () => {
       as('host-1', seedDb());
       unbilled();
 
-      expect((await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' })).status).toBe(201);
+      const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
+
+      expect(response.status).toBe(402);
+      expect(await response.json()).toEqual({ error: 'seats_required', editors: 2, seats: 0 });
     });
 
     it('answers 402 seats_required to an editor of an unpaid team', async () => {
@@ -241,7 +262,8 @@ describe('POST /api/v1/sessions', () => {
 
   describe('with a team project', () => {
     const TEAM_PROJECT = '11111111-1111-4111-8111-111111111111';
-    const teamProject = (org: string) => ({ team_projects: [{ id: TEAM_PROJECT, org_id: org, name: 'shop' }] });
+    const teamProject = (org: string, over: Record<string, unknown> = {}) => ({ team_projects: [{ id: TEAM_PROJECT, org_id: org, name: 'shop', repo: null, created_by: 'host-1', ...over }] });
+    const sessionCount = (db: FakeDb) => db.tables.share_sessions.length;
 
     it('links the session to a project of the caller org', async () => {
       const db = seedDb(teamProject(ORG));
@@ -254,6 +276,49 @@ describe('POST /api/v1/sessions', () => {
 
     it('leaves the link out for a project of another org', async () => {
       const db = seedDb(teamProject('org-2'));
+      as('host-1', db);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+    });
+
+    it('links a project with a repo when the host reports the same repo, whatever the case', async () => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+
+      const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'Acme/Shop' })).json();
+
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id).toBe(TEAM_PROJECT);
+    });
+
+    it('refuses a session whose repo is not the project repo', async () => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+      const before = sessionCount(db);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'evil/fork' });
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: 'project_repo_mismatch' });
+      expect(sessionCount(db)).toBe(before);
+    });
+
+    it('shares from an older host that reports no repo, but leaves the session unbound', async () => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+    });
+
+    it('leaves unbound a project without a repo that another member created', async () => {
+      const db = seedDb(teamProject(ORG, { created_by: 'ada' }));
       as('host-1', db);
 
       const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });

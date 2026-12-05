@@ -1,10 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { EDITOR_ROLES } from '$lib/org-roles';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { projectsOf, type ProjectEntry } from '$lib/server/projects/list';
 import { presenceOfEntry, projectInfoOf } from './entry-ports';
 import { placesOf, type PresenceRow, type SessionRow } from './places';
-import type { Place, Presence, ProjectInfo, ProjectsPort } from './ports';
+import { isOrgRole } from '$lib/org-roles';
+import { planOf } from '$lib/server/cloud/plan';
+import type { CloudFacts } from './cloud-port';
+import type { Caller, Place, Presence, ProjectInfo, ProjectsPort } from './ports';
 
 const PORTS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/mcp/ports-db.ts'));
 
@@ -55,6 +59,12 @@ export async function dbOrgIds(userId: string): Promise<string[]> {
   return rows.map((row) => row.org_id);
 }
 
+export async function dbEditOrgIds(userId: string): Promise<string[]> {
+  const rows = await rowsOf(from('orgs_members').select('org_id').eq('user_id', userId).in('role', [...EDITOR_ROLES]));
+
+  return rows.map((row) => row.org_id);
+}
+
 async function projectsOfOrgs(orgIds: string[]): Promise<{ orgId: string; entry: ProjectEntry }[]> {
   const db = serviceDb();
   const perOrg = await Promise.all(orgIds.map(async (orgId) => (await projectsOf(orgId, db)).map((entry) => ({ orgId, entry }))));
@@ -82,6 +92,15 @@ export const dbProjects: ProjectsPort = {
     return entry ? presenceOfEntry(entry) : [];
   }
 };
+
+export async function dbCloudFacts(project: ProjectInfo, { userId }: Caller): Promise<CloudFacts | null> {
+  const [member] = await rowsOf(from('orgs_members').select('role').eq('org_id', project.orgId).eq('user_id', userId).limit(1));
+  if (!member || !isOrgRole(member.role)) {
+    return null;
+  }
+
+  return { role: member.role, plan: await planOf(serviceDb(), project.orgId) };
+}
 
 export async function dbPlaces(project: ProjectInfo): Promise<Place[]> {
   const now = new Date();

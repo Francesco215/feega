@@ -15,7 +15,8 @@ import { relayAsker } from './relay-ask';
 import type { McpDeps } from './http';
 import { githubVault } from '$lib/server/repos/github-connections';
 import { dbOAuthStore } from './oauth-db';
-import { dbOrgIds, dbPlaces, dbProjects } from './ports-db';
+import { cloudPortOf } from './cloud-port';
+import { dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPlaces, dbProjects } from './ports-db';
 
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_RELAY = 'https://relay.feega.link';
@@ -26,8 +27,10 @@ export function mcpDeps(): McpDeps {
     store: dbOAuthStore,
     now: Date.now,
     orgIdsOf: dbOrgIds,
+    editOrgIdsOf: dbEditOrgIds,
     ports: {
       projects: dbProjects,
+      cloud: cloudPortOf({ origin: APP_ORIGIN, factsOf: dbCloudFacts }),
       live: liveOf({
         places: dbPlaces,
         askers: {

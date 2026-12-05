@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ADOPTION_METRICS, GROWTH_METRICS, GrowthMetric, NOT_TRACKED, loadGrowth, type GrowthSource } from './stats-growth';
+import { ADOPTION_METRICS, GROWTH_METRICS, GrowthMetric, NOT_TRACKED, firstDayCounts, loadGrowth, type GrowthSource } from './stats-growth';
 
 const RANGE = { preset: '7d', from: '2026-12-01', to: '2026-12-05' } as const;
 
 const at = (day: string) => `${day}T12:00:00+00:00`;
 
-const source = (rows: Partial<Record<GrowthMetric, { key: string; at: string }[]>>): GrowthSource => ({ times: async (metric) => rows[metric] ?? [] });
+const source = (rows: Partial<Record<GrowthMetric, { key: string; at: string }[]>>): GrowthSource => ({ firstDays: async (metric) => firstDayCounts(rows[metric] ?? []) });
 
 describe('growth series', () => {
   it('counts each entity once, on the day it first appears', async () => {
@@ -55,7 +55,7 @@ describe('growth series', () => {
   it('marks one failing metric empty and keeps the others', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const growth = await loadGrowth(
-      { times: async (metric) => (metric === GrowthMetric.Users ? Promise.reject(new Error('down')) : [{ key: 'a', at: at('2026-12-02') }]) },
+      { firstDays: async (metric) => (metric === GrowthMetric.Users ? Promise.reject(new Error('down')) : [{ day: '2026-12-02', count: 1 }]) },
       [GrowthMetric.Users, GrowthMetric.Teams],
       RANGE
     );
@@ -85,5 +85,38 @@ describe('what is tracked', () => {
   it('lists what has no data yet with the smallest event to add', () => {
     expect(NOT_TRACKED.map((item) => item.label)).toContain('Pull requests or commits made from Feega');
     expect(NOT_TRACKED.every((item) => item.event.length > 0)).toBe(true);
+  });
+});
+
+describe('first day counts', () => {
+  it('turns timestamps into one count per first day', () => {
+    const counts = firstDayCounts([
+      { key: 'a', at: at('2026-12-02') },
+      { key: 'a', at: at('2026-12-04') },
+      { key: 'b', at: at('2026-12-02') },
+      { key: 'c', at: at('2026-12-03') }
+    ]);
+
+    expect(counts.toSorted((x, y) => x.day.localeCompare(y.day))).toEqual([
+      { day: '2026-12-02', count: 2 },
+      { day: '2026-12-03', count: 1 }
+    ]);
+  });
+
+  it('feeds a sql style source into the same series', async () => {
+    const growth = await loadGrowth(
+      {
+        firstDays: async () => [
+          { day: '2026-10-01', count: 5 },
+          { day: '2026-12-03', count: 2 }
+        ]
+      },
+      [GrowthMetric.Users],
+      RANGE
+    );
+
+    expect(growth[0].ever).toBe(7);
+    expect(growth[0].series?.[0].total).toBe(5);
+    expect(growth[0].series?.at(-1)?.total).toBe(7);
   });
 });

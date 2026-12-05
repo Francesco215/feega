@@ -1,6 +1,8 @@
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
-import { GrowthMetric, type Entity, type GrowthSource } from './stats-growth';
+import { serviceRpc } from './service-rpc';
+import { GrowthMetric, firstDayCounts, type Entity, type GrowthSource } from './stats-growth';
+import { sqlGrowth } from './stats-sql';
 
 const GROWTH_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/admin/growth-db.ts'));
 
@@ -66,4 +68,6 @@ async function read({ table, key, at, filters }: Source): Promise<Entity[]> {
   return entities;
 }
 
-export const growthDb: GrowthSource = { times: (metric) => read(SOURCES[metric]) };
+export const growthPaged: GrowthSource = { firstDays: async (metric) => firstDayCounts(await read(SOURCES[metric])) };
+
+export const growthSql: GrowthSource = sqlGrowth(serviceRpc(GROWTH_USE));

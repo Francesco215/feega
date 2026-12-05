@@ -64,4 +64,31 @@ describe('pageAsker', () => {
 
     expect(toEditor).not.toHaveBeenCalled();
   });
+
+  it('hands a file question to the editor with its path and content', () => {
+    const { asker, toEditor } = rig();
+
+    asker.asked({ kind: 'ask', id: 'r', ask: AskKind.WriteFile, args: { path: 'src/a.ts', content: 'x' } });
+
+    expect(toEditor).toHaveBeenCalledWith({ kind: ToView.AgentAsk, id: expect.any(Number), ask: AgentAsk.Write, selection: false, file: { path: 'src/a.ts', content: 'x' } });
+  });
+
+  it('answers a file question outside the project without bothering the editor', () => {
+    const { asker, toEditor, toRoom } = rig();
+
+    asker.asked({ kind: 'ask', id: 'r', ask: AskKind.ReadFile, args: { path: '../x' } });
+
+    expect(toEditor).not.toHaveBeenCalled();
+    expect(toRoom).toHaveBeenCalledWith({ kind: 'answer', id: 'r', text: null, png: null, error: expect.any(String) });
+  });
+
+  it('sends the reason the editor refused back to the room', () => {
+    const { asker, toEditor, toRoom } = rig();
+
+    asker.asked({ kind: 'ask', id: 'r', ask: AskKind.ReadFile, args: { path: 'a.ts' } });
+    const { id } = toEditor.mock.calls[0][0];
+    asker.answered({ kind: ToHost.AgentAnswer, id, png: null, text: null, error: 'no such file' });
+
+    expect(toRoom).toHaveBeenCalledWith({ kind: 'answer', id: 'r', text: null, png: null, error: 'no such file' });
+  });
 });

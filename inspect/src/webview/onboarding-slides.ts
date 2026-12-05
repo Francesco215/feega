@@ -1,6 +1,8 @@
 import { OnboardingStep } from '../messages';
 import { PixelIcon } from '@feega/pixel-icons/pixel';
+import { AGENT_PROMPT, CLAUDE_CODE_COMMAND, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../packages/connect/src/connect';
 
+export type CopyRow = { key: string; label: string; detail: string; text: string };
 export type Slide = { step: OnboardingStep; icon: PixelIcon; title: string; body: string; more?: string };
 
 export const MCP_COMMAND = 'claude mcp add feega -- npx -y feega mcp';
@@ -12,6 +14,13 @@ export const SKILL_DETAIL = 'Lets your agent drive Feega';
 export const FAQ_QUESTION = "How do I pass a UI element's references to my agent?";
 export const FAQ_ANSWER = 'Right-click any element in the preview and choose Copy for agent. Paste it into your agent: it gets the file, the selector and the view.';
 export const MCP_DOCS_URL = 'https://docs.feega.app/more/connect-your-agent-via-mcp/';
+
+export const CLAUDE_CONNECTOR_LINK = claudeConnectorLink();
+export const CLAUDE_ROWS: CopyRow[] = [
+  { key: 'claude-code', label: 'Claude Code', detail: 'One command. You sign in in the browser', text: CLAUDE_CODE_COMMAND },
+  { key: 'claude-plugin', label: 'Claude Code plugin', detail: 'The connector and the Feega skill', text: `${PLUGIN_MARKETPLACE_COMMAND}\n${PLUGIN_INSTALL_COMMAND}` },
+  { key: 'any-agent', label: 'Any agent', detail: 'Paste this prompt', text: AGENT_PROMPT }
+];
 
 export const SLIDES: Slide[] = [
   {
@@ -45,3 +54,5 @@ export const SLIDES: Slide[] = [
     body: 'Optional. Each one is a small way to keep Feega going.'
   }
 ];
+
+export const slideIndexOf = (step: OnboardingStep): number => SLIDES.findIndex((slide) => slide.step === step);

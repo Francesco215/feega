@@ -6,6 +6,7 @@
   import LinkIcon from '@lucide/svelte/icons/link-2';
   import UsersIcon from '@lucide/svelte/icons/users';
   import SettingsIcon from '@lucide/svelte/icons/settings';
+  import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
@@ -29,7 +30,8 @@
     [NavItem.Projects]: FolderIcon,
     [NavItem.Links]: LinkIcon,
     [NavItem.Team]: UsersIcon,
-    [NavItem.Settings]: SettingsIcon
+    [NavItem.Settings]: SettingsIcon,
+    [NavItem.Download]: DownloadIcon
   };
 
   let switching = $state(false);

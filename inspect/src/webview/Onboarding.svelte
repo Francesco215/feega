@@ -6,21 +6,21 @@
   import { AccountState, AdapterState, AgentId, OnboardingOutcome, OnboardingStep, ToHost, type AdapterRow } from '../messages';
   import type { SupportItem } from '../support';
   import { AGENT_LOGOS } from './agent-logos';
-  import { LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, SLIDES } from './onboarding-slides';
+  import { CLAUDE_CONNECTOR_LINK, CLAUDE_ROWS, LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, SLIDES, slideIndexOf } from './onboarding-slides';
   import { SNACKBAR_TEXT, copyFeedback, type Feedback } from './onboarding-copy';
   import Pixel from '@feega/pixel-icons/Pixel.svelte';
   import { Detection, overviewOf } from './onboarding-agents';
   import type { AcpAgent } from '../host/ai/acp-agents';
   import SupportList from './SupportList.svelte';
 
-  let { account, support, agents, local, adapters, onaccount, onsupport, oncopy, onlink, onstep, ondone }: { account: { state: AccountState; email?: string }; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
+  let { start = OnboardingStep.Welcome, account, support, agents, local, adapters, onaccount, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
 
   const STATUS: Record<AdapterState, string> = { [AdapterState.Installing]: 'Downloading…', [AdapterState.Ready]: 'Ready', [AdapterState.Failed]: 'Could not download' };
 
   const MCP_KEY = 'mcp';
   const SKILL_KEY = 'skill';
 
-  let index = $state(0);
+  let index = $state(slideIndexOf(start));
   let feedback = $state<Feedback>({ copied: null, snackbar: false });
   let faqOpen = $state(false);
   const feel = copyFeedback((next) => (feedback = next));
@@ -129,6 +129,22 @@
               </button>
             </span>
           </li>
+          <li>
+            <span class="text"><span class="label">Claude.ai</span><span class="detail">Add Feega as a connector</span></span>
+            <span class="actions">
+              <button type="button" class="action" data-testid="onboarding-claude-ai" onclick={() => onlink(CLAUDE_CONNECTOR_LINK)}>Add to Claude.ai</button>
+            </span>
+          </li>
+          {#each CLAUDE_ROWS as row (row.key)}
+            <li data-testid="onboarding-{row.key}">
+              <span class="text"><span class="label">{row.label}</span><span class="detail">{row.detail}</span></span>
+              <span class="actions">
+                <button type="button" class="action" class:copied={feedback.copied === row.key} data-testid="onboarding-{row.key}-copy" onclick={() => copy(row.key, row.text)}>
+                  {#if feedback.copied === row.key}<Check size={12} strokeWidth={3} />Copied{:else}Copy{/if}
+                </button>
+              </span>
+            </li>
+          {/each}
           <li>
             <span class="text"><span class="label">MCP</span><span class="detail">Your agent reads your selection</span></span>
             <span class="actions">
