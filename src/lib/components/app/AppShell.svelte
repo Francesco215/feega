@@ -56,6 +56,7 @@
   {#if workspaces.length > 1}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
+        <span class="team-face"><Face name={org.name} url={null} /></span>
         <span class="team-name">{org.name}</span>
         <ChevronsUpDownIcon size={14} />
       </DropdownMenu.Trigger>
@@ -67,7 +68,7 @@
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {:else}
-    <span class="team solo" data-testid="team-name"><span class="team-name">{org.name}</span></span>
+    <span class="team solo" data-testid="team-name"><span class="team-face"><Face name={org.name} url={null} /></span><span class="team-name">{org.name}</span></span>
   {/if}
 
   <nav class="nav" data-testid="app-nav" aria-label="Feega">
@@ -75,7 +76,7 @@
       {@const Icon = ICONS[item.id]}
       <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
         <Icon size={18} />
-        <span>{$_(item.labelKey)}</span>
+        <span class="nav-text">{$_(item.labelKey)}</span>
       </a>
     {/each}
   </nav>
@@ -168,6 +169,10 @@
   .nav a:focus-visible {
     outline: 2px solid var(--sx-accent);
     outline-offset: 2px;
+  }
+
+  .team-face {
+    display: none;
   }
 
   .team-name {
@@ -310,21 +315,56 @@
       padding-bottom: calc(56px + env(safe-area-inset-bottom));
     }
 
-    .brand,
+    .brand {
+      display: none;
+    }
+
+    .shell {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'team account'
+        'main main';
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
     .shell > :global(.team),
     .shell > :global(.account) {
       align-self: center;
-      margin: var(--sx-s2) var(--sx-s2);
+      margin: var(--sx-s3) var(--sx-s4);
     }
 
     .shell > :global(.team) {
+      justify-self: start;
       justify-content: flex-start;
+      gap: 10px;
       min-width: 0;
+      max-width: 100%;
+      height: 44px;
+      padding: 0 14px 0 5px;
+      border: 1px solid rgb(255 255 255 / 0.08);
+      background: rgb(255 255 255 / 0.07);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .team-face {
+      display: flex;
+    }
+
+    .team-face :global(.face) {
+      width: 34px;
+      height: 34px;
+      font-size: 15px;
     }
 
     .shell > :global(.account) {
       padding: 0;
       height: auto;
+    }
+
+    .shell > :global(.account) :global(.face) {
+      width: 44px;
+      height: 44px;
     }
 
     .shell :global(.account-name) {
@@ -333,23 +373,40 @@
 
     .nav {
       position: fixed;
-      inset: auto 0 0 0;
+      inset: auto 0 calc(var(--sx-s4) + env(safe-area-inset-bottom)) 0;
       z-index: 20;
       flex-direction: row;
-      justify-content: space-around;
       gap: 0;
-      padding: var(--sx-s2) var(--sx-s2) calc(var(--sx-s2) + env(safe-area-inset-bottom));
-      background: var(--fd-card);
+      width: min(320px, calc(100% - 2 * var(--sx-s4)));
+      margin: 0 auto;
+      padding: 5px;
+      border: 1px solid rgb(255 255 255 / 0.14);
+      border-radius: 999px;
+      background: rgb(40 22 14 / 0.55);
+      backdrop-filter: blur(20px) saturate(1.6);
+      -webkit-backdrop-filter: blur(20px) saturate(1.6);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
     }
 
     .nav a {
       flex: 1;
-      flex-direction: column;
       justify-content: center;
-      gap: 2px;
-      height: auto;
-      padding: var(--sx-s2) 0;
-      font-size: 12px;
+      height: 52px;
+      padding: 0;
+      color: #fff;
+    }
+
+    .nav a[aria-current='page'] {
+      background: rgb(0 0 0 / 0.35);
+    }
+
+    .nav-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
 
     .dash {
