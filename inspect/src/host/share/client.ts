@@ -2,7 +2,7 @@ import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
 import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
-import { NO_ANSWER, isAskKind } from '../../../../packages/share-protocol/src/ask';
+import { NO_ANSWER, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView, type Author } from '../../messages';
@@ -105,11 +105,11 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     streams.set(streamId, { abort: () => request.destroy(), request });
   }
 
-  async function asked(streamId: number, question: { kind?: unknown } | null) {
+  async function asked(streamId: number, question: { kind?: unknown; args?: AskArgs } | null) {
     if (!isAskKind(question?.kind)) {
       return;
     }
-    const answer = (await answers?.(question.kind).catch(() => NO_ANSWER)) ?? NO_ANSWER;
+    const answer = (await answers?.(question.kind, question.args).catch(() => NO_ANSWER)) ?? NO_ANSWER;
     sendJson(streamId, FrameType.Answer, answer);
   }
 
@@ -207,7 +207,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       [FrameType.WsBinary]: () => fromVisitor(frame),
       [FrameType.WsClose]: () => release(frame.streamId),
       [FrameType.Error]: () => release(frame.streamId),
-      [FrameType.Ask]: () => void asked(frame.streamId, jsonOf<{ kind?: unknown }>(frame)),
+      [FrameType.Ask]: () => void asked(frame.streamId, jsonOf<{ kind?: unknown; args?: AskArgs }>(frame)),
       [FrameType.Presence]: () => ((present = jsonOf<Presence>(frame)?.visitors ?? []), forgetGone(), signalled())
     };
     handlers[frame.type]?.();

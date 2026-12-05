@@ -88,6 +88,7 @@ const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const REMOTE_AGENT = 'Claude (remote)';
 enum Install {
   Ask = 'ask',
   Yes = 'yes'
@@ -224,14 +225,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
-    write: async (path, content, agent) => {
-      const out = await edits.agentWrite(path, content, agent);
-      if (!out.ok) {
-        throw new Error(out.reason);
-      }
-      agentEdited(out);
-      await postHistory();
-    },
+    write: agentWrote,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -299,6 +293,15 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       source: replay === Replay.History ? 'revert' : 'manual',
       impact: impactClass
     };
+  }
+
+  async function agentWrote(path: string, content: string, agent: string) {
+    const out = await edits.agentWrite(path, content, agent);
+    if (!out.ok) {
+      throw new Error(out.reason);
+    }
+    agentEdited(out);
+    await postHistory();
   }
 
   function agentEdited(out: Written & { ok: true }) {
@@ -520,7 +523,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null }), post });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }), post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;

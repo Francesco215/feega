@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type Frame, type Present } from '../../../../packages/share-protocol/src/frame';
 import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
@@ -509,6 +509,17 @@ describe('shareClient', () => {
     const reply = await relay.next((f) => f.streamId === 9 && f.type === FrameType.Answer);
 
     expect(jsonOf(reply)).toEqual({ text: 'answer to selection', png: null });
+  });
+
+  it('hands the path and content of a file question to the host', async () => {
+    const answers = vi.fn(async () => ({ text: 'written', png: null }));
+    const { relay } = await rig({ answers });
+
+    await relay.send(jsonFrame(8, FrameType.Ask, { kind: AskKind.WriteFile, args: { path: 'src/a.ts', content: 'x' } }));
+    const reply = await relay.next((f) => f.streamId === 8 && f.type === FrameType.Answer);
+
+    expect(answers).toHaveBeenCalledWith(AskKind.WriteFile, { path: 'src/a.ts', content: 'x' });
+    expect(jsonOf(reply)).toEqual({ text: 'written', png: null });
   });
 
   it('answers with nothing when the host cannot answer', async () => {
