@@ -4,11 +4,11 @@
 
   type Range = { preset: string; from: string; to: string };
 
-  let { title, range, ranged }: { title: string; range: Range; ranged: boolean } = $props();
+  let { title, range, ranged, keep = '' }: { title: string; range: Range; ranged: boolean; keep?: string } = $props();
 </script>
 
 <AppHead {title} />
 
 {#if ranged}
-  <RangeFilter {range} />
+  <RangeFilter {range} {keep} />
 {/if}
