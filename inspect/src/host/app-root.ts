@@ -1,5 +1,6 @@
 import { dirname, join, relative, sep } from 'node:path';
 import { knownFramework } from '@feega/dev-run/run-plan';
+import { SCAN_DEPTH, apiOf, manifestOf } from './diagnosis';
 
 export type Exists = (path: string) => Promise<boolean>;
 export type Dirs = (path: string) => Promise<string[]>;
@@ -9,7 +10,7 @@ export type ChooseApp = (apps: AppChoice[]) => Promise<string | null>;
 
 const MANIFEST = 'package.json';
 const SKIPPED = new Set(['node_modules', '.git', '.claude', 'dist', 'build', '.svelte-kit', '.next', '.output', '__fixtures__', 'fixtures']);
-const DEPTH = 3;
+const DEPTH = SCAN_DEPTH;
 const DEV_SCRIPTS = ['dev', 'start', 'serve'];
 
 export function hasDevScript(manifestText: string): boolean {
@@ -21,7 +22,13 @@ export function hasDevScript(manifestText: string): boolean {
   }
 }
 
-export const isWebProject = (manifestText: string): boolean => hasDevScript(manifestText) || knownFramework(manifestText);
+function servesApi(manifestText: string): boolean {
+  const manifest = manifestOf(manifestText);
+
+  return manifest.ok && apiOf(manifest.deps) !== null;
+}
+
+export const isWebProject = (manifestText: string): boolean => (hasDevScript(manifestText) && !servesApi(manifestText)) || knownFramework(manifestText);
 
 export const appSwitch = (current: string | null, planned: string): string | null => (planned && planned !== current ? planned : null);
 
