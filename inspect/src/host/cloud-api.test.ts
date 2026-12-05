@@ -183,6 +183,12 @@ describe('cloud api client', () => {
     await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toMatchObject({ failure: CloudFailure.PlanRequired });
   });
 
+  it('tells a refused user where to upgrade', async () => {
+    const { api } = recorder(402, { error: 'seats_required', editors: 1, seats: 0 });
+
+    await expect(api.startSession('shop', VisitorRole.Viewer, 'link')).rejects.toThrow('Live share is part of Feega Cloud. Upgrade at https://oh.test/app/settings/billing');
+  });
+
   it('maps a 402 seats_required to its own failure', async () => {
     const { api } = recorder(402, { error: 'seats_required', editors: 3, seats: 0 });
 
