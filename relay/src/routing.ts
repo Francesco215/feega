@@ -25,6 +25,17 @@ export function routeOf(url: URL, visitorBase: string): Routed {
   return hostRoutes[url.pathname] ?? { kind: Route.None };
 }
 
+export function fromOwnPage(origin: string | null, host: string): boolean {
+  if (origin === null) {
+    return true;
+  }
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export const safeNext = (next: string | null) => (next && LOCAL_PATH.test(next) ? next : '/');
 
 export const visitCookie = (token: string, maxAgeSeconds: number, protocol: string) => {

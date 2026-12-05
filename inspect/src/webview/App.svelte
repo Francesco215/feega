@@ -254,6 +254,11 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = null), TOAST_MS);
   }
+  let remoteWrite = $state<{ path: string; agent: string } | null>(null);
+  const undoRemoteWrite = () => {
+    toHost({ kind: ToHost.Undo });
+    remoteWrite = null;
+  };
   let frame = $state<HTMLIFrameElement | null>(null);
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
@@ -1011,6 +1016,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
@@ -1029,6 +1035,7 @@
       }
       held = null;
       problem = null;
+      remoteWrite = null;
       emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
       saved = m.saved ?? null;
       warning = m.note ?? '';
@@ -2168,6 +2175,14 @@
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
+      {/if}
+
+      {#if remoteWrite}
+        <div class="notice" data-testid="remote-write">
+          <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
+          <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
+          <CloseButton onclose={() => (remoteWrite = null)} />
+        </div>
       {/if}
 
       {#if problem || saved || warning}

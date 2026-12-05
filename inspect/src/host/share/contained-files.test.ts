@@ -14,6 +14,10 @@ function project() {
   writeFileSync(join(outside, 'secret.txt'), 'secret');
   symlinkSync(join(outside, 'secret.txt'), join(root, 'link.txt'));
   symlinkSync(outside, join(root, 'linked-dir'));
+  writeFileSync(join(root, '.env'), 'KEY=1');
+  writeFileSync(join(root, 'package.json'), '{}');
+  symlinkSync(join(root, '.env'), join(root, 'notes.txt'));
+  symlinkSync(join(root, 'package.json'), join(root, 'readme.txt'));
 
   return root;
 }
@@ -57,5 +61,28 @@ describe('contained', () => {
     expect(await files.read('src/a.txt')).toBe('a');
     await files.write('src/a.txt', 'b');
     expect(write).toHaveBeenCalledWith('src/a.txt', 'b');
+  });
+
+  it('does not read a secret reached through a symlink', async () => {
+    const read = vi.fn(async () => 'KEY=1');
+
+    expect(await contained(project(), { read, write: async () => undefined }).read('notes.txt')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('does not write a secret reached through a symlink', async () => {
+    const write = vi.fn(async () => undefined);
+
+    await expect(contained(project(), { read: async () => null, write }).write('notes.txt', 'x')).rejects.toThrow('Feega does not write');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('does not write package.json reached through a symlink, but reads it', async () => {
+    const write = vi.fn(async () => undefined);
+    const files = contained(project(), { read: async () => '{}', write });
+
+    await expect(files.write('readme.txt', 'x')).rejects.toThrow('Feega does not write');
+    expect(await files.read('readme.txt')).toBe('{}');
+    expect(write).not.toHaveBeenCalled();
   });
 });

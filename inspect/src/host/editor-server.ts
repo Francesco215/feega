@@ -40,6 +40,14 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
 
 const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
 
+const parsed = (text: string): HostMessage | null => {
+  try {
+    return JSON.parse(text) as HostMessage;
+  } catch {
+    return null;
+  }
+};
+
 export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own): Promise<EditorServer> {
   const sockets = new Set<WebSocket>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
@@ -68,7 +76,10 @@ export async function editorServer(webview: string, port: number, origin = Socke
   wss.on('connection', (socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
-    socket.on('message', (data) => handlers.forEach((handle) => handle(JSON.parse(String(data)) as HostMessage)));
+    socket.on('message', (data, isBinary) => {
+      const message = isBinary ? null : parsed(String(data));
+      message && handlers.forEach((handle) => handle(message));
+    });
   });
 
   const transport: Transport = {

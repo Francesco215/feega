@@ -49,6 +49,8 @@ import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
+import { projectMetaOf } from './project-meta';
+import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
@@ -249,7 +251,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
-  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
+  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;
@@ -305,6 +307,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
     agentEdited(out);
     await postHistory();
+    if (agent === REMOTE_AGENT) {
+      await post({ kind: ToView.RemoteWrite, path: out.path, agent });
+    }
   }
 
   function agentEdited(out: Written & { ok: true }) {
@@ -527,7 +532,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
   const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, ...contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }) });
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: liveAnswers, post });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, answers: pageAnswers, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: liveAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -557,6 +562,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await postAccount(AccountState.SignedIn, outcome.account.user.email);
     await teams.show();
     await github.show();
+    await sharing.show();
     await platform.notify(`Signed in as ${outcome.account.user.email}`);
   }
 

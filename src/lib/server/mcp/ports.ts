@@ -51,6 +51,6 @@ export type CloudPort = { link: (project: ProjectInfo, caller: Caller) => Promis
 
 export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort; cloud: CloudPort };
 
-export type Caller = { userId: string; orgIds: string[] };
+export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[] };
 
 export class ToolRefusal extends Error {}

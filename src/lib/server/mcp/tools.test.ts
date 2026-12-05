@@ -29,8 +29,8 @@ let repo: RepoPort;
 let live: LivePort;
 let cloud: CloudPort;
 
-const connect = async (orgIds = [MINE]) => {
-  const server = buildServer({ projects, repo, live, cloud }, { userId: 'u1', orgIds });
+const connect = async (orgIds = [MINE], editOrgIds = orgIds) => {
+  const server = buildServer({ projects, repo, live, cloud }, { userId: 'u1', orgIds, editOrgIds });
   const [near, far] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '0.0.0' });
   await Promise.all([server.connect(far), client.connect(near)]);
@@ -64,6 +64,55 @@ describe('tool list', () => {
     const { tools } = await (await connect()).listTools();
 
     expect(tools.map((tool) => tool.name).sort()).toEqual(['changes', 'edit_file', 'list_projects', 'open_project', 'project_activity', 'read_file', 'screenshot', 'selection']);
+  });
+});
+
+describe('directory review', () => {
+  const READ_ONLY = ['list_projects', 'project_activity', 'read_file', 'selection', 'changes', 'screenshot'];
+  const NAMES_OTHER_TOOLS = /\b(call|run|use|then)\b[^.]*\b(list_projects|project_activity|read_file|edit_file|selection|changes|screenshot)\b/i;
+
+  it('gives every tool a title', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    for (const tool of tools) {
+      expect(tool.annotations?.title, tool.name).toBeTruthy();
+    }
+  });
+
+  it('marks every tool read-only or destructive, never both', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    for (const tool of tools) {
+      const { readOnlyHint, destructiveHint } = tool.annotations ?? {};
+      expect(readOnlyHint === true || destructiveHint === true, tool.name).toBe(true);
+      expect(readOnlyHint === true && destructiveHint === true, tool.name).toBe(false);
+    }
+  });
+
+  it('marks read tools read-only and edit_file destructive', async () => {
+    const { tools } = await (await connect()).listTools();
+    const hint = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
+
+    for (const name of READ_ONLY) {
+      expect(hint(name)?.readOnlyHint, name).toBe(true);
+    }
+    expect(hint('edit_file')).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
+  });
+
+  it('tells the client which tools reach outside Feega', async () => {
+    const { tools } = await (await connect()).listTools();
+    const open = tools.filter((tool) => tool.annotations?.openWorldHint).map((tool) => tool.name).sort();
+
+    expect(open).toEqual(['edit_file', 'read_file']);
+  });
+
+  it('never tells Claude to call another tool', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    for (const tool of tools) {
+      expect(tool.description, tool.name).not.toMatch(NAMES_OTHER_TOOLS);
+      expect(JSON.stringify(tool.inputSchema), tool.name).not.toMatch(NAMES_OTHER_TOOLS);
+    }
   });
 });
 
@@ -205,6 +254,104 @@ describe('edit_file', () => {
   });
 });
 
+describe('write access', () => {
+  it('refuses edit_file to a member who can only view', async () => {
+    const result = await call(await connect([MINE], []), 'edit_file', { project: 'Landing', path: 'src/a.ts', content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(result.text).toContain('permission');
+    expect(repo.edit).not.toHaveBeenCalled();
+  });
+
+  it('still lets a viewer read', async () => {
+    const result = await call(await connect([MINE], []), 'read_file', { project: 'Landing', path: 'src/a.ts' });
+
+    expect(result.error).toBe(false);
+  });
+
+  it.each(['package.json', '.github/workflows/ci.yml', '.vscode/tasks.json', '.husky/pre-commit', '.npmrc', '.env', '.ENV.local', 'apps/web/package.json', '.GitHub/workflows/x.yml', '.env ', 'a\\.github\\x.yml', 'package-lock.json', 'keys/ID_RSA.pub'])('refuses to write %s', async (path) => {
+    const result = await call(await connect(), 'edit_file', { project: 'Landing', path, content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(result.text).toContain('Feega does not write');
+    expect(repo.edit).not.toHaveBeenCalled();
+  });
+
+  it('writes an ordinary source file', async () => {
+    const result = await call(await connect(), 'edit_file', { project: 'Landing', path: 'src/lib/Card.svelte', content: 'x', summary: 's' });
+
+    expect(result.error).toBe(false);
+  });
+
+  it.each(['.env', 'config/.env.production', 'keys/id_rsa', 'cert.pem', '.git/config'])('refuses to read %s', async (path) => {
+    const result = await call(await connect(), 'read_file', { project: 'Landing', path });
+
+    expect(result.error).toBe(true);
+    expect(repo.read).not.toHaveBeenCalled();
+  });
+});
+
+describe('session writes', () => {
+  const landed = (): Landed => ({ text: 'written', png: null, place: RELAY_PLACE });
+
+  it('refuses a viewer a write into the open session, and never asks the session', async () => {
+    live.ask = vi.fn(async () => landed());
+
+    const result = await call(await connect([MINE], []), 'edit_file', { project: 'Landing', path: 'src/a.ts', content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(result.text).toContain('permission');
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a write into the session of a project of another team', async () => {
+    live.ask = vi.fn(async () => landed());
+
+    const result = await call(await connect([MINE], [MINE]), 'edit_file', { project: 'Secret', path: 'src/a.ts', content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a member of one team a write into a project of a team where they only view', async () => {
+    projects.find = vi.fn(async () => project({ orgId: THEIRS, name: 'Theirs' }));
+    live.ask = vi.fn(async () => landed());
+
+    const result = await call(await connect([MINE, THEIRS], [MINE]), 'edit_file', { project: 'Theirs', path: 'src/a.ts', content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it.each(['package.json', '.github/workflows/ci.yml', '.vscode/tasks.json', '.env', 'src/../.npmrc', '.env::$DATA'])('refuses to write %s into the session', async (path) => {
+    live.ask = vi.fn(async () => landed());
+
+    const result = await call(await connect(), 'edit_file', { project: 'Landing', path, content: 'x', summary: 's' });
+
+    expect(result.error).toBe(true);
+    expect(live.ask).not.toHaveBeenCalled();
+    expect(repo.edit).not.toHaveBeenCalled();
+  });
+
+  it.each(['.env', 'keys/id_rsa', '.git/config', '.NPMRC'])('refuses to read %s from the session', async (path) => {
+    live.ask = vi.fn(async () => ({ text: 'secret', png: null, place: RELAY_PLACE }));
+
+    const result = await call(await connect(), 'read_file', { project: 'Landing', path });
+
+    expect(result.error).toBe(true);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it('still reads package.json from the session', async () => {
+    live.ask = vi.fn(async () => ({ text: '{}', png: null, place: RELAY_PLACE }));
+
+    const result = await call(await connect(), 'read_file', { project: 'Landing', path: 'package.json' });
+
+    expect(result.error).toBe(false);
+    expect(result.text).toBe('{}');
+  });
+});
+
 describe('live tools', () => {
   const NO_SESSION = 'Nothing is open to ask';
   const answering = (answer: { text: string | null; png: string | null }) => (live.ask = vi.fn(async () => ({ ...answer, place: RELAY_PLACE })));
@@ -222,7 +369,7 @@ describe('live tools', () => {
     answering({ text: 'src/Card.svelte:9:2', png: null });
 
     expect((await call(await connect(), 'selection', { project: 'Landing' })).text).toContain('src/Card.svelte:9:2');
-    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE] }, 'selection');
+    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE], editOrgIds: [MINE] }, 'selection');
   });
 
   it('selection says so when nothing is selected', async () => {
@@ -292,7 +439,7 @@ describe('files of an open session', () => {
     expect(text).toContain('written in the open session');
     expect(text).toContain('live now');
     expect(text).toContain('Live link');
-    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE] }, 'write_file', { path: 'src/a.ts', content: 'new' });
+    expect(live.ask).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE], editOrgIds: [MINE] }, 'write_file', { path: 'src/a.ts', content: 'new' });
     expect(repo.edit).not.toHaveBeenCalled();
   });
 
@@ -416,7 +563,7 @@ describe('open_project', () => {
     expect(text).toMatch(/give (this|the) link to the user/i);
     expect(text).toMatch(/wait/i);
     expect(text).toContain('GitHub');
-    expect(cloud.link).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE] });
+    expect(cloud.link).toHaveBeenCalledWith(MINE_PROJECT, { userId: 'u1', orgIds: [MINE], editOrgIds: [MINE] });
   });
 
   it('also returns the Live link when a session is already open, and says edits will land there', async () => {

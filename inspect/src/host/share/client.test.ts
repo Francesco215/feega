@@ -352,6 +352,38 @@ describe('shareClient', () => {
     expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } })]);
   });
 
+  const HOST_ONLY_KINDS = [ToHost.Edit, ToHost.Revert, ToHost.ImageUpload, 'plugin-install', 'ai-send', 'git-push', 'external', 'share-role'];
+  const guest = { userId: 'guest:abc', name: 'Guest', role: 'viewer' as const };
+
+  it.each([
+    ['a viewer', vera],
+    ['a guest', guest]
+  ])('drops every editor message that %s sends as a binary frame', async (_who, visitor) => {
+    const { relay, editor } = await rig();
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(visitor) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    for (const kind of HOST_ONLY_KINDS) {
+      await relay.send(bytesFrame(3, FrameType.WsBinary, new TextEncoder().encode(JSON.stringify({ kind, ask: { at: 'a.svelte:1:1' } }))));
+    }
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
+
+    await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
+    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: visitor.userId, name: visitor.name } })]);
+  });
+
+  it('drops a binary frame from an editor too, because the editor channel speaks text only', async () => {
+    const { relay, editor } = await rig();
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await waitFor(() => editor.sockets[0], 'local editor socket');
+
+    await relay.send(bytesFrame(3, FrameType.WsBinary, new TextEncoder().encode(JSON.stringify({ kind: ToHost.Revert }))));
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
+
+    await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
+    expect(editor.sockets[0].messages).toHaveLength(1);
+  });
+
   it('tunnels an app websocket untouched, protocols included', async () => {
     const { relay, app } = await rig();
 

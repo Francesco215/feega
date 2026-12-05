@@ -8,7 +8,7 @@
   import { PreviewAsk, PreviewState, TEAM_PATH, previewViewOf } from './client-preview-view';
   import CopyButton from './CopyButton.svelte';
   import PersonFace from './PersonFace.svelte';
-  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, SignInLabel, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
+  import { LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, SignInLabel, UPGRADE_BODY, UPGRADE_LABEL, UPGRADE_TITLE, expiryLabel, openedBy, otherRole, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -77,6 +77,10 @@
       {:else if view.state === PopoverState.SignedOut}
         <p class="note" data-testid="share-signin-note">Sign in to Feega to share. The editor works without it.</p>
         <button type="button" class="primary" data-testid="share-signin" disabled={view.action !== SignInLabel.Idle} onclick={onsignin}>{view.action}</button>
+      {:else if view.state === PopoverState.Upgrade && share}
+        <p class="upgrade-title" data-testid="share-upgrade-title">{UPGRADE_TITLE}</p>
+        <p class="note" data-testid="share-upgrade-body">{UPGRADE_BODY}</p>
+        <button type="button" class="primary" data-testid="share-upgrade" onclick={() => onopen(share.upgradeUrl)}>{UPGRADE_LABEL}</button>
       {:else if view.state === PopoverState.Live && share}
         <p class="note" data-testid="share-opened-by">{openedBy(share.visibility)}</p>
         <div class="row field">
@@ -100,7 +104,7 @@
         <button type="button" class="secondary danger" data-testid="share-stop" onclick={() => (onstop(), (open = false))}>Stop sharing</button>
       {:else if share}
         {#if share.notice}
-          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Visitors who sign in to Feega can edit, guests can only view, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
+          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Members of your team who sign in can edit, everyone else can only view until you make them an editor, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         <label class="field-label">Project name<input class="text-input" bind:value={name} data-testid="share-name" spellcheck="false" /></label>
         <fieldset class="visibility" data-testid="share-visibility">
@@ -213,6 +217,10 @@
 
   .error {
     color: #ff453a;
+  }
+
+  .upgrade-title {
+    font-weight: 600;
   }
 
   .status {

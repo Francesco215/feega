@@ -1,7 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { AskKind, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
-import { guardedPath } from '../../../../packages/share-protocol/src/file-path';
+import { Access, guardedPath } from '../../../../packages/share-protocol/src/file-path';
 import { Surface, ToolRefusal, type Caller, type CloudLink, type CloudPort, type Landed, type McpPorts, type Place, type ProjectInfo, type RepoTarget } from './ports';
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
@@ -10,7 +11,9 @@ type Outcome = Part[];
 
 type Tool = {
   name: string;
+  title: string;
   description: string;
+  hints: ToolAnnotations;
   input: z.ZodRawShape;
   run: (ports: McpPorts, caller: Caller, input: any) => Promise<Outcome>;
 };
@@ -30,11 +33,21 @@ const LANDED_ON: Record<Surface, string> = {
 
 type FileInput = { path: string; content?: string; old_text?: string; new_text?: string };
 
-const projectField = z.string().describe('Project name or id, as listed by list_projects');
+const READS_FEEGA: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+const READS_GITHUB: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
+const WRITES_GITHUB: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
+
+const projectField = z.string().describe('Project name or id');
 
 const text = (value: string): Outcome => [{ type: 'text', text: value }];
 
 const json = (value: unknown): Outcome => text(JSON.stringify(value, null, 2));
+
+function mustEdit({ editOrgIds }: Caller, { orgId }: ProjectInfo): void {
+  if (!editOrgIds.includes(orgId)) {
+    throw new ToolRefusal('You do not have permission to edit this project. Ask a team owner or admin for the member role.');
+  }
+}
 
 async function projectOf({ projects }: McpPorts, { orgIds }: Caller, ref: string): Promise<ProjectInfo> {
   const found = orgIds.length ? await projects.find(orgIds, ref) : null;
@@ -65,8 +78,8 @@ function replaced(source: string, oldText: string, newText: string): string {
   return source.slice(0, first) + newText + source.slice(first + oldText.length);
 }
 
-function pathOf(path: string): string {
-  const guarded = guardedPath(path);
+function pathOf(path: string, access: Access): string {
+  const guarded = guardedPath(path, access);
   if (!guarded.ok) {
     throw new ToolRefusal(guarded.reason);
   }
@@ -149,12 +162,16 @@ async function askLive(ports: McpPorts, caller: Caller, ref: string, kind: AskKi
 const TOOLS: Tool[] = [
   {
     name: 'list_projects',
+    title: 'List projects',
+    hints: READS_FEEGA,
     description: "List the projects of the caller's Feega teams, with repo, branch and last edit.",
     input: {},
     run: async ({ projects }, { orgIds }) => json(orgIds.length ? await projects.list(orgIds) : [])
   },
   {
     name: 'project_activity',
+    title: 'Project activity',
+    hints: READS_FEEGA,
     description: 'Who is working on a project right now, and who edited it last.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
@@ -166,11 +183,13 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'read_file',
+    title: 'Read file',
+    hints: READS_GITHUB,
     description: "Read a text file of the project: the working copy of the open Feega session when there is one, otherwise the project's GitHub repo on its branch.",
     input: { project: projectField, path: z.string().describe('Path inside the repo, e.g. src/App.svelte') },
     run: async (ports, caller, input) => {
+      const path = pathOf(input.path, Access.Read);
       const found = await projectOf(ports, caller, input.project);
-      const path = pathOf(input.path);
       const live = await liveFile(ports, caller, found, AskKind.ReadFile, { path });
       const content = live ? (live.text ?? '') : await ports.repo.read(targetOf(found, caller), path);
 
@@ -179,6 +198,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'edit_file',
+    title: 'Edit file',
+    hints: WRITES_GITHUB,
     description: `Change a file of the project. When a Feega session is open (Live link or Cloud tab) the file is written in it and the user sees it live; otherwise it is committed to the project's branch with the message "${COMMIT_PREFIX}<summary>". Pass the whole new content, or old_text and new_text for one exact snippet.`,
     input: {
       project: projectField,
@@ -189,8 +210,10 @@ const TOOLS: Tool[] = [
       new_text: z.string().optional().describe('What replaces old_text')
     },
     run: async (ports, caller, input) => {
+      const path = pathOf(input.path, Access.Write);
       const found = await projectOf(ports, caller, input.project);
-      const file = { ...input, path: pathOf(input.path) };
+      mustEdit(caller, found);
+      const file = { ...input, path };
       const inSession = await sessionEdit(ports, caller, found, file);
       if (inSession) {
         return inSession;
@@ -205,6 +228,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'open_project',
+    title: 'Open project',
+    hints: READS_FEEGA,
     description: 'The link that opens a project in Feega Cloud, and the Live link when a session is already open. Give the link to the user: the Cloud editor starts in their browser.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
@@ -216,6 +241,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'selection',
+    title: 'Current selection',
+    hints: READS_FEEGA,
     description: 'The element selected right now in an open Feega session of the project (Live link or browser editor): source file and line, element and styles.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
@@ -226,6 +253,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'changes',
+    title: 'Session changes',
+    hints: READS_FEEGA,
     description: 'The edits made so far in an open Feega session of the project: what changed, where, and by whom. The same rows as the Changes tab of the editor.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
@@ -236,6 +265,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'screenshot',
+    title: 'Preview screenshot',
+    hints: READS_FEEGA,
     description: 'A screenshot of the preview in an open Feega session of the project.',
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
@@ -255,7 +286,7 @@ export function buildServer(ports: McpPorts, caller: Caller): McpServer {
   const server = new McpServer({ name: 'feega', version: '1.0.0' });
 
   for (const tool of TOOLS) {
-    server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input }, async (input: unknown) => {
+    server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: { title: tool.title, ...tool.hints } }, async (input: unknown) => {
       try {
         return { content: await tool.run(ports, caller, input) };
       } catch (error) {

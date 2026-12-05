@@ -1589,3 +1589,34 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 
 - **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
 - **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.
+
+### Un plugin dell'editor che riscrive il suo stato a ogni evento sporca la cronologia
+Segnale: nel test e2e il bottone Undo «non fa niente», il file resta uguale e `canRedo` è falso. Causa: un campo
+(es. l'hex di un colore) emette `change` al blur quando si clicca Undo, il plugin riscrive lo stesso valore, e
+l'undo annulla quella scrittura vuota. Mossa: il plugin confronta con l'ultimo stato scritto e non propone
+niente se non cambia (test: `scrive niente se il controllo riceve il valore che ha già`). E ricostruire
+`inspect/dist` (`node inspect/build.mjs`) prima di ogni giro e2e: un dist vecchio fa sembrare vivo un bug già corretto.
+
+## Cloud: `vendor/pnpm-pack.bin` 404 e `svelte-kit sync exited with 1`
+
+Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on WebContainer`, poi
+`pnpm: not available: vendor/pnpm-pack.bin is not served here`. Non è pnpm del repo: è rolldown (Vite 8)
+che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
+prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
+che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
+
+## Il cancello per il testo non protegge il canale binario
+
+Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin, lancia l'AI, fa push) pur con
+`gate.ts` verde, oppure un frame spazzatura chiude `npx feega` con `SyntaxError`. Causa: `fromVisitor` in
+`share/client.ts` passava i frame `WsBinary` all'editor senza `guarded()`, e `editor-server.ts` faceva
+`JSON.parse(String(data))` su testo e binario insieme. Il test del cancello provava solo frame di testo. Mossa:
+il canale dell'editor parla solo testo, il binario si scarta alla fonte, il parse non lancia mai. Ogni
+nuovo ingresso verso un handler d'host si prova con testo, binario e spazzatura (test: `drops every editor
+message that a viewer sends as a binary frame`, `survives garbage frames and ignores binary ones`).
+
+## A new `ToView` kind merged onto a branch with a visitor allowlist is visible to nobody's tests until `view-filter.test.ts` runs
+Signal: after merging `dev`, `view-filter.test.ts` says the table does not list `agent-file`, and a visitor would have received a host-only reply. Move: every new `ToView` kind gets a row in `VIEW_RULES` (`Show.Nobody` for host-only replies) and a line in the test's `PRIVATE_TO_HOST` or `EDITORS_ONLY`, in the commit that adds the kind.
+
+## One path rule table, read by the server and by the host
+Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.

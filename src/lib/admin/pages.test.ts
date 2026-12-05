@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { ADMIN_PAGES, AdminExtra, AdminPage, activeAdminPage, adminHref, isAdminPath } from './pages';
+
+describe('admin pages', () => {
+  it('lists the nine pages in order', () => {
+    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing]);
+    expect(ADMIN_PAGES.map((page) => page.href)).toEqual([
+      '/app/admin/stats',
+      '/app/admin/stats/growth',
+      '/app/admin/stats/adoption',
+      '/app/admin/stats/geography',
+      '/app/admin/stats/realtime',
+      '/app/admin/stats/retention',
+      '/app/admin/stats/usage',
+      '/app/admin/stats/projects',
+      '/app/admin/stats/billing'
+    ]);
+  });
+
+  it('recognizes admin paths only', () => {
+    expect(isAdminPath('/app/admin/stats')).toBe(true);
+    expect(isAdminPath('/app/admin/stats/retention')).toBe(true);
+    expect(isAdminPath('/app')).toBe(false);
+    expect(isAdminPath('/app/links')).toBe(false);
+  });
+
+  it('finds the current page, ignoring a trailing slash', () => {
+    expect(activeAdminPage('/app/admin/stats')).toBe(AdminPage.Overview);
+    expect(activeAdminPage('/app/admin/stats/')).toBe(AdminPage.Overview);
+    expect(activeAdminPage('/app/admin/stats/geography')).toBe(AdminPage.Geography);
+    expect(activeAdminPage('/app/links')).toBeNull();
+  });
+
+  it('keeps only the range params when switching page', () => {
+    const search = '?range=custom&from=2026-10-01&to=2026-10-31&junk=1';
+
+    expect(adminHref('/app/admin/stats/usage', search)).toBe('/app/admin/stats/usage?range=custom&from=2026-10-01&to=2026-10-31');
+    expect(adminHref('/app/admin/stats/usage', '')).toBe('/app/admin/stats/usage');
+  });
+
+  it('declares what each page loads', () => {
+    const by = Object.fromEntries(ADMIN_PAGES.map((page) => [page.id, page]));
+
+    expect(by[AdminPage.Geography]).toMatchObject({ stats: [], extras: [AdminExtra.Insights] });
+    expect(by[AdminPage.Growth]).toMatchObject({ stats: ['signups'], extras: [AdminExtra.Growth] });
+    expect(by[AdminPage.Adoption].extras).toEqual([AdminExtra.Adoption]);
+    expect(by[AdminPage.Billing].extras).toEqual([AdminExtra.Billing]);
+    expect(by[AdminPage.Overview].stats).toEqual(['active', 'signups', 'engagement']);
+    expect(by[AdminPage.Usage].extras).toEqual([]);
+    expect(by[AdminPage.Projects].extras).toEqual([AdminExtra.Projects]);
+    expect(by[AdminPage.Overview].extras).toEqual([AdminExtra.Insights, AdminExtra.Reach]);
+    expect(ADMIN_PAGES.filter((page) => !page.ranged).map((page) => page.id)).toEqual([AdminPage.Realtime, AdminPage.Usage, AdminPage.Projects]);
+  });
+});

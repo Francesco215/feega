@@ -63,6 +63,16 @@ describe('visitor auth', () => {
     expect(response.status).toBe(401);
   });
 
+  it('refuses a websocket upgrade from a page that is not the session own origin', async () => {
+    const sid = freshSid();
+    const upgrade = async (origin?: string) => (await visit(sid, '/feega-host', {}, { headers: { Upgrade: 'websocket', ...(origin && { Origin: origin }) } })).status;
+
+    expect(await upgrade('https://evil.example')).toBe(403);
+    expect(await upgrade(`http://${freshSid()}.${ORIGIN}`)).toBe(403);
+    expect(await upgrade(`http://${sid}.${ORIGIN}`)).not.toBe(403);
+    expect(await upgrade()).not.toBe(403);
+  });
+
   it('sets the cookie and redirects to next', async () => {
     const sid = freshSid();
     const token = await tokenFor(sid, { role: 'editor' });
@@ -238,10 +248,24 @@ describe('websockets through the tunnel', () => {
     await expect.poll(() => visitor.texts).toEqual(['from host']);
   });
 
-  it('relays binary messages', async () => {
+  it('drops binary messages a visitor sends on the editor channel', async () => {
     const sid = freshSid();
     const host = await connectHost(sid);
-    const visitor = await connectVisitor(sid);
+    const visitor = await connectVisitor(sid, '/feega-host?x=1');
+    await host.next((f) => f.type === FrameType.WsOpen);
+
+    visitor.socket.send(new Uint8Array([1, 2, 3]));
+    visitor.socket.send('after');
+    const up = await host.next((f) => f.type === FrameType.WsText || f.type === FrameType.WsBinary);
+
+    expect(up.type).toBe(FrameType.WsText);
+    expect(textOf(up.payload)).toBe('after');
+  });
+
+  it('relays binary messages on a tunneled app websocket', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const visitor = await connectVisitor(sid, '/_hmr');
     const open = await host.next((f) => f.type === FrameType.WsOpen);
 
     visitor.socket.send(new Uint8Array([1, 2, 3]));

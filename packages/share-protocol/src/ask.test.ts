@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASK_KINDS, AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS, answeredOf, argsOf, isAskKind, questionOf } from './ask';
+import { Access } from './file-path';
 import { FRAME_PAYLOADS, FrameType, Payload } from './frame';
 import { signToken, verifyToken, TokenFault, type Claims } from './token';
 
@@ -47,17 +48,17 @@ describe('answeredOf', () => {
 
 describe('argsOf', () => {
   it('keeps a path and the content to write', () => {
-    expect(argsOf({ path: 'src/a.ts', content: 'x' })).toEqual({ path: 'src/a.ts', content: 'x' });
-    expect(argsOf({ path: 'src/a.ts' })).toEqual({ path: 'src/a.ts' });
+    expect(argsOf({ path: 'src/a.ts', content: 'x' }, Access.Write)).toEqual({ path: 'src/a.ts', content: 'x' });
+    expect(argsOf({ path: 'src/a.ts' }, Access.Write)).toEqual({ path: 'src/a.ts' });
   });
 
   it('refuses what has no path, a path outside the project, or content over the cap', () => {
-    expect(argsOf(null)).toBeNull();
-    expect(argsOf({ content: 'x' })).toBeNull();
-    expect(argsOf({ path: '../x' })).toBeNull();
-    expect(argsOf({ path: '.env' })).toBeNull();
-    expect(argsOf({ path: 'a', content: 'x'.repeat(MAX_FILE_CHARS + 1) })).toBeNull();
-    expect(argsOf({ path: 'a', content: 4 })).toBeNull();
+    expect(argsOf(null, Access.Write)).toBeNull();
+    expect(argsOf({ content: 'x' }, Access.Write)).toBeNull();
+    expect(argsOf({ path: '../x' }, Access.Write)).toBeNull();
+    expect(argsOf({ path: '.env' }, Access.Write)).toBeNull();
+    expect(argsOf({ path: 'a', content: 'x'.repeat(MAX_FILE_CHARS + 1) }, Access.Write)).toBeNull();
+    expect(argsOf({ path: 'a', content: 4 }, Access.Write)).toBeNull();
   });
 });
 
@@ -71,6 +72,17 @@ describe('questionOf', () => {
     expect(questionOf(AskKind.ReadFile, {})).toEqual({ ok: false });
     expect(questionOf(AskKind.WriteFile, { path: 'a.ts' })).toEqual({ ok: false });
     expect(questionOf(AskKind.WriteFile, { path: 'a.ts', content: '' })).toEqual({ ok: true, args: { path: 'a.ts', content: '' } });
+  });
+
+  it('refuses to write a file that runs code, and still reads it', () => {
+    expect(questionOf(AskKind.WriteFile, { path: 'package.json', content: '{}' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.WriteFile, { path: '.github/workflows/ci.yml', content: 'x' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.ReadFile, { path: 'package.json' })).toEqual({ ok: true, args: { path: 'package.json' } });
+  });
+
+  it('refuses to read a secret', () => {
+    expect(questionOf(AskKind.ReadFile, { path: '.env' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.ReadFile, { path: 'keys/id_rsa' })).toEqual({ ok: false });
   });
 });
 

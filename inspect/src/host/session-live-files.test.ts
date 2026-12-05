@@ -50,6 +50,26 @@ describe('files of the open session, written by the MCP', () => {
     await session.stop();
   });
 
+  it('tells the editor a remote agent wrote, and lets the user undo it', async () => {
+    const { session, ask, send, sent, read } = await setup();
+
+    await ask(AskKind.WriteFile, { path: 'src/App.svelte', content: '<h1>Hello</h1>\n' });
+
+    expect(sent.filter((m) => m.kind === ToView.RemoteWrite)).toEqual([{ kind: ToView.RemoteWrite, path: 'src/App.svelte', agent: 'Claude (remote)' }]);
+    await send({ kind: ToHost.Undo });
+    expect(read('src/App.svelte')).toBe('<h1>Hi</h1>\n');
+    await session.stop();
+  });
+
+  it('does not announce a refused write', async () => {
+    const { session, ask, sent } = await setup();
+
+    await ask(AskKind.WriteFile, { path: 'package.json', content: '{"scripts":{"postinstall":"x"}}' });
+
+    expect(sent.filter((m) => m.kind === ToView.RemoteWrite)).toEqual([]);
+    await session.stop();
+  });
+
   it('reads the working copy, including what was just written', async () => {
     const { session, ask } = await setup();
 

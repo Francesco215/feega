@@ -4,7 +4,7 @@ import { cloudPortOf } from './cloud-port';
 import type { Caller, ProjectInfo } from './ports';
 
 const ORIGIN = 'https://oh.feega.app';
-const caller: Caller = { userId: 'u1', orgIds: ['org1'] };
+const caller: Caller = { userId: 'u1', orgIds: ['org1'], editOrgIds: ['org1'] };
 const project: ProjectInfo = { id: 'p1', orgId: 'org1', name: 'Landing', repo: 'acme/landing', branch: 'main', lastEditedAt: null, lastEditedBy: null };
 
 const plan = (state: PlanState): Plan => ({ state, editors: 1, seats: 0 });

@@ -10,7 +10,7 @@ const SID = 'abcdefghij';
 
 const question = (kind = AskKind.Selection): Question => ({
   project: { id: 'p1', orgId: 'org1', name: 'Landing', repo: null, branch: null, lastEditedAt: null, lastEditedBy: null },
-  caller: { userId: 'u1', orgIds: ['org1'] },
+  caller: { userId: 'u1', orgIds: ['org1'], editOrgIds: ['org1'] },
   kind,
   place: { surface: Surface.Relay, seenAt: '2026-12-04T12:00:00.000Z', session: SID }
 });

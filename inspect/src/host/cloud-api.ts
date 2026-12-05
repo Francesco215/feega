@@ -11,6 +11,7 @@ const PLAN_REQUIRED = 'plan_required';
 const SEATS_EXHAUSTED = 'seats_exhausted';
 const SEATS_REQUIRED = 'seats_required';
 const TEAM_REQUIRED = 'team_required';
+const BILLING_PATH = '/app/settings/billing';
 
 export enum VisitorRole {
   Viewer = 'viewer',
@@ -98,12 +99,12 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       headers: { authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
     if (payload.error === SEATS_EXHAUSTED) {
       throw new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', response.status);
     }
     if (payload.error === SEATS_REQUIRED) {
-      throw new CloudError(CloudFailure.SeatsRequired, 'Feega Cloud needs seats for every editor', response.status);
+      throw new CloudError(CloudFailure.SeatsRequired, `Live share is part of Feega Cloud. Upgrade at ${base}${BILLING_PATH}`, response.status);
     }
     if (payload.error === TEAM_REQUIRED) {
       throw new CloudError(CloudFailure.TeamRequired, 'Sharing with collaborators only needs a Feega Cloud team', response.status);
@@ -115,7 +116,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       throw new CloudError(CloudFailure.NotSignedIn, 'not signed in to Feega', response.status);
     }
     if (!response.ok) {
-      throw new CloudError(CloudFailure.Http, payload.error ?? `request failed (${response.status})`, response.status);
+      throw new CloudError(CloudFailure.Http, payload.message ?? payload.error ?? `request failed (${response.status})`, response.status);
     }
     return payload as T;
   }
@@ -123,7 +124,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   const commentsPath = (id: string) => `/sessions/${id}/comments`;
 
   return {
-    startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }) }),
+    startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string, repo?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }), ...(teamProjectId && repo && { repo }) }),
     profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),
     github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),

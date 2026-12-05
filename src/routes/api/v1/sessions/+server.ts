@@ -11,10 +11,11 @@ import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
 import { signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
-import { projectIdIn } from '$lib/server/projects/store';
+import { BINDING_MISMATCH, MISMATCH_MESSAGE, bindingFits, boundProject } from '$lib/server/projects/binding';
 import { isProjectId } from '$lib/server/projects/validate';
 
 const PROJECT_NAME_MAX_CHARS = 200;
+const REPO_MAX_CHARS = 200;
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
 const VISIBILITIES: readonly string[] = Object.values(Visibility);
 const MS_PER_SECOND = 1000;
@@ -46,9 +47,16 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('invalid_project', Http.BadRequest);
   }
 
+  const repo = typeof body.repo === 'string' && body.repo.length <= REPO_MAX_CHARS ? body.repo.trim() || null : null;
+
   const role = await orgRoleOf(supabase, orgId, user.id);
   if (!role || !can(role, OrgAction.Edit)) {
     return reject('view_only', Http.Forbidden);
+  }
+
+  const project = teamProjectId && (await boundProject(supabase, orgId, teamProjectId));
+  if (project && !bindingFits(project, { userId: user.id, repo })) {
+    return json({ error: BINDING_MISMATCH, message: MISMATCH_MESSAGE }, { status: Http.Conflict });
   }
 
   const plan = await planOf(supabase, orgId);
@@ -62,7 +70,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('relay_not_configured', Http.ServerError);
   }
 
-  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: teamProjectId && (await projectIdIn(supabase, orgId, teamProjectId)), now: new Date() });
+  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project ? project.id : null, now: new Date() });
   const hostToken = await signToken(
     { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND) },
     secret

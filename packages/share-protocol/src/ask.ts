@@ -1,4 +1,4 @@
-import { guardedPath } from './file-path';
+import { Access, guardedPath } from './file-path';
 
 export enum AskKind {
   Selection = 'selection',
@@ -30,9 +30,9 @@ export function answeredOf(value: unknown): Answered {
   return error === null ? { text, png } : { text, png, error };
 }
 
-export function argsOf(value: unknown): AskArgs | null {
+export function argsOf(value: unknown, access: Access): AskArgs | null {
   const given = value as { path?: unknown; content?: unknown } | null;
-  const path = guardedPath(given?.path);
+  const path = guardedPath(given?.path, access);
   const content = given?.content;
   if (!path.ok || (content !== undefined && (typeof content !== 'string' || content.length > MAX_FILE_CHARS))) {
     return null;
@@ -63,7 +63,7 @@ export function questionOf(kind: AskKind, body: unknown): Question {
     return { ok: true };
   }
 
-  const args = argsOf(body);
+  const args = argsOf(body, needs === Needs.PathAndContent ? Access.Write : Access.Read);
   const complete = args !== null && (needs === Needs.Path || args.content !== undefined);
 
   return complete ? { ok: true, args } : { ok: false };

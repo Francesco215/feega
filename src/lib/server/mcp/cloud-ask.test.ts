@@ -5,7 +5,7 @@ import { Surface, type Question } from './ports';
 
 const question = (over: Partial<Question['project']> = {}, kind = AskKind.Selection): Question => ({
   project: { id: 'p1', orgId: 'org1', name: 'Landing', repo: 'Acme/Landing', branch: 'main', lastEditedAt: null, lastEditedBy: null, ...over },
-  caller: { userId: 'u1', orgIds: ['org1'] },
+  caller: { userId: 'u1', orgIds: ['org1'], editOrgIds: ['org1'] },
   kind,
   place: { surface: Surface.Cloud, seenAt: '2026-12-04T12:00:00.000Z', session: null }
 });
