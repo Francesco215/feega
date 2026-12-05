@@ -63,6 +63,16 @@ describe('visitor auth', () => {
     expect(response.status).toBe(401);
   });
 
+  it('refuses a websocket upgrade from a page that is not the session own origin', async () => {
+    const sid = freshSid();
+    const upgrade = async (origin?: string) => (await visit(sid, '/feega-host', {}, { headers: { Upgrade: 'websocket', ...(origin && { Origin: origin }) } })).status;
+
+    expect(await upgrade('https://evil.example')).toBe(403);
+    expect(await upgrade(`http://${freshSid()}.${ORIGIN}`)).toBe(403);
+    expect(await upgrade(`http://${sid}.${ORIGIN}`)).not.toBe(403);
+    expect(await upgrade()).not.toBe(403);
+  });
+
   it('sets the cookie and redirects to next', async () => {
     const sid = freshSid();
     const token = await tokenFor(sid, { role: 'editor' });
