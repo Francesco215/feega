@@ -50,6 +50,12 @@ export async function appsUnder(root: string, has: Exists, dirs: Dirs, runs: Exi
   return found;
 }
 
+export async function appsAt(start: string, workspace: string, tree: Tree): Promise<string[]> {
+  const own = await appRootOf(start, workspace, tree.has);
+
+  return own ? [own] : appsUnder(workspace, tree.has, tree.dirs, tree.runs);
+}
+
 export async function chosenApp(start: string, workspace: string, tree: Tree, choose: ChooseApp): Promise<string | null> {
   const own = await appRootOf(start, workspace, tree.has);
   if (own) {

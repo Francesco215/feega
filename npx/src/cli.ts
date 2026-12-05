@@ -3,7 +3,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
+import { appsAt, chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
 import { NO_APP_MESSAGE, friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
@@ -38,7 +38,9 @@ import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } 
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { NO_APP_MENU, resolveNoApp } from './no-app';
-import { NO_PROJECT_TIP, NoProject, homeLine, noProjectRoute } from './no-project-route';
+import { NO_PROJECT_TIP, NoProject, dashboardLine, homeLine, isHome, noProjectRoute } from './no-project-route';
+import { Entry, Outcome, detectedOf, entryOutcome } from './project-choice';
+import { pickLine } from './menu';
 import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
 import { desktopSettingsPath } from '../../inspect/src/host/home/recents';
 import { homeRowSource } from '../../inspect/src/host/home/rows-source';
@@ -63,7 +65,18 @@ async function usageOnce(kind: UsageKind, dims: UsageDims) {
 
 const noProject = () => usageOnce(UsageKind.NoProject, { error_class: StartCause.NoPackage });
 
-async function appRoot(dir: string, browser: Browser): Promise<string | NoProject.Home | null> {
+const readManifest = (dir: string) => readFile(join(dir, 'package.json'), 'utf8').catch(() => null);
+
+async function appRoot(dir: string, browser: Browser, entry: Entry): Promise<string | NoProject.Home | NoProject.Dashboard | null> {
+  const detected = await detectedOf(dir, await appsAt(dir, dir, tree), readManifest);
+  const entered = await entryOutcome({ entry, interactive: interactive(), detected, pick: pickLine });
+  if (entered.outcome === Outcome.Dashboard) {
+    return NoProject.Dashboard;
+  }
+  if (entered.outcome === Outcome.Project) {
+    return entered.app;
+  }
+
   const found = await chosenApp(dir, dir, tree, askApp);
   if (found) {
     return found;
@@ -217,14 +230,14 @@ async function main(): Promise<number> {
   }
   await offerCommand();
 
-  const found = args.url ? args.dir : await appRoot(args.dir, args.browser);
+  const found = args.url ? args.dir : await appRoot(args.dir, args.browser, args.entry ?? Entry.Ask);
   if (!found) {
     return 1;
   }
 
   const hostMode = hostModeOf(process.env);
   const wiring = editorWiring(hostMode);
-  const landing = found === NoProject.Home ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
+  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
@@ -261,7 +274,7 @@ async function main(): Promise<number> {
       const shared = await editing.share(basename(root));
       say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
     }
-    if (args.browser === Browser.Open && found !== NoProject.Home) {
+    if (args.browser === Browser.Open && !isHome(found)) {
       await platform.openExternal(editor.url);
     }
 
@@ -288,6 +301,13 @@ async function main(): Promise<number> {
     process.stdin.once('end', stop).resume();
   }
 
+  if (found === NoProject.Dashboard) {
+    say(dashboardLine(editor.url));
+    if (args.browser === Browser.Open) {
+      openUrl(editor.url);
+    }
+    return KEEP_RUNNING;
+  }
   if (found === NoProject.Home) {
     say(homeLine(editor.url));
     say(NO_PROJECT_TIP);
