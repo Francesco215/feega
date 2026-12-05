@@ -1646,3 +1646,6 @@ Signal: after the web app started putting a 60 second ticket in the sign in link
 
 ## A policy subquery that says `s.org_id = org_id` compares the session with itself
 Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.
+
+## Dopo un riposo di cinque minuti la condivisione al risveglio a volte fallisce
+Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce con `share failed` e lo stato resta `starting`; con uno stop esplicito subito prima il risveglio riesce. Mossa: l host riprova la condivisione (4 tentativi, 5 s) e stampa il motivo; leggere `/vercel/feega.log`.

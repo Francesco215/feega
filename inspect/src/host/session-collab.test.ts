@@ -13,7 +13,8 @@ const FIXTURE = join(__dirname, 'impact-fixtures/react');
 const ADA = { userId: 'ada', name: 'Ada' };
 const BO = { userId: 'bo', name: 'Bo' };
 
-function setup(live = false) {
+function setup(live = false, startFails = '', failTimes = Infinity) {
+  let failed = 0;
   const root = mkdtempSync(join(tmpdir(), 'feega-collab-'));
   cpSync(FIXTURE, root, { recursive: true });
   const sent: ViewMessage[] = [];
@@ -30,12 +31,12 @@ function setup(live = false) {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     watchFiles: () => ({ dispose: () => undefined }),
-    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => ({ id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
+    share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => (startFails && failed < failTimes && ++failed ? Promise.reject(new Error(startFails)) : { id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
   } as unknown as Platform;
   const session = inspectSession(platform, root);
   const text = (file: string) => readFileSync(join(root, file), 'utf8');
   const history = () => [...sent].reverse().find((m) => m.kind === ToView.History) as Extract<ViewMessage, { kind: ToView.History }>;
-  return { sent, text, history, session, send: (m: Authored) => deliver(m) };
+  return { sent, text, history, session, failures: () => failed, send: (m: Authored) => deliver(m) };
 }
 
 const colour = (at: string): EditAsk => ({ at, prop: LiveProp.Color, value: 'blue', css: { color: 'blue' } });
@@ -115,9 +116,28 @@ describe('guest edits in the host session', () => {
   it('goes live on its own when the host process is told to share, with nobody clicking Share', async () => {
     const { session, sent } = setup(true);
 
-    expect(await session.share('shop')).toBe(true);
+    expect(await session.share('shop')).toEqual({ live: true });
 
     expect(sent.filter((m) => m.kind === ToView.Share).at(-1)).toMatchObject({ state: ShareState.Live, url: 'https://x.test' });
+  });
+
+  it('says why when the relay refuses the share, so the log of the host can be read', async () => {
+    const { session } = setup(true, 'relay closed the session (410)');
+
+    expect(await session.share('shop')).toEqual({ live: false, reason: 'relay closed the session (410)' });
+  });
+
+  it('tries the share again when the relay is not ready yet, as right after a wake', async () => {
+    const { session, failures } = setup(true, 'relay not ready', 2);
+
+    expect(await session.share('shop', { attempts: 3, delayMs: 0 })).toEqual({ live: true });
+    expect(failures()).toBe(2);
+  });
+
+  it('gives up after the attempts and says why', async () => {
+    const { session } = setup(true, 'relay not ready');
+
+    expect(await session.share('shop', { attempts: 2, delayMs: 0 })).toEqual({ live: false, reason: 'relay not ready' });
   });
 
   it('shows the host selection and pointer to the guests while live', async () => {

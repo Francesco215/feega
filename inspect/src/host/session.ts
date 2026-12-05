@@ -91,6 +91,8 @@ import { answerEmail, noticesFor } from './whats-new';
 const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
+const SHARE_ATTEMPTS = 4;
+const SHARE_RETRY_MS = 5000;
 const SYNC_SELECTION_DELAY_MS = 200;
 const REMOTE_AGENT = 'Claude (remote)';
 const FILE_ASKS = { [AgentAsk.Read]: AskKind.ReadFile, [AgentAsk.Write]: AskKind.WriteFile };
@@ -1226,7 +1228,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   return {
     root: () => root,
     start: () => startServer(),
-    share: async (projectName: string) => (await sharing.start(projectName), sharing.isLive()),
+    share: async (projectName: string, { attempts = SHARE_ATTEMPTS, delayMs = SHARE_RETRY_MS } = {}) => {
+      for (let attempt = 1; ; attempt++) {
+        await sharing.start(projectName);
+        const outcome = sharing.outcome();
+        if (outcome.live || attempt >= attempts) {
+          return outcome;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    },
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {

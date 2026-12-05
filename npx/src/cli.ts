@@ -218,7 +218,8 @@ async function main(): Promise<number> {
     say(tip);
   }
   if (hostMode.mode === HostMode.Sandbox) {
-    say((await session.share(basename(root))) ? SHARE_LIVE : 'feega: share failed');
+    const shared = await session.share(basename(root));
+    say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
   }
   if (args.browser === Browser.Open) {
     await platform.openExternal(editor.url);
