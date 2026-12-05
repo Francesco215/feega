@@ -81,5 +81,11 @@ export const pagedInsights = (activity: (since: string) => Promise<ActivityRow[]
     return [...countsOf(installs.map((install) => install.country))].map(([country, count]) => ({ country, installs: count }));
   },
 
-  cohorts: async (range) => ({ raw: cohortOf(await activity(shiftDay(range.from, -LOOKBACK_DAYS)), range), filters: DEFAULT_FILTERS, extended: false })
+  cohorts: async (range) => ({ raw: cohortOf(await activity(shiftDay(range.from, -LOOKBACK_DAYS)), range), filters: DEFAULT_FILTERS, extended: false, internal: false }),
+
+  activated: async () => null,
+
+  funnel: async () => null,
+
+  internalReady: async () => false
 });

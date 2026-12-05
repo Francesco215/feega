@@ -13,6 +13,7 @@ export enum Run {
   Connect = 'connect',
   SignIn = 'sign-in',
   ReviewLink = 'review-link',
+  DeviceId = 'device-id',
   Error = 'error'
 }
 
@@ -31,6 +32,7 @@ export type Args =
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
+  | { run: Run.DeviceId }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
@@ -96,9 +98,19 @@ session in ~/.config/feega/session.json, readable only by you.
 when the browser cannot reach this computer. It is also what sign-in
 falls back to when the browser does not answer in time.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE).replaceAll(NPX_COMMAND, command);
+const DEVICE_ID_USAGE = `
+
+Usage: npx feega device-id
+
+Prints the anonymous id of this computer that usage statistics carry: a
+salted hash, the same in the extension, npx feega and the desktop app.
+Give it to whoever keeps the internal devices list, so your own use is
+left out of the numbers.`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
+const DEVICE_ID_COMMAND = 'device-id';
 const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
@@ -106,7 +118,7 @@ const LIVE_FLAG = '--live';
 const DEVICE_FLAG = '--device';
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
-const FLAGS: Record<string, Run.Help | Run.Version> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version };
+const FLAGS: Record<string, Run.Help | Run.Version | Run.DeviceId> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version, '--device-id': Run.DeviceId };
 
 function pluginRun(argv: string[], cwd: string): Args {
   const parsed = pluginArgsOf(argv);
@@ -147,6 +159,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === MCP_COMMAND) {
     return { run: Run.Mcp };
+  }
+
+  if (rest[0] === DEVICE_ID_COMMAND) {
+    return { run: Run.DeviceId };
   }
 
   if (rest[0] === SIGN_IN_COMMAND) {

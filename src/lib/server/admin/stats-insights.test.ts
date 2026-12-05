@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { InternalScope } from '$lib/admin/internal-scope';
 import { DEFAULT_FILTERS } from '$lib/admin/retention-filters';
 import { ALL_PARTS, InsightPart, loadInsights, type ActivityRow, type InsightsSource } from './stats-insights';
 import { pagedInsights } from './stats-insights-paged';
@@ -12,7 +13,9 @@ const row = (install_id: string, day: string, country: string | null = 'IT', tim
   country
 });
 
-const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: async () => Promise.reject(new Error('not asked')), countries: async () => Promise.reject(new Error('not asked')), cohorts: async () => Promise.reject(new Error('not asked')), ...over });
+const notAsked = async () => Promise.reject(new Error('not asked'));
+
+const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: notAsked, countries: notAsked, cohorts: notAsked, activated: async () => null, funnel: async () => null, internalReady: async () => true, ...over });
 
 const load = (rows: ActivityRow[], range = RANGE) => loadInsights(pagedInsights(async () => rows), range, NOW, ALL_PARTS);
 
@@ -166,9 +169,6 @@ describe('paged source windows', () => {
 });
 
 describe('parts', () => {
-  const never = async () => Promise.reject(new Error('not asked'));
-  const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: never, countries: never, cohorts: never, ...over });
-
   it('only asks the source for the parts a page shows', async () => {
     const insights = await loadInsights(source({ activeNow: async () => ({ count: 4, minutes: [{ ago: 0, installs: 4 }] }) }), RANGE, NOW, [InsightPart.ActiveNow]);
 
@@ -191,7 +191,8 @@ describe('parts', () => {
             weekActive: [{ week: '2026-11-09', offset: 1, installs: 1 }]
           },
           filters: DEFAULT_FILTERS,
-          extended: true
+          extended: true,
+          internal: true
         })
       }),
       RANGE,
@@ -214,25 +215,111 @@ describe('filters', () => {
   const raw = { firsts: [], retained: [], weekActive: [] };
 
   it('passes the requested filters to the source and reports what it applied', async () => {
-    asked.mockResolvedValue({ raw, filters: filtered, extended: true });
+    asked.mockResolvedValue({ raw, filters: filtered, extended: true, internal: true });
 
     const insights = await loadInsights(source({ cohorts: asked }), RANGE, NOW, [InsightPart.Retention], filtered);
 
-    expect(asked).toHaveBeenCalledWith(RANGE, '2026-12-05', filtered);
-    expect(insights?.retention).toEqual({ requested: filtered, applied: filtered, extended: true });
+    expect(asked).toHaveBeenCalledWith(RANGE, '2026-12-05', filtered, InternalScope.Exclude);
+    expect(insights?.retention).toEqual({ requested: filtered, applied: filtered, extended: true, internal: true });
   });
 
   it('reports the defaults as applied when the source could not filter', async () => {
-    asked.mockResolvedValue({ raw, filters: DEFAULT_FILTERS, extended: false });
+    asked.mockResolvedValue({ raw, filters: DEFAULT_FILTERS, extended: false, internal: false });
 
     const insights = await loadInsights(source({ cohorts: asked }), RANGE, NOW, [InsightPart.Retention], filtered);
 
-    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false });
+    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false, internal: false });
   });
 
   it('asks the paged source for the defaults only and says so', async () => {
     const insights = await loadInsights(pagedInsights(async () => []), RANGE, NOW, [InsightPart.Retention], filtered);
 
-    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false });
+    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false, internal: false });
+  });
+});
+
+describe('activated retention', () => {
+  const week = (installs: number) => ({ week: '2026-11-09', offset: 1, installs });
+  const withCohorts = (over: Partial<InsightsSource>) => source({ cohorts: async () => ({ raw, filters: DEFAULT_FILTERS, extended: true, internal: true }), ...over });
+  const raw = { firsts: [{ day: '2026-11-10', installs: 10 }], retained: [], weekActive: [week(4), { week: '2026-11-09', offset: 8, installs: 1 }] };
+
+  it('asks for the weekly counts and shapes cohorts for weeks 1 to 4, 8 and 12 by what the range has outlived', async () => {
+    const asked = vi.fn().mockResolvedValue({ raw, internal: true });
+    const wide = { preset: '90d', from: '2026-09-07', to: '2026-12-05' } as const;
+
+    const insights = await loadInsights(withCohorts({ activated: asked }), wide, NOW, [InsightPart.Retention]);
+
+    expect(asked).toHaveBeenCalledWith(wide, '2026-12-05', InternalScope.Exclude);
+    expect(insights?.activated?.weeks).toEqual([1, 2, 3, 4, 8, 12]);
+    expect(insights?.activated?.internal).toBe(true);
+  });
+
+  it('gives each cohort the rate of every week, empty until that week is over', async () => {
+    const asked = vi.fn().mockResolvedValue({ raw, internal: true });
+    const wide = { preset: '90d', from: '2026-09-07', to: '2026-12-05' } as const;
+
+    const insights = await loadInsights(withCohorts({ activated: asked }), wide, NOW, [InsightPart.Retention]);
+    const cohort = insights?.activated?.cohorts.find((entry) => entry.week === '2026-11-09');
+
+    expect(cohort?.installs).toBe(10);
+    expect(cohort?.cells.map((cell) => [cell.week, cell.rate])).toEqual([[1, 40], [2, 0], [3, null], [4, null], [8, null], [12, null]]);
+  });
+
+  it('keeps weeks 8 and 12 out of a short range', async () => {
+    const asked = vi.fn().mockResolvedValue({ raw, internal: false });
+
+    const insights = await loadInsights(withCohorts({ activated: asked }), RANGE, NOW, [InsightPart.Retention]);
+
+    expect(insights?.activated?.weeks).toEqual([1, 2, 3, 4]);
+  });
+
+  it('is null when the source cannot count it', async () => {
+    const insights = await loadInsights(withCohorts({ activated: async () => null }), RANGE, NOW, [InsightPart.Retention]);
+
+    expect(insights?.activated).toBeNull();
+  });
+
+  it('is not asked for on a page without retention', async () => {
+    const insights = await loadInsights(source({ countries: async () => [] }), RANGE, NOW, [InsightPart.Countries]);
+
+    expect(insights?.activated).toBeNull();
+  });
+});
+
+describe('activation funnel', () => {
+  it('shapes steps and failures', async () => {
+    const funnel = async () => ({
+      steps: [{ step: 'installed', installs: 10 }, { step: 'project_detected', installs: 5 }],
+      failures: [{ event: 'no_project', reason: 'no_package', installs: 3, events: 4 }]
+    });
+
+    const insights = await loadInsights(source({ funnel }), RANGE, NOW, [InsightPart.Funnel]);
+
+    expect(insights?.funnel?.rows[1]).toMatchObject({ id: 'project_detected', installs: 5, stepRate: 50, dropOff: 5 });
+    expect(insights?.funnel?.failures).toEqual([{ label: 'No project found', reason: 'no_package', installs: 3, events: 4 }]);
+  });
+
+  it('is null when the source cannot count it', async () => {
+    const insights = await loadInsights(source({ funnel: async () => null }), RANGE, NOW, [InsightPart.Funnel]);
+
+    expect(insights?.funnel).toBeNull();
+  });
+});
+
+describe('internal devices', () => {
+  it('passes the scope to countries', async () => {
+    const countries = vi.fn().mockResolvedValue([]);
+
+    await loadInsights(source({ countries }), RANGE, NOW, [InsightPart.Countries]);
+
+    expect(countries).toHaveBeenCalledWith(RANGE, InternalScope.Exclude);
+  });
+
+  it('passes the scope that was asked for', async () => {
+    const countries = vi.fn().mockResolvedValue([]);
+
+    await loadInsights(source({ countries }), RANGE, NOW, [InsightPart.Countries], DEFAULT_FILTERS, InternalScope.Include);
+
+    expect(countries).toHaveBeenCalledWith(RANGE, InternalScope.Include);
   });
 });

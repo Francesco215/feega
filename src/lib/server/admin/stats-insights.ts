@@ -1,3 +1,6 @@
+import { failureRows, funnelRows, type FailureRaw, type FunnelRaw } from '$lib/admin/activation-funnel';
+import { InternalScope } from '$lib/admin/internal-scope';
+import { Granularity, weeksFor } from '$lib/admin/retention-activated';
 import { DEFAULT_FILTERS, type RetentionFilters } from '$lib/admin/retention-filters';
 import { shiftDay, type StatsRange } from './stats-range';
 
@@ -11,30 +14,38 @@ export type CohortRaw = {
   weekActive: { week: string; offset: number; installs: number }[];
 };
 
-export type CohortResult = { raw: CohortRaw; filters: RetentionFilters; extended: boolean };
+export type CohortResult = { raw: CohortRaw; filters: RetentionFilters; extended: boolean; internal: boolean };
+export type ActivatedResult = { raw: CohortRaw; internal: boolean };
+export type FunnelResult = { steps: FunnelRaw[]; failures: FailureRaw[] };
 
 export type InsightsSource = {
   activeNow: (now: Date) => Promise<ActiveNowRaw>;
-  countries: (range: StatsRange) => Promise<CountryRaw[]>;
-  cohorts: (range: StatsRange, today: string, filters: RetentionFilters) => Promise<CohortResult>;
+  countries: (range: StatsRange, scope: InternalScope) => Promise<CountryRaw[]>;
+  cohorts: (range: StatsRange, today: string, filters: RetentionFilters, scope: InternalScope) => Promise<CohortResult>;
+  activated: (range: StatsRange, today: string, scope: InternalScope) => Promise<ActivatedResult | null>;
+  funnel: (range: StatsRange, scope: InternalScope) => Promise<FunnelResult | null>;
+  internalReady: () => Promise<boolean>;
 };
 
 export enum InsightPart {
   ActiveNow = 'activeNow',
   Countries = 'countries',
-  Retention = 'retention'
+  Retention = 'retention',
+  Funnel = 'funnel'
 }
 
-export const ALL_PARTS = [InsightPart.ActiveNow, InsightPart.Countries, InsightPart.Retention];
+export const ALL_PARTS = [InsightPart.ActiveNow, InsightPart.Countries, InsightPart.Retention, InsightPart.Funnel];
 
 export const PERCENT = 100;
 export const LOOKBACK_DAYS = 30;
 export const RETENTION_DAYS = 30;
 export const COHORT_WEEKS = 4;
+const DEFAULT_WEEKS = Array.from({ length: COHORT_WEEKS }, (_, index) => index + 1);
 export const DAYS_PER_WEEK = 7;
 export const ACTIVE_NOW_MINUTES = 5;
 export const SERIES_MINUTES = 30;
 const TOP_COUNTRIES = 15;
+const MS_PER_DAY = 86_400_000;
 const UNKNOWN = 'Unknown';
 
 export const percent = (count: number, total: number) => (total === 0 ? 0 : Math.round((count / total) * PERCENT));
@@ -86,7 +97,7 @@ function dailyRetention(raw: CohortRaw, today: string) {
   });
 }
 
-function weeklyCohorts(raw: CohortRaw, range: StatsRange, today: string) {
+function weeklyCohorts(raw: CohortRaw, range: StatsRange, today: string, weeks_: readonly number[] = DEFAULT_WEEKS) {
   const active = new Map(raw.weekActive.map((row) => [`${row.week}:${row.offset}`, row.installs]));
   const weeks: string[] = [];
 
@@ -96,27 +107,46 @@ function weeklyCohorts(raw: CohortRaw, range: StatsRange, today: string) {
 
   return weeks.map((week) => {
     const installs = raw.firsts.filter((first) => weekStart(first.day) === week).reduce((sum, first) => sum + first.installs, 0);
-    const cells = Array.from({ length: COHORT_WEEKS }, (_, index) => {
-      const start = shiftDay(week, (index + 1) * DAYS_PER_WEEK);
+    const cells = weeks_.map((offset) => {
+      const start = shiftDay(week, offset * DAYS_PER_WEEK);
       const end = shiftDay(start, DAYS_PER_WEEK - 1);
       if (end > today || installs === 0) {
-        return { week: index + 1, rate: null };
+        return { week: offset, rate: null };
       }
 
-      return { week: index + 1, rate: percent(active.get(`${week}:${index + 1}`) ?? 0, installs) };
+      return { week: offset, rate: percent(active.get(`${week}:${offset}`) ?? 0, installs) };
     });
 
     return { week, installs, cells };
   });
 }
 
-export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date, parts: readonly InsightPart[], filters: RetentionFilters = DEFAULT_FILTERS) {
+const daysBetween = (from: string, to: string) => Math.floor((Date.parse(to) - Date.parse(from)) / MS_PER_DAY);
+
+function activatedView(result: ActivatedResult | null, range: StatsRange, today: string) {
+  if (!result) {
+    return null;
+  }
+
+  const weeks = weeksFor(Granularity.Week, daysBetween(range.from, today));
+
+  return { weeks, cohorts: weeklyCohorts(result.raw, range, today, weeks), internal: result.internal };
+}
+
+function funnelView(result: FunnelResult | null) {
+  return result ? { rows: funnelRows(result.steps), failures: failureRows(result.failures) } : null;
+}
+
+export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date, parts: readonly InsightPart[], filters: RetentionFilters = DEFAULT_FILTERS, scope: InternalScope = InternalScope.Exclude) {
   try {
     const today = now.toISOString().slice(0, 10);
-    const [active, own, cohort] = await Promise.all([
-      parts.includes(InsightPart.ActiveNow) ? source.activeNow(now) : null,
-      parts.includes(InsightPart.Countries) ? source.countries(range) : null,
-      parts.includes(InsightPart.Retention) ? source.cohorts(range, today, filters) : null
+    const wants = (part: InsightPart) => parts.includes(part);
+    const [active, own, cohort, activated, funnel] = await Promise.all([
+      wants(InsightPart.ActiveNow) ? source.activeNow(now) : null,
+      wants(InsightPart.Countries) ? source.countries(range, scope) : null,
+      wants(InsightPart.Retention) ? source.cohorts(range, today, filters, scope) : null,
+      wants(InsightPart.Retention) ? source.activated(range, today, scope) : null,
+      wants(InsightPart.Funnel) ? source.funnel(range, scope) : null
     ]);
     const none: CohortRaw = { firsts: [], retained: [], weekActive: [] };
 
@@ -126,7 +156,9 @@ export async function loadInsights(source: InsightsSource, range: StatsRange, no
       activeNow: active ? activeNow(active) : EMPTY_ACTIVE_NOW,
       dailyRetention: cohort ? dailyRetention(cohort.raw, today) : dailyRetention(none, today),
       weeklyCohorts: cohort ? weeklyCohorts(cohort.raw, range, today) : [],
-      retention: cohort ? { requested: filters, applied: cohort.filters, extended: cohort.extended } : null
+      retention: cohort ? { requested: filters, applied: cohort.filters, extended: cohort.extended, internal: cohort.internal } : null,
+      activated: activatedView(activated, range, today),
+      funnel: funnelView(funnel)
     };
   } catch (error) {
     console.error('admin stats: insights failed', error);
