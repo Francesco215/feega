@@ -1596,3 +1596,11 @@ Segnale: nel test e2e il bottone Undo «non fa niente», il file resta uguale e 
 l'undo annulla quella scrittura vuota. Mossa: il plugin confronta con l'ultimo stato scritto e non propone
 niente se non cambia (test: `scrive niente se il controllo riceve il valore che ha già`). E ricostruire
 `inspect/dist` (`node inspect/build.mjs`) prima di ogni giro e2e: un dist vecchio fa sembrare vivo un bug già corretto.
+
+## Cloud: `vendor/pnpm-pack.bin` 404 e `svelte-kit sync exited with 1`
+
+Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on WebContainer`, poi
+`pnpm: not available: vendor/pnpm-pack.bin is not served here`. Non è pnpm del repo: è rolldown (Vite 8)
+che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
+prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
+che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
