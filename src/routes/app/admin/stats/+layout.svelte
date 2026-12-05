@@ -21,7 +21,7 @@
 
 <AdminShell pathname={$page.url.pathname} search={$page.url.search}>
   <div data-testid="admin-stats">
-    <StatsHeader title={current?.label ?? 'Stats'} range={data.range} ranged={current?.ranged ?? false} {keep} />
+    <StatsHeader title={current?.label ?? 'Stats'} range={data.range} ranged={current?.ranged ?? false} {keep} internal={$page.data.internal ?? null} />
     <div class="body" class:loading={$navigating !== null} aria-busy={$navigating !== null}>
       {@render children()}
     </div>

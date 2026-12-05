@@ -5,8 +5,9 @@
 
   type Cohort = { week: string; installs: number; cells: { week: number; rate: number | null }[] };
 
-  let { rows }: { rows: Cohort[] } = $props();
+  let { rows, unit = 'Installs' }: { rows: Cohort[]; unit?: string } = $props();
 
+  const FIRST_FOUR = [1, 2, 3, 4];
   const FULL = 100;
   const HEAT_MAX_MIX = 70;
   const TIP_GAP = 6;
@@ -18,6 +19,8 @@
   let anchor = $state({ x: 0, y: 0 });
   let frameWidth = $state(0);
   let tipWidth = $state(0);
+
+  const weeks = $derived(rows[0] ? rows[0].cells.map((item) => item.week) : FIRST_FOUR);
 
   const heat = (rate: number | null) =>
     rate === null ? undefined : `background: color-mix(in srgb, var(--sx-accent) ${Math.round((rate / FULL) * HEAT_MAX_MIX)}%, transparent)`;
@@ -50,7 +53,7 @@
 
 <div class="cohort" bind:this={frame} bind:clientWidth={frameWidth}>
   <div class="scroll"><table>
-    <thead><tr><th>Cohort</th><th>Installs</th><th>+1 week</th><th>+2 weeks</th><th>+3 weeks</th><th>+4 weeks</th></tr></thead>
+    <thead><tr><th>Cohort</th><th>{unit}</th>{#each weeks as week (week)}<th>+{week} {week === 1 ? 'week' : 'weeks'}</th>{/each}</tr></thead>
     <tbody>
       {#each rows as row (row.week)}
         <tr>

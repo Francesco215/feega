@@ -25,7 +25,7 @@ const source = {
   editDims: vi.fn(),
   engagement: vi.fn()
 };
-const insightsSource = { activeNow: vi.fn(), countries: vi.fn(), cohorts: vi.fn() };
+const insightsSource = { activeNow: vi.fn(), countries: vi.fn(), cohorts: vi.fn(), activated: vi.fn(), internalReady: vi.fn() };
 const growthSource = { firstDays: vi.fn() };
 const billingSource = { snapshot: vi.fn() };
 const projectsSource = { summary: vi.fn() };
@@ -68,7 +68,9 @@ beforeEach(() => {
   ]);
   insightsSource.activeNow.mockReset().mockResolvedValue({ count: 1, minutes: [{ ago: 0, installs: 1 }] });
   insightsSource.countries.mockReset().mockResolvedValue([{ country: 'IT', installs: 1 }]);
-  insightsSource.cohorts.mockReset().mockResolvedValue({ raw: { firsts: [], retained: [], weekActive: [] }, filters: DEFAULT_FILTERS, extended: true });
+  insightsSource.cohorts.mockReset().mockResolvedValue({ raw: { firsts: [], retained: [], weekActive: [] }, filters: DEFAULT_FILTERS, extended: true, internal: true });
+  insightsSource.activated.mockReset().mockResolvedValue(null);
+  insightsSource.internalReady.mockReset().mockResolvedValue(true);
   growthSource.firstDays.mockReset().mockResolvedValue([{ day: '2026-12-03', count: 1 }]);
   projectsSource.summary.mockReset().mockResolvedValue(projectsFromSummary({ empty: true, installs: 0, devices: 0, counts: [], perInstall: [], publicRepos: [] }));
   trafficSource.visits.mockReset().mockResolvedValue({ status: TrafficStatus.Disabled });
@@ -302,6 +304,41 @@ describe('projects and devices', () => {
 
     expect(data.growth.map((item: { metric: string }) => item.metric)).toEqual(['installs', 'devices', 'users', 'teams']);
   });
+});
+
+describe('internal devices', () => {
+  it('leaves them out unless the url says otherwise, on the pages that can', async () => {
+    const data = await run(AdminPage.Geography);
+
+    expect(insightsSource.countries).toHaveBeenCalledWith(expect.anything(), 'exclude');
+    expect(data.internal).toEqual({ scope: 'exclude', ready: true });
+  });
+
+  it('takes them in when the url asks', async () => {
+    await run(AdminPage.Geography, 'internal=include');
+
+    expect(insightsSource.countries).toHaveBeenCalledWith(expect.anything(), 'include');
+  });
+
+  it('passes the scope to growth and to the reach tiles', async () => {
+    await run(AdminPage.Overview, 'internal=include');
+
+    expect(growthSource.firstDays).toHaveBeenCalledWith('installs', 'include');
+  });
+
+  it('says the list is not in the database yet', async () => {
+    insightsSource.internalReady.mockResolvedValue(false);
+
+    expect((await run(AdminPage.Growth)).internal).toEqual({ scope: 'exclude', ready: false });
+  });
+
+  it('does not ask about a page that does not use it', async () => {
+    const data = await run(AdminPage.Billing);
+
+    expect(data.internal).toBeNull();
+    expect(insightsSource.internalReady).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('traffic', () => {
