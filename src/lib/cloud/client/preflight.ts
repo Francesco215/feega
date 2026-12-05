@@ -14,7 +14,7 @@ const NPM_LOCKFILE = 'package-lock.json';
 const PACKAGE = 'package.json';
 const NVMRC = '.nvmrc';
 const PNPM_WORKSPACE = 'pnpm-workspace.yaml';
-const WORKSPACE_PROTOCOL = 'workspace:';
+const UNSUPPORTED_PROTOCOLS = ['workspace:', 'catalog:'];
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare'];
 
 const OTHER_LOCKFILES: Record<string, string> = {
@@ -94,9 +94,9 @@ function lockfileFindings(files: Files): Finding[] {
 
 function workspaceFindings(files: Files, pkg: Pkg): Finding[] {
   const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
-  const linked = Object.entries(dependencies).filter(([, range]) => range.startsWith(WORKSPACE_PROTOCOL));
+  const linked = Object.entries(dependencies).filter(([, range]) => UNSUPPORTED_PROTOCOLS.some((protocol) => range.startsWith(protocol)));
   const monorepo = pkg.workspaces || files[PNPM_WORKSPACE] ? [note('this repo uses workspaces. Cloud installs the root only.')] : [];
-  const unsupported = linked.map(([name]) => ({ level: Level.Warning, message: `${name} uses the ${WORKSPACE_PROTOCOL} protocol, which npm cannot install.` }));
+  const unsupported = linked.map(([name, range]) => ({ level: Level.Warning, message: `${name} uses ${range}, which npm cannot install.` }));
 
   return [...monorepo, ...unsupported];
 }

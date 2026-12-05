@@ -9,6 +9,8 @@ const SIGNALS: [FailureClass, string][] = [
   [FailureClass.NativeBinary, 'Error: Could not load the "sharp" module using the linux-x64 runtime'],
   [FailureClass.PeerConflict, 'npm error code ERESOLVE\nnpm error Could not resolve dependency'],
   [FailureClass.PackageManager, 'npm error code EUNSUPPORTEDPROTOCOL\nnpm error Unsupported URL Type "workspace:": workspace:*'],
+  [FailureClass.PackageManager, 'npm error Unsupported URL Type "catalog:": catalog:'],
+  [FailureClass.Integrity, 'npm error code EINTEGRITY\nnpm error Integrity checksum failed when using sha512'],
   [FailureClass.NodeVersion, 'npm warn EBADENGINE Unsupported engine { required: { node: ">=22" } }'],
   [FailureClass.Network, 'TypeError: Failed to fetch https://dl.deno.land/release/v1.0.0/deno.zip'],
   [FailureClass.Env, 'MissingPublishableKeyError: Missing publishable key'],

@@ -28,6 +28,7 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { sourceOf } from './source';
+import { withCatalogsResolved } from './pnpm-catalog';
 import { WASM_BINDINGS, preflightOf, wasmSeedsOf } from './preflight';
 import { failureReportOf } from './failure-class';
 import { commandFailure } from './step-failure';
@@ -379,7 +380,7 @@ const feegaBundle = async () => (await editorBundle()).bundle;
 async function prepared(input: string) {
   const { repo, ref, draft: fresh } = sourceOf(input);
   const { files, commit } = fresh ? await templateAt(fresh) : await repoAt(repo, ref);
-  const installing = installable(files);
+  const installing = installable(withCatalogsResolved(files));
   const key = await depKeyOf(lockOf(installing), PATCHES_VERSION);
   const cached = key ? deps.lookup(key) : Promise.resolve(null);
 

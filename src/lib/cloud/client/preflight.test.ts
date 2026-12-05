@@ -45,6 +45,14 @@ test('the workspace: protocol is a warning, because npm cannot install it', () =
   assert.ok(findings[0].message.includes('@acme/ui'));
 });
 
+test('a catalog: reference left over is a warning, because npm cannot install it', () => {
+  const findings = preflightOf(repo({ devDependencies: { vite: 'catalog:build' } }, ['package-lock.json']));
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].level, Level.Warning);
+  assert.ok(findings[0].message.includes('catalog:'));
+});
+
 test('a workspaces monorepo says only the root is installed', () => {
   assert.ok(messagesOf(repo({ workspaces: ['apps/*'] }, ['package-lock.json'])).some((message) => message.includes('workspaces')));
   assert.ok(messagesOf(repo({}, ['package-lock.json', 'pnpm-workspace.yaml'])).some((message) => message.includes('workspaces')));
