@@ -1614,3 +1614,9 @@ Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin
 il canale dell'editor parla solo testo, il binario si scarta alla fonte, il parse non lancia mai. Ogni
 nuovo ingresso verso un handler d'host si prova con testo, binario e spazzatura (test: `drops every editor
 message that a viewer sends as a binary frame`, `survives garbage frames and ignores binary ones`).
+
+## A new `ToView` kind merged onto a branch with a visitor allowlist is visible to nobody's tests until `view-filter.test.ts` runs
+Signal: after merging `dev`, `view-filter.test.ts` says the table does not list `agent-file`, and a visitor would have received a host-only reply. Move: every new `ToView` kind gets a row in `VIEW_RULES` (`Show.Nobody` for host-only replies) and a line in the test's `PRIVATE_TO_HOST` or `EDITORS_ONLY`, in the commit that adds the kind.
+
+## One path rule table, read by the server and by the host
+Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.

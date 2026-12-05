@@ -15,6 +15,7 @@ export type ShareSessionDeps = {
   workspace: string;
   appUrl: () => string | null;
   projectId?: () => string | null;
+  repo?: () => Promise<string | null>;
   answers: (url: string) => Promise<boolean>;
   upgradeShown?: () => void;
   hostAnswers?: HostAnswers;
@@ -61,7 +62,7 @@ const reasonOf = (failure: unknown): string => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, answers, upgradeShown, hostAnswers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, repo, answers, upgradeShown, hostAnswers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -150,7 +151,8 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
       if (app && !(await answers(app))) {
         throw new Error(NO_APP);
       }
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visibility, teamProjectId: projectId?.() ?? undefined });
+      const repoName = projectId?.() ? await repo?.() : null;
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visibility, teamProjectId: projectId?.() ?? undefined, ...(repoName && { repo: repoName }) });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {

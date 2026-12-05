@@ -138,7 +138,7 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
-  import { answerAsk } from './agent-ask';
+  import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
@@ -254,6 +254,11 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = null), TOAST_MS);
   }
+  let remoteWrite = $state<{ path: string; agent: string } | null>(null);
+  const undoRemoteWrite = () => {
+    toHost({ kind: ToHost.Undo });
+    remoteWrite = null;
+  };
   let frame = $state<HTMLIFrameElement | null>(null);
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
@@ -989,6 +994,7 @@
   };
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
+  const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
@@ -1016,6 +1022,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
@@ -1034,6 +1041,7 @@
       }
       held = null;
       problem = null;
+      remoteWrite = null;
       emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
       saved = m.saved ?? null;
       warning = m.note ?? '';
@@ -1089,7 +1097,8 @@
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((tab = Tab.Ai), (barClosed = false)),
     [ToView.AiChat]: aiHeard,
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
+    [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
@@ -2172,6 +2181,14 @@
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
+      {/if}
+
+      {#if remoteWrite}
+        <div class="notice" data-testid="remote-write">
+          <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
+          <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
+          <CloseButton onclose={() => (remoteWrite = null)} />
+        </div>
       {/if}
 
       {#if problem || saved || warning}

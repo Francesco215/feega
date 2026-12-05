@@ -1,6 +1,6 @@
 ---
 title: Use Feega from Claude (remote MCP)
-description: Add Feega as a custom connector in the Claude apps, on desktop or phone, to list your projects, read files and commit edits.
+description: Add Feega as a custom connector in the Claude apps, on desktop or phone, to list your projects, read files and edit them live in the editor you have open.
 sidebar:
   order: 10
 ---
@@ -65,8 +65,9 @@ You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, 
 |---|---|---|
 | `list_projects` | Lists the projects of your teams, with repo, branch and last edit | Read only |
 | `project_activity` | Shows who is working on a project now, and who edited it last | Read only |
-| `read_file` | Reads a file from the project's GitHub repo, on its branch | Read only |
-| `edit_file` | Commits a change to the project's branch. The commit message is `Edit via Feega MCP: <summary>` | Writes |
+| `open_project` | Returns the link that opens a project in Feega Cloud, and the Live link when a session is already open | Read only |
+| `read_file` | Reads a file from the open session's working copy. With no session open, from the project's GitHub repo, on its branch | Read only |
+| `edit_file` | Writes a file in the open session, live. With no session open, commits to the project's branch with the message `Edit via Feega MCP: <summary>` | Writes |
 | `selection` | The element selected in an open session of the project: source file and line, element and styles | Read only |
 | `changes` | The edits made in an open session, the same rows as the Changes tab | Read only |
 | `screenshot` | A screenshot of the preview of an open session | Read only |
@@ -75,7 +76,7 @@ You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, 
 
 - "List my Feega projects." Claude calls `list_projects`.
 - "Who is working on Landing right now?" Claude calls `project_activity`.
-- "Read `src/lib/Hero.svelte` in Landing and make the heading larger." Claude reads the file, then commits the change.
+- "Read `src/lib/Hero.svelte` in Landing and make the heading larger." Claude reads the file, then writes the change in the open session, or commits it when none is open.
 - "What element do I have selected in Landing?" Claude calls `selection` and answers with the file and line.
 - "Show me the preview of Landing." Claude calls `screenshot`.
 
@@ -94,15 +95,37 @@ If neither is open, Claude is told to open Feega locally with a Live link, or to
 
 Only members of the project's team can ask, and only through a short-lived request Feega signs for that question. Answers never include paths on your computer, and a screenshot is capped in size. An editor that does not answer within 20 seconds is reported as not answering.
 
+## Edit live from your phone
+
+When the project is open in Feega, `edit_file` writes the file in that session instead of committing. Your dev server reloads, and the edit shows in the Changes list like any other, so Save, Open PR and revert work as usual. `read_file` reads the same working copy, so Claude sees edits you have not saved. Claude is told where the edit landed: the open session on your computer, or the Feega Cloud tab.
+
+If the session is open but does not answer, Claude gets the error and nothing is committed to GitHub. Only when no session is open does `edit_file` commit to the branch, and it says so.
+
+When Claude writes in your session, Feega shows "Claude (remote) changed <file>" in the editor with an Undo button. The edit also stays in the Changes list, where you can revert it.
+
+Claude can only write in a session that belongs to the project: the session must report the same GitHub repo as the Feega project, and a project with no repo only takes a session from the member who created it. If they differ, starting the Live link fails with a message saying so.
+
+Claude cannot write outside the project folder, and the rules in [Protected files](#protected-files) apply to your computer too. They are checked again there, so a symlink that points at `.env` is refused as well.
+
+To start a session from the phone, ask Claude to open the project. `open_project` returns the Feega Cloud link. Open it on the device where you want to watch: the Cloud editor starts in that browser, so Claude cannot start it for you, and it waits for you. Feega Cloud follows your plan: if your team needs a paid plan, Claude is told why instead of getting a link. Until a session is open, Claude's edits go to GitHub.
+
 ## Access
 
 Claude acts as you. It only sees projects of teams you belong to, and it can only touch a repo the Feega GitHub App is installed on. If it is not, `read_file` and `edit_file` say so and link to the install page.
 
-`edit_file` commits straight to the project's branch. A protected branch refuses the commit.
+With no session open, `edit_file` commits straight to the project's branch. A protected branch refuses the commit.
 
-It needs the member role or higher in the project's team. A viewer can read but not edit.
+It needs the member role or higher in the project's team, for a commit and for a write into an open session. A viewer can read but not edit.
 
-Feega never writes, through the connector, to files that run code or hold settings: `.github/`, `.vscode/`, `.husky/`, `.devcontainer/`, `package.json`, `.npmrc` and similar. It never reads or writes `.env` files, `.git/`, SSH or cloud credentials, or key files. Change those yourself.
+## Protected files
+
+The same rules apply to GitHub and to an open session, whatever the case of the name.
+
+- Never read or written: `.env` files, `.envrc`, `.dev.vars`, `.git/`, `.aws/`, `.ssh/`, `.npmrc`, key files such as `*.pem` and `id_rsa`, and service account files.
+- Never written, but readable: files that run code or hold settings, such as `package.json`, lockfiles, `.github/`, `.vscode/`, `.husky/`, `.devcontainer/` and CI config.
+- Refused: paths with `..`, a `:`, or a name ending in a dot or a space.
+
+Change those files yourself.
 
 ## Data and support
 

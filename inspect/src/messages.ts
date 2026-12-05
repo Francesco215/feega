@@ -325,6 +325,7 @@ export enum ToHost {
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
+  AgentFile = 'agent-file',
   AiRetry = 'ai-retry',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
@@ -402,8 +403,12 @@ export type ChatRow = { id: string; agent: AcpId; title: string; updatedAt: numb
 export enum AgentAsk {
   Screenshot = 'screenshot',
   Context = 'context',
-  Changes = 'changes'
+  Changes = 'changes',
+  Read = 'read_file',
+  Write = 'write_file'
 }
+
+export type AgentFileAsk = { path: string; content?: string };
 
 export enum AdapterState {
   Installing = 'installing',
@@ -487,6 +492,8 @@ export enum ToView {
   AlertClear = 'alert-clear',
   ShowChat = 'show-chat',
   AgentAsk = 'agent-ask',
+  AgentFile = 'agent-file',
+  RemoteWrite = 'remote-write',
   Adapters = 'adapters',
   PageCreated = 'page-created',
   Git = 'git',
@@ -653,7 +660,8 @@ export type HostMessage =
   | { kind: ToHost.GitIdentity; name: string; email: string }
   | { kind: ToHost.GitFix; agent: AcpId }
   | { kind: ToHost.GitOpen; open: boolean }
-  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null }
+  | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
+  | { kind: ToHost.AgentFile; id: number; ask: AgentAsk.Read | AgentAsk.Write; file: AgentFileAsk }
   | { kind: ToHost.EmailAnswer; email: string | null };
 
 export type Authored = HostMessage & { by?: Author };
@@ -712,7 +720,9 @@ export type ViewMessage =
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
   | { kind: ToView.ShowChat; chat: string }
-  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean }
+  | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk }
+  | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
+  | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }

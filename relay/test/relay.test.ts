@@ -533,10 +533,42 @@ describe('limits', () => {
 
 describe('asking the host', () => {
   const ASK_URL = (kind: string) => `http://127.0.0.1:8787/ask?kind=${kind}`;
-  const asking = async (sid: string, kind: string, over: Record<string, unknown> = {}) => {
+  const asking = async (sid: string, kind: string, over: Record<string, unknown> = {}, body?: unknown) => {
     const token = await tokenFor(sid, { role: 'agent', ask: kind as never, exp: nowS() + 60, ...over });
-    return exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+    return exports.default.fetch(ASK_URL(kind), { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
   };
+
+  it('hands the host the path and content of a file question', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'write_file', {}, { path: './src//a.ts', content: 'x' });
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(ask)).toEqual({ kind: 'write_file', args: { path: 'src/a.ts', content: 'x' } });
+    host.sendJson(ask.streamId, FrameType.Answer, { text: 'written', png: null });
+
+    expect(await (await pending).json()).toEqual({ text: 'written', png: null });
+  });
+
+  it('carries the refusal of a host back to the agent', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'read_file', {}, { path: 'src/a.ts' });
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(ask.streamId, FrameType.Answer, { text: null, png: null, error: 'no such file' });
+
+    expect(await (await pending).json()).toEqual({ text: null, png: null, error: 'no such file' });
+  });
+
+  it('rejects a file question whose path leaves the project, without waking the host', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+
+    expect((await asking(sid, 'read_file', {}, { path: '../etc/passwd' })).status).toBe(400);
+    expect((await asking(sid, 'write_file', {}, { path: '.env', content: 'x' })).status).toBe(400);
+    expect((await asking(sid, 'read_file')).status).toBe(400);
+  });
 
   it('puts the question to the host and returns its answer', async () => {
     const sid = freshSid();
