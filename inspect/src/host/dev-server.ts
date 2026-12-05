@@ -4,10 +4,14 @@ import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, PlanRefusal, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
+import { InstallPolicy } from './install-policy';
+import { appErrorReport, isServerError } from './app-error';
+import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
+import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
 import { Failure, FailureAction, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
@@ -59,8 +63,10 @@ const LAUNCHER = 'launch.mjs';
 const NEXT_PRELOAD = 'next-preload.cjs';
 const SKIPPED_DIRS = new Set(['node_modules', '.git', '.claude', '.svelte-kit', '.next', '.output', 'dist', 'build', '__fixtures__', 'fixtures']);
 const MAX_DEPTH = 4;
-const READY_MS = 120_000;
+const INSTALL_BEAT_MS = 10_000;
+const RECENT_OUTPUT_CHARS = 6000;
 const POLL_MS = 500;
+const READY_STATUS_MS = 5000;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {
@@ -140,7 +146,7 @@ export function stopGroup(child: ChildProcess) {
 
 const has = (path: string) => access(path).then(() => true, () => false);
 
-export type StartHooks = { log: (line: string, stream?: LogStream) => void; installing: (app: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; confirmInstall: (app: string) => Promise<boolean>; signal: AbortSignal };
+export type StartHooks = { log: (line: string, stream?: LogStream) => void; installing: (text: string) => void; waiting: (text: string) => void; spawned: (pid: number) => void; declined: (text: string) => void; install: InstallPolicy; signal: AbortSignal };
 
 const NPM = 'npm';
 const PEER_CONFLICT = 'ERESOLVE';
@@ -152,15 +158,40 @@ export function withLegacyPeers(argv: string[], output: string): string[] | null
   return retry ? [...argv, LEGACY_PEERS] : null;
 }
 
-export async function install(dir: string, argv: string[], hooks: StartHooks): Promise<DepsOutcome | Failed> {
+type Ran = { outcome: DepsOutcome | Failed; output: string; argv: string[] };
+
+async function runInstall(dir: string, argv: string[], hooks: StartHooks): Promise<Ran> {
   const run = await installOnce(dir, argv, hooks);
   const again = typeof run.outcome === 'string' ? null : withLegacyPeers(argv, run.output);
   if (!again) {
-    return run.outcome;
+    return { ...run, argv };
   }
   hooks.log(`\npeer dependency conflict, retrying with ${LEGACY_PEERS}\n`);
 
-  return (await installOnce(dir, again, hooks)).outcome;
+  return { ...(await installOnce(dir, again, hooks)), argv: again };
+}
+
+export async function install(dir: string, argv: string[], hooks: StartHooks): Promise<DepsOutcome | Failed> {
+  const manager = managerOfArgv(argv);
+  const begun = Date.now();
+  hooks.installing(installingLine(manager));
+  hooks.log(`feega: ${installingLine(manager)}\n`);
+  const beat = setInterval(() => {
+    const elapsed = Date.now() - begun;
+    hooks.installing(installingLine(manager, elapsed));
+    hooks.log(`feega: still installing… ${elapsedOf(elapsed)}\n`);
+  }, INSTALL_BEAT_MS);
+  const ran = await runInstall(dir, argv, hooks).finally(() => clearInterval(beat));
+  if (ran.outcome === DepsOutcome.Installed) {
+    hooks.log(`feega: dependencies installed in ${elapsedOf(Date.now() - begun)}\n`);
+  }
+  if (typeof ran.outcome === 'string') {
+    return ran.outcome;
+  }
+  const report = failureReport(ran.output, ran.argv, dir);
+  hooks.log(`feega: install failed\n${report}\n`, LogStream.Err);
+
+  return { ...ran.outcome, line: report };
 }
 
 function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
@@ -225,6 +256,12 @@ const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reaso
 const spawnedPids = new Set<number>();
 
 const loopbackUrl = (port: number) => `http://localhost:${port}/`;
+
+async function statusOf(url: string): Promise<number | null> {
+  const reply = await fetch(url, { signal: AbortSignal.timeout(READY_STATUS_MS) }).catch(() => null);
+
+  return reply?.status ?? null;
+}
 
 async function pageOf(url: string): Promise<string | null> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(POLL_MS * 4) }).catch(() => null);
@@ -303,19 +340,19 @@ const portFor = async (preferred: number | null) => (preferred !== null && !(awa
 async function plannedFor(root: string, asked: string | null, command: string, preferred: number | null): Promise<Planned> {
   const facts = await factsOf(root);
   const listen = { host: HOST, port: await portFor(preferred) };
-  const plan = runPlan(facts, asked, listen);
+  const plan = runPlan(facts, asked, listen, null, PortPolicy.Respect);
   if (plan.ok || plan.refusal !== PlanRefusal.NoScript) {
     return plan;
   }
-  return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []));
+  return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []), PortPolicy.Respect);
 }
 
 export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
   const first = await attempt(root, launcherSource, hooks, command, attach, asked, port);
-  if (!('refused' in first) || !first.install || !(await hooks.confirmInstall(first.install.app))) {
+  if (!('refused' in first) || !first.install || hooks.install === InstallPolicy.Skip) {
     return first;
   }
-  hooks.installing(first.install.app);
+  hooks.log(`feega: ${first.refused}. Reinstalling dependencies once, then trying again.\n`);
   const out = await install(first.install.dir, first.install.argv, hooks);
   if (out === DepsOutcome.Cancelled) {
     return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: first.framework };
@@ -356,14 +393,16 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     const deps = await ensureDeps({
       missing: () => depsMissing(appRoot, root, planned.framework, has),
       install: async () => {
-        if (!(await hooks.confirmInstall(planned.appDir || basename(root)))) {
+        if (hooks.install === InstallPolicy.Skip) {
           return DepsOutcome.Cancelled;
         }
-        hooks.installing(planned.appDir || basename(root));
         const out = await install(join(root, planned.installDir), planned.install, hooks);
         return typeof out === 'string' ? out : ((installed.failed = out), DepsOutcome.Failed);
       }
     });
+    if (deps === DepsOutcome.Cancelled && hooks.install === InstallPolicy.Skip) {
+      return { refused: skippedReport(planned.install, join(root, planned.installDir)), cause: StartCause.InstallSkipped, framework: planned.framework };
+    }
     if (deps === DepsOutcome.Cancelled) {
       return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: planned.framework };
     }
@@ -384,12 +423,14 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     hooks.spawned(pid);
   }
   const seen = watchOutput(child);
-  child.stdout?.on('data', (d) => hooks.log(String(d)));
-  child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
+  let recent = '';
+  const remember = (d: Buffer) => (recent = (recent + String(d)).slice(-RECENT_OUTPUT_CHARS));
+  child.stdout?.on('data', (d) => (remember(d), hooks.log(String(d))));
+  child.stderr?.on('data', (d) => (remember(d), hooks.log(String(d), LogStream.Err)));
 
   const port = launch === Launch.Command ? planned.defaultPort : planned.port;
   const owned = launch === Launch.Command ? listening : (p: number) => servesWorkspace(p, appRoot);
-  const ready = await until(port, child, seen, { listening, ours: owned, wait: () => new Promise((r) => setTimeout(r, READY_POLL_MS)), now: Date.now, timeoutMs: READY_MS });
+  const ready = await until(port, child, seen, { listening, ours: owned, wait: () => new Promise((r) => setTimeout(r, READY_POLL_MS)), now: Date.now, timeoutMs: readyBudgetMs(planned.framework), patience: { everyMs: STILL_STARTING_EVERY_MS, still: (ms) => (hooks.log(`feega: ${stillStartingLine(ms)}\n`), hooks.waiting(stillStartingLine(ms))) } });
   time.mark('ready');
   if (typeof ready !== 'string') {
     stopGroup(child);
@@ -402,6 +443,10 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   hooks.log(`feega: started the dev server on ${ready}\n`);
+  const status = await statusOf(ready);
+  if (status !== null && isServerError(status)) {
+    hooks.log(`feega: ${appErrorReport(status, recent)}\n`, LogStream.Err);
+  }
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
   const proxy = row.proxied ? await devProxy(ready, bridgeDir) : null;
   const stop = () => (proxy?.close(), stopGroup(child));

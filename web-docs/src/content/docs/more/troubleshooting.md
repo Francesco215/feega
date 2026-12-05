@@ -15,19 +15,41 @@ A notice at the bottom of the left bar says why: the exit code or signal, and th
 
 ## No app found here
 
-Run Feega in your app's folder, the one with `package.json` and a dev script. When the folder holds apps in subfolders (up to two levels deep), Feega lists them and asks which one to open: a prompt in `npx feega`, a picker in the editor.
+Feega needs a folder with a `package.json` and a framework (Vite, Next.js, SvelteKit, Astro, Nuxt and others) or a dev script. It looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders.
+
+- One project found: Feega uses it and prints `Using ./apps/web`.
+- Several found: `npx feega` in a terminal shows a numbered list. Without a terminal it prints the list and the command for each, such as `npx feega ./apps/web`. The editor shows a picker.
+- None found: Feega says so and prints `cd your-app && npx feega`.
+
+In a monorepo started from its root, Feega works in the app that owns the dev server, so edits land in that app's files.
 
 ## No dev script in package.json
 
-Feega lists the scripts of `package.json` and asks which one starts your app. Your choice is saved as [`feegaInspect.devCommand`](/more/settings/) in `.feega/settings.json`, so it asks once.
+When the project uses a known framework, Feega runs its own dev command without a script: `vite`, `vite dev` (SvelteKit), `next dev`, `astro dev`, `nuxt dev`, `react-router dev`, `gatsby develop`, `ng serve` or `react-scripts start`.
+
+Otherwise Feega lists the scripts of `package.json` and asks which one starts your app, or asks for the command when there are none. In a terminal without a prompt it prints how to set it. Your answer is saved as [`feegaInspect.devCommand`](/more/settings/) in `.feega/settings.json`, so it asks once.
 
 ## Dependencies are not installed
 
-When `node_modules` is missing, or the dev server stops on "Cannot find module", Feega asks before installing. In `npx feega` answer `Y` (the default) or `n`; in the editor click **Install dependencies**. It uses the package manager of your lockfile (npm, pnpm, yarn or bun), shows the install output, then starts the dev server again. Nothing is installed without your answer.
+When `node_modules` is missing, Feega installs the dependencies before it starts the dev server, with the package manager of your lockfile (npm, pnpm, yarn or bun). It prints `Installing dependencies with pnpm (first run only)…`, the install output, and the time it took. If the install fails, it shows the last lines of the error and the exact command to run yourself.
+
+To turn it off, set `FEEGA_NO_INSTALL=1` in the environment, or switch off [`feegaInspect.autoInstall`](/more/settings/). Feega then stops and prints the install command.
+
+## The dev server stops on a missing module
+
+Feega reads the module name from the dev server output and says which one is missing, for example `The module "rollup" is missing`. It reinstalls the dependencies once and starts the dev server again. If it stops again, run the install yourself and check that module. With `FEEGA_NO_INSTALL=1` it does not reinstall.
+
+## The dev server is slow to start
+
+Feega waits longer for frameworks that compile slowly: five minutes for Angular, four for Gatsby, three for Next.js and Nuxt, two for the rest. While it waits it prints `Still starting…` with the elapsed time.
+
+## The app answers with HTTP 500
+
+Feega prints the last error lines from the dev server in the terminal and in the Logs, for example a plugin that throws because an environment variable is missing. Fix it and the page reloads.
 
 ## The port is taken
 
-`npx feega --port 5180` sets the editor port. The dev server port comes from your own config.
+`npx feega --port 5180` sets the editor port. The dev server keeps the port your own script sets, such as `nuxt dev --port 3100`. Otherwise Feega picks a free one. When a port is in use, Feega names it: stop the process using it or pick another port in your dev script, then run Feega again.
 
 ## The page reloads on every edit
 

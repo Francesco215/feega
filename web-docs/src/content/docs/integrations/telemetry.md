@@ -63,7 +63,7 @@ Sent once per session with `project_detected`.
 | `opened` (the editor panel opened), `session_start`, `session_resume`, `session_end` | A session starts, resumes after 30 minutes away, ends. | `opened`: `ci`, `tty`, `container`, `launched_by`; `session_end`: `duration_ms`, `edit_count`, `diff_count`, `lines_added`, `lines_removed`, `files_count` |
 | `project_detected` | A project is recognised. | `framework`, `styling` |
 | `preview_ready` | The preview loaded. | |
-| `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`), `framework` |
+| `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `install_skipped`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`), `framework` |
 | `element_selected` | An element was selected. | |
 | `edit` | A change was written to your source. | `edit_kind`, `target`, `prop_category`, `file_ext`, `lines_added`, `lines_removed`, `files_count`, `breakpoint`, `state`, `source`, `agent`, `impact` |
 | `first_edit` | The first change on this machine. | |
@@ -85,7 +85,7 @@ Sent once per session with `project_detected`.
 | `mcp_tool_call` | An MCP tool was called. | `tool` (the tool name only) |
 | `setup_applied`, `setup_failed`, `skill_hint_shown`, `skill_installed`, `plugin_installed` | Project setup and skills. | `error_class` on failure |
 | `support_action` | A support link was used. | `item` |
-| `error_host`, `error_webview` | An unhandled exception. | `error_class`, `area` |
+| `error_host`, `error_webview` | An unhandled exception, reported once per session for each distinct error. | `error_class`, `area`; webview errors also `error_hint`: the name of the source file and the message cut to 120 characters, with paths, URLs, emails and numbers removed |
 
 ## Field values
 
@@ -109,6 +109,7 @@ All values are fixed lists or short identifiers, never free text.
 | `control` | `select`, `toggle`, `text`, `number`, `children` |
 | `library_category` | `section`, `component`, `app` |
 | `framework` | `sveltekit`, `nuxt`, `astro`, `react-router`, `next`, `gatsby`, `angular`, `cra`, `vite`, `generic` |
+| `error_hint` | At most 120 characters of an error message, after paths, URLs, email addresses and numbers are removed. |
 | `agent`, `library_item`, `tool`, `error_class`, `action` | A short identifier of letters, digits and `_ . : -`. A path or a sentence is rejected by the server. |
 | `ci`, `tty`, `container` | `true` or `false`: whether a CI environment variable is set, stdout is a terminal, and the process runs in a container. |
 | `launched_by` | What started Feega: `claude_code`, `cursor`, `codex`, `gemini`, `vscode` or `terminal`. Read from the presence of the tool's environment variables, never their values. |
