@@ -7,6 +7,7 @@ import { appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { contained } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
@@ -525,7 +526,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
+  const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, ...contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }) });
   const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: liveAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
