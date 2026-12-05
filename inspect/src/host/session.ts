@@ -175,7 +175,8 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.Exited]: UsageKind.DevServerFailed,
   [StartCause.Timeout]: UsageKind.DevServerFailed,
   [StartCause.Unreachable]: UsageKind.DevServerFailed,
-  [StartCause.AttachDeclined]: UsageKind.DevServerFailed
+  [StartCause.AttachDeclined]: UsageKind.DevServerFailed,
+  [StartCause.NotWeb]: UsageKind.FrameworkUnsupported
 };
 
 export function inspectSession(platform: Platform, workspace: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
@@ -248,7 +249,12 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   let usages = usagesOf(root);
   const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let classes = classesOf(root);
-  const post = (message: ViewMessage) => platform.send(message);
+  let lastServer: ViewMessage | null = null;
+  const post = (message: ViewMessage) => {
+    lastServer = message.kind === ToView.Server ? message : lastServer;
+    return platform.send(message);
+  };
+  const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
@@ -900,9 +906,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started.cause, started.refused), lastOutput) });
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started), lastOutput) });
       if (stopShown) {
-        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started.cause, started.refused), lastOutput));
+        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started), lastOutput));
       }
       return started;
     }
@@ -1064,7 +1070,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), showServer(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

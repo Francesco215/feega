@@ -11,22 +11,30 @@ export const DOCS_URL = 'https://docs.feega.app/getting-started/install/';
 
 export const NO_APP_MESSAGE = `No web project found here or in the folders below it. Feega needs a folder with a package.json and a framework (Vite, Next.js, SvelteKit, Astro, Nuxt and others) or a dev script. Docs: ${DOCS_URL}`;
 
-export const NO_APP_TIP = 'Tip: cd your-app && npx feega';
-
 const DEPS_MESSAGE = "Dependencies aren't installed.";
 
-type CauseRow = { recovery: Recovery; message: string };
+export type Reason = { cause?: StartCause; refused: string; scripts?: string[] };
+
+type CauseRow = { recovery: Recovery; message: (reason: Reason) => string };
+
+const ATTACH_HINT = 'start it yourself and run: npx feega --url <address>';
+
+const sentence = (raw: string) => raw.charAt(0).toUpperCase() + raw.slice(1);
+
+const scriptsShown = (scripts: string[] = []) => (scripts.length ? `scripts: ${scripts.join(', ')}` : 'no scripts');
 
 const CAUSES: Partial<Record<StartCause, CauseRow>> = {
-  [StartCause.NoPackage]: { recovery: Recovery.PickApp, message: NO_APP_MESSAGE },
-  [StartCause.NoScript]: { recovery: Recovery.PickScript, message: 'No dev script found in package.json. Pick the script that starts your app.' },
-  [StartCause.MissingDeps]: { recovery: Recovery.Install, message: DEPS_MESSAGE },
-  [StartCause.MissingModule]: { recovery: Recovery.Install, message: DEPS_MESSAGE }
+  [StartCause.NoPackage]: { recovery: Recovery.PickApp, message: () => NO_APP_MESSAGE },
+  [StartCause.NoScript]: { recovery: Recovery.PickScript, message: ({ scripts }) => `No dev script in package.json (${scriptsShown(scripts)}). Add "dev": "<command>", or ${ATTACH_HINT}` },
+  [StartCause.MissingDeps]: { recovery: Recovery.Install, message: () => DEPS_MESSAGE },
+  [StartCause.MissingModule]: { recovery: Recovery.Install, message: () => DEPS_MESSAGE },
+  [StartCause.Timeout]: { recovery: Recovery.None, message: ({ refused }) => `${sentence(refused)}. Run its start command in a terminal to see why, or ${ATTACH_HINT}` },
+  [StartCause.Exited]: { recovery: Recovery.None, message: ({ refused }) => `${sentence(refused)}. Fix the error in the logs, then start it again.` }
 };
 
 export const recoveryOf = (cause: StartCause | undefined): Recovery => (cause && CAUSES[cause]?.recovery) || Recovery.None;
 
-export const friendlyReason = (cause: StartCause | undefined, raw: string): string => (cause && CAUSES[cause]?.message) || raw;
+export const friendlyReason = (reason: Reason): string => (reason.cause && CAUSES[reason.cause]?.message(reason)) || reason.refused;
 
 export const commandFor = (run: string[], script: string): string => [...run, script].join(' ');
 

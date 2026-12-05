@@ -1,10 +1,10 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
-import { createInterface } from 'node:readline/promises';
-import { appListing, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
-import { diskTree } from '../../inspect/src/host/disk-tree';
-import { NO_APP_MESSAGE, NO_APP_TIP, friendlyReason } from '../../inspect/src/host/first-run';
+import { chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
+import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
+import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
+import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
@@ -29,7 +29,7 @@ import { cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
-import { StartCause } from '../../inspect/src/host/dev-server';
+import { StartCause, stopSpawned } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
@@ -37,7 +37,8 @@ import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
-import { resolveNoApp } from './no-app';
+import { resolveNoApp, type Opened } from './no-app';
+import { Terminal, askApp as askAppIn, askScript as askScriptIn } from './prompts';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
 
 declare const FEEGA_VERSION: string;
@@ -55,33 +56,71 @@ async function trackNoProject() {
 
 async function noProject(dir: string): Promise<string | null> {
   await trackNoProject();
+  const reason = await missingAt(diskFolder(dir));
   if (!interactive()) {
-    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_TIP}`);
+    say(`feega: ${reason}`);
     return null;
   }
 
-  const chosen = await resolveNoApp({ ask: askLine, say, ports: nodePorts(), catalog: () => catalogAt(__dirname) }, dir);
-  const root = chosen && (await chosenApp(chosen, chosen, diskTree, askApp));
-  if (chosen && !root) {
-    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_TIP}`);
-  }
-
-  return root || null;
+  return resolveNoApp({ ask: askLine, say, ports: nodePorts(), catalog: () => catalogAt(__dirname), open: openable }, dir, reason);
 }
 
 const relativeLabel = (root: string, dir: string) => `./${relative(dir, root).split(sep).join('/')}`;
 
-async function appRoot(dir: string, asked: boolean): Promise<string | null> {
-  if (asked && !existsSync(dir)) {
-    say(`feega: ${dir} does not exist yet.`);
-  }
-  let several = false;
-  const found = await chosenApp(dir, dir, diskTree, async (apps) => ((several = true), askApp(apps)));
-  if (found && found !== dir) {
-    say(`feega: Using ${relativeLabel(found, dir)}`);
+enum Outcome {
+  Root = 'root',
+  Blocked = 'blocked',
+  Several = 'several',
+  Nothing = 'nothing'
+}
+
+type Look = { outcome: Outcome.Root; root: string } | { outcome: Outcome.Blocked; reason: string } | { outcome: Outcome.Several | Outcome.Nothing };
+
+async function look(dir: string): Promise<Look> {
+  if (!existsSync(dir)) {
+    return { outcome: Outcome.Blocked, reason: `${dir} does not exist` };
   }
 
-  return found ?? (several ? null : await noProject(dir));
+  let several = false;
+  const found = await chosenApp(dir, dir, diskTree, async (apps) => ((several = true), askApp(apps)));
+  if (!found) {
+    return { outcome: several ? Outcome.Several : Outcome.Nothing };
+  }
+
+  const blocked = await blockerAt(diskFolder(found));
+
+  return blocked ? { outcome: Outcome.Blocked, reason: blocked } : { outcome: Outcome.Root, root: found };
+}
+
+async function openable(dir: string): Promise<Opened> {
+  const seen = await look(dir);
+  if (seen.outcome === Outcome.Root) {
+    return { root: seen.root };
+  }
+  if (seen.outcome === Outcome.Blocked) {
+    return { reason: seen.reason };
+  }
+
+  return { reason: seen.outcome === Outcome.Several ? 'No app chosen.' : await missingAt(diskFolder(dir)) };
+}
+
+async function appRoot(dir: string): Promise<string | null> {
+  const seen = await look(dir);
+  if (seen.outcome === Outcome.Blocked) {
+    say(`feega: ${seen.reason}`);
+  }
+  if (seen.outcome === Outcome.Nothing) {
+    return noProject(dir);
+  }
+  if (seen.outcome !== Outcome.Root) {
+    return null;
+  }
+
+  if (seen.root !== dir) {
+    say(`feega: Using ${relativeLabel(seen.root, dir)}`);
+  }
+
+  return seen.root;
 }
 
 const KEEP_RUNNING = -1;
@@ -89,36 +128,11 @@ const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 
 const say = (line: string) => console.log(line);
 
-async function ask(question: string): Promise<string> {
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await prompt.question(question)).trim();
-  prompt.close();
-  return answer;
-}
+const prompts = () => ({ terminal: process.stdin.isTTY ? Terminal.Tty : Terminal.None, say, ask: askLine });
 
-async function askApp(apps: AppChoice[]): Promise<string | null> {
-  if (!process.stdin.isTTY) {
-    say(`feega: several apps here. Open one with:\n${appListing(apps.map((a) => a.label))}`);
-    return null;
-  }
-  apps.forEach((app, i) => say(`  ${i + 1}) ${app.label}`));
-  const answer = await ask('feega: which app? (number) ');
-  return apps.find((app, i) => answer === app.label || answer === String(i + 1))?.app ?? null;
-}
+const askApp = (apps: AppChoice[]) => askAppIn(prompts(), apps);
 
-async function askScript(scripts: string[], app: string): Promise<string | null> {
-  if (!process.stdin.isTTY) {
-    say(`feega: ${app} has no dev script. Tell Feega how to start it: set feegaInspect.devCommand in .feega/settings.json, for example "npm run start:local".`);
-    return null;
-  }
-  if (!scripts.length) {
-    return (await ask(`feega: ${app} has no dev script. Command that starts the app? `)) || null;
-  }
-  say(`feega: ${app} has no dev script. Which one starts the app?`);
-  scripts.forEach((script, i) => say(`  ${i + 1}) ${script}`));
-  const answer = await ask('feega: script? (number) ');
-  return scripts.find((script, i) => answer === script || answer === String(i + 1)) ?? null;
-}
+const askScript = (scripts: string[], app: string) => askScriptIn(prompts(), scripts, app);
 
 async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
   const editor = editorFor(editorRegistry().list(), { cwd });
@@ -195,7 +209,7 @@ async function main(): Promise<number> {
   }
   await offerCommand();
 
-  const root = args.url ? args.dir : await appRoot(args.dir, args.explicitDir);
+  const root = args.url ? args.dir : await appRoot(args.dir);
   if (!root) {
     return 1;
   }
@@ -219,6 +233,8 @@ async function main(): Promise<number> {
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  process.once('SIGHUP', stop);
+  process.once('exit', stopSpawned);
   if (process.env[STOP_ON_STDIN_END]) {
     process.stdin.once('end', stop).resume();
   }
@@ -232,7 +248,7 @@ async function main(): Promise<number> {
     return 1;
   }
   if ('refused' in started) {
-    say(`feega: ${friendlyReason(started.cause, started.refused)}`);
+    say(`feega: ${friendlyReason(started)}`);
   } else {
     say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
     say(`feega: preview of ${started.upstream} on ${started.url}`);

@@ -13,13 +13,26 @@ Set [`feegaInspect.devCommand`](/more/settings/) to the command you use, such as
 
 A notice at the bottom of the left bar says why: the exit code or signal, and the last lines the server printed. When Feega started the server, it restarts it on the same port and reloads the preview. After three stops in a minute it gives up and the notice shows **Restart**. When the server was already running before Feega attached, Feega does not start one: the notice says nothing answers, with **Let Feega start it**.
 
-## No app found here
+## No app found, an API, or an invalid package.json
 
-Feega needs a folder with a `package.json` and a framework (Vite, Next.js, SvelteKit, Astro, Nuxt and others) or a dev script. It looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders.
+Feega edits web UIs. It looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders. What it prints depends on what it found:
+
+| Feega prints | What it means | What to do |
+|---|---|---|
+| `package.json is not valid JSON (line 3: …). Fix it, then run npx feega again.` | The `package.json` cannot be read. Feega exits and does not start the editor. | Fix the line it names. |
+| `This looks like an API (express). Feega edits web UIs. Run it in your frontend folder.` | The project depends on Express, Fastify, Koa, Hono or Nest and on no frontend framework, or its server answers JSON instead of a page. Feega stops the server it started. | Run `npx feega` in the folder of the frontend, or `npx feega ./web`. |
+| `Found a Python project. …` | The folder has `requirements.txt`, `pyproject.toml` or `manage.py`. | Run it in your frontend folder. |
+| `Found index.html without package.json. Add Vite (npm create vite@latest) to edit it with Feega.` | Plain static HTML is not supported. | Add Vite. |
+| `Looked here and 3 levels down, found no web app. Run: npx feega <app-folder>` | A repository, a docs folder or an empty folder. | Pass the app folder. |
+
+Every message links to [Supported frameworks](/frameworks/supported-frameworks/).
 
 - One project found: Feega uses it and prints `Using ./apps/web`.
-- Several found: `npx feega` in a terminal shows a numbered list. Without a terminal it prints the list and the command for each, such as `npx feega ./apps/web`. The editor shows a picker.
-- None found: Feega says so and prints `cd your-app && npx feega`.
+- Several found: `npx feega` in a terminal shows a numbered list, and asks again after a number that is not in it. Without a terminal it prints the command for each, such as `npx feega ./apps/web`, and asks nothing. The editor shows a picker.
+- None found, in a terminal: Feega shows the message above, then **Open another folder** or **Make a new app here**. A folder that does not exist, or has no app, is explained and asked for again.
+- A folder you pass that does not exist: `npx feega ./nope` prints `…/nope does not exist` and exits.
+
+When the dev server cannot start, the editor says why in place of the wait: the reason, what to try next and **Show logs**. Stopping Feega stops every server it started.
 
 In a monorepo started from its root, Feega works in the app that owns the dev server, so edits land in that app's files.
 
@@ -27,7 +40,7 @@ In a monorepo started from its root, Feega works in the app that owns the dev se
 
 When the project uses a known framework, Feega runs its own dev command without a script: `vite`, `vite dev` (SvelteKit), `next dev`, `astro dev`, `nuxt dev`, `react-router dev`, `gatsby develop`, `ng serve` or `react-scripts start`.
 
-Otherwise Feega lists the scripts of `package.json` and asks which one starts your app, or asks for the command when there are none. In a terminal without a prompt it prints how to set it. Your answer is saved as [`feegaInspect.devCommand`](/more/settings/) in `.feega/settings.json`, so it asks once.
+Otherwise, in a terminal, Feega lists the scripts of `package.json` and asks which one starts your app, or asks for the command when there are none. Without a terminal it prints `No dev script in package.json (scripts: build, test). Add "dev": "<command>", or start it yourself and run: npx feega --url <address>`, and the editor shows the same. Your answer is saved as [`feegaInspect.devCommand`](/more/settings/), so it asks once.
 
 ## Dependencies are not installed
 
