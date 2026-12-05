@@ -149,6 +149,15 @@ describe('geography, realtime and retention', () => {
     expect(body).toMatch(/<td[^>]*>2026-11-23<\/td><td[^>]*>5<\/td>[\s\S]*?<td[^>]*>40%<\/td><td[^>]*>20%<\/td><td[^>]*>-<\/td>/);
   });
 
+  it('grades our weekly numbers and cites the benchmark sources', () => {
+    const body = page(Retention, { insights: INSIGHTS, retention: null, funnel: null });
+
+    expect(body).toContain('Our numbers vs Feega targets');
+    expect(body).toContain('<span class="grade good">good</span>');
+    expect(body).toContain('href="https://amplitude.com/benchmarks/product-performance"');
+    expect(body).toContain('our own estimate');
+  });
+
   it('says so when the charts could not load', () => {
     expect(page(Geography, { insights: null })).toContain("Couldn't load these charts.");
   });

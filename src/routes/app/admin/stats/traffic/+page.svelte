@@ -44,6 +44,7 @@
     <BarsLine
       points={series.points.map((point) => ({ day: point.day, value: point.value, total: point.total, partial: point.partial, note: point.growth === null ? undefined : signed(point.growth) }))}
       label="{name} per week"
+      unit="week"
       valueName="{name} per week"
       totalName="Cumulative"
       noteName="Week over week"
