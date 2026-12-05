@@ -306,18 +306,26 @@ describe('POST /api/v1/sessions', () => {
       expect(sessionCount(db)).toBe(before);
     });
 
-    it('refuses a session that reports no repo for a project that has one', async () => {
+    it('shares from an older host that reports no repo, but leaves the session unbound', async () => {
       const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
       as('host-1', db);
 
-      expect((await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT })).status).toBe(409);
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
     });
 
-    it('refuses a project without a repo that another member created', async () => {
+    it('leaves unbound a project without a repo that another member created', async () => {
       const db = seedDb(teamProject(ORG, { created_by: 'ada' }));
       as('host-1', db);
 
-      expect((await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT })).status).toBe(409);
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
     });
 
     it('answers 400 for a malformed project id', async () => {
