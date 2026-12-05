@@ -1,3 +1,5 @@
+import { SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
+
 export enum Stage {
   Installing = 'installing',
   Starting = 'starting',
@@ -13,6 +15,7 @@ const HOST_DIR = '/vercel/feegahost';
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
 const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
+export { SHARE_LIVE };
 const EDITOR_PORT = 4701;
 const READY_WAIT_SECONDS = 120;
 
@@ -62,11 +65,13 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     'if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; elif [ -f yarn.lock ]; then yarn install --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi',
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     hostScript(),
-    `for i in $(seq 1 ${READY_WAIT_SECONDS}); do curl -sf http://127.0.0.1:${EDITOR_PORT}/ >/dev/null && break; sleep 1; done`,
-    `curl -sf http://127.0.0.1:${EDITOR_PORT}/ >/dev/null`,
+    `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; sleep 1; done`,
+    `grep -q '${SHARE_LIVE}' ${HOST_LOG}`,
     `echo ${Stage.Ready} > ${STAGE_FILE}`
   ].join('\n');
 }
+
+export const wakeProbe = (): string => `grep -q '${SHARE_LIVE}' ${HOST_LOG} && echo ${Stage.Ready} || echo ${Stage.Starting}`;
 
 export function hostEnv({ sid, hostToken, url, expiresAt }: HostShare): Record<string, string> {
   return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt };

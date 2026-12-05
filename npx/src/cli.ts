@@ -11,6 +11,7 @@ import { Browser, Run, argsOf, usageOf } from './args';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
+import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
@@ -217,7 +218,7 @@ async function main(): Promise<number> {
     say(tip);
   }
   if (hostMode.mode === HostMode.Sandbox) {
-    await session.share(basename(root));
+    say((await session.share(basename(root))) ? SHARE_LIVE : 'feega: share failed');
   }
   if (args.browser === Browser.Open) {
     await platform.openExternal(editor.url);

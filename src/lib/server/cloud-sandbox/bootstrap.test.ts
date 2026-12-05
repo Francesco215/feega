@@ -1,6 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { Stage, bootstrapScript, hostEnv, hostScript, stageOf } from './bootstrap';
+import { SHARE_LIVE, Stage, bootstrapScript, hostEnv, hostScript, stageOf, wakeProbe } from './bootstrap';
+
+describe('readiness', () => {
+  it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+
+    expect(script).toContain(`grep -q '${SHARE_LIVE}'`);
+    expect(script.indexOf(`grep -q '${SHARE_LIVE}'`)).toBeLessThan(script.indexOf(`echo ${Stage.Ready}`));
+    expect(script).not.toContain('curl -sf http://127.0.0.1');
+  });
+
+  it('is probed after a wake from the same line in the fresh host log', () => {
+    expect(wakeProbe()).toContain(`grep -q '${SHARE_LIVE}'`);
+    expect(wakeProbe()).toContain('echo ready');
+  });
+});
 
 describe('the bootstrap script', () => {
   const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });

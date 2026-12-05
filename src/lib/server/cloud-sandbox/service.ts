@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, hostEnv, hostScript, stageOf } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, hostEnv, hostScript, stageOf, wakeProbe } from './bootstrap';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
@@ -61,7 +61,6 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_BOOTSTRAP = 'bootstrap';
-const READY_PROBE = 'curl -sf http://127.0.0.1:4701/ >/dev/null && echo ready || echo starting';
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -75,7 +74,7 @@ const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily,
 const PROBE_OF: Partial<Record<SandboxState, string>> = {
   [SandboxState.Creating]: `cat ${STAGE_FILE}`,
   [SandboxState.Installing]: `cat ${STAGE_FILE}`,
-  [SandboxState.Starting]: READY_PROBE
+  [SandboxState.Starting]: wakeProbe()
 };
 
 export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
