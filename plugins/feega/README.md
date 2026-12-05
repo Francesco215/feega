@@ -9,4 +9,14 @@ Install:
 /plugin install feega@feega
 ```
 
+## What it does
+
+- A skill that sets up Next.js, Vite, SvelteKit, Nuxt, Astro and React Router projects for Feega, starts the editor with `npx feega`, and teaches Claude to write markup Feega can edit back into source.
+- A `/feega` command that runs `npx feega` on the current repo.
+- The Feega connector, a remote MCP server at `https://oh.feega.app/mcp`. Claude can list your projects, see who is working on one, read files from its GitHub repo, commit edits, and ask an open Feega session for the selected element, its changes and a screenshot.
+
+## Data
+
+The plugin runs no code on its own and sends nothing anywhere. The connector asks you to sign in to Feega with OAuth the first time. Claude then acts as you, on the projects of your Feega teams, and only on GitHub repos where you installed the Feega GitHub App. File contents and edits pass through Feega to answer Claude and are not stored. The connector never reads `.env`, `.git` or key files, and never writes to `package.json`, `.npmrc` or CI and editor configuration. Privacy policy: https://www.feega.app/privacy. Support: support@feega.app.
+
 Docs: https://docs.feega.app. License: Apache-2.0.
