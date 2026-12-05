@@ -38,6 +38,18 @@ describe('cloudAsker', () => {
     expect(rig.line.leave).toHaveBeenCalled();
   });
 
+  it('sends the path and content of a file question into the room and returns the refusal', async () => {
+    const rig = fakeLine();
+    const { ask } = asker(rig);
+
+    const pending = ask({ ...question({}, AskKind.WriteFile), args: { path: 'src/a.ts', content: 'x' } });
+    await vi.waitFor(() => expect(rig.line.ask).toHaveBeenCalled());
+    rig.answer({ id: 'ask-1', text: null, png: null, error: 'outside the project' });
+
+    expect(rig.line.ask).toHaveBeenCalledWith({ id: 'ask-1', ask: AskKind.WriteFile, args: { path: 'src/a.ts', content: 'x' } });
+    expect(await pending).toEqual({ text: null, png: null, error: 'outside the project' });
+  });
+
   it('ignores an answer meant for another question', async () => {
     const rig = fakeLine();
     const { ask } = asker(rig);

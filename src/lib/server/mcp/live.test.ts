@@ -20,8 +20,17 @@ describe('liveOf', () => {
   it('asks the relay host when it is the only place', async () => {
     const asker = vi.fn(async () => ({ text: 'from relay', png: null }));
 
-    expect(await live([relay], { [Surface.Relay]: asker }).ask(project, caller, AskKind.Selection)).toEqual({ text: 'from relay', png: null });
+    expect(await live([relay], { [Surface.Relay]: asker }).ask(project, caller, AskKind.Selection)).toEqual({ text: 'from relay', png: null, place: relay });
     expect(asker).toHaveBeenCalledWith({ project, caller, kind: AskKind.Selection, place: relay });
+  });
+
+  it('hands the path and content of a file question to the host and says where it landed', async () => {
+    const asker = vi.fn(async () => ({ text: 'written', png: null }));
+
+    const answer = await live([cloud], { [Surface.Cloud]: asker }).ask(project, caller, AskKind.WriteFile, { path: 'src/a.ts', content: 'x' });
+
+    expect(asker).toHaveBeenCalledWith({ project, caller, kind: AskKind.WriteFile, place: cloud, args: { path: 'src/a.ts', content: 'x' } });
+    expect(answer?.place).toBe(cloud);
   });
 
   it('asks the freshest place first', async () => {
@@ -50,5 +59,9 @@ describe('liveOf', () => {
     const failure = live([cloud, relay], { [Surface.Relay]: relayAsker, [Surface.Cloud]: cloudAsker }).ask(project, caller, AskKind.Selection);
 
     await expect(failure).rejects.toThrow(/browser editor did not answer.*relay/s);
+  });
+
+  it('lists the places a project is open in, freshest first', async () => {
+    expect(await live([cloud, relay], {}).places(project)).toEqual([cloud, relay]);
   });
 });

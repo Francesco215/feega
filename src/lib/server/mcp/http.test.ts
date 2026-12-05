@@ -57,7 +57,8 @@ beforeEach(() => {
         presence: vi.fn(async () => [])
       },
       repo: { read: vi.fn(async () => 'hello'), edit: vi.fn(async () => ({ commitUrl: 'u' })) },
-      live: { ask: vi.fn(async () => null) }
+      live: { ask: vi.fn(async () => null), places: vi.fn(async () => []) },
+      cloud: { link: vi.fn(async () => ({ ok: false as const, reason: 'not in this test' })), liveLink: (session: string) => session }
     }
   };
 });
