@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({} as Record<string, string | undefined>));
 vi.mock('$env/dynamic/private', () => ({ env }));
 
+const plan = vi.hoisted(() => ({ planOf: vi.fn(async () => { throw new Error('a visit must not read the plan'); }) }));
+vi.mock('./plan', () => plan);
+
 import { fakeDb } from './testing/fake-db';
 import { TokenCheck, verifyToken } from './token';
 import { GUEST_PREFIX } from './guest';
@@ -240,6 +243,26 @@ describe('visit', () => {
     const db = fakeDb({ share_sessions: [session({ expires_at: '2026-11-21T09:59:00Z' })] });
 
     expect((await run(db, 'ada')).kind).toBe(VisitKind.Ended);
+  });
+});
+
+describe('visiting a live link is free', () => {
+  const live = () => session({ visibility: 'link', visitor_role: 'editor' });
+
+  it('lets a guest into the live link of an unsubscribed host without reading the plan', async () => {
+    const db = fakeDb({ share_sessions: [live()] });
+
+    const result = await visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW });
+
+    expect(result.kind).toBe(VisitKind.Enter);
+    expect(plan.planOf).not.toHaveBeenCalled();
+  });
+
+  it('lets a signed-in visitor from another org in without reading the plan', async () => {
+    const db = fakeDb({ share_sessions: [live()], orgs_members: [{ org_id: 'org-1', user_id: 'host-1', role: 'owner' }] });
+
+    expect((await run(db, 'stranger')).kind).toBe(VisitKind.Enter);
+    expect(plan.planOf).not.toHaveBeenCalled();
   });
 });
 

@@ -96,7 +96,7 @@ Feega listens on `127.0.0.1` only. Each editor writes its port and a random toke
 
 ## Cloud tools
 
-`feega_share`, `feega_snapshot`, `feega_comments`, `feega_review`, `feega_resolve` and `feega_stop` share the running editor as a live link, read the comments left on it and read the review. Sharing by link is free for a lone editor. A team with more than one editor needs a Feega Cloud subscription, and `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a plan, they point to the billing page.
+`feega_share`, `feega_snapshot`, `feega_comments`, `feega_review`, `feega_resolve` and `feega_stop` share the running editor as a live link, read the comments left on it and read the review. Live share is part of Feega Cloud: every editor who shares needs a seat, and viewers are free. `feega_share` takes `visibility: 'org'` to share with collaborators only, which needs a team subscription too. Signed out, they say to run `npx feega` and sign in, or to set `FEEGA_API_KEY`. Without a seat, they say Live share is part of Feega Cloud and point to the billing page.
 
 ## Review rounds
 

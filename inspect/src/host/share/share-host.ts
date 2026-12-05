@@ -19,7 +19,7 @@ export type ShareHostDeps = {
   answers?: HostAnswers;
 };
 
-export type SharePlan = { shareOrg: boolean };
+export type SharePlan = { shareLink: boolean; shareOrg: boolean };
 
 export type ShareControl = ShareHost & {
   kick: (id: string, userId: string) => void;
@@ -97,7 +97,11 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     held.get(id)?.setRole(userId, role);
   }
 
-  const plan = async (): Promise<SharePlan> => ({ shareOrg: (await api.cloudPlan()).shareOrg });
+  const plan = async (): Promise<SharePlan> => {
+    const { shareLink, shareOrg } = await api.cloudPlan();
+
+    return { shareLink, shareOrg };
+  };
 
   return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole, plan };
 }

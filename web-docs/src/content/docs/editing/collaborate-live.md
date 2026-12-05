@@ -11,24 +11,25 @@ Share the app you are editing and teammates open it in their browser, see the sa
 
 Click **Share** in the editor header. The popover shows **Live** or **Offline** next to the title.
 
-- Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account.
-- Signed in and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
+- Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account. After you sign in, a team without seats sees the upgrade prompt below.
+- Signed in without a seat, it says **Live share is part of Feega Cloud** and shows **Upgrade**, which opens your billing page. Nothing starts until the team has a subscription.
+- Signed in with a seat and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
 - While live, the popover shows the link, who can open it, who is here and when it ends. The link field has two buttons: **Open in a browser** opens it in a new tab, and **Copy link** copies it, showing a check mark for a moment. **Stop sharing** ends the session.
 
 Opening the popover again while the session is live shows the same link: nothing starts twice.
 
 ## Who can open the link
 
-- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Someone who signs in but is not on your team is a viewer too, until you make them an editor in **Who is here**. Members of your team who open the link are editors. Free for everyone, including a lone editor.
-- **Only collaborators**: only members of your team can open it, and they must sign in: there is no guest option. Without a paid Feega Cloud team it is disabled and shows **Needs Feega Cloud**, a link to your team page. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
+- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Someone who signs in but is not on your team is a viewer too, until you make them an editor in **Who is here**. Members of your team who open the link are editors. Opening a link is free for everyone: viewers and guests never need a plan.
+- **Only collaborators**: only members of your team can open it, and they must sign in: there is no guest option. Anyone else sees that the link is for collaborators only. See [Plans and editors](#plans-and-editors).
 
 ## Plans and editors
 
-Feega Cloud is free while your team has one editor. From the second editor on, the team subscribes and pays for every editor: €15 per editor per month, €12 on the annual plan. Viewers are always free and unlimited, so guests who open a link never cost a seat.
+Live share and real-time collaboration are part of Feega Cloud: €15 per editor per month, €12 on the annual plan, a seat for every editor who shares. Viewers are always free and unlimited, so guests who open a link never cost a seat.
 
-- With one editor, you share by link for free.
+- Without a subscription, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
 - With a subscription, every editor shares by link or with collaborators only.
-- If the team has several editors and no subscription, only the owner can share, and only by link, until the team subscribes. The other editors see that the team needs seats.
+- A Live link that was already running when a subscription ends keeps running until it ends. Feega does not close it or delete anything.
 
 The owner adds editors from the team page. Adding an editor raises the subscription by one seat, and removing one lowers it. Promoting a viewer to editor takes a seat too. On a team without a subscription, inviting an editor is refused, and an editor invite sent earlier joins as a viewer.
 

@@ -9,6 +9,7 @@
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import RepeatIcon from '@lucide/svelte/icons/repeat';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import RadioTowerIcon from '@lucide/svelte/icons/radio-tower';
   import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from '$lib/components/app/Wordmark.svelte';
@@ -31,7 +32,8 @@
     [AdminPage.Retention]: RepeatIcon,
     [AdminPage.Usage]: ChartColumnIcon,
     [AdminPage.Projects]: FolderGitIcon,
-    [AdminPage.Billing]: CreditCardIcon
+    [AdminPage.Billing]: CreditCardIcon,
+    [AdminPage.Traffic]: RadioTowerIcon
   };
 
   const active = $derived(activeAdminPage(pathname));

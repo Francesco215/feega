@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPage } from '$lib/admin/pages';
 import { loadAdminPage } from './stats-page';
 import { parseRange } from './stats-range';
+import { TrafficStatus } from './traffic-vercel';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 
@@ -26,6 +27,7 @@ const insightsSource = { activity: vi.fn() };
 const growthSource = { times: vi.fn() };
 const billingSource = { snapshot: vi.fn() };
 const projectsSource = { events: vi.fn() };
+const trafficSource = { visits: vi.fn() };
 
 const SIGNUPS = [{ week: '2026-11-16', total: 7, confirmed: 5 }];
 const FUNNEL = [
@@ -35,7 +37,7 @@ const FUNNEL = [
   { step: 'returned_7d', installs: 1 }
 ];
 
-const run = (page: AdminPage, query = '') => loadAdminPage(page, parseRange(new URLSearchParams(query), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, projects: projectsSource, now: NOW }) as Promise<any>;
+const run = (page: AdminPage, query = '') => loadAdminPage(page, parseRange(new URLSearchParams(query), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, projects: projectsSource, traffic: trafficSource, search: query, now: NOW }) as Promise<any>;
 
 beforeEach(() => {
   source.weekly.mockReset().mockResolvedValue([{ week: '2026-11-16', editor: 'cursor', installs: 4 }]);
@@ -65,6 +67,7 @@ beforeEach(() => {
   insightsSource.activity.mockReset().mockResolvedValue([{ install_id: 'a', created_at: NOW.toISOString(), country: 'IT' }]);
   growthSource.times.mockReset().mockResolvedValue([{ key: 'a', at: '2026-12-03T10:00:00+00:00' }]);
   projectsSource.events.mockReset().mockResolvedValue([]);
+  trafficSource.visits.mockReset().mockResolvedValue({ status: TrafficStatus.Disabled });
   billingSource.snapshot.mockReset().mockResolvedValue({ currency: 'eur', subscriptions: [], paidInvoices: [], failedPayments: [], refunds: [] });
 });
 
@@ -77,6 +80,7 @@ describe('loading only what a page shows', () => {
     expect(source.active).not.toHaveBeenCalled();
     expect(insightsSource.activity).not.toHaveBeenCalled();
     expect(billingSource.snapshot).not.toHaveBeenCalled();
+    expect(trafficSource.visits).not.toHaveBeenCalled();
   });
 
   it('reads the activity only for the pages that chart it', async () => {
@@ -251,5 +255,25 @@ describe('projects and devices', () => {
     const data = await run(AdminPage.Growth);
 
     expect(data.growth.map((item: { metric: string }) => item.metric)).toEqual(['installs', 'devices', 'users', 'teams']);
+  });
+});
+
+describe('traffic', () => {
+  it('reads Vercel analytics only for the traffic page', async () => {
+    const data = await run(AdminPage.Traffic);
+
+    expect(trafficSource.visits).toHaveBeenCalled();
+    expect(data.traffic.status).toBe('ok');
+    expect(source.signups).not.toHaveBeenCalled();
+  });
+
+  it('shows the rest of the page when the traffic read breaks', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    trafficSource.visits.mockRejectedValue(new Error('down'));
+
+    const data = await run(AdminPage.Traffic);
+
+    expect(data.traffic).toBeNull();
+    log.mockRestore();
   });
 });

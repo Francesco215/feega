@@ -28,6 +28,12 @@ export const LIVE_LINK_EXPLAINER = 'Your app runs on your computer. Others see a
 
 export const ORG_NEEDS_PLAN = 'Needs Feega Cloud';
 
+export const UPGRADE_TITLE = 'Live share is part of Feega Cloud';
+
+export const UPGRADE_BODY = 'Live links and real-time collaboration need an editor seat. Viewers are always free.';
+
+export const UPGRADE_LABEL = 'Upgrade';
+
 export const roleLabel = (role: string) => (role === 'editor' ? 'Editor' : 'Viewer');
 
 export const otherRole = (role: VisitorRole): VisitorRole => (role === 'editor' ? 'viewer' : 'editor');
@@ -52,6 +58,7 @@ export enum PopoverState {
   SignedOut = 'signed-out',
   Offline = 'offline',
   Starting = 'starting',
+  Upgrade = 'upgrade',
   Live = 'live'
 }
 
@@ -81,8 +88,11 @@ export function popoverOf(share: ShareView | null, account: AccountState): Popov
   if (!share?.available) {
     return { state: PopoverState.Unavailable };
   }
-  if (share.state === ShareState.Live || account === AccountState.SignedIn) {
-    return { state: BY_SHARE_STATE[share.state] };
+  if (share.state === ShareState.Live) {
+    return { state: PopoverState.Live };
+  }
+  if (account === AccountState.SignedIn) {
+    return { state: share.state === ShareState.Idle && !share.linkSharing ? PopoverState.Upgrade : BY_SHARE_STATE[share.state] };
   }
 
   return { state: PopoverState.SignedOut, action: SIGN_IN_LABEL[account] };

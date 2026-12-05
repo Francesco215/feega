@@ -101,13 +101,13 @@
 }
 
 .admin .axis {
-  fill: var(--sx-ink-3);
+  fill: var(--sx-ink-2);
   font-size: 11px;
 }
 
 .admin .bar {
-  fill: var(--sx-tint-accent, var(--sx-accent));
-  opacity: 0.55;
+  fill: var(--sx-accent);
+  opacity: 0.5;
 }
 
 .admin .line {
@@ -240,4 +240,46 @@
   .admin td {
     padding: 10px 14px;
   }
+}
+
+.admin h3 {
+  margin: 28px 0 8px;
+  font-size: 15px;
+  font-weight: var(--sx-w-body);
+  color: var(--sx-ink-2);
+}
+
+.admin .muted td {
+  color: var(--sx-ink-3);
+}
+
+.admin .bar.partial {
+  opacity: 0.2;
+}
+
+.admin .bar-note {
+  fill: var(--sx-ink-2);
+  font-size: 11px;
+}
+
+.admin .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.admin .chips a {
+  padding: 8px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-pill);
+  background: var(--fd-card);
+  color: var(--sx-ink-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.admin .chips [aria-current='true'] {
+  border-color: var(--sx-accent);
+  color: var(--sx-ink);
 }
