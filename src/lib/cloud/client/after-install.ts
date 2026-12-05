@@ -1,4 +1,4 @@
-export type Pkg = { name?: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; exports?: Record<string, unknown> };
+export type Pkg = { name?: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; exports?: Record<string, unknown>; scripts?: Record<string, string> };
 
 const SYNC_STEPS = [
   { pkg: '@sveltejs/kit', bin: 'svelte-kit', args: ['sync'] },
@@ -20,7 +20,15 @@ export const syncStepsOf = (pkg: Pkg) => SYNC_STEPS.filter((step) => step.pkg in
 
 type SyncStep = (typeof SYNC_STEPS)[number];
 
-export const syncFailureOf = ({ bin, args }: SyncStep, code: number) => (code === 0 ? null : new Error(`${bin} ${args.join(' ')} exited with ${code}, see the log`));
+const FAILURE_TAIL_LINES = 10;
+
+const tailOf = (output: string) => output.trimEnd().split('\n').slice(-FAILURE_TAIL_LINES).join('\n');
+
+export const syncFailureOf = ({ bin, args }: SyncStep, code: number, output: string) => (code === 0 ? null : new Error(`${bin} ${args.join(' ')} exited with ${code}\n${tailOf(output)}`));
+
+export const syncToleratedBy = (pkg: Pkg, { bin, args }: SyncStep) => new RegExp(`${bin} ${args.join(' ')}\\s*\\|\\|`).test(pkg.scripts?.prepare ?? '');
+
+export const rolldownBindingOf = (version: string) => ({ dir: `/tmp/rolldown-${version}`, spec: `@rolldown/binding-wasm32-wasi@${version}` });
 
 export function esmEntryOf(pkg: Pkg): Pkg | null {
   const root = pkg.exports?.[ROOT] as Record<string, unknown> | undefined;
