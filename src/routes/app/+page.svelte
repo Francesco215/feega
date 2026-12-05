@@ -18,12 +18,7 @@
 
 <div class="page" data-testid="projects">
   <HeroGlow />
-  <AppHead title={$_('app.projects.title')}>
-    {#snippet actions()}
-      <a class="fd-pill primary" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.projects.newProjectLabel')}>{$_('app.projects.newProject')}</a>
-      <a class="fd-pill" href={NEW_PROJECT_PATH} data-sveltekit-reload aria-label={$_('app.projects.openRepoLabel')}>{$_('app.projects.openRepo')}</a>
-    {/snippet}
-  </AppHead>
+  <AppHead title={$_('app.projects.title')} />
 
   <div class="starts">
     <a class="start" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
@@ -67,6 +62,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 14px;
+    margin-top: clamp(140px, 24vw, 320px);
     margin-bottom: 28px;
   }
 

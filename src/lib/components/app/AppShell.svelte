@@ -323,7 +323,12 @@
     }
 
     .shell > :global(.account) {
-      max-width: 40vw;
+      padding: 0;
+      height: auto;
+    }
+
+    .shell :global(.account-name) {
+      display: none;
     }
 
     .nav {
