@@ -1226,7 +1226,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   return {
     root: () => root,
     start: () => startServer(),
-    share: (projectName: string) => sharing.start(projectName),
+    share: async (projectName: string) => (await sharing.start(projectName), sharing.isLive()),
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {

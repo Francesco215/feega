@@ -2,13 +2,17 @@ import { AdminExtra, pageEntry, type AdminPage } from '$lib/admin/pages';
 import { billingMetrics, type BillingSource } from './billing-metrics';
 import { InsightPart, loadInsights, type InsightsSource } from './stats-insights';
 import { ADOPTION_METRICS, GROWTH_METRICS, GrowthMetric, NOT_TRACKED, REACH_METRICS, loadGrowth, type GrowthSource } from './stats-growth';
+import { sandboxCostOf, type SandboxCostSource } from './sandbox-cost';
 import { loadProjects, type ProjectsSource } from './stats-projects';
 import type { StatsRange } from './stats-range';
 import { loadTraffic } from './stats-traffic';
 import type { TrafficSource } from './traffic-vercel';
 import { loadStats, type StatsSource } from './stats';
 
-export type PageSources = { stats: StatsSource; insights: InsightsSource; growth: GrowthSource; billing: BillingSource; projects: ProjectsSource; traffic: TrafficSource; search: string; now: Date };
+export type PageSources = { stats: StatsSource; insights: InsightsSource; growth: GrowthSource; billing: BillingSource; projects: ProjectsSource; traffic: TrafficSource; sandbox?: SandboxCostSource; search: string; now: Date };
+
+const MONTH_LOOKBACK_DAYS = 31;
+const MS_PER_DAY = 86_400_000;
 
 const INSIGHT_PARTS = [
   [AdminExtra.InsightsActive, InsightPart.ActiveNow],
@@ -21,6 +25,18 @@ async function billing(source: BillingSource, range: StatsRange, now: Date) {
     return billingMetrics(await source.snapshot(), range, now);
   } catch (error) {
     console.error('admin stats: billing failed', error);
+    return null;
+  }
+}
+
+async function sandbox(source: SandboxCostSource | undefined, now: Date) {
+  if (!source) {
+    return null;
+  }
+
+  try {
+    return sandboxCostOf(await source.sessionsSince(now.getTime() - MONTH_LOOKBACK_DAYS * MS_PER_DAY), now.getTime());
+  } catch {
     return null;
   }
 }
@@ -52,6 +68,7 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
   const parts = INSIGHT_PARTS.filter(([extra]) => wants(extra)).map(([, part]) => part);
   const slowBilling = wants(AdminExtra.Billing) ? billing(sources.billing, range, sources.now) : null;
   const slowTraffic = wants(AdminExtra.Traffic) ? traffic(sources, range) : null;
+  const slowSandbox = wants(AdminExtra.Billing) ? sandbox(sources.sandbox, sources.now) : null;
 
   const [own, insights, growth, adoption, projects, reached] = await Promise.all([
     loadStats(sources.stats, stats),
@@ -62,5 +79,5 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
     wants(AdminExtra.Reach) ? reach(sources.growth, range) : null
   ]);
 
-  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, projects, reach: reached, traffic: slowTraffic };
+  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, sandbox: slowSandbox, projects, reach: reached, traffic: slowTraffic };
 }

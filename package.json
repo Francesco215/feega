@@ -51,6 +51,7 @@
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.46.1",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/sandbox": "5.2.0",
     "@vivari/core": "file:vendor/vivari-core-1.3.10-feega.2.tgz",
     "bits-ui": "^2.18.1",
     "clsx": "^2.1.1",

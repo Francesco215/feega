@@ -220,6 +220,32 @@ describe('growth and adoption', () => {
   });
 });
 
+describe('the sandbox cost line', () => {
+  const runWith = (sandbox?: { sessionsSince: () => Promise<unknown[]> }) =>
+    loadAdminPage(AdminPage.Billing, parseRange(new URLSearchParams(''), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, projects: projectsSource, traffic: trafficSource, search: '', now: NOW, sandbox } as never) as Promise<any>;
+
+  it('reads the sandbox sessions on the billing page and works the cost out of them', async () => {
+    const sessionsSince = vi.fn(async () => [{ orgId: 'org-a', startedAtMs: NOW.getTime() - 1000, stoppedAtMs: NOW.getTime(), costMicros: 5000, costIsWorstCase: false }]);
+
+    const data = await runWith({ sessionsSince });
+
+    expect(await data.sandbox).toMatchObject({ monthToDateMicros: 5000, sessions: 1 });
+  });
+
+  it('is absent when no sandbox source is wired, or when the table is not there yet', async () => {
+    expect(await (await runWith()).sandbox).toBeNull();
+    expect(await (await runWith({ sessionsSince: async () => { throw new Error('relation does not exist'); } })).sandbox).toBeNull();
+  });
+
+  it('is not read on the other pages', async () => {
+    const sessionsSince = vi.fn(async () => []);
+
+    await loadAdminPage(AdminPage.Overview, parseRange(new URLSearchParams(''), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, projects: projectsSource, traffic: trafficSource, search: '', now: NOW, sandbox: { sessionsSince } } as never);
+
+    expect(sessionsSince).not.toHaveBeenCalled();
+  });
+});
+
 describe('billing', () => {
   it('works the metrics out of the billing snapshot', async () => {
     const data = await run(AdminPage.Billing, 'range=7d');

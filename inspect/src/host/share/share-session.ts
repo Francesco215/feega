@@ -188,5 +188,5 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, ans
     await show();
   }
 
-  return { show, start, stop, setRole, hostSelected, hostPointed, hostViewed, kick: (userId: string) => live && control?.kick(live.id, userId) };
+  return { show, start, isLive: () => state === ShareState.Live, stop, setRole, hostSelected, hostPointed, hostViewed, kick: (userId: string) => live && control?.kick(live.id, userId) };
 }

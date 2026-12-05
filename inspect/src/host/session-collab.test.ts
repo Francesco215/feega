@@ -115,7 +115,7 @@ describe('guest edits in the host session', () => {
   it('goes live on its own when the host process is told to share, with nobody clicking Share', async () => {
     const { session, sent } = setup(true);
 
-    await session.share('shop');
+    expect(await session.share('shop')).toBe(true);
 
     expect(sent.filter((m) => m.kind === ToView.Share).at(-1)).toMatchObject({ state: ShareState.Live, url: 'https://x.test' });
   });
