@@ -15,7 +15,7 @@ Where a class is handled, "status" says how: **table** (a row in a table, one pl
 
 | class | signal | root cause | generic defense | status |
 |---|---|---|---|---|
-| `vendor_asset` | `vendor/pnpm-pack.bin is not served here (HTTP 404)` | The Vivari runtime lazy-loads package managers and tools from `/vendor/...`. Only `npm-pack.bin` is served. | A test lists every `vendor/` path the kernel worker names and fails when one is unclassified or a package manager pack is not in `static/vendor` (`src/lib/cloud/vendor/vendor-assets.test.ts`). | test red for pnpm, yarn, corepack: needs a decision, see below |
+| `vendor_asset` | `vendor/pnpm-pack.bin is not served here (HTTP 404)` | The Vivari runtime lazy-loads package managers and tools from `/vendor/...`. Only `npm-pack.bin` is served. | A test lists every `vendor/` path the kernel worker names and fails when one is unclassified or a package manager pack is not in `static/vendor` (`src/lib/cloud/vendor/vendor-assets.test.ts`). | built in `prebuild`, build fails if absent |
 | `wasm_binding` | `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on WebContainer`, then the vendor 404 | A napi-rs package finds no wasm binding, assumes WebContainer and runs `pnpm i` itself. Vite 8 loads its config through rolldown. | `WASM_BINDINGS` table: after install the binding is installed with npm into the folder the loader looks in (`/tmp/rolldown-<version>`). | table, one row (rolldown) |
 | `native_binary` | `Could not load the "sharp" module`, `node-gyp`, `.node` | A dependency ships a native binary the browser VM cannot run. | `NATIVE_IN_VM` in `lockfile.ts` drops the `resolved` of esbuild, rollup, lightningcss and bcrypt so the VM serves its wasm build. Next uses `@next/swc-wasm-nodejs` (`nextjs.ts`). Tailwind 4 oxide runs as WASI (fork fix 1). Everything else is a `preflight` warning from `UNUSABLE_DEPENDENCIES`. | table plus patch; sharp unverified |
 | `peer_conflict` | `ERESOLVE` | npm is stricter than the lockfile of the repo's own manager. | `install()` retries once with `--legacy-peer-deps`. | patch |
@@ -53,16 +53,16 @@ The kernel worker names these paths (`kernel-worker-*.js`, `vendorUrl(...)`):
 | path | needed for | served |
 |---|---|---|
 | `vendor/npm-pack.bin` | `npm` | yes, 2.7 MB, committed |
-| `vendor/pnpm-pack.bin` | `pnpm`, `pnpx`, and any package that shells out to pnpm | no |
-| `vendor/yarn-pack.bin` | `yarn` | no |
-| `vendor/corepack-pack.bin` | `corepack`, the `packageManager` field | no |
+| `vendor/pnpm-pack.bin` | `pnpm`, `pnpx`, and any package that shells out to pnpm | built by `prebuild` |
+| `vendor/yarn-pack.bin` | `yarn` | built by `prebuild` |
+| `vendor/corepack-pack.bin` | `corepack`, the `packageManager` field | built by `prebuild` |
 | `vendor/tsgo-pack.bin` | `tsc`, `tsgo` | no |
 | `vendor/depcache/index.json`, `vendor/locks/index.json` | install snapshots, template lockfiles | no, optional: absence is logged and installs go on |
 | `vendor/pyodide/`, `vendor/ruff/`, `vendor/sqlite/sqlite3.wasm` | Python, `bun:sqlite` | no, optional |
 
 Source: the fork `andreabuttarelli/web-runtime` (MIT, forked from `maitrungduc1410/vivari`) builds each asset with `npm run vendor:<name>` (`scripts/vendor-*.mjs`): it downloads a pinned release from the npm registry and packs it into one gzip. The tarball `vendor/vivari-core-*.tgz` contains the runtime only, never these.
 
-Decision needed: `pnpm-pack.bin`, `yarn-pack.bin` and `corepack-pack.bin` have to be built and shipped, or the test stays red. Options: commit the three packs (size unknown, pnpm 11's tree is about 38 MB unpacked before gzip), or build them in the deploy from the fork's scripts (a network step at build time, and a pinned fork ref).
+Build: `scripts/cloud-vendor-packs.mjs` (run by `prebuild`) fetches the fork at a pinned commit (`FORK.ref`), runs its `vendor-pnpm|yarn|corepack` scripts and writes `static/vendor/pnpm-pack.bin` (4.8 MB), `yarn-pack.bin` (1.2 MB) and `corepack-pack.bin` (0.1 MB). Outputs are gitignored and stamped with the ref; a missing pack fails the build. The Deploy workflow caches `static/vendor` keyed on the script's hash. `npm-pack.bin` stays committed. To change a version, bump `FORK.ref`.
 
 ## Preflight rules
 
