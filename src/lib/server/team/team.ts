@@ -14,6 +14,7 @@ import {
 } from '$lib/server/repos/invites';
 import { isBypassOrg } from '$lib/server/cloud/plan';
 import { BILLING_ONLY_DETAIL, editorSeatsLeft, editorsUsed, needsSeat, PAST_DUE_DETAIL, seatLimitDetail, SeatPlan } from '$lib/server/team/seats';
+import { MAX_TEAM_NAME } from '$lib/team/name';
 import { INVITE_PARAM } from '$lib/server/tenancy/landing';
 import { editorSeatGate, SeatGate, seatStatus, syncedOrLogged, type SeatStatus } from '$lib/server/team/seat-billing';
 
@@ -79,7 +80,6 @@ const OP_ACTION: Record<TeamOp, OrgAction> = {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UNIQUE_VIOLATION = '23505';
 const LINK_ROLE = OrgRoleName.Viewer;
-export const MAX_TEAM_NAME = 80;
 
 const done = (data: Record<string, unknown> = {}): TeamResult => ({ ok: true, data });
 const refused = (refusal: TeamRefusal): TeamResult => ({ ok: false, refusal });
