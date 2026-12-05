@@ -4,7 +4,7 @@ import { liveOf } from './live';
 import { Surface, ToolRefusal, type Asker, type Caller, type Place, type ProjectInfo } from './ports';
 
 const project: ProjectInfo = { id: 'p1', orgId: 'org1', name: 'Landing', repo: 'acme/landing', branch: 'main', lastEditedAt: null, lastEditedBy: null };
-const caller: Caller = { userId: 'u1', orgIds: ['org1'] };
+const caller: Caller = { userId: 'u1', orgIds: ['org1'], editOrgIds: ['org1'] };
 
 const relay: Place = { surface: Surface.Relay, seenAt: '2026-12-04T12:00:00.000Z', session: 'sid1' };
 const cloud: Place = { surface: Surface.Cloud, seenAt: '2026-12-04T12:00:30.000Z', session: null };

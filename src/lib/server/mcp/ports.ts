@@ -44,6 +44,6 @@ export type LivePort = {
 
 export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort };
 
-export type Caller = { userId: string; orgIds: string[] };
+export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[] };
 
 export class ToolRefusal extends Error {}
