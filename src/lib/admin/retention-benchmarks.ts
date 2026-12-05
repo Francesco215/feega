@@ -110,3 +110,81 @@ export function dailyRows(daily: DailyPoint[]): DailyRow[] {
 }
 
 export const noFitYet = (day30: number | null, shape: Shape | null) => day30 !== null && day30 < NO_FIT_BELOW && shape === 'still falling';
+
+export enum CompareStatus {
+  Above = 'above',
+  Below = 'below',
+  None = 'none'
+}
+
+export enum Segment {
+  DevTools = 'dev tools',
+  DesignTools = 'design tools'
+}
+
+const DECIMAL = 10;
+const OPENVIEW = { source: 'OpenView 2023 Product Benchmarks, dev tool subset, median', href: 'https://boldstart.vc/devtoolkit/an-alternative-to-nps-for-dev-tools/' };
+const SELF_REPORTED = 'self-reported, exact-day or on-or-after not stated';
+
+type MarketBenchmark = { segment: Segment; checkpoint: string; value: number | null; definition: string; source: string; href: string | null };
+
+export const NO_PUBLIC_BENCHMARK = 'no public benchmark';
+
+export const CHECKPOINTS = [
+  { id: 'd1', label: 'D1' },
+  { id: 'd7', label: 'D7' },
+  { id: 'd30', label: 'D30' },
+  { id: 'w1', label: 'W1' },
+  { id: 'w4', label: 'W4' }
+] as const;
+
+const MISSING = (segment: Segment, checkpoint: string): MarketBenchmark => ({ segment, checkpoint, value: null, definition: NO_PUBLIC_BENCHMARK, source: '', href: null });
+
+export const MARKET_BENCHMARKS: MarketBenchmark[] = [
+  MISSING(Segment.DevTools, 'd1'),
+  { segment: Segment.DevTools, checkpoint: 'd7', value: 30, definition: `day 7, ${SELF_REPORTED}`, ...OPENVIEW },
+  { segment: Segment.DevTools, checkpoint: 'd30', value: 23, definition: `day 28, not day 30, ${SELF_REPORTED}`, ...OPENVIEW },
+  MISSING(Segment.DevTools, 'w1'),
+  MISSING(Segment.DevTools, 'w4'),
+  ...CHECKPOINTS.map((checkpoint) => MISSING(Segment.DesignTools, checkpoint.id))
+];
+
+export function compare(ours: number | null, benchmark: number | null) {
+  if (ours === null || benchmark === null) {
+    return { delta: null, status: CompareStatus.None };
+  }
+
+  const delta = Math.round((ours - benchmark) * DECIMAL) / DECIMAL;
+
+  return { delta, status: ours >= benchmark ? CompareStatus.Above : CompareStatus.Below };
+}
+
+export function deltaText(delta: number) {
+  if (delta === 0) {
+    return '0 pts';
+  }
+
+  return `${delta > 0 ? '+' : '\u2212'}${Math.abs(delta)} pts`;
+}
+
+export function statTiles(daily: DailyPoint[], cohorts: Cohort[]) {
+  const dailyRate = (day: number) => daily.find((point) => point.day === day && point.eligible > 0)?.rate ?? null;
+  const ours: Record<string, number | null> = {
+    d1: dailyRate(1),
+    d7: dailyRate(7),
+    d30: dailyRate(MONTH_ONE_DAY),
+    w1: cohortAverage(cohorts, 1),
+    w4: cohortAverage(cohorts, 4)
+  };
+
+  return CHECKPOINTS.map(({ id, label }) => ({
+    id,
+    label,
+    ours: ours[id],
+    comparisons: Object.values(Segment).map((segment) => {
+      const benchmark = MARKET_BENCHMARKS.find((entry) => entry.segment === segment && entry.checkpoint === id) ?? MISSING(segment, id);
+
+      return { segment, benchmark: benchmark.value, definition: benchmark.definition, source: benchmark.source, href: benchmark.href, ...compare(ours[id], benchmark.value) };
+    })
+  }));
+}

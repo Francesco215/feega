@@ -1,3 +1,4 @@
+import { DEFAULT_FILTERS } from '$lib/admin/retention-filters';
 import { ACTIVE_NOW_MINUTES, COHORT_WEEKS, DAYS_PER_WEEK, LOOKBACK_DAYS, RETENTION_DAYS, SERIES_MINUTES, weekStart, type ActivityRow, type CohortRaw, type InsightsSource } from './stats-insights';
 import { shiftDay, type StatsRange } from './stats-range';
 
@@ -80,5 +81,5 @@ export const pagedInsights = (activity: (since: string) => Promise<ActivityRow[]
     return [...countsOf(installs.map((install) => install.country))].map(([country, count]) => ({ country, installs: count }));
   },
 
-  cohorts: async (range) => cohortOf(await activity(shiftDay(range.from, -LOOKBACK_DAYS)), range)
+  cohorts: async (range) => ({ raw: cohortOf(await activity(shiftDay(range.from, -LOOKBACK_DAYS)), range), filters: DEFAULT_FILTERS, extended: false })
 });

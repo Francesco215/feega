@@ -3,20 +3,32 @@
   import CohortTable from '$lib/components/admin/CohortTable.svelte';
   import RetentionBenchmarks from '$lib/components/admin/RetentionBenchmarks.svelte';
   import RetentionCurve from '$lib/components/admin/RetentionCurve.svelte';
+  import RetentionFilters from '$lib/components/admin/RetentionFilters.svelte';
+  import RetentionTiles from '$lib/components/admin/RetentionTiles.svelte';
+  import { summary } from '$lib/admin/retention-filters';
 
   let { data } = $props();
 </script>
 
+{#if data.insights?.retention}
+  <RetentionFilters range={data.range} filters={data.insights.retention.requested} extended={data.insights.retention.extended} />
+  <p class="measured" data-testid="measured-on">Measured on: {summary(data.insights.retention.applied)}.</p>
+{/if}
+
 <h2>Daily retention</h2>
 {#if data.insights}
   <RetentionCurve rows={data.insights.dailyRetention} />
-  <p class="note">New installs of the range seen again exactly N days after their first day. Installs too young for day N are left out.</p>
+  <RetentionTiles daily={data.insights.dailyRetention} cohorts={data.insights.weeklyCohorts} />
+  <p class="note">Cohort members seen again exactly N days after their cohort day. Those too young for day N are left out.</p>
 
   <h2>Weekly cohorts</h2>
   <CohortTable rows={data.insights.weeklyCohorts} />
   <p class="note">Share of the cohort active in the Nth week after its first week. A week shows once it is over.</p>
 
   <h2>Benchmarks</h2>
+  {#if data.insights.retention}
+    <p class="note">Graded on: {summary(data.insights.retention.applied)}.</p>
+  {/if}
   <RetentionBenchmarks daily={data.insights.dailyRetention} cohorts={data.insights.weeklyCohorts} />
 {:else}
   <Failed text="Couldn't load these charts." />

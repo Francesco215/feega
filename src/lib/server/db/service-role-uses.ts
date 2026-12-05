@@ -55,7 +55,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
-    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries and admin_retention functions, which return counts per country, minute, day and week. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
+    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries, admin_retention and admin_retention_v2 functions, which return counts per country, minute, day and week; admin_retention_v2 takes fixed-whitelist filter arguments (unit, population, cohort entry, return event, CI) and returns the same counts. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
     tables: ['usage_events']
   },
   {

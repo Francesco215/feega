@@ -1,3 +1,8 @@
+.admin {
+  --status-above: #4ade80;
+  --status-below: #ff5cc8;
+}
+
 .admin .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -436,4 +441,128 @@
   border-radius: var(--sx-radius-xl);
   color: var(--sx-ink);
   font-size: 14px;
+}
+
+.admin .filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.admin .filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin .filter-label {
+  font-size: 13px;
+  color: var(--sx-ink-3);
+}
+
+.admin .filter select {
+  padding: 8px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--fd-card);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.admin .filter select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin .filter-help {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sx-ink-2);
+}
+
+.admin .unavailable {
+  padding: 10px 14px;
+  border: 1px solid var(--sx-accent);
+  border-radius: var(--sx-radius-md);
+  margin-top: 14px;
+}
+
+.admin .measured {
+  margin: 14px 0 18px;
+  font-size: 13px;
+  color: var(--sx-ink-2);
+}
+
+.admin .stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.admin .stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: var(--fd-card);
+}
+
+.admin .stat-name {
+  font-size: 13px;
+  color: var(--sx-ink-3);
+}
+
+.admin .stat-value {
+  font-size: 28px;
+  letter-spacing: var(--sx-track-title);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin .stat-value.unknown {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--sx-ink-3);
+}
+
+.admin .stat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sx-line);
+  font-size: 12px;
+  color: var(--sx-ink-2);
+}
+
+.admin .stat-delta {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin .stat-delta.above {
+  color: var(--status-above);
+}
+
+.admin .stat-delta.below {
+  color: var(--status-below);
+}
+
+.admin .stat-def,
+.admin .stat-none {
+  color: var(--sx-ink-3);
+}
+
+.admin .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

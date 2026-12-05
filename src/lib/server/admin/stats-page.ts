@@ -1,3 +1,4 @@
+import { parseFilters } from '$lib/admin/retention-filters';
 import { AdminExtra, pageEntry, type AdminPage } from '$lib/admin/pages';
 import { billingMetrics, type BillingSource } from './billing-metrics';
 import { InsightPart, loadInsights, type InsightsSource } from './stats-insights';
@@ -72,7 +73,7 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
 
   const [own, insights, growth, adoption, projects, reached] = await Promise.all([
     loadStats(sources.stats, stats),
-    parts.length > 0 ? loadInsights(sources.insights, range, sources.now, parts) : null,
+    parts.length > 0 ? loadInsights(sources.insights, range, sources.now, parts, parseFilters(new URLSearchParams(sources.search))) : null,
     wants(AdminExtra.Growth) ? loadGrowth(sources.growth, GROWTH_METRICS, range) : null,
     wants(AdminExtra.Adoption) ? loadGrowth(sources.growth, ADOPTION_METRICS, range) : null,
     wants(AdminExtra.Projects) ? loadProjects(sources.projects) : null,
