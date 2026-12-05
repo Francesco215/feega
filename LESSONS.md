@@ -1632,3 +1632,6 @@ Signal: after merging `dev`, `view-filter.test.ts` says the table does not list 
 
 ## One path rule table, read by the server and by the host
 Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.
+
+## A policy subquery that says `s.org_id = org_id` compares the session with itself
+Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.

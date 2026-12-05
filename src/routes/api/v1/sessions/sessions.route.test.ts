@@ -37,7 +37,7 @@ import { POST as CLOSE } from './[id]/close/+server';
 import { GET as LIST_COMMENTS, POST as ADD_COMMENT } from './[id]/comments/+server';
 import { PATCH as RESOLVE } from './[id]/comments/[cid]/+server';
 import { POST as SNAPSHOT } from './[id]/snapshots/+server';
-import { POST as SET_ROLE } from './[id]/members/[userId]/+server';
+import { DELETE as REMOVE, POST as SET_ROLE } from './[id]/members/[userId]/+server';
 
 const ORG = 'org-1';
 const SID = 'abcdefghij';
@@ -605,6 +605,46 @@ describe('POST /api/v1/sessions/:id/members/:userId', () => {
 
     expect((await setRole({ role: 'editor' }, 'stranger')).status).toBe(404);
     expect((await setRole({ role: 'owner' })).status).toBe(400);
+  });
+});
+
+describe('DELETE /api/v1/sessions/:id/members/:userId', () => {
+  const remove = (userId = 'ada', id = SID) => REMOVE({ request: req('DELETE'), params: { id, userId } } as never);
+
+  it('lets the host remove a joined member for good', async () => {
+    const db = seedDb({ share_members: [{ session_id: SID, org_id: ORG, user_id: 'ada', role: 'editor', removed_at: null }] });
+    as('host-1', db);
+
+    expect((await remove()).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'ada', removed_at: expect.any(String) })]);
+    as('ada', db);
+    expect((await ADD_COMMENT({ request: req('POST', COMMENT), params: { id: SID } } as never)).status).toBe(403);
+  });
+
+  it('removes an org member who never opened the link, so the link stays shut to them', async () => {
+    const db = seedDb();
+    as('host-1', db);
+
+    expect((await remove('vera')).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'vera', role: 'viewer', removed_at: expect.any(String) })]);
+  });
+
+  it('refuses anyone but the host, and the host removing themselves', async () => {
+    const db = seedDb();
+    as('ada', db);
+    expect((await remove('vera')).status).toBe(403);
+
+    as('host-1', db);
+    expect((await remove('host-1')).status).toBe(400);
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('answers 404 for a session of another org', async () => {
+    as('host-1', seedDb(), 'org-2');
+
+    expect((await remove()).status).toBe(404);
   });
 });
 
