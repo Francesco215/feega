@@ -31,17 +31,16 @@ describe('the /app projects page', () => {
     expect(body).toContain('href="/app/p/new"');
     expect(body).toMatch(/<a[^>]*href="\/app\/p\/new"[^>]*data-sveltekit-reload/);
     expect(body).toContain('>Open repo<');
-    expect(body).toContain('aria-label="Open a GitHub repo in the browser"');
   });
 
-  it('starts a new project from the header and from a big card, next to open repo', () => {
+  it('starts a new project or opens a repo only from the two big cards', () => {
     const body = page([CARD]);
 
-    expect(body).toMatch(/<a class="fd-pill primary" href="\/app\/new"[^>]*>New project<\/a>/);
+    expect(body).not.toContain('fd-pill');
     expect(body).toMatch(/data-testid="start-new"/);
     expect(body).toMatch(/data-testid="start-open"/);
-    expect(body.match(/href="\/app\/new"/g)).toHaveLength(2);
-    expect(body.match(/href="\/app\/p\/new"/g)).toHaveLength(2);
+    expect(body.match(/href="\/app\/new"/g)).toHaveLength(1);
+    expect(body.match(/href="\/app\/p\/new"/g)).toHaveLength(1);
   });
 
   it('draws one card per project and no empty state', () => {
