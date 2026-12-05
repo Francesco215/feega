@@ -103,7 +103,7 @@ If the session is open but does not answer, Claude gets the error and nothing is
 
 When Claude writes in your session, Feega shows "Claude (remote) changed <file>" in the editor with an Undo button. The edit also stays in the Changes list, where you can revert it.
 
-Claude can only write in a session that belongs to the project: the session must report the same GitHub repo as the Feega project, and a project with no repo only takes a session from the member who created it. If they differ, starting the Live link fails with a message saying so.
+Claude can only write in a session that belongs to the project: the session must report the same GitHub repo as the Feega project, and a project with no repo only takes a session from the member who created it. If they differ, starting the Live link fails with a message saying so. A session from an older Feega that does not report its repo still starts, but Claude does not use it: its edits go to GitHub until you update.
 
 Claude cannot write outside the project folder, and the rules in [Protected files](#protected-files) apply to your computer too. They are checked again there, so a symlink that points at `.env` is refused as well.
 

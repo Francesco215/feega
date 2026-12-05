@@ -21,6 +21,19 @@ export async function boundProject(db: SupabaseClient, orgId: string, id: string
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-export function bindingFits(project: BoundProject, { userId, repo }: Claim): boolean {
-  return project.repo === null ? project.createdBy === userId : repo !== null && same(project.repo, repo);
+export enum Binding {
+  Bound = 'bound',
+  Unbound = 'unbound',
+  Mismatch = 'mismatch'
+}
+
+export function bindingOf(project: BoundProject, { userId, repo }: Claim): Binding {
+  if (repo !== null && project.repo !== null) {
+    return same(project.repo, repo) ? Binding.Bound : Binding.Mismatch;
+  }
+  if (repo !== null) {
+    return Binding.Mismatch;
+  }
+
+  return project.repo === null && project.createdBy === userId ? Binding.Bound : Binding.Unbound;
 }

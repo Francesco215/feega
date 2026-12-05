@@ -11,7 +11,7 @@ import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
 import { signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
-import { BINDING_MISMATCH, MISMATCH_MESSAGE, bindingFits, boundProject } from '$lib/server/projects/binding';
+import { BINDING_MISMATCH, MISMATCH_MESSAGE, Binding, bindingOf, boundProject } from '$lib/server/projects/binding';
 import { isProjectId } from '$lib/server/projects/validate';
 
 const PROJECT_NAME_MAX_CHARS = 200;
@@ -55,7 +55,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
 
   const project = teamProjectId && (await boundProject(supabase, orgId, teamProjectId));
-  if (project && !bindingFits(project, { userId: user.id, repo })) {
+  const binding = project ? bindingOf(project, { userId: user.id, repo }) : Binding.Unbound;
+  if (binding === Binding.Mismatch) {
     return json({ error: BINDING_MISMATCH, message: MISMATCH_MESSAGE }, { status: Http.Conflict });
   }
 
@@ -70,7 +71,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('relay_not_configured', Http.ServerError);
   }
 
-  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project ? project.id : null, now: new Date() });
+  const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project && binding === Binding.Bound ? project.id : null, now: new Date() });
   const hostToken = await signToken(
     { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND) },
     secret
