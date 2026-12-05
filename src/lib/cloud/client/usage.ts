@@ -70,33 +70,49 @@ function repoFieldsOf(repos: AccessRepo[] | null, name: string): Fields {
   return { repo_host: 'github', repo_name: own.name, repo_visibility: own.private ? 'private' : 'public', repo_default_branch: own.branch };
 }
 
-export const cloudUsage = ({ fetch: request, storage, width, doNotTrack, newId }: Deps) => ({
-  async opened(repo: string): Promise<void> {
-    if (optedOut(storage, doNotTrack)) {
-      return;
-    }
+type Failure = { kind: string; step: string };
 
-    const repos = await accessOf(request);
-    const base = {
-      install_id: remembered(storage, INSTALL_KEY, newId),
-      session_id: newId(),
-      ext_version: CLOUD_VERSION,
-      editor: 'other',
-      os: WEB,
-      arch: WEB,
-      device: WEB,
-      device_id: remembered(storage, DEVICE_KEY, newId).replace(DASHES, ''),
-      signed_in: repos !== null
-    };
-    const events = [
-      { ...base, event: 'opened', viewport_bucket: viewportBucket(width) },
-      { ...base, event: 'project_detected', ...repoFieldsOf(repos, repo) }
-    ];
+export const cloudUsage = ({ fetch: request, storage, width, doNotTrack, newId }: Deps) => {
+  const baseOf = (signedIn: boolean) => ({
+    install_id: remembered(storage, INSTALL_KEY, newId),
+    session_id: newId(),
+    ext_version: CLOUD_VERSION,
+    editor: 'other',
+    os: WEB,
+    arch: WEB,
+    device: WEB,
+    device_id: remembered(storage, DEVICE_KEY, newId).replace(DASHES, ''),
+    signed_in: signedIn
+  });
 
+  async function send(events: Record<string, unknown>[]): Promise<void> {
     try {
       await request(TELEMETRY_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) });
     } catch {
       return;
     }
   }
-});
+
+  return {
+    async opened(repo: string): Promise<void> {
+      if (optedOut(storage, doNotTrack)) {
+        return;
+      }
+
+      const repos = await accessOf(request);
+      const base = baseOf(repos !== null);
+      await send([
+        { ...base, event: 'opened', viewport_bucket: viewportBucket(width) },
+        { ...base, event: 'project_detected', ...repoFieldsOf(repos, repo) }
+      ]);
+    },
+
+    async failed({ kind, step }: Failure): Promise<void> {
+      if (optedOut(storage, doNotTrack)) {
+        return;
+      }
+
+      await send([{ ...baseOf(false), event: 'error_webview', area: 'cloud', error_class: kind, action: step }]);
+    }
+  };
+};

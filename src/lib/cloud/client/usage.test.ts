@@ -101,4 +101,21 @@ describe('cloudUsage', () => {
 
     await expect(cloudUsage({ ...deps(), fetch: failing as unknown as typeof fetch }).opened('ada/site')).resolves.toBeUndefined();
   });
+
+  it('reports a failed boot as an error with its class and step, and no repo name', async () => {
+    const { fn, calls } = fetching(granted());
+    await cloudUsage({ ...deps(), fetch: fn as unknown as typeof fetch }).failed({ kind: 'vendor_asset', step: 'install' });
+
+    const events = (calls[0].body as { events: Record<string, unknown>[] }).events;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ event: 'error_webview', area: 'cloud', error_class: 'vendor_asset', action: 'install', device: 'web' });
+    expect(events[0]).not.toHaveProperty('repo_name');
+  });
+
+  it('reports no failure under Do Not Track', async () => {
+    const { fn } = fetching(granted());
+    await cloudUsage({ ...deps({ doNotTrack: true }), fetch: fn as unknown as typeof fetch }).failed({ kind: 'unknown', step: 'boot' });
+
+    expect(fn).not.toHaveBeenCalled();
+  });
 });
