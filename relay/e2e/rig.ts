@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import { signToken, type Claims } from '../../packages/share-protocol/src/token';
 import { VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
-import { SOCKET_PATH } from '../../inspect/src/messages';
+import { SOCKET_PATH, ToView } from '../../inspect/src/messages';
 
 export const SECRET = 'e2e-secret';
 export const WEB_ORIGIN = 'http://web.test';
@@ -12,6 +12,7 @@ export const LOOPBACK = '127.0.0.1';
 export const HOUR_S = 3600;
 export const BOOT_MS = 60_000;
 export const WAIT_MS = 5000;
+export const EDITOR_ECHO = 'editor-got';
 export const HTTP_OK = 200;
 export const HTTP_FOUND = 302;
 export const HTTP_UNAVAILABLE = 503;
@@ -32,7 +33,7 @@ export const listening = (server: Server) => new Promise<number>((resolve) => se
 export function localEditor() {
   const server = createServer((_req, res) => res.end('editor'));
   const sockets = new WebSocketServer({ server, path: SOCKET_PATH });
-  sockets.on('connection', (socket) => socket.on('message', (data, isBinary) => socket.send(isBinary ? data : `editor-got:${data}`)));
+  sockets.on('connection', (socket) => socket.on('message', (data, isBinary) => socket.send(isBinary ? data : JSON.stringify({ kind: ToView.Status, text: EDITOR_ECHO, heard: JSON.parse(String(data)) }))));
   return server;
 }
 
