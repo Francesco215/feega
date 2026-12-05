@@ -89,7 +89,8 @@
       "projects": "Projects",
       "links": "Links",
       "team": "Team",
-      "settings": "Settings"
+      "settings": "Settings",
+      "download": "Download"
     },
     "newProject": {
       "title": "New project",
