@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, request, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
-import { signToken, type Claims } from '../../packages/share-protocol/src/token';
+import { Audience, signToken, type Claims } from '../../packages/share-protocol/src/token';
 import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 import { SOCKET_PATH, ToView } from '../../inspect/src/messages';
 
@@ -64,7 +64,11 @@ export async function bootRelay(): Promise<Relay> {
   return { port, stop: () => child.kill('SIGTERM') };
 }
 
-export const token = (sid: string, role: Claims['role'], sub = 'user-1', name = 'Ada') => signToken({ sid, role, sub, org: 'org-1', exp: nowS() + HOUR_S, name }, SECRET);
+const AUDIENCES: Record<Claims['role'], Audience> = { host: Audience.Host, editor: Audience.Visitor, viewer: Audience.Visitor, agent: Audience.Agent };
+
+export const token = (sid: string, role: Claims['role'], sub = 'user-1', name = 'Ada', aud = AUDIENCES[role]) => signToken({ sid, role, sub, org: 'org-1', exp: nowS() + HOUR_S, name, aud }, SECRET);
+
+export const ticket = (sid: string, role: Claims['role']) => token(sid, role, 'user-1', 'Ada', Audience.Auth);
 
 export type Reply = { status: number; headers: IncomingMessage['headers']; body: string };
 

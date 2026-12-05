@@ -276,6 +276,39 @@ describe('safeVisitorPath', () => {
   });
 });
 
+describe('the short ticket in the sign in link', () => {
+  const ticketOf = async (result: Awaited<ReturnType<typeof visit>>) => {
+    const token = new URL((result as { url: string }).url).searchParams.get('token')!;
+    return ((await verifyToken(token, SECRET, NOW.getTime())) as { claims: Record<string, unknown> }).claims;
+  };
+  const withTickets = (db: ReturnType<typeof fakeDb>, userId: string) => visit(db, { sid: SID, userId, next: '/', secret: SECRET, now: NOW, tickets: true });
+
+  it('lasts a minute, and names where the session ends and what it is for', async () => {
+    const db = fakeDb({ share_sessions: [session()] });
+
+    const claims = await ticketOf(await withTickets(db, 'ada'));
+
+    expect(claims).toMatchObject({ aud: 'auth', exp: NOW.getTime() / 1000 + 60, sx: new Date('2026-11-21T21:00:00Z').getTime() / 1000 });
+  });
+
+  it('is the long token for an older relay, when tickets are not switched on', async () => {
+    const db = fakeDb({ share_sessions: [session()] });
+
+    const claims = await ticketOf(await run(db, 'ada'));
+
+    expect(claims).toMatchObject({ exp: new Date('2026-11-21T21:00:00Z').getTime() / 1000 });
+    expect(claims).not.toHaveProperty('sx');
+  });
+
+  it('is the same for a guest', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link' })] });
+
+    const out = await visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW, tickets: true });
+
+    expect(await ticketOf(out as never)).toMatchObject({ aud: 'auth', exp: NOW.getTime() / 1000 + 60, guest: true });
+  });
+});
+
 describe('visit as a guest', () => {
   const guest = (db: ReturnType<typeof fakeDb>) => visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW });
 

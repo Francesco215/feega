@@ -12,6 +12,7 @@ import { githubAppIdOf, githubAppRepo } from './github-repo';
 import { liveOf } from './live';
 import { Surface } from './ports';
 import { relayAsker } from './relay-ask';
+import { relayKey } from '$lib/server/cloud/relay-key';
 import type { McpDeps } from './http';
 import { githubVault } from '$lib/server/repos/github-connections';
 import { dbOAuthStore } from './oauth-db';
@@ -34,7 +35,7 @@ export function mcpDeps(): McpDeps {
       live: liveOf({
         places: dbPlaces,
         askers: {
-          [Surface.Relay]: relayAsker({ secret: env.RELAY_SIGNING_SECRET ?? '', base: env.RELAY_HTTP_URL || DEFAULT_RELAY, send: fetch, now: Date.now }),
+          [Surface.Relay]: relayAsker({ secret: relayKey(), base: env.RELAY_HTTP_URL || DEFAULT_RELAY, send: fetch, now: Date.now }),
           [Surface.Cloud]: cloudAsker({
             join: (room) => realtimeJoin({ secret: cloudSecret(), realtime: realtimeOf(), mint: roomTokenMinter(roomJwtSecret()), gate: roomGate, now: Date.now })(room),
             newId: randomUUID,

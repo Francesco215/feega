@@ -1632,3 +1632,6 @@ Signal: after merging `dev`, `view-filter.test.ts` says the table does not list 
 
 ## One path rule table, read by the server and by the host
 Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.
+
+## The web app and the relay deploy on their own, so a token change that one side needs breaks visitors after a minute
+Signal: after the web app started putting a 60 second ticket in the sign in link, a relay that had not been deployed yet stored that ticket as the cookie and every visitor was cut off a minute later. Move: ship the relay first (it accepts both forms until `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts`), then set `RELAY_TICKETS=1` on the web app; the host client sends its token in a header and falls back to the URL on a 401, so an extension can be released before or after the relay.

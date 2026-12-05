@@ -42,6 +42,7 @@ enum Key {
   Kicked = 'kicked',
   Roles = 'roles',
   Closed = 'closed',
+  NoGuests = 'noGuests',
   Block = 'streamBlock'
 }
 
@@ -211,6 +212,9 @@ export class Session extends DurableObject<Env> {
     if (refusal) {
       return failure(refusal.status, refusal.message);
     }
+    if (isGuest(visitor.userId) && (await this.ctx.storage.get<boolean>(Key.NoGuests)) === true) {
+      return failure(HTTP_FORBIDDEN, 'the host closed this session to guests');
+    }
     if (isGuest(visitor.userId) && !guestAdmittable(this.guestsSeen, visitor.userId, Date.now())) {
       return failure(HTTP_TOO_MANY, 'too many guests are joining, try again in a minute');
     }
@@ -357,6 +361,7 @@ export class Session extends DurableObject<Env> {
     }
     const kicked = (await this.ctx.storage.get<string[]>(Key.Kicked)) ?? [];
     await this.ctx.storage.put(Key.Kicked, [...kicked, kick.userId]);
+    isGuest(kick.userId) && (await this.ctx.storage.put(Key.NoGuests, true));
     const sockets = this.ctx.getWebSockets(userTag(kick.userId));
     sockets.forEach((socket) => socket.close(CloseCode.Kicked, 'removed by the host'));
   }

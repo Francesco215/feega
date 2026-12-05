@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
 import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 import { GUEST_ADMITS_PER_MINUTE, IDLE_MS, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MAX_VISITORS, MESSAGE_BURST } from '../src/limits';
-import { HOUR_S, ORIGIN, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, tokenFor, visit, visitorUrl, type Peer } from './harness';
+import { Audience, signToken } from '../../packages/share-protocol/src/token';
+import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
+import { legacyAccepted } from '../../packages/share-protocol/src/transition';
+import { HOUR_S, ORIGIN, PREVIOUS_SECRET, SECRET, Via, claimsFor, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, ticketFor, tokenFor, visit, visitorUrl, type Peer } from './harness';
 
 const CLOSE_NORMAL = 1000;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -75,14 +78,14 @@ describe('visitor auth', () => {
 
   it('sets the cookie and redirects to next', async () => {
     const sid = freshSid();
-    const token = await tokenFor(sid, { role: 'editor' });
+    const token = await ticketFor(sid, { role: 'editor' });
 
     const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${token}&next=%2Fdocs%3Fx%3D1`), { redirect: 'manual' });
 
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/docs?x=1');
     const cookie = response.headers.get('set-cookie')!;
-    expect(cookie).toContain(`feega_visit=${token}`);
+    expect(cookie).toContain('feega_visit=');
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
     expect(cookie).not.toMatch(/Domain/i);
@@ -91,7 +94,7 @@ describe('visitor auth', () => {
 
   it('does not redirect to another origin', async () => {
     const sid = freshSid();
-    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await tokenFor(sid)}&next=https%3A%2F%2Fevil.com`), { redirect: 'manual' });
+    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await ticketFor(sid)}&next=https%3A%2F%2Fevil.com`), { redirect: 'manual' });
 
     expect(response.headers.get('location')).toBe('/');
   });
@@ -821,9 +824,111 @@ describe('closing from the dashboard', () => {
 describe('a link that cannot crash the relay', () => {
   it('answers 302 to the root when next carries a line break', async () => {
     const sid = freshSid();
-    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await tokenFor(sid)}&next=%2Fa%0d%0aSet-Cookie%3Ax`), { redirect: 'manual' });
+    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await ticketFor(sid)}&next=%2Fa%0d%0aSet-Cookie%3Ax`), { redirect: 'manual' });
 
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/');
+  });
+});
+
+describe('host tickets', () => {
+  const upgrade = (headers: Record<string, string>, query = '') => exports.default.fetch(`http://127.0.0.1:8787/host${query}`, { headers: { Upgrade: 'websocket', ...headers } });
+
+  it('takes the token in an Authorization header, so it stays out of the URL', async () => {
+    const sid = freshSid();
+
+    const host = await connectHost(sid, {}, Via.Header);
+
+    expect(host.socket).toBeDefined();
+    expect((await upgrade({ authorization: 'Bearer garbage' })).status).toBe(401);
+    expect((await upgrade({})).status).toBe(401);
+  });
+
+  it('keeps taking the token in the URL for hosts that were released before', async () => {
+    await expect(connectHost(freshSid(), {}, Via.Query)).resolves.toBeDefined();
+  });
+
+  it('closes the session at the time the ticket names, not at the ticket own expiry', async () => {
+    const sid = freshSid();
+    const sessionEnds = nowS() + HOUR_S;
+
+    await connectHost(sid, { exp: nowS() + 60, sx: sessionEnds }, Via.Header);
+
+    expect(await runInDurableObject(sessionStub(sid), async (_instance, state) => state.storage.get('expMs'))).toBe(sessionEnds * 1000);
+  });
+
+  it('refuses a token made for another purpose', async () => {
+    const sid = freshSid();
+    const token = await tokenFor(sid, { role: 'host', aud: Audience.Visitor });
+
+    expect((await upgrade({ authorization: `Bearer ${token}` })).status).toBe(403);
+  });
+});
+
+describe('keys that rotate', () => {
+  it('accepts a token of the previous key by its kid, and refuses a kid with the wrong secret', async () => {
+    const sid = freshSid();
+    const old = await signToken(claimsFor(sid, { role: 'host' }), { kid: 'k1', secret: PREVIOUS_SECRET });
+    const forged = await signToken(claimsFor(sid, { role: 'host' }), { kid: 'k1', secret: SECRET });
+    const attempt = (token: string) => exports.default.fetch('http://127.0.0.1:8787/host', { headers: { Upgrade: 'websocket', authorization: `Bearer ${token}` } });
+
+    expect((await attempt(old)).status).toBe(101);
+    expect((await attempt(forged)).status).toBe(401);
+  });
+
+  it('accepts a token of the current key by its kid', async () => {
+    const sid = freshSid();
+    const token = await signToken(claimsFor(sid, { role: 'host' }), { kid: 'k2', secret: SECRET });
+
+    expect((await exports.default.fetch('http://127.0.0.1:8787/host', { headers: { Upgrade: 'websocket', authorization: `Bearer ${token}` } })).status).toBe(101);
+  });
+});
+
+describe('the short ticket in the sign in link', () => {
+  const authWith = async (sid: string, over: Parameters<typeof tokenFor>[1]) => exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await tokenFor(sid, over)}`), { redirect: 'manual' });
+
+  it('is exchanged for a cookie that lasts as long as the session, signed by the relay', async () => {
+    const sid = freshSid();
+    const sessionEnds = nowS() + HOUR_S;
+
+    const response = await authWith(sid, { aud: Audience.Auth, exp: nowS() + 60, sx: sessionEnds });
+
+    const cookie = response.headers.get('set-cookie')!;
+    expect(Number(cookie.match(/Max-Age=(\d+)/)![1])).toBeGreaterThan(HOUR_S - 60);
+    const cookieToken = cookie.match(/feega_visit=([^;]+)/)![1];
+    const { verifyToken } = await import('../../packages/share-protocol/src/token');
+    expect(await verifyToken(cookieToken, [{ kid: 'k2', secret: SECRET }], nowS())).toMatchObject({ ok: true, claims: { sid, aud: Audience.Visitor, exp: sessionEnds } });
+    expect((await visit(sid, '/', { role: 'viewer' }, { headers: { cookie: `${HOST_VISIT_COOKIE}=${cookieToken}` } })).status).not.toBe(302);
+  });
+
+  it('is no use as a cookie, and a cookie is no use as a ticket', async () => {
+    const sid = freshSid();
+    const ticket = await tokenFor(sid, { aud: Audience.Auth, exp: nowS() + 60 });
+
+    expect((await exports.default.fetch(visitorUrl(sid, '/'), { redirect: 'manual', headers: { cookie: `${HOST_VISIT_COOKIE}=${ticket}` } })).status).toBe(302);
+    expect((await authWith(sid, { aud: Audience.Visitor })).status).toBe(403);
+  });
+
+  it.runIf(legacyAccepted(nowS()))('still takes the long token an older web app puts in the link, until the cutoff', async () => {
+    const sid = freshSid();
+    const token = await tokenFor(sid, { role: 'editor', aud: undefined });
+
+    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${token}`), { redirect: 'manual' });
+
+    expect(response.headers.get('set-cookie')).toContain(token);
+  });
+});
+
+describe('a guest the host removed', () => {
+  it('closes the session to new guests, whoever they are', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const mallory = await connectVisitor(sid, '/feega-host', { sub: `${GUEST_PREFIX}mallory`, guest: true });
+
+    host.sendJson(0, FrameType.Kick, { userId: `${GUEST_PREFIX}mallory` });
+
+    await expect.poll(() => mallory.closes.map((c) => c.code)).toEqual([4003]);
+    await expect(connectVisitor(sid, '/feega-host', { sub: `${GUEST_PREFIX}fresh-id`, guest: true })).rejects.toThrow(/403/);
+    await expect(connectVisitor(sid, '/feega-host', { sub: 'member-1' })).resolves.toBeDefined();
   });
 });
