@@ -18,9 +18,10 @@ const source = vi.hoisted(() => ({
   editDims: vi.fn(),
   engagement: vi.fn()
 }));
+const insightsSource = vi.hoisted(() => ({ activity: vi.fn() }));
 const adminEmails = vi.hoisted(() => ({ value: 'boss@feega.app, second@feega.app' as string | undefined }));
 
-vi.mock('$lib/server/admin/stats-db', () => ({ statsDb: source }));
+vi.mock('$lib/server/admin/stats-db', () => ({ statsDb: source, insightsDb: insightsSource }));
 vi.mock('$env/dynamic/private', () => ({
   env: {
     get ADMIN_EMAILS() {
@@ -34,9 +35,11 @@ const SIGNUPS = [{ week: '2026-11-16', total: 7, confirmed: 5 }];
 
 const { load } = await import('./+page.server');
 
-const run = (user: { email: string } | null) => (load as any)({ locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
+const run = (user: { email: string } | null, query = '') =>
+  (load as any)({ url: new URL(`http://localhost/app/admin/stats?${query}`), locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
 
 beforeEach(() => {
+  insightsSource.activity.mockReset().mockResolvedValue([{ install_id: 'a', created_at: new Date().toISOString(), country: 'IT' }]);
   adminEmails.value = 'boss@feega.app, second@feega.app';
   source.weekly.mockReset().mockResolvedValue([{ week: '2026-11-16', editor: 'cursor', installs: 4 }]);
   source.retention.mockReset().mockResolvedValue([{ cohort: '2026-11-02', installs: 10, w1: 5, w2: 3, w4: 2, w8: 0 }]);
@@ -153,5 +156,25 @@ describe('admin stats page', () => {
       { surface: 'VS Code extension', installs: 8, active_7d: 4 },
       { surface: 'npx feega', installs: 60, active_7d: 20 }
     ]);
+  });
+
+  it('adds countries, active now and retention for the requested range', async () => {
+    const data = await run({ email: 'boss@feega.app' }, 'range=7d');
+
+    expect(data.insights.range.preset).toBe('7d');
+    expect(data.insights.countries).toEqual([{ country: 'IT', installs: 1, share: 100 }]);
+    expect(data.insights.activeNow.count).toBe(1);
+    expect(data.insights.dailyRetention).toHaveLength(30);
+  });
+
+  it('shows the rest of the page when the activity read fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    insightsSource.activity.mockRejectedValue(new Error('down'));
+
+    const data = await run({ email: 'boss@feega.app' });
+
+    expect(data.insights).toBeNull();
+    expect(data.signups).toEqual(SIGNUPS);
+    log.mockRestore();
   });
 });

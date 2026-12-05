@@ -1,5 +1,6 @@
 <script lang="ts">
   import AppHead from '$lib/components/app/AppHead.svelte';
+  import StatsInsights from '$lib/components/admin/StatsInsights.svelte';
 
   let { data } = $props();
 
@@ -19,6 +20,7 @@
   const signup = $derived(latest(data.signups, (row) => row.week));
   const tiles = $derived(
     [
+      { label: 'Active now', value: data.insights?.activeNow.count },
       { label: 'Active, latest day', value: day?.installs },
       { label: 'Active, latest week', value: week?.installs },
       { label: 'Sign-ups, latest week', value: signup?.total }
@@ -42,6 +44,8 @@
       {/each}
     </div>
   {/if}
+
+  <StatsInsights insights={data.insights} />
 
   <h2>Active installs per day, last 30 days</h2>
   {#if data.active}

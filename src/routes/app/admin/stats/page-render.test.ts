@@ -18,7 +18,8 @@ const EMPTY = {
   agents: null,
   errors: null,
   frameworks: null,
-  signups: null
+  signups: null,
+  insights: null
 };
 
 const DATA = {
@@ -31,6 +32,17 @@ const DATA = {
     week: [{ period: '2026-11-30', installs: 21, signed_in: 8, anonymous: 13 }]
   },
   signups: [{ week: '2026-11-30', total: 6, confirmed: 5 }]
+};
+
+const INSIGHTS = {
+  range: { preset: '7d', from: '2026-11-29', to: '2026-12-05' },
+  countries: [
+    { country: 'IT', installs: 8, share: 67 },
+    { country: 'Unknown', installs: 4, share: 33 }
+  ],
+  activeNow: { count: 3, series: Array.from({ length: 30 }, (_, index) => (index === 29 ? 3 : 0)) },
+  dailyRetention: Array.from({ length: 30 }, (_, index) => ({ day: index + 1, eligible: 10, retained: 3, rate: 30 })),
+  weeklyCohorts: [{ week: '2026-11-23', installs: 5, cells: [{ week: 1, rate: 40 }, { week: 2, rate: 20 }, { week: 3, rate: null }, { week: 4, rate: null }] }]
 };
 
 function page(data: object) {
@@ -56,5 +68,37 @@ describe('the /app/admin/stats page', () => {
 
     expect(body).toContain("Couldn't load this table.");
     expect(body).not.toContain('class="tiles"');
+  });
+
+  it('shows the range filter with the active preset marked', () => {
+    const body = page({ ...DATA, insights: INSIGHTS });
+
+    expect(body).toMatch(/href="\?range=30d"/);
+    expect(body).toMatch(/aria-current="true"[^>]*>7 days/);
+    expect(body).toContain('name="from"');
+    expect(body).toContain('value="2026-11-29"');
+  });
+
+  it('draws a bar per country with its share', () => {
+    const body = page({ ...DATA, insights: INSIGHTS });
+
+    expect(body).toMatch(/Italy[\s\S]*?>8</);
+    expect(body).toContain('67%');
+    expect(body).toContain('Unknown');
+  });
+
+  it('shows who is active now', () => {
+    expect(page({ ...DATA, insights: INSIGHTS })).toMatch(/class="value[^"]*"[^>]*>3<\/span><span class="label[^>]*>Active now/);
+  });
+
+  it('draws the daily retention curve and the cohort table', () => {
+    const body = page({ ...DATA, insights: INSIGHTS });
+
+    expect(body).toContain('<polyline');
+    expect(body).toMatch(/<td[^>]*>2026-11-23<\/td><td[^>]*>5<\/td>[\s\S]*?<td[^>]*>40%<\/td><td[^>]*>20%<\/td><td[^>]*>-<\/td>/);
+  });
+
+  it('says so when the insights could not load', () => {
+    expect(page(DATA)).toContain("Couldn't load these charts.");
   });
 });
