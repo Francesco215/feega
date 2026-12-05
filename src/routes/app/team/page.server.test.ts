@@ -316,11 +316,17 @@ describe('team page actions', () => {
     expect(await act('rename', { name: '  ' })).toMatchObject({ status: 400, data: { error: 'invalid_name' } });
   });
 
-  it('refuses a rename from an editor', async () => {
-    asRole('member');
+  it.each(['admin', 'member', 'viewer'])('refuses a rename from %s', async (role) => {
+    asRole(role);
 
     expect(await act('rename', { name: 'Mine' })).toMatchObject({ status: 403 });
     expect(repo.setOrgName).not.toHaveBeenCalled();
+  });
+
+  it('renames the org of the membership, never one named in the form', async () => {
+    await act('rename', { name: 'Acme Studio', orgId: 'other-org', org_id: 'other-org' });
+
+    expect(repo.setOrgName).toHaveBeenCalledWith({ tag: 'writer' }, { orgId: 'o1', name: 'Acme Studio' });
   });
 
   it('refuses every action to a user who is not in the chosen team', async () => {

@@ -7,7 +7,7 @@ const MATRIX: Record<OrgAction, OrgRoleName[]> = {
   [OrgAction.ManageApiKeys]: [OrgRoleName.Owner, OrgRoleName.Admin, OrgRoleName.Member],
   [OrgAction.Invite]: [OrgRoleName.Owner, OrgRoleName.Admin],
   [OrgAction.ManageMembers]: [OrgRoleName.Owner, OrgRoleName.Admin],
-  [OrgAction.Rename]: [OrgRoleName.Owner, OrgRoleName.Admin],
+  [OrgAction.Rename]: [OrgRoleName.Owner],
   [OrgAction.Billing]: [OrgRoleName.Owner],
   [OrgAction.TransferOwnership]: [OrgRoleName.Owner],
   [OrgAction.Leave]: [OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer]
