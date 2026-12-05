@@ -30,15 +30,31 @@ cd my-app
 npx feega
 ```
 
-Feega finds the app, installs its dependencies on the first run (set `FEEGA_NO_INSTALL=1` to skip), starts its dev server and opens the editor in your browser. The last line is `Open Feega → <url>`. Options:
+Feega finds the app, installs its dependencies on the first run (set `FEEGA_NO_INSTALL=1` to skip), starts its dev server and opens the editor in your browser. The last line is `Open Feega → <url>`.
+
+In a terminal, when Feega finds a project, it asks what to open. Use the arrow keys and Enter; Enter on the first line opens the project:
 
 ```
-npx feega [dir] [--port N] [--no-open]
+Found my-app (Next.js) in ./apps/web
+❯ Open my-app
+  Open the Feega dashboard
+```
+
+With several projects found, each one is listed, then the dashboard. The dashboard is the same home that opens where there is no project. Feega waits as long as you take. It does not ask without a terminal (CI, pipes, agents), or when you give a `dir`, `--open` or `--yes`.
+
+Run it in a terminal where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine. Feega prints why it found no app (a Python project, a lone `index.html`, nothing) and the address. Without a terminal it prints that reason instead. An invalid `package.json` or an API project stops with its message.
+
+Options:
+
+```
+npx feega [dir] [--open | --dashboard] [--port N] [--no-open]
 ```
 
 | Option | Meaning |
 |---|---|
-| `dir` | The app folder. Default: the current one, or the one app found up to three levels below it. With several apps inside, Feega asks which, or lists `npx feega ./apps/web` for each. |
+| `dir` | The app folder. Default: the current one, or the one app found up to three levels below it. Giving it skips the question. With several apps inside and no terminal, Feega lists `npx feega ./apps/web` for each. |
+| `--open`, `--yes`, `-y` | Open the project without asking. |
+| `--dashboard` | Open the Feega dashboard without asking. |
 | `--port N` | Port of the editor. Default: a free one. |
 | `--no-open` | Print the editor URL instead of opening the browser. Without a terminal the browser never opens. |
 | `--help`, `--version` | Help and version. |

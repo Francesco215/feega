@@ -10,6 +10,12 @@ Feega Inspect is a small editor extension, separate from the Feega canvas. No ac
 1. Open the folder of your web app.
 2. Run **Feega: Open from current workspace** from the command palette. The extension starts the
    app's dev server (the `dev`/`start` script it detects) and shows the page in a panel.
+
+   To pick a project from the Feega dashboard instead, use any of three entries: the Feega icon in
+   the activity bar (then **Open dashboard**), **Feega: Open dashboard** in the command palette, or
+   **Open Feega dashboard** in the right-click menu of a folder in the Explorer. The dashboard lists
+   your recent projects and the web apps found in common code folders, with **Open folder** (a folder
+   dialog) and **New project**. Choosing one opens it in Feega, like **Design this folder with Feega**.
 3. Click an element. The right bar shows its tag, the component and `file:line` (click it to open
    the source), and the Properties controls: auto layout, size, spacing, typography, colour,
    radius, opacity, shadow. Under W and H, **min/max** reveals Min W, Max W, Min H and Max H (open

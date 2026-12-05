@@ -46,6 +46,7 @@ export enum UsageKind {
   SupportAction = 'support_action',
   ProjectDetected = 'project_detected',
   NoProject = 'no_project',
+  HomeScan = 'home_scan',
   FrameworkUnsupported = 'framework_unsupported',
   DevServerFailed = 'dev_server_failed',
   EditorOpened = 'editor_opened',
@@ -98,6 +99,7 @@ export type UsageDims = Partial<{
   prop_count: number;
   tool: string;
   error_class: string;
+  found_bucket: string;
   error_hint: string;
   action: string;
   ci: boolean;

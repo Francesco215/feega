@@ -3,6 +3,7 @@ import { urlOf } from '../../inspect/src/host/attach-url';
 import { LinkMode } from '../../inspect/src/host/review-link';
 import { NPX_COMMAND } from './global-command';
 import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
+import { Entry } from './project-choice';
 
 export enum Run {
   Editor = 'editor',
@@ -30,7 +31,7 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; devPlugins?: string[] }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
@@ -41,12 +42,18 @@ export type Args =
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
-const EDITOR_USAGE = `Usage: npx feega [dir] [--url <address>] [--port N] [--no-open]
+const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open]
 
 Opens the Feega editor on the web app in [dir] (default: this folder):
 starts its dev server, then a design panel in your browser. Edits are
 written to your source files.
 
+When a terminal finds a project and no [dir] is given, it asks whether to
+open the project or the Feega dashboard. [dir], --open and --yes skip the
+question; so does a run without a terminal.
+
+  --open       open the project without asking (also --yes, -y)
+  --dashboard  open the Feega dashboard without asking
   --url <addr> attach to a dev server that already runs (never starts
                or stops it), e.g. --url http://localhost:5173
   --port N     port of the editor (default: a free one)
@@ -118,6 +125,7 @@ const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const LIVE_FLAG = '--live';
 const DEVICE_FLAG = '--device';
+const ENTRY_FLAGS: Record<string, Entry> = { '--open': Entry.Project, '--yes': Entry.Project, '-y': Entry.Project, '--dashboard': Entry.Dashboard };
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
 const FLAGS: Record<string, Run.Help | Run.Version | Run.DeviceId> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version, '--device-id': Run.DeviceId };
@@ -160,6 +168,7 @@ export function argsOf(argv: string[], cwd: string): Args {
   let port = 0;
   let browser = Browser.Open;
   let url: string | undefined;
+  let entry: Entry | undefined;
   const rest = [...argv];
 
   if (rest[0] === MCP_COMMAND) {
@@ -191,6 +200,10 @@ export function argsOf(argv: string[], cwd: string): Args {
     if (FLAGS[arg]) {
       return { run: FLAGS[arg] } as Args;
     }
+    if (ENTRY_FLAGS[arg]) {
+      entry = ENTRY_FLAGS[arg];
+      continue;
+    }
     if (arg === '--no-open') {
       browser = Browser.Stay;
       continue;
@@ -216,6 +229,7 @@ export function argsOf(argv: string[], cwd: string): Args {
     dir = resolve(cwd, arg);
     explicitDir = true;
   }
+  const chosen = entry ?? (explicitDir ? Entry.Project : undefined);
 
-  return { run: Run.Editor, dir, explicitDir, port, browser, ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }) };
 }

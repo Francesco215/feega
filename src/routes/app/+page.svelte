@@ -6,7 +6,7 @@
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
-  import { PIXELS, pixelSvg } from '../../../desktop/src/renderer/pixel';
+  import { PIXELS, pixelSvg } from '../../../packages/home-ui/src/pixel';
   import { STACK_FRAMEWORK, STACK_ORDER } from '$lib/projects/draft';
 
   const LOGOS = STACK_ORDER.map((stack) => frameworkIconPath(STACK_FRAMEWORK[stack])).filter((path): path is string => Boolean(path));
