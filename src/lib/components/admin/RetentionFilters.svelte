@@ -3,7 +3,7 @@
 
   type Range = { preset: string; from: string; to: string };
 
-  let { range, filters, extended }: { range: Range; filters: RetentionFilters; extended: boolean } = $props();
+  let { range, filters, extended, internal }: { range: Range; filters: RetentionFilters; extended: boolean; internal?: string } = $props();
 
   const CUSTOM = 'custom';
   const UNAVAILABLE = 'Filters need the database update that is not applied yet. The numbers below use the defaults.';
@@ -17,6 +17,10 @@
   {#if range.preset === CUSTOM}
     <input type="hidden" name="from" value={range.from} />
     <input type="hidden" name="to" value={range.to} />
+  {/if}
+
+  {#if internal && internal !== 'exclude'}
+    <input type="hidden" name="internal" value={internal} />
   {/if}
 
   {#each FILTER_FIELDS as field (field.field)}
