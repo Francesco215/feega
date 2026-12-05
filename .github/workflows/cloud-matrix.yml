@@ -39,7 +39,7 @@ jobs:
       - name: Build the app
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: npx vite build
+        run: npm run build
 
       - name: Serve the build
         run: |

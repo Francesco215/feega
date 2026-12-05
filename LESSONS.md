@@ -1640,3 +1640,6 @@ Segnale: la sandbox resta `installing`, `/vercel/app` non esiste, nessun errore.
 
 ### Un repo di prova il cui dev server risponde 500 non avvia la condivisione
 Segnale: l'editor risponde in sandbox ma il relay dà 503 "host offline". `share-session` rifiuta di partire se l'app non risponde. Mossa: per l'e2e scegliere un repo che si avvia senza segreti (non uno che richiede un `projectId` Sanity).
+
+## A policy subquery that says `s.org_id = org_id` compares the session with itself
+Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.

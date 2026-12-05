@@ -3,6 +3,7 @@ import { ServerReach, ServerState, ToView, type ViewMessage } from '../../inspec
 import { SocketOrigin } from '../../inspect/src/host/editor-server';
 import type { Platform } from '../../inspect/src/host/platform';
 import { Onboarding, TabRow } from '../../inspect/src/messages';
+import { GIT_DISABLED } from '../../inspect/src/host/git-panel';
 import { editorWiring, HostMode, hostModeOf, previewedTransport } from './vm';
 
 const app = (url: string) => ({ kind: ToView.App, url, project: 'p', styling: {}, prefs: null, breakpoints: [], themes: [], scales: null }) as unknown as ViewMessage;
@@ -11,6 +12,50 @@ describe('hostModeOf', () => {
   it('runs locally unless FEEGA_VM_PREVIEW names the preview address', () => {
     expect(hostModeOf({})).toEqual({ mode: HostMode.Local });
     expect(hostModeOf({ FEEGA_VM_PREVIEW: 'http://localhost:4700/preview/{port}/' })).toEqual({ mode: HostMode.BrowserVm, preview: 'http://localhost:4700/preview/{port}/' });
+  });
+});
+
+const ATTACH = { FEEGA_SHARE_SID: 'abc123', FEEGA_SHARE_HOST_TOKEN: 'tok', FEEGA_SHARE_URL: 'https://oh.feega.app/s/abc123' };
+const attached = { sid: 'abc123', hostToken: 'tok', url: 'https://oh.feega.app/s/abc123', expiresAt: '' };
+
+describe('hostModeOf in a sandbox', () => {
+  it('attaches to the share session the server made when the sid, host token and url are all set', () => {
+    expect(hostModeOf(ATTACH)).toEqual({ mode: HostMode.Sandbox, share: attached });
+  });
+
+  it('stays local when one of them is missing', () => {
+    expect(hostModeOf({ ...ATTACH, FEEGA_SHARE_HOST_TOKEN: '' })).toEqual({ mode: HostMode.Local });
+  });
+
+  it('lets the browser VM preview win, since that mode already has its own wiring', () => {
+    expect(hostModeOf({ ...ATTACH, FEEGA_VM_PREVIEW: 'x/{port}/' }).mode).toBe(HostMode.BrowserVm);
+  });
+
+  it('reads the optional expiry', () => {
+    expect(hostModeOf({ ...ATTACH, FEEGA_SHARE_EXPIRES_AT: '2026-12-05T10:00:00Z' })).toMatchObject({ share: { expiresAt: '2026-12-05T10:00:00Z' } });
+  });
+});
+
+describe('editorWiring in a sandbox', () => {
+  const wiring = editorWiring({ mode: HostMode.Sandbox, share: attached });
+
+  it('takes the tunneled socket, since the relay carries the editor', () => {
+    expect(wiring.origin).toBe(SocketOrigin.Tunneled);
+  });
+
+  it('shows the app address as it is: the relay tunnels it, nothing is rewritten', () => {
+    const sent: ViewMessage[] = [];
+
+    wiring.transport({ send: (m) => sent.push(m), receive: () => undefined }).send(app('http://127.0.0.1:5173/'));
+
+    expect(sent).toEqual([app('http://127.0.0.1:5173/')]);
+  });
+
+  it('switches the git panel off and drops the update notice', async () => {
+    const platform = wiring.platform({ notices: {}, git: () => async () => ({ code: 0, out: '', err: '' }) } as unknown as Platform);
+
+    expect(platform.notices).toBeUndefined();
+    expect((await platform.git?.('/x')(['status']))?.code).toBe(GIT_DISABLED);
   });
 });
 

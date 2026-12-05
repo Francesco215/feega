@@ -24,11 +24,12 @@ async function relay(accept: boolean) {
 }
 
 function apiStub(over: Partial<ShareApi> = {}) {
-  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][]; beats: string[] } = { started: [], closed: [], members: [], beats: [] };
+  const calls: { started: [string, VisitorRole, string][]; closed: string[]; members: [string, string, VisitorRole][]; removed: [string, string][]; beats: string[] } = { started: [], closed: [], members: [], removed: [], beats: [] };
   const api: ShareApi = {
     startSession: async (name, role, visibility) => (calls.started.push([name, role, visibility]), { id: 'sess-1', url: 'https://abcdefghij.sessions.test', hostToken: 'host-jwt', expiresAt: '2026-11-22T00:00:00Z' }),
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
+    removeMember: async (id, userId) => (calls.removed.push([id, userId]), {}),
     heartbeat: async (id) => (calls.beats.push(id), {}),
     profileName: async () => 'Grace',
     ...over
@@ -215,6 +216,47 @@ describe('shareHost', () => {
     await host.stop('sess-1');
 
     expect(frames.some((f) => f.type === FrameType.Role)).toBe(false);
+  });
+
+  describe('removing a visitor', () => {
+    const USER = '5b0fa3d1-1d7e-4d3a-9d2f-0e3a8f6b7c11';
+
+    it('tells the tunnel and records it for good, so the link stays shut to them', async () => {
+      const { url, frames } = await relay(true);
+      const { api, calls } = apiStub();
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', USER);
+
+      await expect.poll(() => frames.filter((f) => f.type === FrameType.Kick).map((f) => jsonOf(f))).toEqual([{ userId: USER }]);
+      expect(calls.removed).toEqual([['sess-1', USER]]);
+      await host.stop('sess-1');
+    });
+
+    it('does not record a guest, who has no account to remove', async () => {
+      const { url } = await relay(true);
+      const { api, calls } = apiStub();
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', 'guest:1234');
+
+      expect(calls.removed).toEqual([]);
+      await host.stop('sess-1');
+    });
+
+    it('still removes them from the tunnel when the record cannot be saved, for instance on an older server', async () => {
+      const { url, frames } = await relay(true);
+      const { api } = apiStub({ removeMember: async () => Promise.reject(new CloudError(CloudFailure.Http, 'not found', 404)) });
+      const host = shareHost({ api, relayUrl: url, send: fetch });
+      await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+      host.kick('sess-1', USER);
+
+      await expect.poll(() => frames.some((f) => f.type === FrameType.Kick)).toBe(true);
+      await host.stop('sess-1');
+    });
   });
 
   it('sends the close frame on stop so visitors land on the snapshot', async () => {
