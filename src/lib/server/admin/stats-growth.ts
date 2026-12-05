@@ -2,6 +2,7 @@ import { eachDay, type StatsRange } from './stats-range';
 
 export enum GrowthMetric {
   Installs = 'installs',
+  Devices = 'devices',
   Users = 'users',
   Teams = 'teams',
   RelayShares = 'relayShares',
@@ -17,7 +18,9 @@ export type GrowthSource = { times: (metric: GrowthMetric) => Promise<Entity[]> 
 export type GrowthPoint = { day: string; count: number; total: number };
 export type GrowthResult = { metric: GrowthMetric; ever: number; inRange: number; series: GrowthPoint[] | null };
 
-export const GROWTH_METRICS = [GrowthMetric.Installs, GrowthMetric.Users, GrowthMetric.Teams];
+export const GROWTH_METRICS = [GrowthMetric.Installs, GrowthMetric.Devices, GrowthMetric.Users, GrowthMetric.Teams];
+
+export const REACH_METRICS = [GrowthMetric.Installs, GrowthMetric.Devices];
 
 export const ADOPTION_METRICS = [
   GrowthMetric.RelayShares,

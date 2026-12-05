@@ -25,6 +25,7 @@ const source = {
 const insightsSource = { activity: vi.fn() };
 const growthSource = { times: vi.fn() };
 const billingSource = { snapshot: vi.fn() };
+const projectsSource = { events: vi.fn() };
 
 const SIGNUPS = [{ week: '2026-11-16', total: 7, confirmed: 5 }];
 const FUNNEL = [
@@ -34,7 +35,7 @@ const FUNNEL = [
   { step: 'returned_7d', installs: 1 }
 ];
 
-const run = (page: AdminPage, query = '') => loadAdminPage(page, parseRange(new URLSearchParams(query), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, now: NOW }) as Promise<any>;
+const run = (page: AdminPage, query = '') => loadAdminPage(page, parseRange(new URLSearchParams(query), NOW), { stats: source, insights: insightsSource, growth: growthSource, billing: billingSource, projects: projectsSource, now: NOW }) as Promise<any>;
 
 beforeEach(() => {
   source.weekly.mockReset().mockResolvedValue([{ week: '2026-11-16', editor: 'cursor', installs: 4 }]);
@@ -63,6 +64,7 @@ beforeEach(() => {
   ]);
   insightsSource.activity.mockReset().mockResolvedValue([{ install_id: 'a', created_at: NOW.toISOString(), country: 'IT' }]);
   growthSource.times.mockReset().mockResolvedValue([{ key: 'a', at: '2026-12-03T10:00:00+00:00' }]);
+  projectsSource.events.mockReset().mockResolvedValue([]);
   billingSource.snapshot.mockReset().mockResolvedValue({ currency: 'eur', subscriptions: [], paidInvoices: [], failedPayments: [], refunds: [] });
 });
 
@@ -180,10 +182,10 @@ describe('usage', () => {
 });
 
 describe('growth and adoption', () => {
-  it('charts installs, users and teams with a series each', async () => {
+  it('charts installs, devices, users and teams with a series each', async () => {
     const data = await run(AdminPage.Growth, 'range=7d');
 
-    expect(data.growth.map((item: { metric: string }) => item.metric)).toEqual(['installs', 'users', 'teams']);
+    expect(data.growth.map((item: { metric: string }) => item.metric)).toEqual(['installs', 'devices', 'users', 'teams']);
     expect(data.growth[0].series).toHaveLength(7);
     expect(data.signups).toEqual(SIGNUPS);
   });
@@ -210,5 +212,44 @@ describe('billing', () => {
 
     expect((await run(AdminPage.Billing)).billing).toBeNull();
     log.mockRestore();
+  });
+});
+
+describe('projects and devices', () => {
+  it('loads the projects page from the projects source only', async () => {
+    projectsSource.events.mockResolvedValue([{ install_id: 'a', device_id: 'd', event: 'project_detected', created_at: '2026-12-03T10:00:00+00:00', framework: 'next', repo_name: null, repo_hash: null, monorepo: null, typescript: null, node_major: null }]);
+
+    const data = await run(AdminPage.Projects);
+
+    expect(data.projects.frameworks).toEqual([{ value: 'next', installs: 1 }]);
+    expect(data.projects.distinct).toEqual({ installs: 1, devices: 1 });
+    expect(source.signups).not.toHaveBeenCalled();
+    expect(growthSource.times).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty projects page before the data exists', async () => {
+    const data = await run(AdminPage.Projects);
+
+    expect(data.projects.empty).toBe(true);
+  });
+
+  it('reads projects only for the projects page', async () => {
+    await run(AdminPage.Overview);
+
+    expect(projectsSource.events).not.toHaveBeenCalled();
+  });
+
+  it('counts distinct installs and devices on the overview', async () => {
+    growthSource.times.mockImplementation(async (metric: string) => (metric === 'devices' ? [{ key: 'd1', at: '2026-12-03T10:00:00+00:00' }] : [{ key: 'a', at: '2026-12-03T10:00:00+00:00' }, { key: 'b', at: '2026-12-03T10:00:00+00:00' }]));
+
+    const data = await run(AdminPage.Overview);
+
+    expect(data.reach).toEqual({ installs: 2, devices: 1 });
+  });
+
+  it('charts devices next to installs on growth', async () => {
+    const data = await run(AdminPage.Growth);
+
+    expect(data.growth.map((item: { metric: string }) => item.metric)).toEqual(['installs', 'devices', 'users', 'teams']);
   });
 });

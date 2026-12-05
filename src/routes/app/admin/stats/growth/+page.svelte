@@ -4,7 +4,7 @@
 
   let { data } = $props();
 
-  const TITLES: Record<string, string> = { installs: 'Installs', users: 'Users', teams: 'Teams' };
+  const TITLES: Record<string, string> = { installs: 'Installs', devices: 'Devices', users: 'Users', teams: 'Teams' };
 </script>
 
 {#each data.growth as item (item.metric)}

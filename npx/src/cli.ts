@@ -19,6 +19,8 @@ import { fileAccountStore } from '../../inspect/src/host/account';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { cloudApiOf, relayUrlOf } from './cloud';
+import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
+import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { StartCause } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
@@ -35,7 +37,8 @@ declare const FEEGA_VERSION: string;
 
 async function noProject() {
   const usage = usageSession({
-    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli }),
+    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
+    device: () => deviceDimsOf(nodeMachine(), null),
     enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
   });
   usage.begin();

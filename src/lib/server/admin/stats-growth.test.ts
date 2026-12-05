@@ -67,8 +67,8 @@ describe('growth series', () => {
 });
 
 describe('what is tracked', () => {
-  it('shows installs, users and teams as growth', () => {
-    expect(GROWTH_METRICS).toEqual([GrowthMetric.Installs, GrowthMetric.Users, GrowthMetric.Teams]);
+  it('shows installs, devices, users and teams as growth', () => {
+    expect(GROWTH_METRICS).toEqual([GrowthMetric.Installs, GrowthMetric.Devices, GrowthMetric.Users, GrowthMetric.Teams]);
   });
 
   it('shows relay shares, collaboration, Cloud projects, first edits, sign-ins and GitHub as adoption', () => {

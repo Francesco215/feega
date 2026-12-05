@@ -50,12 +50,17 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
-    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel), mai IP, utente, percorsi o contenuto; non legge nulla.",
+    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; non legge nulla.",
     tables: ['usage_events']
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
     why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus insightsDb, which selects install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregates them in memory into country shares, active now and retention; the page never sends ids or rows to the browser.",
+    tables: ['usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/projects-db.ts — projectsDb (page /app/admin/stats/projects)',
+    why: "Project and device stats cover every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects project_detected and opened rows (stack, buckets, hashed device id, public repo names) from usage_events and aggregates them in memory; the page only receives counts and the names of public repos, never install ids, hashes or private repo names.",
     tables: ['usage_events']
   },
   {

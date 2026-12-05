@@ -239,4 +239,65 @@ describe('handleUsage', () => {
     expect(res.status).toBe(204);
     expect(rows).toEqual([]);
   });
+
+  describe('project and device fields', () => {
+    const HASH = 'a'.repeat(64);
+    const CHROME_PHONE = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
+    it('stores the project metadata of a public repo', async () => {
+      const { rows, sink } = recorder();
+      const meta = { repo_name: 'feega/app', repo_visibility: 'public', repo_host: 'github', framework_version: '5', package_manager: 'pnpm', monorepo: false, typescript: true, size_bucket: '<200', component_bucket: '<50' };
+      await handleUsage(post({ events: [event({ event: 'project_detected', framework: 'sveltekit', ...meta })] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject(meta);
+    });
+
+    it('stores a hash for a private repo', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ repo_hash: HASH, repo_visibility: 'private', repo_host: 'github' })] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject({ repo_hash: HASH, repo_visibility: 'private' });
+    });
+
+    it.each([
+      ['a url as repo name', { repo_name: 'https://github.com/a/b' }],
+      ['a path as repo name', { repo_name: '/Users/me/app' }],
+      ['a short hash', { repo_hash: 'abc' }],
+      ['an unknown host', { repo_host: 'sourcehut' }],
+      ['a free text package manager', { package_manager: 'my private tool' }],
+      ['a version that is not a major', { framework_version: '5.2.1' }],
+      ['an arbitrary size', { size_bucket: '123456' }],
+      ['a raw device id', { device_id: '9F1C2A3B-aaaa-bbbb-cccc-1234567890ab' }]
+    ])('rejects %s', async (_name, over) => {
+      const { rows, sink } = recorder();
+      const res = await handleUsage(post({ events: [event(over)] }), freshClient(), sink);
+
+      expect(res.status).toBe(400);
+      expect(rows).toEqual([]);
+    });
+
+    it('stores the device id and the local device buckets', async () => {
+      const { rows, sink } = recorder();
+      const dims = { device_id: 'b'.repeat(32), node_major: 22, cpu_bucket: '5-8', ram_bucket: '<=16', host_version: '1.92.0' };
+      await handleUsage(post({ events: [event(dims)] }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject(dims);
+    });
+
+    it('parses the browser server side for web events and keeps no user agent', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ device: 'web', viewport_bucket: '<640' })] }, { 'user-agent': CHROME_PHONE, 'sec-ch-ua-mobile': '?1' }), freshClient(), sink);
+
+      expect(rows[0]).toMatchObject({ browser: 'chrome', browser_major: 126, form_factor: 'mobile', viewport_bucket: '<640' });
+      expect(JSON.stringify(rows[0])).not.toContain('Mozilla');
+    });
+
+    it('ignores browser fields a client sends and skips them for desktop events', async () => {
+      const { rows, sink } = recorder();
+      await handleUsage(post({ events: [event({ browser: 'edge', form_factor: 'tablet' })] }, { 'user-agent': CHROME_PHONE }), freshClient(), sink);
+
+      expect(rows[0]).not.toHaveProperty('browser');
+      expect(rows[0]).not.toHaveProperty('form_factor');
+    });
+  });
 });

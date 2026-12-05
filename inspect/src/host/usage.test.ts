@@ -471,3 +471,82 @@ describe('internal installs', () => {
     expect(nodeUsageEnabled({}, { [SettingKey.Telemetry]: true } as never)).toBe(true);
   });
 });
+
+describe('usageSession device and project metadata', () => {
+  const dims = { node_major: 22, cpu_bucket: '5-8', ram_bucket: '<=16', host_version: '1.92.0' };
+  const meta = {
+    dims: { package_manager: 'pnpm', monorepo: false, typescript: true, size_bucket: '<200', component_bucket: '<50' },
+    repo: { host: 'github', visibility: 'private', name: 'feega/app', hash: 'a'.repeat(64) }
+  } as const;
+
+  it('puts the device id on every event', async () => {
+    const t = setup(() => true, { identity: () => ({ ...identity, deviceId: 'b'.repeat(32) }) });
+    t.session.begin();
+    t.session.edit();
+    await t.session.end();
+
+    expect(t.sent[0].every((e) => e.device_id === 'b'.repeat(32))).toBe(true);
+  });
+
+  it('adds the device dimensions to install and opened only', async () => {
+    const t = setup(() => true, { device: () => dims, identity: () => ({ ...identity, firstRun: true }) });
+    t.session.begin();
+    t.session.edit();
+    await t.session.end();
+
+    const byEvent = (name: string) => t.sent[0].find((e) => e.event === name)!;
+    expect(byEvent('install')).toMatchObject(dims);
+    expect(byEvent('opened')).toMatchObject(dims);
+    expect(byEvent('edit')).not.toHaveProperty('node_major');
+  });
+
+  it('adds the project metadata to project_detected only, waiting for it to load', async () => {
+    let resolve: (value: typeof meta) => void = () => undefined;
+    const project = () => new Promise<typeof meta>((done) => (resolve = done));
+    const t = setup(() => true, { project, facts: () => ({ framework: 'next', signedIn: false }) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected, { styling: 'tailwind' });
+    t.session.edit();
+    const ended = t.session.end();
+    resolve(meta);
+    await ended;
+
+    const detected = t.sent[0].find((e) => e.event === 'project_detected')!;
+    expect(detected).toMatchObject({ package_manager: 'pnpm', typescript: true, size_bucket: '<200', repo_visibility: 'private', repo_host: 'github', repo_hash: 'a'.repeat(64) });
+    expect(detected).not.toHaveProperty('repo_name');
+    expect(t.sent[0].find((e) => e.event === 'edit')).not.toHaveProperty('package_manager');
+  });
+
+  it('sends the private repo name once the user is signed in', async () => {
+    const t = setup(() => true, { project: async () => meta, facts: () => ({ framework: 'next', signedIn: true }) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(t.sent[0].find((e) => e.event === 'project_detected')).toMatchObject({ repo_name: 'feega/app' });
+  });
+
+  it('never loads the project while telemetry is off', async () => {
+    let loads = 0;
+    const t = setup(() => false, { project: async () => (loads++, meta) });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(loads).toBe(0);
+    expect(t.sent).toEqual([]);
+  });
+
+  it('still sends project_detected when the project cannot be read', async () => {
+    const t = setup(() => true, {
+      project: async () => {
+        throw new Error('no git');
+      }
+    });
+    t.session.begin();
+    t.session.track(UsageKind.ProjectDetected);
+    await t.session.end();
+
+    expect(t.sent[0].map((e) => e.event)).toContain('project_detected');
+  });
+});
