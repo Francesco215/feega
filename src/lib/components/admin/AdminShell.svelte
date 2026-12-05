@@ -4,7 +4,9 @@
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import CreditCardIcon from '@lucide/svelte/icons/credit-card';
+  import BugIcon from '@lucide/svelte/icons/bug';
   import FolderGitIcon from '@lucide/svelte/icons/folder-git-2';
+  import FunnelIcon from '@lucide/svelte/icons/funnel';
   import GlobeIcon from '@lucide/svelte/icons/globe';
   import LaptopIcon from '@lucide/svelte/icons/laptop';
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
@@ -35,6 +37,8 @@
     [AdminPage.Projects]: FolderGitIcon,
     [AdminPage.Billing]: CreditCardIcon,
     [AdminPage.Traffic]: RadioTowerIcon,
+    [AdminPage.Funnel]: FunnelIcon,
+    [AdminPage.Errors]: BugIcon,
     [AdminPage.Devices]: LaptopIcon
   };
 

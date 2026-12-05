@@ -11,6 +11,8 @@ export enum AdminPage {
   Projects = 'projects',
   Billing = 'billing',
   Traffic = 'traffic',
+  Funnel = 'funnel',
+  Errors = 'errors',
   Devices = 'devices'
 }
 
@@ -70,6 +72,8 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
   { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false, internal: false },
   { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true, internal: false },
   { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true, internal: false },
+  { id: AdminPage.Funnel, href: `${ADMIN_HOME}/funnel`, label: 'Funnel', stats: [], extras: [], ranged: true, internal: true },
+  { id: AdminPage.Errors, href: `${ADMIN_HOME}/errors`, label: 'Errors', stats: [], extras: [], ranged: true, internal: true },
   { id: AdminPage.Devices, href: `${ADMIN_HOME}/devices`, label: 'Internal devices', stats: [], extras: [], ranged: false, internal: false }
 ];
 
