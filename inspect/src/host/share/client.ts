@@ -189,7 +189,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     if (frame.type === FrameType.WsBinary) {
-      socket.forward(Buffer.from(frame.payload));
+      socket.target === Target.Editor || socket.forward(Buffer.from(frame.payload));
       return;
     }
     const text = textOf(frame.payload) ?? '';
