@@ -46,6 +46,7 @@
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import CloseButton from './CloseButton.svelte';
+  import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
   import FeegaMenu from './FeegaMenu.svelte';
@@ -381,6 +382,23 @@
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
+  const presentNotices = $derived(
+    [
+      noSource && !noSourceDismissed && CanvasNotice.NoSource,
+      skillHint && CanvasNotice.SkillHint,
+      fontNotice && CanvasNotice.MissingFont,
+      remoteWrite && CanvasNotice.RemoteWrite,
+      (problem || saved || warning) && CanvasNotice.Status
+    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined) as CanvasNotice[]
+  );
+  let arrived = $state<CanvasNotice[]>([]);
+  let noticesExpanded = $state(false);
+  let noticeHeights = $state<Partial<Record<CanvasNotice, number>>>({});
+  const frontNoticeHeight = $derived(noticeHeights[arrived[arrived.length - 1]] ?? 0);
+  $effect(() => {
+    const order = arrivalOrder(untrack(() => arrived), presentNotices);
+    arrived = order;
+  });
   let changes = $state<ChangeRow[]>([]);
   $effect(() => {
     changes.length;
@@ -2159,14 +2177,6 @@
           {/if}
         </div>
       {/if}
-      {#if noSource && !noSourceDismissed}
-        <div class="notice nosource" data-testid="no-source">
-          <span>{startupHint(serverInfo?.framework ?? null)}</span>
-          <CloseButton onclose={() => (noSourceDismissed = true)} />
-          <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
-          <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
-        </div>
-      {/if}
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
@@ -2177,48 +2187,62 @@
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={moreMenu(picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
-      {#if skillHint}
-        <div class="notice skillhint" data-testid="skill-hint">
-          <span>Let your agent drive Feega: <code>{skillHint}</code></span>
-          <button type="button" class="link" data-action="skill-hint-copy" onclick={() => toHost({ kind: ToHost.Copy, text: skillHint! })}>Copy command</button>
-          <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
-          <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
-          <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
-        </div>
-      {/if}
-      {#if fontNotice}
-        <div class="notice missingfont" data-testid="font-notice">
-          <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
-          <button type="button" class="link" onclick={() => dismissedFonts.add(fontNotice!.family)}>Dismiss</button>
-          <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
-        </div>
-      {/if}
       {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
       {/if}
 
-      {#if remoteWrite}
-        <div class="notice" data-testid="remote-write">
-          <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
-          <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
-          <CloseButton onclose={() => (remoteWrite = null)} />
+      <div class="notices" class:expanded={noticesExpanded} role="group" aria-label="Notices" onpointerenter={() => (noticesExpanded = true)} onpointerleave={() => (noticesExpanded = false)} onfocusin={() => (noticesExpanded = true)} onfocusout={() => (noticesExpanded = false)}>
+        {#each arrived as id, index (id)}
+        {@const depth = arrived.length - 1 - index}
+        {@const layer = layerOf(depth, noticesExpanded)}
+        <div class="layer" class:behind={depth > 0} class:hidden={!layer.visible} style:--y="{layer.y}px" style:--scale={layer.scale} style:z-index={arrived.length - depth} style:--front-h="{frontNoticeHeight}px" bind:clientHeight={null, (h) => (noticeHeights[id] = h)}>
+        {#if id === CanvasNotice.NoSource}
+          <div class="notice nosource" data-testid="no-source">
+            <span>{startupHint(serverInfo?.framework ?? null)}</span>
+            <CloseButton onclose={() => (noSourceDismissed = true)} />
+            <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
+            <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
+          </div>
+        {/if}
+        {#if id === CanvasNotice.SkillHint}
+          <div class="notice skillhint" data-testid="skill-hint">
+            <span>Let your agent drive Feega: <code>{skillHint}</code></span>
+            <button type="button" class="link" data-action="skill-hint-copy" onclick={() => toHost({ kind: ToHost.Copy, text: skillHint! })}>Copy command</button>
+            <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
+            <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
+            <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.MissingFont && fontNotice}
+          <div class="notice missingfont" data-testid="font-notice">
+            <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
+            <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.RemoteWrite && remoteWrite}
+          <div class="notice" data-testid="remote-write">
+            <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
+            <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
+            <CloseButton onclose={() => (remoteWrite = null)} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.Status}
+          <div class="notice" class:bad={problem} data-testid="status">
+            {#if problem}
+              <span>{problem.text}</span>
+              {#if problem.at}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: problem!.at! })}>Open in editor</button>{/if}
+            {:else}
+              <button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: saved! })}>{saved ? `Saved to ${fileName(saved)}` : ''}</button>
+              {#if warning}<span class="warn">{warning}</span>{/if}
+            {/if}
+            <CloseButton onclose={() => ((problem = null), (saved = null), (warning = ''))} />
+          </div>
+        {/if}
         </div>
-      {/if}
-
-      {#if problem || saved || warning}
-        <div class="notice" class:bad={problem} data-testid="status">
-          {#if problem}
-            <span>{problem.text}</span>
-            {#if problem.at}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: problem!.at! })}>Open in editor</button>{/if}
-          {:else}
-            <button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: saved! })}>{saved ? `Saved to ${fileName(saved)}` : ''}</button>
-            {#if warning}<span class="warn">{warning}</span>{/if}
-          {/if}
-          <CloseButton onclose={() => ((problem = null), (saved = null), (warning = ''))} />
-        </div>
-      {/if}
+        {/each}
+      </div>
     </div>
     {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
     <footer class="strip" data-testid="strip">
@@ -2799,14 +2823,49 @@
     cursor: pointer;
   }
 
-  .notice {
+  .notices {
     position: absolute;
-    bottom: 16px;
-    left: 16px;
+    bottom: var(--ui-space-3);
+    left: var(--ui-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-2);
+    max-width: 280px;
+  }
+
+  .notices:not(.expanded) {
+    display: grid;
+  }
+
+  .layer {
+    transform: translateY(var(--y)) scale(var(--scale));
+    transform-origin: bottom center;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms;
+  }
+
+  .notices:not(.expanded) .layer {
+    grid-area: 1 / 1;
+    align-self: end;
+  }
+
+  .notices:not(.expanded) .layer.behind {
+    max-height: var(--front-h);
+    overflow: hidden;
+  }
+
+  .notices:not(.expanded) .layer.behind > :global(*) > :global(*) {
+    opacity: 0;
+  }
+
+  .layer.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .notice {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-width: 280px;
     padding: 6px 10px;
     border-radius: var(--ui-radius-md);
     background: var(--ui-float);
@@ -2818,16 +2877,18 @@
     align-self: flex-end;
   }
 
-  .notice.nosource {
-    bottom: 64px;
-  }
-
-  .notice.skillhint {
-    bottom: 176px;
-  }
-
   .notice.missingfont {
-    bottom: 120px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .notice.missingfont :global(.missing-font) {
+    flex: 1;
+  }
+
+  .notice.missingfont :global(.close) {
+    align-self: flex-start;
   }
 
   .attach {
