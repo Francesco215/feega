@@ -117,16 +117,21 @@
     "connect": {
       "title": "Use Feega from Claude",
       "lead": "Work on your projects from Claude, on desktop or phone. You sign in to Feega when you connect, nothing to paste.",
+      "tabClaudeAi": "Claude.ai",
+      "tabClaudeCode": "Claude Code",
+      "tabAgents": "Other agents",
       "addToClaude": "Add to Claude.ai",
-      "claudeCode": "Claude Code",
+      "claudeAiHint": "Opens Claude.ai with the Feega connector filled in. Works on desktop and phone.",
+      "claudeCode": "Add the connector",
       "claudeCodeHint": "Run in your terminal.",
-      "plugin": "Claude Code plugin",
+      "plugin": "Or install the plugin",
       "pluginHint": "Run in Claude Code. Adds the connector and the Feega skill.",
-      "prompt": "Any agent",
-      "promptHint": "Paste into your agent.",
+      "prompt": "Paste into your agent",
+      "promptHint": "It reads the Feega setup guide and does the rest.",
       "copy": "Copy",
       "copied": "Copied"
     },
+
     "settings": {
       "save": "Save",
       "profile": {

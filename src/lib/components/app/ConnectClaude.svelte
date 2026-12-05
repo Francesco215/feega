@@ -2,15 +2,19 @@
   import { _ } from 'svelte-i18n';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CopyIcon from '@lucide/svelte/icons/copy';
-  import { AGENT_PROMPT, CLAUDE_CODE_COMMAND, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+  import FeegaMark from '$lib/components/FeegaMark.svelte';
+  import { LOGO_PATHS } from '../../../../packages/desktop-ui/src/logos';
+  import { claudeConnectorLink } from '../../../../packages/connect/src/connect';
+  import { CONNECT_TABS, COPY_BOXES, COPY_TABS, ConnectTab } from './connect-tabs';
 
   const COPIED_MS = 1500;
-  const ROWS = [
-    { id: 'claudeCode', lines: [CLAUDE_CODE_COMMAND] },
-    { id: 'plugin', lines: [PLUGIN_MARKETPLACE_COMMAND, PLUGIN_INSTALL_COMMAND] },
-    { id: 'prompt', lines: [AGENT_PROMPT] }
-  ];
+  const CLAUDE_ORANGE = '#D97757';
+  const CLAUDE_MARK_PX = 26;
+  const FEEGA_MARK_PX = 36;
 
+  let tab = $state<ConnectTab>(ConnectTab.ClaudeAi);
   let copiedId = $state<string | null>(null);
 
   async function copy(id: string, lines: string[]) {
@@ -20,59 +24,164 @@
   }
 </script>
 
-<section class="connect" data-testid="connect-claude">
-  <header>
-    <div>
-      <h2>{$_('app.connect.title')}</h2>
-      <p class="lead">{$_('app.connect.lead')}</p>
+{#snippet box(id: string, lines: string[])}
+  <div class="box">
+    <p class="label">{$_(`app.connect.${id}`)}<span>{$_(`app.connect.${id}Hint`)}</span></p>
+    <div class="code">
+      <code>{#each lines as line (line)}<span>{line}</span>{/each}</code>
+      <button type="button" data-testid="connect-copy" aria-label={copiedId === id ? $_('app.connect.copied') : $_('app.connect.copy')} title={copiedId === id ? $_('app.connect.copied') : $_('app.connect.copy')} onclick={() => copy(id, lines)}>
+        {#if copiedId === id}<CheckIcon size={14} aria-hidden="true" /><span>{$_('app.connect.copied')}</span>{:else}<CopyIcon size={14} aria-hidden="true" />{/if}
+      </button>
     </div>
-    <a class="add" href={claudeConnectorLink()} target="_blank" rel="noopener noreferrer" data-testid="add-to-claude">{$_('app.connect.addToClaude')}</a>
-  </header>
+  </div>
+{/snippet}
 
-  <ul>
-    {#each ROWS as row (row.id)}
-      <li>
-        <div class="what">
-          <span class="name">{$_(`app.connect.${row.id}`)}</span>
-          <span class="hint">{$_(`app.connect.${row.id}Hint`)}</span>
-        </div>
-        <div class="code">
-          <code>{#each row.lines as line (line)}<span>{line}</span>{/each}</code>
-          <button type="button" data-testid="connect-copy" aria-label={copiedId === row.id ? $_('app.connect.copied') : $_('app.connect.copy')} title={copiedId === row.id ? $_('app.connect.copied') : $_('app.connect.copy')} onclick={() => copy(row.id, row.lines)}>
-            {#if copiedId === row.id}<CheckIcon size={14} aria-hidden="true" />{:else}<CopyIcon size={14} aria-hidden="true" />{/if}
-          </button>
-        </div>
-      </li>
+<section class="connect" data-testid="connect-claude">
+  <div class="logos" data-testid="connect-logos">
+    <span class="mark feega"><FeegaMark size={FEEGA_MARK_PX} /></span>
+    <span class="glyph" data-testid="connect-link-glyph"><PlusIcon size={16} aria-hidden="true" /></span>
+    <span class="mark claude">
+      <svg viewBox="0 0 24 24" width={CLAUDE_MARK_PX} height={CLAUDE_MARK_PX} fill={CLAUDE_ORANGE} aria-hidden="true" focusable="false"><path d={LOGO_PATHS.Claude} /></svg>
+    </span>
+  </div>
+
+  <h2>{$_('app.connect.title')}</h2>
+  <p class="lead">{$_('app.connect.lead')}</p>
+
+  <div class="tabs" role="tablist">
+    {#each CONNECT_TABS as item (item.id)}
+      <button type="button" role="tab" id="connect-tab-{item.id}" aria-selected={tab === item.id} aria-controls="connect-panel-{item.id}" onclick={() => (tab = item.id)}>{$_(item.label)}</button>
     {/each}
-  </ul>
+  </div>
+
+  <div class="panel" role="tabpanel" id="connect-panel-{ConnectTab.ClaudeAi}" aria-labelledby="connect-tab-{ConnectTab.ClaudeAi}" hidden={tab !== ConnectTab.ClaudeAi}>
+    <p class="note">{$_('app.connect.claudeAiHint')}</p>
+    <a class="add" href={claudeConnectorLink()} target="_blank" rel="noopener noreferrer" data-testid="add-to-claude">
+      {$_('app.connect.addToClaude')}
+      <ExternalLinkIcon size={14} aria-hidden="true" />
+    </a>
+  </div>
+
+  {#each COPY_TABS as id (id)}
+    <div class="panel" role="tabpanel" id="connect-panel-{id}" aria-labelledby="connect-tab-{id}" hidden={tab !== id}>
+      {#each COPY_BOXES[id] as item (item.id)}
+        {@render box(item.id, item.lines)}
+      {/each}
+    </div>
+  {/each}
 </section>
 
 <style>
   .connect {
     margin-top: 28px;
     padding: 24px;
-    border: 1px solid rgb(255 255 255 / 0.12);
+    border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-xl);
-    color: var(--sx-ink);
+    background: var(--fd-card);
+    color: #fff;
   }
 
-  header {
+  .logos {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
+    align-items: center;
+    gap: 10px;
     margin-bottom: 20px;
   }
 
+  .mark {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 14px;
+    line-height: 0;
+  }
+
+  .mark :global(svg) {
+    display: block;
+    margin: 0;
+  }
+
+  .mark.feega {
+    border: 1px solid rgb(255 81 0 / 0.35);
+    background: var(--sx-tint-accent);
+  }
+
+  .mark.claude {
+    border: 1px solid rgb(217 119 87 / 0.35);
+    background: rgb(217 119 87 / 0.1);
+  }
+
+  .glyph {
+    display: grid;
+    place-items: center;
+    color: var(--sx-ink-3);
+  }
+
   h2 {
-    margin: 0 0 6px;
-    font-size: 20px;
-    font-weight: 600;
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1.05;
+    text-transform: lowercase;
   }
 
   .lead {
     max-width: 560px;
+    margin: 0 0 20px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--sx-ink-2);
+  }
+
+  .tabs {
+    display: inline-flex;
+    max-width: 100%;
+    margin-bottom: 16px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.06);
+    overflow-x: auto;
+  }
+
+  .tabs button {
+    flex: none;
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--sx-ink-2);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tabs button:hover {
+    color: #fff;
+  }
+
+  .tabs button[aria-selected='true'] {
+    background: var(--sx-pill);
+    color: #fff;
+  }
+
+  .panel {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+  }
+
+  .panel[hidden] {
+    display: none;
+  }
+
+  .note {
+    max-width: 520px;
     margin: 0;
     font-size: 14px;
     line-height: 1.5;
@@ -82,10 +191,11 @@
   .add {
     display: inline-flex;
     align-items: center;
-    height: 36px;
-    padding: 0 16px;
+    gap: 8px;
+    height: 40px;
+    padding: 0 18px;
     border-radius: 999px;
-    background: var(--sx-pill);
+    background: var(--sx-blue);
     font-size: 14px;
     color: #fff;
     text-decoration: none;
@@ -93,7 +203,7 @@
   }
 
   .add:hover {
-    background: var(--sx-hover);
+    background: #2a6bff;
   }
 
   .add:focus-visible,
@@ -102,35 +212,25 @@
     outline-offset: 2px;
   }
 
-  ul {
+  .box {
     display: grid;
-    gap: 14px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    gap: 8px;
+    justify-self: stretch;
+    min-width: 0;
   }
 
-  li {
-    display: grid;
-    grid-template-columns: minmax(140px, 220px) 1fr;
-    gap: 12px 20px;
-    align-items: center;
-  }
-
-  .what {
+  .label {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .name {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin: 0;
     font-size: 14px;
     font-weight: 600;
   }
 
-  .hint {
-    font-size: 13px;
-    color: var(--sx-ink-2);
+  .label span {
+    font-weight: 400;
+    color: var(--sx-ink-3);
   }
 
   .code {
@@ -139,7 +239,8 @@
     gap: 8px;
     min-width: 0;
     padding: 8px 8px 8px 14px;
-    border-radius: var(--sx-radius-md);
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-lg);
     background: rgb(0 0 0 / 0.3);
   }
 
@@ -149,39 +250,33 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    font-family: var(--sx-mono);
     font-size: 13px;
     line-height: 1.5;
     overflow-x: auto;
     white-space: nowrap;
   }
 
-  button {
-    display: grid;
+  .code button {
+    display: inline-flex;
     flex: none;
-    place-items: center;
-    width: 30px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 30px;
     height: 30px;
-    padding: 0;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--sx-radius-md);
     background: none;
+    font: inherit;
+    font-size: 12px;
     color: var(--sx-ink-2);
     cursor: pointer;
   }
 
-  button:hover {
+  .code button:hover {
     background: var(--sx-hover);
     color: #fff;
-  }
-
-  @media (max-width: 720px) {
-    li {
-      grid-template-columns: 1fr;
-    }
-
-    code {
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
   }
 </style>
