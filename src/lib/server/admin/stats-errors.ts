@@ -1,7 +1,7 @@
 import { LOG_PAGE_SIZE, collapseFloods, dailyByClass, isErrorRow, pageLog, publicRow, topClasses, type Incident, type LogFilters } from '$lib/admin/errors';
 import type { UsageRow } from '$lib/admin/usage-row';
 import { eachDay, shiftDay, type StatsRange } from './stats-range';
-import { included, type UsageRowSource } from './usage-rows';
+import { included, internalState, type UsageRowSource } from './usage-rows';
 
 const CHART_CLASSES = 6;
 const TOP_TABLE = 15;
@@ -25,7 +25,7 @@ const distinct = (values: string[]) => [...new Set(values)].sort();
 export async function loadErrors(source: UsageRowSource, range: StatsRange, params: URLSearchParams) {
   const length = eachDay(range.from, range.to).length;
   const previousFrom = shiftDay(range.from, -length);
-  const rows = included((await source.errorsSince(previousFrom)).filter(isErrorRow));
+  const rows = (await included(source, await source.errorsSince(previousFrom), params)).filter(isErrorRow);
   const current = collapseFloods(rows.filter((row) => dayOf(row) >= range.from && dayOf(row) <= range.to));
   const previous = collapseFloods(rows.filter((row) => dayOf(row) >= previousFrom && dayOf(row) < range.from));
   const { filters, page } = parseLogParams(params);
@@ -37,6 +37,7 @@ export async function loadErrors(source: UsageRowSource, range: StatsRange, para
     classes: topClasses(current, previous).slice(0, TOP_TABLE),
     log: { ...log, rows: log.rows.map(publicRow) },
     filters,
+    internal: internalState(params),
     options: optionsOf(current)
   };
 }

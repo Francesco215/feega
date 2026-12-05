@@ -24,7 +24,12 @@ const row = (install: string, event: string, minute: number, extra: Partial<Usag
   ...extra
 });
 
-const sourceOf = (rows: UsageRow[]): UsageRowSource => ({ since: vi.fn(async () => rows), errorsSince: vi.fn(), around: vi.fn() });
+const sourceOf = (rows: UsageRow[], excluded: string[] = []): UsageRowSource => ({
+  since: vi.fn(async () => rows),
+  errorsSince: vi.fn(),
+  around: vi.fn(),
+  excludedInstalls: vi.fn(async () => excluded)
+});
 
 describe('parseFunnelFilters', () => {
   it('reads surface, os and framework from the query', () => {
@@ -54,5 +59,25 @@ describe('loadFunnel', () => {
     const data = await loadFunnel(sourceOf(rows), RANGE, new URLSearchParams('os=darwin'));
 
     expect(data.filters.os).toBe('darwin');
+  });
+
+  it('drops the installs the database marks internal by default', async () => {
+    const data = await loadFunnel(sourceOf(rows, ['a']), RANGE, new URLSearchParams());
+
+    expect(data.funnel.total).toBe(1);
+  });
+
+  it('tells the header which scope is on', async () => {
+    const data = await loadFunnel(sourceOf(rows), RANGE, new URLSearchParams('internal=include'));
+
+    expect(data.internal).toEqual({ scope: 'include', ready: true });
+  });
+
+  it('keeps internal installs when the scope is include', async () => {
+    const source = sourceOf(rows, ['a']);
+    const data = await loadFunnel(source, RANGE, new URLSearchParams('internal=include'));
+
+    expect(data.funnel.total).toBe(2);
+    expect(source.excludedInstalls).not.toHaveBeenCalled();
   });
 });

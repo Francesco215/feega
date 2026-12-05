@@ -25,7 +25,10 @@ type Query = {
   range: (from: number, to: number) => Result<UsageRow[]>;
 };
 
-type Db = { from: (table: 'usage_events') => { select: (columns: string) => Query } };
+type Db = {
+  from: (table: 'usage_events') => { select: (columns: string) => Query };
+  rpc: (name: 'admin_excluded_installs', args: { p_exclude: boolean }) => Result<{ install_id: string }[]>;
+};
 
 function db() {
   if (!USE) {
@@ -63,6 +66,16 @@ async function pages(build: () => Query): Promise<UsageRow[]> {
   return rows;
 }
 
+async function excludedInstalls() {
+  const { data, error } = await db().rpc('admin_excluded_installs', { p_exclude: true });
+
+  if (error || data === null) {
+    throw error ?? new Error('admin_excluded_installs returned nothing');
+  }
+
+  return data.map((entry) => entry.install_id);
+}
+
 async function around(eventId: string): Promise<Surrounding | null> {
   const [at] = await unwrap(select().eq('id', eventId).limit(1));
 
@@ -81,5 +94,6 @@ async function around(eventId: string): Promise<Surrounding | null> {
 export const usageRowsDb: UsageRowSource = {
   since: (from) => pages(() => select().gte('created_at', from)),
   errorsSince: (from) => pages(() => select().gte('created_at', from).or(ERROR_FILTER)),
+  excludedInstalls,
   around
 };

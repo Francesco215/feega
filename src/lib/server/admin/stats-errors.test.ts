@@ -24,7 +24,8 @@ const row = (event: string, errorClass: string | null, at: string, extra: Partia
   ...extra
 });
 
-const sourceOf = (errors: UsageRow[]): UsageRowSource => ({
+const sourceOf = (errors: UsageRow[], excluded: string[] = []): UsageRowSource => ({
+  excludedInstalls: vi.fn(async () => excluded),
   since: vi.fn(),
   errorsSince: vi.fn(async () => errors),
   around: vi.fn(async () => ({ before: [], at: errors[0], after: [] }))
@@ -71,6 +72,15 @@ describe('loadErrors', () => {
     expect(data.classes.map((entry) => entry.errorClass)).not.toContain('Boom');
   });
 
+  it('leaves out installs the database marks internal, unless included', async () => {
+    const excluded = ['zzzzzzzz-1'];
+    const hidden = await loadErrors(sourceOf(rows, excluded), RANGE, new URLSearchParams());
+    const shown = await loadErrors(sourceOf(rows, excluded), RANGE, new URLSearchParams('internal=include'));
+
+    expect(hidden.totals.installs).toBe(1);
+    expect(shown.totals.installs).toBe(2);
+  });
+
   it('pages and filters the log', async () => {
     const data = await loadErrors(sourceOf(rows), RANGE, new URLSearchParams('event=dev_server_failed'));
 
@@ -85,6 +95,7 @@ describe('loadTimeline', () => {
     const source: UsageRowSource = {
       since: vi.fn(),
       errorsSince: vi.fn(),
+      excludedInstalls: vi.fn(),
       around: vi.fn(async () => ({ before: [row('opened', null, '2026-12-03T10:00:04'), row('install', null, '2026-12-03T10:00:03')], at, after: [row('edit', null, '2026-12-03T10:00:06')] }))
     };
 
@@ -95,7 +106,7 @@ describe('loadTimeline', () => {
   });
 
   it('is null for an unknown event', async () => {
-    const source: UsageRowSource = { since: vi.fn(), errorsSince: vi.fn(), around: vi.fn(async () => null) };
+    const source: UsageRowSource = { since: vi.fn(), errorsSince: vi.fn(), excludedInstalls: vi.fn(), around: vi.fn(async () => null) };
 
     expect(await loadTimeline(source, 'nope')).toBeNull();
   });

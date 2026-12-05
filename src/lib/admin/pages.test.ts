@@ -17,8 +17,6 @@ describe('admin pages', () => {
       '/app/admin/stats/traffic',
       '/app/admin/stats/funnel',
       '/app/admin/stats/errors',
-      '/app/admin/stats/funnel',
-      '/app/admin/stats/errors',
       '/app/admin/stats/devices'
     ]);
   });
@@ -60,6 +58,6 @@ describe('admin pages', () => {
   });
 
   it('says which pages leave internal devices out', () => {
-    expect(ADMIN_PAGES.filter((page) => page.internal).map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Retention, AdminPage.Usage]);
+    expect(ADMIN_PAGES.filter((page) => page.internal).map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Retention, AdminPage.Usage, AdminPage.Funnel, AdminPage.Errors]);
   });
 });
