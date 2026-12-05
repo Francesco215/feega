@@ -59,6 +59,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['usage_events']
   },
   {
+    path: 'src/lib/server/admin/growth-db.ts — growthDb (pages /app/admin/stats/growth and /adoption)',
+    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects one id and one timestamp per row from usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections, and the page only receives per-day counts, never ids, emails or names.',
+    tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
+  },
+  {
     path: 'src/lib/server/cloud-emails/send-once.ts — dbStore (sendOnce)',
     why: "An email goes out from a webhook, a cron or another user's action (an invite, a share, a failed payment), so the recipient has no session, and user_emails grants nothing to anon/authenticated: only the server writes it. user_id is the recipient the caller resolved, never a value chosen by a request. It inserts one (user_id, kind, ref_id) row to claim the send, deletes that same row if the send fails, and reads nothing.",
     tables: ['user_emails']

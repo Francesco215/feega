@@ -15,6 +15,16 @@ export function shiftDay(day: string, days: number) {
   return isoDay(new Date(Date.parse(day) + days * MS_PER_DAY));
 }
 
+export function eachDay(from: string, to: string) {
+  const days: string[] = [];
+
+  for (let day = from; day <= to; day = shiftDay(day, 1)) {
+    days.push(day);
+  }
+
+  return days;
+}
+
 function validDay(value: string | null): value is string {
   return value !== null && ISO_DAY.test(value) && isoDay(new Date(value)) === value;
 }
