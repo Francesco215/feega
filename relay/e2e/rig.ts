@@ -3,7 +3,7 @@ import { createServer, request, type IncomingMessage, type Server } from 'node:h
 import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import { signToken, type Claims } from '../../packages/share-protocol/src/token';
-import { VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
+import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 import { SOCKET_PATH, ToView } from '../../inspect/src/messages';
 
 export const SECRET = 'e2e-secret';
@@ -80,7 +80,7 @@ export function get(relay: Relay, sid: string, path: string, headers: Record<str
   });
 }
 
-export const cookieOf = async (sid: string, role: Claims['role'], sub?: string, name?: string) => `${VISIT_COOKIE}=${await token(sid, role, sub, name)}`;
+export const cookieOf = async (sid: string, role: Claims['role'], sub?: string, name?: string) => `${HOST_VISIT_COOKIE}=${await token(sid, role, sub, name)}`;
 
 export type Visitor = { socket: WebSocket; inbox: string[] };
 

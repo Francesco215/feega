@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers';
 import { decodeFrame, encodeFrame, jsonFrame, jsonOf, type Frame, type FrameType } from '../../packages/share-protocol/src/frame';
 import { newSid } from '../../packages/share-protocol/src/sid';
 import { signToken, type Claims } from '../../packages/share-protocol/src/token';
-import { VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
+import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 
 export const SECRET = 'relay-test-secret';
 export const ORIGIN = 'localhost:8787';
@@ -17,7 +17,7 @@ export const tokenFor = (sid: string, over: Partial<Claims> = {}) => signToken(c
 
 export const visitorUrl = (sid: string, path = '/') => `http://${sid}.${ORIGIN}${path}`;
 
-export const cookieFor = async (sid: string, over: Partial<Claims> = {}) => `${VISIT_COOKIE}=${await tokenFor(sid, { role: 'viewer', ...over })}`;
+export const cookieFor = async (sid: string, over: Partial<Claims> = {}) => `${HOST_VISIT_COOKIE}=${await tokenFor(sid, { role: 'viewer', ...over })}`;
 
 export const visit = async (sid: string, path: string, over: Partial<Claims> = {}, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);

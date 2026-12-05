@@ -16,7 +16,8 @@ export const ASK_HEADER = 'x-feega-ask';
 export enum Intent {
   Host = 'host',
   Visitor = 'visitor',
-  Ask = 'ask'
+  Ask = 'ask',
+  Close = 'close'
 }
 
 export enum CloseCode {

@@ -4,7 +4,7 @@ import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
-import { inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
+import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
@@ -164,7 +164,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: true, path: changes[0]?.path ?? '', written: token, note };
     }
     for (const change of moving) {
-      const full = inside(root, change.path);
+      const full = await containedFull(root, change.path);
       if (!full) {
         return { ok: false, reason: `${change.path} is outside the workspace` };
       }

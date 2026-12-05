@@ -1,9 +1,9 @@
 import { isAskKind } from '../../packages/share-protocol/src/ask';
-import { VISIT_COOKIE, VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/share-protocol/src/visitor';
+import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/share-protocol/src/visitor';
 import { verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
-import { Route, cookieOf, fromOwnPage, loginUrl, routeOf, safeNext, visitCookie } from './routing';
+import { Route, fromOwnPage, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
 export { Session } from './session';
 
@@ -63,6 +63,20 @@ async function ask(request: Request, env: Env): Promise<Response> {
   return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Ask, [ASK_HEADER]: kind }));
 }
 
+async function close(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'post required');
+  }
+  const verified = await verifyToken((request.headers.get('authorization') ?? '').replace(BEARER, ''), env.RELAY_SIGNING_SECRET);
+  if (!verified.ok) {
+    return text(HTTP_UNAUTHORIZED, 'invalid token');
+  }
+  if (verified.claims.role !== 'host') {
+    return text(HTTP_FORBIDDEN, 'host token required');
+  }
+  return stubOf(env, verified.claims.sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Close }));
+}
+
 async function auth(url: URL, sid: string, env: Env): Promise<Response> {
   const verified = await verifyToken(url.searchParams.get('token') ?? '', env.RELAY_SIGNING_SECRET);
   if (!verified.ok) {
@@ -78,7 +92,7 @@ async function auth(url: URL, sid: string, env: Env): Promise<Response> {
 }
 
 async function visitorOf(request: Request, sid: string, env: Env): Promise<Claims | null> {
-  const token = cookieOf(request.headers.get('cookie'), VISIT_COOKIE);
+  const token = visitTokenOf(request.headers.get('cookie'));
   const verified = token ? await verifyToken(token, env.RELAY_SIGNING_SECRET) : null;
   return verified?.ok && verified.claims.sid === sid && isVisitorRole(verified.claims.role) ? verified.claims : null;
 }
@@ -105,6 +119,9 @@ export default {
     }
     if (route.kind === Route.Ask) {
       return ask(request, env);
+    }
+    if (route.kind === Route.Close) {
+      return close(request, env);
     }
     if (route.kind === Route.Auth) {
       return auth(url, route.sid, env);

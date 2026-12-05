@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
 const mocks = vi.hoisted(() => ({
@@ -385,6 +385,56 @@ describe('POST /api/v1/sessions/:id/close', () => {
     as('ada', seedDb());
 
     expect((await close()).status).toBe(403);
+  });
+
+  describe('on the relay', () => {
+    const sent = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
+
+    beforeEach(() => {
+      sent.mockClear();
+      vi.stubGlobal('fetch', sent);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('tells the relay to end the session with a host token, so visitors are cut off at once', async () => {
+      as('host-1', seedDb());
+
+      await close();
+
+      const [url, init] = sent.mock.calls[0];
+      expect(url).toBe('https://relay.feega.link/close');
+      expect(init?.method).toBe('POST');
+      const token = (init?.headers as Record<string, string>).authorization.replace('Bearer ', '');
+      const verdict = await verifyToken(token, SECRET);
+      expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1' } });
+    });
+
+    it('uses the relay address of the deployment when there is one', async () => {
+      mocks.env.RELAY_HTTP_URL = 'https://relay.example';
+      as('host-1', seedDb());
+
+      await close();
+
+      expect(sent.mock.calls[0][0]).toBe('https://relay.example/close');
+    });
+
+    it('still closes the session when the relay does not answer', async () => {
+      sent.mockRejectedValueOnce(new Error('offline'));
+      const db = seedDb();
+      as('host-1', db);
+
+      expect((await close()).status).toBe(200);
+      expect(db.tables.share_sessions[0].status).toBe('closed');
+    });
+
+    it('does not call the relay for someone who is not the host', async () => {
+      as('ada', seedDb());
+
+      await close();
+
+      expect(sent).not.toHaveBeenCalled();
+    });
   });
 
   it('does not reveal a session of another org', async () => {

@@ -1,5 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { join, normalize, sep } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, join, normalize, relative, sep } from 'node:path';
+import { Access, protectedPath } from '../../share-protocol/src/file-path';
 import { LiveProp, type Side } from './live-fields';
 import type { LiveAt } from './class-patch';
 import { liveTheme, tokenFor } from './live-tokens';
@@ -18,8 +19,30 @@ export const inside = (root: string, path: string) => {
   return full.startsWith(normalize(root) + sep) ? full : null;
 };
 
-export const reader = (root: string) => async (path: string) => {
+async function nearestReal(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    const parent = dirname(path);
+
+    return parent === path ? path : nearestReal(parent);
+  }
+}
+
+export async function containedFull(root: string, path: string): Promise<string | null> {
   const full = inside(root, path);
+  if (!full) {
+    return null;
+  }
+
+  const [base, target] = await Promise.all([realpath(root), nearestReal(full)]);
+  const within = target === base || target.startsWith(base + sep);
+
+  return within && !protectedPath(relative(base, target), Access.Read) ? full : null;
+}
+
+export const reader = (root: string) => async (path: string) => {
+  const full = await containedFull(root, path);
   return full ? readFile(full, 'utf8').catch(() => null) : null;
 };
 
