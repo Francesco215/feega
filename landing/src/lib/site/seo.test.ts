@@ -93,6 +93,14 @@ describe('llms.txt', () => {
     }
   });
 
+  it('explains live share and collaboration in both files', () => {
+    for (const text of [llmsTxt(), llmsFullTxt()]) {
+      expect(text).toContain('## Live share and collaboration');
+      expect(text).toMatch(/viewers by default/i);
+      expect(text).toMatch(/Feega Cloud/);
+    }
+  });
+
   it('the full file repeats the FAQ answers', () => {
     expect(llmsFullTxt()).toContain(FAQ[0].q);
     expect(llmsFullTxt()).not.toMatch(/<a |<\/a>/);
