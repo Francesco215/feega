@@ -10,8 +10,9 @@ import type { StatsRange } from './stats-range';
 import { loadTraffic } from './stats-traffic';
 import type { TrafficSource } from './traffic-vercel';
 import { loadStats, type StatsSource } from './stats';
+import { loadCollab, type CollabSource } from './stats-collab';
 
-export type PageSources = { stats: StatsSource; insights: InsightsSource; growth: GrowthSource; billing: BillingSource; projects: ProjectsSource; traffic: TrafficSource; sandbox?: SandboxCostSource; search: string; now: Date };
+export type PageSources = { stats: StatsSource; insights: InsightsSource; growth: GrowthSource; billing: BillingSource; projects: ProjectsSource; traffic: TrafficSource; sandbox?: SandboxCostSource; collab?: CollabSource; search: string; now: Date };
 
 const MONTH_LOOKBACK_DAYS = 31;
 const MS_PER_DAY = 86_400_000;
@@ -82,6 +83,8 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
   const slowTraffic = wants(AdminExtra.Traffic) ? traffic(sources, range) : null;
   const slowSandbox = wants(AdminExtra.Billing) ? sandbox(sources.sandbox, sources.now) : null;
 
+  const slowCollab = wants(AdminExtra.Collaboration) && sources.collab ? loadCollab(sources.collab, range, sources.now) : null;
+
   const [own, insights, growth, adoption, projects, reached, internalState] = await Promise.all([
     loadStats(sources.stats, stats),
     parts.length > 0 ? loadInsights(sources.insights, range, sources.now, parts, parseFilters(params), scope) : null,
@@ -92,5 +95,5 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
     internal ? internalOf(sources.insights, scope) : null
   ]);
 
-  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, sandbox: slowSandbox, projects, reach: reached, traffic: slowTraffic, internal: internalState };
+  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, sandbox: slowSandbox, projects, reach: reached, traffic: slowTraffic, collab: slowCollab, internal: internalState };
 }

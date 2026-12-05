@@ -60,7 +60,7 @@ export function firstDayCounts(entities: Entity[]): DayCount[] {
   return [...perDay].map(([day, count]) => ({ day, count }));
 }
 
-function seriesOf(counts: DayCount[], range: StatsRange) {
+export function seriesOf(counts: DayCount[], range: StatsRange) {
   const perDay = new Map<string, number>();
   let before = 0;
 

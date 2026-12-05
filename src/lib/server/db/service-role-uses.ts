@@ -162,5 +162,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/cloud-sandbox/service-db.ts — sandboxDb (routes /api/cloud/sandbox/open, status, activity, stay and stop, the crons /api/v1/cloud/sandbox/reap and stop-all, and the cost line of the admin Billing page)',
     why: "The admin Billing page reads the sandbox sessions of every org, after the layout checked the signed-in email against ADMIN_EMAILS; it shows sums, never a row. cloud_sandboxes and cloud_sandbox_sessions grant the authenticated role select only: a sandbox row is written by the server after the route checked the user is signed in, belongs to the project's org and may edit, and the org is read from the team_projects row, never from the request. The reaper and stop-all are crons with no user. It also writes share_sessions.last_seen_at for the session of a sandbox the server runs, since nothing in the sandbox has a JWT to heartbeat with, and inserts the share_sessions row (and its cloud_projects row) for the member who opened the sandbox, host and org taken from that user and the project row.",
     tables: ['cloud_sandboxes', 'cloud_sandbox_sessions', 'share_sessions', 'cloud_projects']
+  },
+  {
+    path: 'src/lib/server/admin/collab-db.ts — collabDb (page /app/admin/stats/collaboration)',
+    why: "Collaboration counts cover every org, so no org-scoped JWT can read them. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects share_sessions, share_members, share_comments, orgs_invites, orgs_members and profiles columns (ids, roles, timestamps, and the profile email used only to match an accepted invite and to drop our own test account) and aggregates them in memory; the page only receives per-day counts and averages, never ids, emails or comment bodies.",
+    tables: ['share_sessions', 'share_members', 'share_comments', 'orgs_invites', 'orgs_members', 'profiles']
   }
 ] as const;
