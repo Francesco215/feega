@@ -5,10 +5,12 @@ const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   call: null as unknown,
   pushed: [] as string[],
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0)
+  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0),
+  access: vi.fn(async (_userId: string, _repo: string) => 'push')
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/projects/repo-access-github', () => ({ liveRepoAccess: () => mocks.access }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
 
@@ -90,6 +92,8 @@ beforeEach(() => {
   mocks.pushed.length = 0;
   mocks.seatCount.mockReset();
   mocks.seatCount.mockResolvedValue(0);
+  mocks.access.mockReset();
+  mocks.access.mockResolvedValue('push');
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -292,6 +296,27 @@ describe('POST /api/v1/sessions', () => {
       const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'Acme/Shop' })).json();
 
       expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id).toBe(TEAM_PROJECT);
+    });
+
+    it.each(['read', 'none'])('leaves the session unbound when the server sees host access %s on the project repo', async (access) => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+      mocks.access.mockResolvedValue(access);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'acme/shop' });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+      expect(mocks.access).toHaveBeenCalledWith('host-1', 'acme/shop');
+    });
+
+    it('asks GitHub nothing for a project without a repo', async () => {
+      as('host-1', seedDb(teamProject(ORG)));
+
+      await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+
+      expect(mocks.access).not.toHaveBeenCalled();
     });
 
     it('refuses a session whose repo is not the project repo', async () => {
