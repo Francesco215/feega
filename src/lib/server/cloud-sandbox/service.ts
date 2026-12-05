@@ -110,7 +110,7 @@ async function envOf(deps: Deps, share: SharedSession, input: OpenInput): Promis
 }
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
-  await deps.provider.run(name, { cmd: 'sh', args: ['-c', hostScript()], env: await envOf(deps, share, input), detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript()], env: await envOf(deps, share, input), detached: true });
 }
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
@@ -121,7 +121,7 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  await deps.provider.run(name, { cmd: 'sh', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage })], env, detached: true });
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
@@ -268,7 +268,7 @@ async function readStage(deps: Deps, row: SandboxRow): Promise<Stage | null> {
   }
 
   try {
-    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'sh', args: ['-c', probe] });
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', probe] });
 
     return stageOf(stdout);
   } catch (error) {

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { Stage, bootstrapScript, hostEnv, hostScript, stageOf } from './bootstrap';
 
@@ -17,6 +18,11 @@ describe('the bootstrap script', () => {
   it('marks the stages in the stage file so the status poll can read them', () => {
     expect(script.indexOf(Stage.Installing)).toBeLessThan(script.indexOf(Stage.Starting));
     expect(script).toContain(Stage.Starting);
+  });
+
+  it('is valid bash, because the image runs sh as dash and an ERR trap kills the script there at once', () => {
+    expect(() => execFileSync('bash', ['-n', '-c', script])).not.toThrow();
+    expect(() => execFileSync('bash', ['-n', '-c', hostScript()])).not.toThrow();
   });
 
   it('refuses a repo or sha that is not plain, since both end up in a shell', () => {

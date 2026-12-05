@@ -91,6 +91,7 @@ describe('opening a sandbox', () => {
 
     const run = provider.calls.find((call) => call.op === 'run')!.args as { env: Record<string, string>; detached: boolean; args: string[] };
     expect(run.detached).toBe(true);
+    expect(provider.calls.find((call) => call.op === 'run')!.args).toMatchObject({ cmd: 'bash', args: ['-c', expect.any(String)] });
     expect(run.env.FEEGA_SHARE_SID).toBe('sid1');
     expect(run.env.FEEGA_SHARE_HOST_TOKEN).toMatch(/^host-sid1-/);
     expect(JSON.stringify(run)).not.toContain('ghs_1');
