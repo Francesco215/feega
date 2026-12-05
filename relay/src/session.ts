@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
 import { ASK_TIMEOUT_MS, answeredOf, isAskKind, type Answered } from '../../packages/share-protocol/src/ask';
-import { VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
+import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
 import { Deadline, MAX_VISITORS, deadlineOf } from './limits';
@@ -37,7 +37,7 @@ enum Key {
   Block = 'streamBlock'
 }
 
-type Attachment = { host: true } | { host: false; streamId: number; visitor: VisitorInfo };
+type Attachment = { host: true } | { host: false; streamId: number; visitor: VisitorInfo; editor: boolean };
 
 const streamTag = (id: number) => `s:${id}`;
 const userTag = (id: string) => `u:${id}`;
@@ -203,7 +203,7 @@ export class Session extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server, [Tag.Visitor, streamTag(streamId), userTag(visitor.userId)]);
-    server.serializeAttachment({ host: false, streamId, visitor } satisfies Attachment);
+    server.serializeAttachment({ host: false, streamId, visitor, editor: url.pathname === EDITOR_SOCKET_PATH } satisfies Attachment);
     this.sendToHost(jsonFrame(streamId, FrameType.WsOpen, { path: url.pathname + url.search, headers, protocols }));
     await this.markPresence(true);
     this.announce();
@@ -244,7 +244,10 @@ export class Session extends DurableObject<Env> {
       typeof message === 'string' || this.fromHost(message);
       return;
     }
-    const { streamId } = attachment;
+    const { streamId, editor } = attachment;
+    if (editor && typeof message !== 'string') {
+      return;
+    }
     this.sendToHost(typeof message === 'string' ? textFrame(streamId, message) : bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(message)));
   }
 

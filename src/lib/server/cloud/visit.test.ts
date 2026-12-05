@@ -131,12 +131,37 @@ describe('visit', () => {
     expect(await claimsOf(await run(db, 'bob'))).not.toHaveProperty('guest');
   });
 
-  it('records the visitor as a member with the session role', async () => {
-    const db = fakeDb({ share_sessions: [session({ visitor_role: 'editor' })] });
+  it('records an org member as a member with the session role', async () => {
+    const db = fakeDb({ share_sessions: [session({ visitor_role: 'editor' })], orgs_members: [{ org_id: 'org-1', user_id: 'ada' }] });
 
     await run(db, 'ada');
 
     expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'ada', role: 'editor', org_id: 'org-1' })]);
+  });
+
+  it('lets a signed-in stranger with the link view only, even when the session default is editor', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })] });
+
+    const token = new URL(((await run(db, 'stranger')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'viewer' } });
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'stranger', role: 'viewer' })]);
+  });
+
+  it('makes the stranger an editor once the host promotes them', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })], share_members: [{ session_id: SID, org_id: 'org-1', user_id: 'stranger', role: 'editor', removed_at: null }] });
+
+    const token = new URL(((await run(db, 'stranger')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'editor' } });
+  });
+
+  it('joins an org member of a link session as an editor', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })], orgs_members: [{ org_id: 'org-1', user_id: 'ada' }] });
+
+    const token = new URL(((await run(db, 'ada')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'editor' } });
   });
 
   it('gives the visitor the promoted role, not the session default', async () => {

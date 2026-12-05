@@ -37,7 +37,7 @@ export const roleToggleLabel = (role: VisitorRole) => `Make ${otherRole(role)}`;
 const VISIBILITY_LABEL: Record<ShareVisibility, string> = { link: 'Anyone with the link', org: 'Only collaborators' };
 
 const OPENED_BY: Record<ShareVisibility, string> = {
-  link: 'Anyone with the link can open it. Visitors who sign in to Feega can edit, guests can only view.',
+  link: 'Anyone with the link can open it. Members of your team who sign in can edit. Everyone else can only view until you make them an editor.',
   org: 'Only members of your team can open it, after signing in to Feega.'
 };
 

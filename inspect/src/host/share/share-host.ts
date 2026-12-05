@@ -33,7 +33,7 @@ const HEARTBEAT_MS = 60_000;
 const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
-const LINK_VISITOR_ROLE = VisitorRole.Editor;
+const TEAM_MEMBER_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
 
 export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded, answers }: ShareHostDeps): ShareControl {
@@ -52,7 +52,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
   }
 
   async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId }: ShareRequest): Promise<ShareInfo> {
-    const session = await api.startSession(projectName ?? basename(dir), LINK_VISITOR_ROLE, visibility, teamProjectId);
+    const session = await api.startSession(projectName ?? basename(dir), TEAM_MEMBER_ROLE, visibility, teamProjectId);
     const hostName = await api.profileName().catch(() => undefined);
     const client = shareClient({
       relayUrl,

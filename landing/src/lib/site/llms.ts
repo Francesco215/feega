@@ -25,6 +25,13 @@ const SURFACES = [
   '- Feega Cloud: free for one editor (Live links from your computer, comments, and Cloud links that edit in the browser, in beta, for some apps only). Team is €15 per editor a month (€12 a month billed annually, €144 a year), from the 2nd editor, viewers free and unlimited. It adds collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.'
 ].join('\n');
 
+const LIVE_SHARE = [
+  '- Share the app you are editing with a link: teammates open it in the browser, with nothing to install.',
+  '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Viewers are free and unlimited.',
+  '- Starting a live link and editing together are part of Feega Cloud, with a seat for every editor who shares.',
+  '- A teammate\'s edit lands in the host\'s source files as a diff in Changes, which the host can review and undo.'
+].join('\n');
+
 const HOW_IT_WORKS = [
   '- Run "Feega: Open from current workspace" in the command palette, or `npx feega` in the app folder. Feega starts your dev server and opens the app beside your code.',
   '- In development only, Feega tags each element with the file, line and column it came from, so a click on the page lands on a line of source.',
@@ -95,6 +102,8 @@ export const llmsTxt = () =>
     `> ${SUMMARY}`,
     '## Where it runs',
     SURFACES,
+    '## Live share and collaboration',
+    LIVE_SHARE,
     '## How it works',
     HOW_IT_WORKS,
     '## What it writes to your code',
@@ -123,6 +132,8 @@ export const llmsFullTxt = () =>
     `> ${SUMMARY}`,
     '## Where it runs',
     SURFACES,
+    '## Live share and collaboration',
+    LIVE_SHARE,
     '## How it works',
     HOW_IT_WORKS,
     '## What it writes to your code',
