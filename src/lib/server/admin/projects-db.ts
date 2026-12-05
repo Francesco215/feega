@@ -1,6 +1,8 @@
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
-import type { ProjectEventRow, ProjectsSource } from './stats-projects';
+import { serviceRpc } from './service-rpc';
+import { pagedProjects, type ProjectEventRow, type ProjectsSource } from './stats-projects';
+import { sqlProjects } from './stats-sql';
 
 const PROJECTS_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/admin/projects-db.ts'));
 
@@ -75,4 +77,6 @@ async function events(): Promise<ProjectEventRow[]> {
   return rows;
 }
 
-export const projectsDb: ProjectsSource = { events };
+export const projectsPaged: ProjectsSource = pagedProjects(events);
+
+export const projectsSql: ProjectsSource = sqlProjects(serviceRpc(PROJECTS_USE));

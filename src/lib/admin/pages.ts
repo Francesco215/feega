@@ -12,7 +12,9 @@ export enum AdminPage {
 }
 
 export enum AdminExtra {
-  Insights = 'insights',
+  InsightsActive = 'insightsActive',
+  InsightsCountries = 'insightsCountries',
+  InsightsRetention = 'insightsRetention',
   Growth = 'growth',
   Adoption = 'adoption',
   Billing = 'billing',
@@ -46,12 +48,12 @@ const RANGE_PARAMS = ['range', 'from', 'to'];
 const TRAILING_SLASHES = /\/+$/;
 
 export const ADMIN_PAGES: readonly AdminPageEntry[] = [
-  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.Insights, AdminExtra.Reach], ranged: true },
+  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.InsightsActive, AdminExtra.Reach], ranged: true },
   { id: AdminPage.Growth, href: `${ADMIN_HOME}/growth`, label: 'Growth', stats: ['signups'], extras: [AdminExtra.Growth], ranged: true },
   { id: AdminPage.Adoption, href: `${ADMIN_HOME}/adoption`, label: 'Adoption', stats: [], extras: [AdminExtra.Adoption], ranged: true },
-  { id: AdminPage.Geography, href: `${ADMIN_HOME}/geography`, label: 'Geography', stats: [], extras: [AdminExtra.Insights], ranged: true },
-  { id: AdminPage.Realtime, href: `${ADMIN_HOME}/realtime`, label: 'Realtime', stats: [], extras: [AdminExtra.Insights], ranged: false },
-  { id: AdminPage.Retention, href: `${ADMIN_HOME}/retention`, label: 'Retention', stats: ['retention', 'funnel'], extras: [AdminExtra.Insights], ranged: true },
+  { id: AdminPage.Geography, href: `${ADMIN_HOME}/geography`, label: 'Geography', stats: [], extras: [AdminExtra.InsightsCountries], ranged: true },
+  { id: AdminPage.Realtime, href: `${ADMIN_HOME}/realtime`, label: 'Realtime', stats: [], extras: [AdminExtra.InsightsActive], ranged: false },
+  { id: AdminPage.Retention, href: `${ADMIN_HOME}/retention`, label: 'Retention', stats: ['retention', 'funnel'], extras: [AdminExtra.InsightsRetention], ranged: true },
   {
     id: AdminPage.Usage,
     href: `${ADMIN_HOME}/usage`,

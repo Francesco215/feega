@@ -1605,6 +1605,14 @@ che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vend
 prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
 che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
 
+## Admin stats slow on 15k rows: the cost is the round trips, not the data
+Signal: `/app/admin/stats/*` takes 2 to 3 s per load and per range change, while `usage_events` is 4 MB.
+Cause: three adapters paged 1000 rows at a time (about 15 requests per section, up to 29 on the overview) and
+aggregated in JS, and every range change reran everything, including the blocks that ignore the range.
+Move: count requests per load with a `fetch` wrapper before touching anything; aggregate in SQL functions
+behind a port with the paged path as fallback; cache per (page, range) and memoize the range-free sources
+(tests: `ttl-cache.test.ts`, `page-cache.test.ts`, `fallback.test.ts`, `stats-sql.test.ts`).
+
 ## Il cancello per il testo non protegge il canale binario
 
 Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin, lancia l'AI, fa push) pur con

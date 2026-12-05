@@ -1,6 +1,6 @@
 <script lang="ts">
   import '$lib/styles/tailwind.css';
-  import { page } from '$app/stores';
+  import { navigating, page } from '$app/stores';
   import AdminShell from '$lib/components/admin/AdminShell.svelte';
   import StatsHeader from '$lib/components/admin/StatsHeader.svelte';
   import { ADMIN_PAGES, activeAdminPage } from '$lib/admin/pages';
@@ -22,6 +22,18 @@
 <AdminShell pathname={$page.url.pathname} search={$page.url.search}>
   <div data-testid="admin-stats">
     <StatsHeader title={current?.label ?? 'Stats'} range={data.range} ranged={current?.ranged ?? false} {keep} />
-    {@render children()}
+    <div class="body" class:loading={$navigating !== null} aria-busy={$navigating !== null}>
+      {@render children()}
+    </div>
   </div>
 </AdminShell>
+
+<style>
+  .body {
+    transition: opacity 0.15s ease;
+  }
+
+  .body.loading {
+    opacity: 0.55;
+  }
+</style>

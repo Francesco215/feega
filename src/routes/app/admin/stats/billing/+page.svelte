@@ -4,11 +4,12 @@
   import { money } from '$lib/admin/money';
 
   let { data } = $props();
-
-  const billing = $derived(data.billing);
-  const cash = (cents: number) => money(cents, billing?.currency ?? 'eur');
 </script>
 
+{#await data.billing}
+  <p class="empty">Reading Stripe...</p>
+{:then billing}
+{@const cash = (cents: number) => money(cents, billing?.currency ?? 'eur')}
 {#if billing}
   <div class="tiles">
     <Tile value={cash(billing.mrrCents)} label="MRR" />
@@ -61,3 +62,4 @@
 {:else}
   <p class="empty">Couldn't read Stripe.</p>
 {/if}
+{/await}

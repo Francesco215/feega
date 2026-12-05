@@ -3,13 +3,24 @@ import { stripe } from '$lib/server/stripe';
 import type { AdminPage } from '$lib/admin/pages';
 import type { BillingSource } from './billing-metrics';
 import { stripeBilling, type StripeReader } from './billing-stripe';
-import { growthDb } from './growth-db';
+import { isMissingFunction, withFallback } from './fallback';
+import { growthPaged, growthSql } from './growth-db';
+import { pageCache } from './page-cache';
 import { loadAdminPage } from './stats-page';
-import { insightsDb, statsDb } from './stats-db';
-import { projectsDb } from './projects-db';
+import { insightsPaged, insightsSql, statsDb } from './stats-db';
+import { projectsPaged, projectsSql } from './projects-db';
 import type { StatsRange } from './stats-range';
 import { TRAFFIC_TOKEN_ENV } from './traffic-sites';
 import { vercelTraffic, type TrafficSource } from './traffic-vercel';
+import { memoizeSource } from './ttl-cache';
+
+const SOURCE_TTL_MS = 60_000;
+
+const stats = memoizeSource(statsDb, SOURCE_TTL_MS);
+const insights = withFallback(insightsSql, insightsPaged, isMissingFunction);
+const growth = memoizeSource(withFallback(growthSql, growthPaged, isMissingFunction), SOURCE_TTL_MS);
+const projects = memoizeSource(withFallback(projectsSql, projectsPaged, isMissingFunction), SOURCE_TTL_MS);
+const cached = pageCache();
 
 let reader: BillingSource | null = null;
 
@@ -31,6 +42,7 @@ const liveTraffic: TrafficSource = {
 
 export const adminPageLoad = (page: AdminPage) => async ({ parent, url }: { parent: () => Promise<{ range: StatsRange }>; url: URL }) => {
   const { range } = await parent();
+  const sources = { stats, insights, growth, billing: liveBilling, projects, traffic: liveTraffic, search: url.search };
 
-  return loadAdminPage(page, range, { stats: statsDb, insights: insightsDb, growth: growthDb, billing: liveBilling, projects: projectsDb, traffic: liveTraffic, search: url.search, now: new Date() });
+  return cached(page, range, url.search, () => loadAdminPage(page, range, { ...sources, now: new Date() }));
 };

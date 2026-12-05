@@ -55,17 +55,17 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
-    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus insightsDb, which selects install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregates them in memory into country shares, active now and retention; the page never sends ids or rows to the browser.",
+    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries and admin_retention functions, which return counts per country, minute, day and week. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
     tables: ['usage_events']
   },
   {
     path: 'src/lib/server/admin/projects-db.ts — projectsDb (page /app/admin/stats/projects)',
-    why: "Project and device stats cover every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects project_detected and opened rows (stack, buckets, hashed device id, public repo names) from usage_events and aggregates them in memory; the page only receives counts and the names of public repos, never install ids, hashes or private repo names.",
+    why: "Project and device stats cover every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_projects_summary function returns counts per stack and device bucket plus public repo names; until it exists it falls back to selecting project_detected and opened rows (stack, buckets, hashed device id, public repo names) from usage_events and aggregating them in memory; the page only receives counts and the names of public repos, never install ids, hashes or private repo names.",
     tables: ['usage_events']
   },
   {
     path: 'src/lib/server/admin/growth-db.ts — growthDb (pages /app/admin/stats/growth and /adoption)',
-    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects one id and one timestamp per row from usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections, and the page only receives per-day counts, never ids, emails or names.',
+    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_growth_first_days function returns first-day counts per metric over usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections; until it exists it falls back to selecting one id and one timestamp per row from the same tables. The page only receives per-day counts, never ids, emails or names.',
     tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {

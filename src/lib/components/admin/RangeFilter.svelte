@@ -13,11 +13,11 @@
   ] as const;
 </script>
 
-<nav class="range" aria-label="Date range">
+<nav class="range" aria-label="Date range" data-sveltekit-noscroll data-sveltekit-keepfocus data-sveltekit-preload-data="hover">
   {#each PRESETS as [preset, label] (preset)}
     <a href={link(preset)} aria-current={range.preset === preset ? 'true' : undefined}>{label}</a>
   {/each}
-  <form method="get" class="custom">
+  <form method="get" class="custom" data-sveltekit-noscroll data-sveltekit-keepfocus>
     <input type="hidden" name="range" value="custom" />
     {#each kept as [name, value] (name)}
       <input type="hidden" {name} {value} />
