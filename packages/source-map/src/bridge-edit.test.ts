@@ -35,24 +35,15 @@ describe('text edited in place', () => {
     expect(h1.hasAttribute('contenteditable')).toBe(false);
   });
 
-  it('escape puts the old text back and commits nothing', () => {
+  it('escape commits the typed text, the same as blur', () => {
     const { win, send, replies, h1 } = bridged();
     send({ type: 'feega:mode', mode: 'design' });
     send({ type: 'feega:text:edit', selector: 'h1' });
     h1.textContent = 'Typo';
     key(win as unknown as Window, h1, 'Escape');
 
-    expect(h1.textContent).toBe('Title');
-    expect(replies.some((r) => r.type === 'feega:text:done')).toBe(false);
-  });
-
-  it('escape tells the panel the edit ended', () => {
-    const { win, send, replies, h1 } = bridged();
-    send({ type: 'feega:mode', mode: 'design' });
-    send({ type: 'feega:text:edit', selector: 'h1' });
-    key(win as unknown as Window, h1, 'Escape');
-
-    expect(replies).toContainEqual({ type: 'feega:text:cancel' });
+    expect(replies).toContainEqual({ type: 'feega:text:done', source: SOURCE, text: 'Typo', was: 'Title' });
+    expect(h1.hasAttribute('contenteditable')).toBe(false);
   });
 
   it('a double click on something without a source tells the panel no edit began', () => {
@@ -67,13 +58,12 @@ describe('text edited in place', () => {
     expect(replies).toContainEqual({ type: 'feega:text:cancel' });
   });
 
-  it('escape keeps the inline elements inside the text', () => {
+  it('escape without typing keeps the inline elements inside the text', () => {
     const win = new JSDOM(`<body><h1 data-feega-src="${SOURCE}">Build <span>fast</span> today</h1></body>`).window;
     installBridge(win as unknown as Window);
     const h1 = win.document.querySelector('h1')!;
     win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:mode', mode: 'design' }, source: win as unknown as Window }));
     win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:text:edit', selector: 'h1' }, source: win as unknown as Window }));
-    h1.textContent = 'Typo';
     key(win as unknown as Window, h1, 'Escape');
 
     expect(h1.innerHTML).toBe('Build <span>fast</span> today');

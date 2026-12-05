@@ -1,7 +1,7 @@
 <script lang="ts">
   import { lower } from '../lower';
   import InstallCta from '../InstallCta.svelte';
-  import { HERO_HEADLINE } from '../home';
+  import { HERO_HEADLINE, HERO_HINT } from '../home';
   import { DOWNLOAD_PATH } from '../links';
   import { eventAttrs } from '../analytics/attrs';
   import AsciiField from './AsciiField.svelte';
@@ -51,6 +51,8 @@
 
   <InstallCta id="hero-install" />
 
+  <p class="hint" data-agent-id="hero-hint">{lower(HERO_HINT.before)} <code>{HERO_HINT.command}</code> {lower(HERO_HINT.after)}</p>
+
   {#if art}
     <div class="art">{@render art()}</div>
   {:else}
@@ -61,6 +63,16 @@
 </section>
 
 <style>
+  .hint {
+    margin: 0;
+    color: var(--ui-text-3, inherit);
+    font-size: 0.875rem;
+  }
+
+  .hint code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+
   .hero {
     display: flex;
     flex-direction: column;

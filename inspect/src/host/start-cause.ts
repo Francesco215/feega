@@ -11,5 +11,6 @@ export enum StartCause {
   Exited = 'exited',
   Timeout = 'timeout',
   Unreachable = 'unreachable',
-  AttachDeclined = 'attach_declined'
+  AttachDeclined = 'attach_declined',
+  NotWeb = 'not_web'
 }

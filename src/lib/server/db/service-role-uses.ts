@@ -74,6 +74,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {
+    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel and /errors)',
+    why: 'The funnel and the error log read the events of every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout and the timeline route check the signed-in email against ADMIN_EMAILS before any call. Read-only: it selects a fixed list of non-identifying columns (event, error class, install and session ids, editor, os, framework, country, version, timestamps) with a date lower bound, an optional error-event filter and a lookup of one row by id with its neighbours on the same install. The page only receives counts, a short install prefix and event names, never a full install id.',
+    tables: ['usage_events']
+  },
+  {
     path: 'src/lib/server/cloud-emails/send-once.ts — dbStore (sendOnce)',
     why: "An email goes out from a webhook, a cron or another user's action (an invite, a share, a failed payment), so the recipient has no session, and user_emails grants nothing to anon/authenticated: only the server writes it. user_id is the recipient the caller resolved, never a value chosen by a request. It inserts one (user_id, kind, ref_id) row to claim the send, deletes that same row if the send fails, and reads nothing.",
     tables: ['user_emails']

@@ -42,7 +42,7 @@ Found my-app (Next.js) in ./apps/web
 
 With several projects found, each one is listed, then the dashboard. The dashboard is the same home that opens where there is no project. Feega waits as long as you take. It does not ask without a terminal (CI, pipes, agents), or when you give a `dir`, `--open` or `--yes`.
 
-Run it in a terminal where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine. Without a terminal it prints a message and a tip instead.
+Run it in a terminal where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine. Feega prints why it found no app (a Python project, a lone `index.html`, nothing) and the address. Without a terminal it prints that reason instead. An invalid `package.json` or an API project stops with its message.
 
 Options:
 
@@ -97,7 +97,7 @@ Without a terminal (CI, a pipe), Feega prints the same text and exits.
 
 ### The `feega` command
 
-The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.
+The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. This prompt belongs to `npx feega` and shows in the terminal only: the extension and the desktop app never ask it. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.
 
 To install it later:
 

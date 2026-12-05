@@ -18,6 +18,8 @@
   import type { Styles } from './controls';
   import { untrack } from 'svelte';
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
+  import { emailMoment } from './email-moment';
+  import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { AccountState, type AgentId, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
@@ -237,11 +239,12 @@
   let baseline = $state<Styles | null>(null);
   const writtenState = $derived(elementState === ElementState.Default ? undefined : elementState);
   const TOAST_MS = 2500;
+  const TEXT_EDIT_HINT = 'Enter or click outside to save';
   let noSourceDismissed = $state(false);
   const answerEmail = (email: string | null) => {
     toHost({ kind: ToHost.EmailAnswer, email });
     notices = notices && { ...notices, notices: { ...notices.notices, askEmail: false } };
-    emailDue = email !== null;
+    thanking = email !== null;
   };
 
   let toast = $state<string | null>(null);
@@ -373,7 +376,9 @@
   let skillHint = $state<string | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let devStop = $state<DevStop | null>(null);
-  let emailDue = $state(false);
+  let thanking = $state(false);
+  let savedEdits = $state(0);
+  const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
   let changes = $state<ChangeRow[]>([]);
@@ -1047,7 +1052,7 @@
       held = null;
       problem = null;
       remoteWrite = null;
-      emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
+      savedEdits += m.fromHistory ? 0 : 1;
       saved = m.saved ?? null;
       warning = m.note ?? '';
       injected = null;
@@ -1281,7 +1286,10 @@
     savePrefs();
   }
 
-  const typing = (e: KeyboardEvent) => typingIn(e.target as HTMLElement | null);
+  const keyGuard = typingGuard();
+  const pickerOpen = () => Boolean(document.querySelector('[data-testid="colour-picker"]'));
+  const typing = (e: KeyboardEvent) => keyGuard.blocks({ target: e.target as HTMLElement | null, pickerOpen: pickerOpen(), modified: e.metaKey || e.ctrlKey });
+  const fieldBlurred = (e: FocusEvent) => typingIn(e.target as HTMLElement | null) && keyGuard.blurred();
 
   const openInBrowser = () =>
     external.link(browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }));
@@ -2026,7 +2034,7 @@
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} />
+<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
@@ -2185,7 +2193,7 @@
           <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
         </div>
       {/if}
-      {#if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>

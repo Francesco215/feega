@@ -21,6 +21,7 @@ import { Verdict, verdictOf } from './candidate';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
 import { scriptOfCommand } from './first-run';
+import { ANSWERS_JSON, answersAsApi, apiMessage } from './diagnosis';
 import { commandShown } from './server-info';
 
 import { StartCause } from './start-cause';
@@ -256,12 +257,16 @@ const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reaso
 
 const spawnedPids = new Set<number>();
 
+export const stopSpawned = () => spawnedPids.forEach((pid) => killTree(pid, 'SIGKILL'));
+
 const loopbackUrl = (port: number) => `http://localhost:${port}/`;
 
-async function statusOf(url: string): Promise<number | null> {
-  const reply = await fetch(url, { signal: AbortSignal.timeout(READY_STATUS_MS) }).catch(() => null);
+type Reply = { status: number; type: string };
 
-  return reply?.status ?? null;
+async function replyOf(url: string): Promise<Reply | null> {
+  const reply = await fetch(url, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(READY_STATUS_MS) }).catch(() => null);
+
+  return reply ? { status: reply.status, type: reply.headers.get('content-type') ?? '' } : null;
 }
 
 async function pageOf(url: string): Promise<string | null> {
@@ -430,9 +435,13 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   hooks.log(`feega: started the dev server on ${ready}\n`);
-  const status = await statusOf(ready);
-  if (status !== null && isServerError(status)) {
-    hooks.log(`feega: ${appErrorReport(status, recent)}\n`, LogStream.Err);
+  const reply = await replyOf(ready);
+  if (reply && answersAsApi(reply.status, reply.type)) {
+    stopGroup(child);
+    return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
+  }
+  if (reply && isServerError(reply.status)) {
+    hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
   }
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
   const proxy = row.proxied ? await devProxy(ready, bridgeDir) : null;

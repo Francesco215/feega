@@ -110,6 +110,9 @@ describe('a web project manifest', () => {
     ['{"devDependencies":{"vite":"6"}}', true],
     ['{"scripts":{"dev":"node server.js"}}', true],
     ['{"scripts":{"build":"tsc"},"dependencies":{"lodash":"4"}}', false],
+    ['{"scripts":{"start":"node server.js"},"dependencies":{"express":"4"}}', false],
+    ['{"scripts":{"dev":"nodemon"},"dependencies":{"fastify":"5"}}', false],
+    ['{"scripts":{"dev":"node server.js"},"dependencies":{"express":"4","react":"18"}}', true],
     ['not json', false]
   ])('%s -> %s', (manifest, expected) => {
     expect(isWebProject(manifest)).toBe(expected);
