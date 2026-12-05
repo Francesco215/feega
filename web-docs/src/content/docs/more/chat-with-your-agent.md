@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-The **Agent** tab, first in the right bar, next to Style, Design and Changes, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
+The **Agent** tab, first in the right bar, next to Style, Tokens and Changes, is a chat with the coding agent already installed on your machine. Feega uses your own subscription and login: it adds no model, key or billing.
 
 It works in the VS Code extension and in `npx feega`.
 

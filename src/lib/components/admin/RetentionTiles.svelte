@@ -4,11 +4,11 @@
   type Cohort = { week: string; installs: number; cells: { week: number; rate: number | null }[] };
   type Daily = { day: number; eligible: number; retained: number; rate: number };
 
-  let { daily, cohorts }: { daily: Daily[]; cohorts: Cohort[] } = $props();
+  let { daily, cohorts, only, definition }: { daily: Daily[]; cohorts: Cohort[]; only?: readonly string[]; definition?: string } = $props();
 
   const NO_DATA = 'No data yet';
 
-  const tiles = $derived(statTiles(daily, cohorts));
+  const tiles = $derived(statTiles(daily, cohorts).filter((tile) => !only || only.includes(tile.id)));
 </script>
 
 <div class="stat-tiles" data-testid="retention-tiles">
@@ -32,3 +32,6 @@
     </div>
   {/each}
 </div>
+{#if definition}
+  <p class="note" data-testid="tiles-definition">Ours: {definition}</p>
+{/if}

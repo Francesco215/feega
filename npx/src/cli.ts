@@ -19,6 +19,7 @@ import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
+import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
 import { fileAccountStore } from '../../inspect/src/host/account';
@@ -165,6 +166,9 @@ async function main(): Promise<number> {
   if (args.run === Run.Version) {
     say(FEEGA_VERSION);
     return 0;
+  }
+  if (args.run === Run.DeviceId) {
+    return printDeviceId({ deviceId: nodeDeviceId, say });
   }
   if (args.run === Run.Mcp) {
     await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, fileAccountStore()), relayUrl: relayUrlOf(process.env), send: fetch }) });

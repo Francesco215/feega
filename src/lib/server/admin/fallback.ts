@@ -2,6 +2,8 @@ type Fn = (...args: never[]) => Promise<unknown>;
 
 const MISSING_FUNCTION_CODES = ['PGRST202', '42883'];
 
+export const noFunction = (name: string) => Object.assign(new Error(`${name} is not available`), { code: MISSING_FUNCTION_CODES[0] });
+
 export const isMissingFunction = (error: unknown) => MISSING_FUNCTION_CODES.includes((error as { code?: string } | null)?.code ?? '');
 
 export function withFallback<S extends Record<string, Fn>>(primary: S, fallback: S, isMissing: (error: unknown) => boolean): S {

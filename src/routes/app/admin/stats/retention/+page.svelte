@@ -5,14 +5,23 @@
   import RetentionCurve from '$lib/components/admin/RetentionCurve.svelte';
   import RetentionFilters from '$lib/components/admin/RetentionFilters.svelte';
   import RetentionTiles from '$lib/components/admin/RetentionTiles.svelte';
+  import ActivatedHeadline from '$lib/components/admin/ActivatedHeadline.svelte';
   import { summary } from '$lib/admin/retention-filters';
 
   let { data } = $props();
 </script>
 
+{#if data.insights}
+  <ActivatedHeadline activated={data.insights.activated} />
+{/if}
+
+<h2>All installs, any activity</h2>
 {#if data.insights?.retention}
-  <RetentionFilters range={data.range} filters={data.insights.retention.requested} extended={data.insights.retention.extended} />
+  <RetentionFilters range={data.range} filters={data.insights.retention.requested} extended={data.insights.retention.extended} internal={data.internal?.scope} />
   <p class="measured" data-testid="measured-on">Measured on: {summary(data.insights.retention.applied)}.</p>
+  {#if data.internal?.scope === 'exclude' && !data.insights.retention.internal}
+    <p class="note unavailable">Internal devices are not left out yet: the database update is not applied.</p>
+  {/if}
 {/if}
 
 <h2>Daily retention</h2>
