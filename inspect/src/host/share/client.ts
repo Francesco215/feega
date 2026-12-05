@@ -11,6 +11,7 @@ import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
+import { CONTEXT_HEADER, enroll } from './visitor-registry';
 
 const BACKOFF_FIRST_MS = 500;
 const BACKOFF_MAX_MS = 15_000;
@@ -142,7 +143,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     const verdict = gate.check(visitor, message);
-    if (verdict.ok && message.kind && message.kind in SIGNALS) {
+    if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
       signal(visitor, message as { kind: string; at?: unknown });
       return;
     }
@@ -162,12 +163,14 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       sendJson(streamId, FrameType.WsClose, { code: GOING_AWAY, reason: 'unavailable' } satisfies WsClose);
       return;
     }
-    const local = new WebSocket(`ws://${base.host}${open.path}`, open.protocols, { headers: { origin: base.origin } });
+    const enrolled = target === Target.Editor ? enroll(visitor) : null;
+    const local = new WebSocket(`ws://${base.host}${open.path}`, open.protocols, { headers: { origin: base.origin, ...(enrolled && { [CONTEXT_HEADER]: enrolled.header }) } });
     const queued: (string | Buffer)[] = [];
     const forward = (payload: string | Buffer) => (local.readyState === WebSocket.OPEN ? local.send(payload) : queued.push(payload));
     local.on('open', () => queued.splice(0).forEach((payload) => local.send(payload)));
     local.on('message', (data, isBinary) => viewFromLocal(streamId, data, isBinary, target, visitor));
     local.on('close', (code) => {
+      enrolled?.leave();
       const live = streams.delete(streamId);
       sockets.delete(streamId);
       live && sendJson(streamId, FrameType.WsClose, { code: code === 1005 ? NORMAL_CLOSE : code, reason: '' } satisfies WsClose);

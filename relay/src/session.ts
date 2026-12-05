@@ -4,13 +4,21 @@ import { ASK_TIMEOUT_MS, answeredOf, isAskKind, questionOf, type Answered } from
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
-import { Deadline, MAX_VISITORS, deadlineOf } from './limits';
+import { takeToken, type Bucket } from './bucket';
+import { guestAdmittable } from './guest-rate';
+import { refusalOf } from './guards';
+import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, deadlineOf } from './limits';
 import { forwardHeaders, isPageVisit, offlineUrl, snapshotUrl } from './routing';
 import { failure, pendingResponse, type Pending } from './streams';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
 const HTTP_GONE = 410;
+const HTTP_OK = 200;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
+const HTTP_TOO_MANY = 429;
+const WS_POLICY = 1008;
+const WS_TOO_BIG = 1009;
 const HTTP_FOUND = 302;
 const VISITOR_ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
 const GUEST_ROLE: VisitorRole = 'viewer';
@@ -47,6 +55,8 @@ const isOpen = (socket: WebSocket) => socket.readyState === WS_OPEN_STATE;
 export class Session extends DurableObject<Env> {
   private pending = new Map<number, Pending>();
   private asking = new Map<number, (answer: Answered | null) => void>();
+  private buckets = new Map<string, Bucket>();
+  private guestsSeen = new Map<string, number>();
   private next = 1;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -62,9 +72,15 @@ export class Session extends DurableObject<Env> {
     const intents: Record<Intent, () => Promise<Response>> = {
       [Intent.Host]: () => this.acceptHost(request),
       [Intent.Ask]: () => this.askHost(request),
-      [Intent.Visitor]: () => this.admitVisitor(request)
+      [Intent.Visitor]: () => this.admitVisitor(request),
+      [Intent.Close]: () => this.closeNow()
     };
     return intents[(request.headers.get(INTENT_HEADER) as Intent) ?? Intent.Visitor]?.() ?? this.admitVisitor(request);
+  }
+
+  private async closeNow(): Promise<Response> {
+    await this.close();
+    return new Response(null, { status: HTTP_OK });
   }
 
   private async askHost(request: Request): Promise<Response> {
@@ -78,6 +94,9 @@ export class Session extends DurableObject<Env> {
     }
     if (!this.hostSocket()) {
       return failure(HTTP_UNAVAILABLE, 'the host is offline');
+    }
+    if (this.asking.size >= MAX_OPEN_ASKS) {
+      return failure(HTTP_TOO_MANY, 'too many questions are waiting for the host');
     }
     const streamId = this.next++;
     const answered = new Promise<Answered | null>((resolve) => {
@@ -188,12 +207,20 @@ export class Session extends DurableObject<Env> {
     if (await this.isKicked(visitor.userId)) {
       return failure(HTTP_FORBIDDEN, 'removed from this session');
     }
+    const refusal = refusalOf(request.method, new URL(request.url), visitor.role);
+    if (refusal) {
+      return failure(refusal.status, refusal.message);
+    }
+    if (isGuest(visitor.userId) && !guestAdmittable(this.guestsSeen, visitor.userId, Date.now())) {
+      return failure(HTTP_TOO_MANY, 'too many guests are joining, try again in a minute');
+    }
     const host = this.hostSocket();
     if (!host) {
       return isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline');
     }
     const here = this.present();
-    if (here.length >= MAX_VISITORS && !here.some((p) => p.userId === visitor.userId)) {
+    const full = here.length >= MAX_VISITORS || (isGuest(visitor.userId) && here.filter((p) => isGuest(p.userId)).length >= MAX_GUESTS);
+    if (full && !here.some((p) => p.userId === visitor.userId)) {
       return failure(HTTP_UNAVAILABLE, 'this session is full');
     }
     const headers = withVisitor(forwardHeaders(request.headers), visitor);
@@ -216,6 +243,12 @@ export class Session extends DurableObject<Env> {
   }
 
   private proxy(request: Request, headers: Record<string, string>): Promise<Response> {
+    if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
+      return Promise.resolve(failure(HTTP_PAYLOAD_TOO_LARGE, 'the request body is too large'));
+    }
+    if (this.pending.size >= MAX_OPEN_REQUESTS) {
+      return Promise.resolve(failure(HTTP_UNAVAILABLE, 'too many requests are waiting for the host'));
+    }
     const streamId = this.next++;
     const url = new URL(request.url);
     const { response, pending } = pendingResponse();
@@ -224,16 +257,23 @@ export class Session extends DurableObject<Env> {
     const timer = setTimeout(() => (pending.timeout(), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'timeout' }))), HEAD_TIMEOUT_MS);
     request.signal.addEventListener('abort', () => (clearTimeout(timer), forget(), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'cancelled' }))));
     this.sendToHost(jsonFrame(streamId, FrameType.ReqHead, { method: request.method, path: url.pathname + url.search, headers } satisfies ReqHead));
-    void this.pumpBody(request, streamId);
+    void this.pumpBody(request, streamId, pending);
     return response.finally(() => clearTimeout(timer));
   }
 
-  private async pumpBody(request: Request, streamId: number) {
+  private async pumpBody(request: Request, streamId: number, pending: Pending) {
     const reader = request.body?.getReader();
+    let total = 0;
     while (reader) {
       const { done, value } = await reader.read();
       if (done) {
         break;
+      }
+      total += value.length;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        this.refuseBody(streamId, pending);
+        return;
       }
       for (let at = 0; at < value.length; at += BODY_CHUNK) {
         this.sendToHost(bytesFrame(streamId, FrameType.ReqBody, value.subarray(at, at + BODY_CHUNK)));
@@ -242,13 +282,36 @@ export class Session extends DurableObject<Env> {
     this.sendToHost(emptyFrame(streamId, FrameType.ReqEnd));
   }
 
+  private refuseBody(streamId: number, pending: Pending) {
+    this.pending.delete(streamId);
+    this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'the request body is too large' }));
+    pending.head({ status: HTTP_PAYLOAD_TOO_LARGE, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    pending.body(new TextEncoder().encode('the request body is too large'));
+    pending.end();
+  }
+
+  private overLimit(socket: WebSocket, userId: string, message: ArrayBuffer | string): boolean {
+    const size = typeof message === 'string' ? new TextEncoder().encode(message).length : message.byteLength;
+    if (size > MAX_MESSAGE_BYTES) {
+      isOpen(socket) && socket.close(WS_TOO_BIG, 'message too big');
+      return true;
+    }
+    const taken = takeToken(this.buckets.get(userId), Date.now(), Number(this.env.MESSAGE_BURST ?? MESSAGE_BURST), Number(this.env.MESSAGES_PER_SECOND ?? MESSAGES_PER_SECOND));
+    this.buckets.set(userId, taken.bucket);
+    taken.allowed || (isOpen(socket) && socket.close(WS_POLICY, 'too many messages'));
+    return !taken.allowed;
+  }
+
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
     const attachment = socket.deserializeAttachment() as Attachment;
     if (attachment.host) {
       typeof message === 'string' || this.fromHost(message);
       return;
     }
-    const { streamId, editor } = attachment;
+    const { streamId, editor, visitor } = attachment;
+    if (!isOpen(socket) || this.overLimit(socket, visitor.userId, message)) {
+      return;
+    }
     if (editor && typeof message !== 'string') {
       return;
     }
@@ -363,6 +426,7 @@ export class Session extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(deadline.at);
       return;
     }
+    deadline.why === Deadline.Expired && (await this.ctx.storage.put(Key.Closed, true));
     const hostCode = deadline.why === Deadline.Idle ? CloseCode.Idle : CloseCode.Expired;
     this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(hostCode, deadline.why));
     this.visitorSockets().forEach((socket) => socket.close(CloseCode.GoingAway, deadline.why));

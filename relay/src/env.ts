@@ -6,6 +6,8 @@ export type Env = {
   VISITOR_BASE: string;
   WEB_ORIGIN: string;
   ASK_TIMEOUT_MS?: string;
+  MESSAGE_BURST?: string;
+  MESSAGES_PER_SECOND?: string;
 };
 
 export const INTENT_HEADER = 'x-feega-intent';
@@ -16,7 +18,8 @@ export const ASK_HEADER = 'x-feega-ask';
 export enum Intent {
   Host = 'host',
   Visitor = 'visitor',
-  Ask = 'ask'
+  Ask = 'ask',
+  Close = 'close'
 }
 
 export enum CloseCode {

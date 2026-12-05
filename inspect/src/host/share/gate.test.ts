@@ -20,6 +20,14 @@ describe('editGate', () => {
     }
   });
 
+  it('knows only the kinds it lists, never the names every object has', () => {
+    const gate = editGate();
+
+    for (const kind of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+      expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
+    }
+  });
+
   it('lets viewers open pages, components, design and props panels', () => {
     const gate = editGate();
     const reads = [{ kind: ToHost.Routes }, { kind: ToHost.Components }, { kind: ToHost.DesignRead }, { kind: ToHost.Classes, at: 'a:1:1' }, { kind: ToHost.ReadProps, ask: {} }];

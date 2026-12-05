@@ -7,6 +7,7 @@ import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
 import { AskKind } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
+import { Standing, standingOf } from './visitor-registry';
 import type { HostAnswers } from './host-answers';
 
 const WAIT_MS = 3000;
@@ -32,7 +33,7 @@ type Seen = { method?: string; url?: string; headers: IncomingMessage['headers']
 
 async function localServer(reply: (request: Seen, respond: (status: number, headers: Record<string, string | string[]>, body: string) => void) => void) {
   const seen: Seen[] = [];
-  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string }[] = [];
+  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string; context?: string | string[] }[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (c: Buffer) => chunks.push(c));
@@ -44,7 +45,7 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   });
   const wss = new WebSocketServer({ server, handleProtocols: (protocols) => [...protocols][0] ?? false });
   wss.on('connection', (socket, request) => {
-    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol };
+    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol, context: request.headers['x-feega-context'] };
     sockets.push(entry);
     socket.on('message', (data) => entry.messages.push(String(data)));
   });
@@ -183,6 +184,21 @@ describe('shareClient', () => {
     await waitFor(() => local.messages[0], 'forwarded ready');
     expect(JSON.parse(local.messages[0])).toEqual({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } });
     expect(local.origin).toBe(new URL(editor.url).origin);
+  });
+
+  it('tells the editor server who is behind the socket, and forgets them when they leave', async () => {
+    const { relay, editor, app } = await rig();
+
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/echo', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+
+    const local = await waitFor(() => editor.sockets[0], 'local editor socket');
+    expect(standingOf(local.context)).toEqual({ standing: Standing.Visitor, visitor: expect.objectContaining({ userId: 'ada' }) });
+    const tunneled = await waitFor(() => app.sockets[0], 'local app socket');
+    expect(tunneled.context).toBeUndefined();
+
+    await relay.send(emptyFrame(3, FrameType.WsClose));
+    await waitFor(() => standingOf(local.context).standing === Standing.Unknown, 'visitor forgotten');
   });
 
   it('rewrites the app address for the visitor and learns it', async () => {

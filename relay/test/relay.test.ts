@@ -3,10 +3,11 @@ import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
 import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
-import { IDLE_MS, MAX_VISITORS } from '../src/limits';
+import { GUEST_ADMITS_PER_MINUTE, IDLE_MS, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MAX_VISITORS } from '../src/limits';
 import { HOUR_S, ORIGIN, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, tokenFor, visit, visitorUrl, type Peer } from './harness';
 
 const CLOSE_NORMAL = 1000;
+const TEST_MESSAGE_BURST = 20;
 const encode = (text: string) => new TextEncoder().encode(text);
 
 async function answer(host: Peer, body: string, status = 200) {
@@ -654,5 +655,176 @@ describe('asking the host', () => {
 
     expect(auth.status).toBe(403);
     expect(visitor.headers.get('location')).toContain('next=');
+  });
+});
+
+describe('what a viewer may do to the shared app', () => {
+  it('refuses a viewer a write and never wakes the host, while an editor writes', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const refused = await visit(sid, '/api/x', { role: 'viewer' }, { method: 'POST', body: 'x' });
+    expect(refused.status).toBe(405);
+    expect(host.frames.filter((f) => f.type === FrameType.ReqHead)).toEqual([]);
+
+    const pending = visit(sid, '/api/x', { role: 'editor', sub: 'ed' }, { method: 'POST', body: 'x' });
+    const head = await answer(host, 'saved');
+    expect(headOf(head).method).toBe('POST');
+    expect(await (await pending).text()).toBe('saved');
+  });
+
+  it('refuses a launcher and a secret file path before they reach the host', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    expect((await visit(sid, '/__open-in-editor?file=a', { role: 'editor' })).status).toBe(403);
+    expect((await visit(sid, '/@fs/Users/me/app/.env', { role: 'editor' })).status).toBe(403);
+    expect(host.frames.filter((f) => f.type === FrameType.ReqHead)).toEqual([]);
+  });
+
+  it('applies the role the host gave over the role in the cookie', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    host.sendJson(0, FrameType.Role, { userId: 'ada', role: 'viewer' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect((await visit(sid, '/api/x', { role: 'editor', sub: 'ada' }, { method: 'POST', body: 'x' })).status).toBe(405);
+  });
+});
+
+describe('seats kept for signed in people', () => {
+  const guest = (n: number) => ({ sub: `${GUEST_PREFIX}${n}`, guest: true as const });
+
+  it('stops guests short of the cap so members can still come in', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    for (let i = 0; i < MAX_GUESTS; i++) {
+      await connectVisitor(sid, '/feega-host', guest(i));
+    }
+
+    await expect(connectVisitor(sid, '/feega-host', guest(MAX_GUESTS))).rejects.toThrow(/503/);
+    await expect(connectVisitor(sid, '/feega-host', { sub: 'member-1' })).resolves.toBeDefined();
+    await expect(connectVisitor(sid, '/hmr', guest(0))).resolves.toBeDefined();
+  });
+
+  it('refuses new guests when too many arrive within a minute', async () => {
+    const sid = freshSid();
+    for (let i = 0; i < GUEST_ADMITS_PER_MINUTE; i++) {
+      expect((await visit(sid, '/', guest(i))).status).not.toBe(429);
+    }
+
+    expect((await visit(sid, '/', guest(GUEST_ADMITS_PER_MINUTE))).status).toBe(429);
+    expect((await visit(sid, '/', guest(0))).status).not.toBe(429);
+    expect((await visit(sid, '/', { sub: 'member-1' })).status).not.toBe(429);
+  });
+});
+
+describe('flooding the relay', () => {
+  it('answers 413 to a request that declares a body above the cap, without waking the host', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const response = await visit(sid, '/upload', { role: 'editor' }, { method: 'POST', headers: { 'content-length': String(MAX_BODY_BYTES + 1) }, body: 'x' });
+
+    expect(response.status).toBe(413);
+    expect(host.frames.filter((f) => f.type === FrameType.ReqHead)).toEqual([]);
+  });
+
+  it('answers 413 and tells the host to stop when a streamed body grows past the cap', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += chunk.length;
+        sent > MAX_BODY_BYTES + chunk.length ? controller.close() : controller.enqueue(chunk);
+      }
+    });
+
+    const pending = visit(sid, '/upload', { role: 'editor' }, { method: 'POST', body, duplex: 'half' } as RequestInit);
+
+    expect((await pending).status).toBe(413);
+    expect((await host.next((f) => f.type === FrameType.Error)).streamId).toBeGreaterThan(0);
+  });
+
+  it('answers 503 when too many requests wait on the host', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const waiting = Array.from({ length: MAX_OPEN_REQUESTS }, (_, i) => visit(sid, `/slow/${i}`, { role: 'viewer' }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect((await visit(sid, '/one-more', { role: 'viewer' })).status).toBe(503);
+    expect(waiting).toHaveLength(MAX_OPEN_REQUESTS);
+  });
+
+  it('closes a socket that sends a message above the cap', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const visitor = await connectVisitor(sid, '/hmr');
+
+    visitor.socket.send('x'.repeat(MAX_MESSAGE_BYTES + 1));
+
+    await expect.poll(() => visitor.closes.map((c) => c.code)).toEqual([1009]);
+  });
+
+  it('closes a socket that sends faster than the burst allows, and tells the host', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const visitor = await connectVisitor(sid, '/hmr');
+
+    for (let i = 0; i < TEST_MESSAGE_BURST + 5; i++) {
+      visitor.socket.send('ping');
+    }
+
+    await expect.poll(() => visitor.closes.map((c) => c.code)).toEqual([1008]);
+    await host.next((f) => f.type === FrameType.WsClose);
+  });
+});
+
+describe('closing from the dashboard', () => {
+  const closeUrl = 'http://127.0.0.1:8787/close';
+  const closeWith = async (sid: string, token: string | null, method = 'POST') => exports.default.fetch(closeUrl, { method, headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+  it('ends the session when the web app says so, with a host token', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const visitor = await connectVisitor(sid);
+
+    expect((await closeWith(sid, await tokenFor(sid, { role: 'host' }))).status).toBe(200);
+
+    await expect.poll(() => visitor.closes.map((c) => c.code)).toEqual([4004]);
+    expect((await visit(sid, '/')).status).toBe(302);
+    await expect(connectHost(sid)).rejects.toThrow(/410/);
+  });
+
+  it('refuses anyone without a host token for that session', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+
+    expect((await closeWith(sid, null)).status).toBe(401);
+    expect((await closeWith(sid, await tokenFor(sid, { role: 'viewer' }))).status).toBe(403);
+    expect((await closeWith(sid, await tokenFor(sid, { role: 'host' }), 'GET')).status).toBe(405);
+    await expect(connectVisitor(sid)).resolves.toBeDefined();
+  });
+
+  it('keeps the session closed once its time ran out', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    await runInDurableObject(sessionStub(sid), async (_instance, state) => state.storage.put('expMs', Date.now() - 1));
+
+    await runDurableObjectAlarm(sessionStub(sid));
+
+    await expect.poll(async () => (await visit(sid, '/')).status).toBe(302);
+  });
+});
+
+describe('a link that cannot crash the relay', () => {
+  it('answers 302 to the root when next carries a line break', async () => {
+    const sid = freshSid();
+    const response = await exports.default.fetch(visitorUrl(sid, `/__feega/auth?token=${await tokenFor(sid)}&next=%2Fa%0d%0aSet-Cookie%3Ax`), { redirect: 'manual' });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/');
   });
 });
