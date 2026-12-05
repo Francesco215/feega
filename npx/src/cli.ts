@@ -1,4 +1,6 @@
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
@@ -8,6 +10,8 @@ import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Browser, Run, argsOf, usageOf } from './args';
+import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
+import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
@@ -30,7 +34,7 @@ import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
-import { askLine, installGlobal, interactive, openUrl } from './terminal';
+import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { NO_APP_MENU, resolveNoApp } from './no-app';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
@@ -128,10 +132,30 @@ async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
   return reply?.ok ? ((await reply.json()) as Record<string, unknown>) : null;
 }
 
+const relaunchReadyFile = join(tmpdir(), `feega-relaunch-${process.pid}`);
+
+const updated = (): Promise<number | null> =>
+  launchLatest({
+    context: { current: FEEGA_VERSION, env: process.env, argv: process.argv.slice(2), script: __filename },
+    fetchLatest: npmLatest(fetch, LATEST_TIMEOUT_MS),
+    spawn: runChild,
+    readyFile: relaunchReadyFile,
+    isReady: () => existsSync(relaunchReadyFile),
+    say: (line) => console.error(line)
+  });
+
 async function main(): Promise<number> {
   if (!nodeSupported(process.versions.node)) {
     say(`feega: Node ${MIN_NODE_MAJOR}+ is required (found ${process.versions.node})`);
     return 1;
+  }
+  if (process.env[RELAUNCHED_ENV]) {
+    writeFileSync(process.env[RELAUNCHED_ENV], '');
+  }
+  const relaunched = await updated();
+  rmSync(relaunchReadyFile, { force: true });
+  if (relaunched !== null) {
+    return relaunched;
   }
   const args = argsOf(process.argv.slice(2), process.cwd());
   const commandStore = fileCommandStore();
