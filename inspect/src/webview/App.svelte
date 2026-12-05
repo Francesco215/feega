@@ -79,7 +79,7 @@
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
-  import { CanvasKind, LeftTab, Tab } from './tabs';
+  import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL, tabOnSelection } from './tabs';
   import { tabCount } from './tab-badge';
   import TabLayers from '@lucide/svelte/icons/layers';
   import TabPages from '@lucide/svelte/icons/file-text';
@@ -138,6 +138,7 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
+  import { clickMiss, startupHint } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -213,17 +214,13 @@
 
   function setSingle(pick: Pick | null) {
     picked = pick;
-    if (pick) {
-      tab = Tab.Properties;
-    }
+    tab = tabOnSelection(tab as Tab, Boolean(pick));
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
   }
 
   async function applySelection(next: Selection) {
     selection = next;
-    if (next.refs.length) {
-      tab = Tab.Properties;
-    }
+    tab = tabOnSelection(tab as Tab, next.refs.length > 0);
     const head = primary(next);
     picked = head ? ((await bridge.again(head.source, head.instance)) ?? null) : null;
   }
@@ -305,7 +302,7 @@
   let drag = $state<{ x: number; y: number; active: boolean } | null>(null);
   let drop = $state<Drop | null>(null);
 
-  let tab = $state<string>(Tab.Ai);
+  let tab = $state<string>(DEFAULT_TAB);
   let design = $state<DesignItem[] | null>(null);
 
   let leftTab = $state<string>(LeftTab.Layers);
@@ -382,7 +379,7 @@
   let changes = $state<ChangeRow[]>([]);
   $effect(() => {
     changes.length;
-    if (tab === Tab.Design) {
+    if (tab === Tab.Tokens) {
       toHost({ kind: ToHost.DesignRead });
     }
   });
@@ -500,6 +497,14 @@
   }
 
   const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver }));
+  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers));
+  let noSourceReported = false;
+  $effect(() => {
+    if (noSource && !noSourceReported) {
+      noSourceReported = true;
+      toHost({ kind: ToHost.NoSource });
+    }
+  });
   $effect(() => {
     loadTick;
     graceOver = false;
@@ -1201,6 +1206,9 @@
     if (hit && clickOf(e, isMac, Surface.Preview) === Click.Toggle) {
       applySelection(toggle(selection, refOf(hit.source, hit.instanceIndex)));
       return;
+    }
+    if (!hit) {
+      showToast(clickMiss(serverInfo?.framework ?? null));
     }
     setSingle(hit);
   }
@@ -2143,9 +2151,9 @@
           {/if}
         </div>
       {/if}
-      {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
+      {#if noSource && !noSourceDismissed}
         <div class="notice nosource" data-testid="no-source">
-          <span>This page has no source info</span>
+          <span>{startupHint(serverInfo?.framework ?? null)}</span>
           <CloseButton onclose={() => (noSourceDismissed = true)} />
           <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
@@ -2224,10 +2232,10 @@
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <ScrollTabs class="tab-list">
-        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />Agent</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />Style</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />{TAB_LABEL[Tab.Ai]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
       <Tabs.Content value={Tab.Properties}>
@@ -2287,7 +2295,7 @@
           <iframe class="plugin-panel" title={panel.entry.title} sandbox="allow-scripts" srcdoc={panel.entry.html}></iframe>
         </Tabs.Content>
       {/each}
-      <Tabs.Content value={Tab.Design}>
+      <Tabs.Content value={Tab.Tokens}>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>

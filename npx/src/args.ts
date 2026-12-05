@@ -13,8 +13,11 @@ export enum Run {
   Connect = 'connect',
   SignIn = 'sign-in',
   ReviewLink = 'review-link',
+  DeviceId = 'device-id',
   Error = 'error'
 }
+
+export const opensBrowser = (browser: Browser, interactive: boolean): boolean => browser === Browser.Open && interactive;
 
 export enum SignInMode {
   Browser = 'browser',
@@ -27,10 +30,11 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; port: number; browser: Browser; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; url?: string; devPlugins?: string[] }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
+  | { run: Run.DeviceId }
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
@@ -96,9 +100,19 @@ session in ~/.config/feega/session.json, readable only by you.
 when the browser cannot reach this computer. It is also what sign-in
 falls back to when the browser does not answer in time.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE).replaceAll(NPX_COMMAND, command);
+const DEVICE_ID_USAGE = `
+
+Usage: npx feega device-id
+
+Prints the anonymous id of this computer that usage statistics carry: a
+salted hash, the same in the extension, npx feega and the desktop app.
+Give it to whoever keeps the internal devices list, so your own use is
+left out of the numbers.`;
+
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
+const DEVICE_ID_COMMAND = 'device-id';
 const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
@@ -106,7 +120,7 @@ const LIVE_FLAG = '--live';
 const DEVICE_FLAG = '--device';
 const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
-const FLAGS: Record<string, Run.Help | Run.Version> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version };
+const FLAGS: Record<string, Run.Help | Run.Version | Run.DeviceId> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version, '--device-id': Run.DeviceId };
 
 export const INFO_FLAGS = Object.keys(FLAGS);
 
@@ -142,6 +156,7 @@ function reviewRun(flags: string[], cwd: string): Args {
 
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
+  let explicitDir = false;
   let port = 0;
   let browser = Browser.Open;
   let url: string | undefined;
@@ -149,6 +164,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === MCP_COMMAND) {
     return { run: Run.Mcp };
+  }
+
+  if (rest[0] === DEVICE_ID_COMMAND) {
+    return { run: Run.DeviceId };
   }
 
   if (rest[0] === SIGN_IN_COMMAND) {
@@ -195,7 +214,8 @@ export function argsOf(argv: string[], cwd: string): Args {
       return { run: Run.Error, reason: `unknown option ${arg}` };
     }
     dir = resolve(cwd, arg);
+    explicitDir = true;
   }
 
-  return { run: Run.Editor, dir, port, browser, ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(url && { url }) };
 }

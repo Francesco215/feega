@@ -10,6 +10,7 @@ import Geography from './geography/+page.svelte';
 import Realtime from './realtime/+page.svelte';
 import Retention from './retention/+page.svelte';
 import Usage from './usage/+page.svelte';
+import Devices from './devices/+page.svelte';
 import Projects from './projects/+page.svelte';
 import Billing from './billing/+page.svelte';
 import Traffic from './traffic/+page.svelte';
@@ -25,6 +26,7 @@ const INSIGHTS = {
   ],
   activeNow: { count: 3, series: Array.from({ length: 30 }, (_, index) => (index === 29 ? 3 : 0)) },
   dailyRetention: Array.from({ length: 30 }, (_, index) => ({ day: index + 1, eligible: 10, retained: 3, rate: 30 })),
+  activated: null,
   weeklyCohorts: [{ week: '2026-11-23', installs: 5, cells: [{ week: 1, rate: 40 }, { week: 2, rate: 20 }, { week: 3, rate: null }, { week: 4, rate: null }] }]
 };
 
@@ -45,7 +47,7 @@ const BILLING = {
   refunded: { count: 1, cents: 400 }
 };
 
-const page = (component: typeof Overview, data: object) => render(component, { props: { data } as never }).body;
+const page = (component: typeof Overview | typeof Devices, data: object) => render(component, { props: { data } as never }).body;
 
 describe('overview', () => {
   const data = {
@@ -162,6 +164,89 @@ describe('geography, realtime and retention', () => {
 
   it('says so when the charts could not load', () => {
     expect(page(Geography, { insights: null })).toContain("Couldn't load these charts.");
+  });
+});
+
+const ACTIVATED = {
+  weeks: [1, 2, 3, 4, 8, 12],
+  internal: true,
+  cohorts: [{ week: '2026-11-02', installs: 8, cells: [1, 2, 3, 4, 8, 12].map((week, index) => ({ week, rate: [50, 38, 25, 25, 13, null][index] })) }]
+};
+
+const withActivated = (activated: object | null) => ({ ...INSIGHTS, retention: null, activated });
+
+describe('activated retention', () => {
+  it('sits above the raw curve and is labelled the headline metric', () => {
+    const body = page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null });
+
+    expect(body).toContain('Headline metric');
+    expect(body.indexOf('Activated retention')).toBeGreaterThan(-1);
+    expect(body.indexOf('Activated retention')).toBeLessThan(body.indexOf('All installs, any activity'));
+    expect(body.indexOf('All installs, any activity')).toBeLessThan(body.indexOf('<polyline'));
+  });
+
+  it('states what it measures', () => {
+    const body = page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null });
+
+    expect(body).toContain('Devices whose first edit starts the cohort, active again with an edit in week N. CI, internal devices and bots excluded.');
+  });
+
+  it('shows W1 to W12 averages, W1 and W4 graded against the benchmarks', () => {
+    const body = page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null });
+
+    expect(body).toMatch(/data-testid="activated-weeks"[\s\S]*?W1[\s\S]*?50%[\s\S]*?W8[\s\S]*?13%/);
+    expect(body).toContain('<span class="grade great">great</span>');
+    expect(body).toMatch(/<th[^>]*>\+8 weeks<\/th><th[^>]*>\+12 weeks<\/th>/);
+  });
+
+  it('explains an empty cohort list by the late arrival of device ids', () => {
+    const body = page(Retention, { insights: withActivated({ ...ACTIVATED, cohorts: [{ week: '2026-11-30', installs: 0, cells: [] }] }), retention: null, funnel: null });
+
+    expect(body).toContain('No device has made a first edit with a device id yet. Device ids reach events from 5 December 2026, so this fills up as people update.');
+  });
+
+  it('does not explain it when devices are counted', () => {
+    expect(page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null })).not.toContain('No device has made a first edit');
+  });
+
+  it('says it is not available yet when the database cannot count it', () => {
+    const body = page(Retention, { insights: withActivated(null), retention: null, funnel: null });
+
+    expect(body).toContain('Activated retention needs the database update that is not applied yet.');
+    expect(body).toContain('All installs, any activity');
+  });
+
+  it('says internal devices are not left out yet when the fallback answered', () => {
+    const body = page(Retention, { insights: withActivated({ ...ACTIVATED, internal: false }), retention: null, funnel: null });
+
+    expect(body).toContain('Internal devices are not left out yet: the database update is not applied.');
+  });
+});
+
+describe('internal devices page', () => {
+  const DEVICES = [{ deviceId: 'ab'.repeat(16), label: 'Andrea laptop', addedAt: '2026-12-05T10:00:00Z', events: 1234 }];
+
+  it('lists each device with its label and the events it stands for', () => {
+    const body = page(Devices, { devices: DEVICES });
+
+    expect(body).toContain('Andrea laptop');
+    expect(body).toContain('ab'.repeat(16));
+    expect(body).toContain('1,234');
+  });
+
+  it('has a form to add a device and one to remove it', () => {
+    const body = page(Devices, { devices: DEVICES });
+
+    expect(body).toMatch(/<form[^>]*action="\?\/add"/);
+    expect(body).toMatch(/<form[^>]*action="\?\/remove"/);
+  });
+
+  it('tells how to find the device id', () => {
+    expect(page(Devices, { devices: [] })).toContain('npx feega device-id');
+  });
+
+  it('says it is not available yet without the database update', () => {
+    expect(page(Devices, { devices: null })).toContain('The internal devices list needs the database update that is not applied yet.');
   });
 });
 

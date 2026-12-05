@@ -34,6 +34,17 @@ describe('usage sink', () => {
     expect(insert.mock.calls[0][0][0]).toMatchObject({ framework: 'next', edit_kind: 'text', signed_in: true });
   });
 
+  it('drops only the error hint, keeping every event, while the column is not there yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'error_webview', error_class: 'TypeError.other', error_hint: 'a.ts: boom' }), row({ event: 'element_selected' })]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['error_webview', 'element_selected']);
+    expect(retried[0]).toMatchObject({ error_class: 'TypeError.other' });
+    expect(retried[0]).not.toHaveProperty('error_hint');
+  });
+
   it('retries without the funnel columns and new events when the table lacks them', async () => {
     const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
 

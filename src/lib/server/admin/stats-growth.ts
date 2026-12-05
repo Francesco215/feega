@@ -1,3 +1,4 @@
+import { InternalScope } from '$lib/admin/internal-scope';
 import { eachDay, type StatsRange } from './stats-range';
 
 export enum GrowthMetric {
@@ -15,7 +16,7 @@ export enum GrowthMetric {
 
 export type Entity = { key: string; at: string };
 export type DayCount = { day: string; count: number };
-export type GrowthSource = { firstDays: (metric: GrowthMetric) => Promise<DayCount[]> };
+export type GrowthSource = { firstDays: (metric: GrowthMetric, scope: InternalScope) => Promise<DayCount[]> };
 export type GrowthPoint = { day: string; count: number; total: number };
 export type GrowthResult = { metric: GrowthMetric; ever: number; inRange: number; series: GrowthPoint[] | null };
 
@@ -79,9 +80,9 @@ export function seriesOf(counts: DayCount[], range: StatsRange) {
   });
 }
 
-async function one(source: GrowthSource, metric: GrowthMetric, range: StatsRange): Promise<GrowthResult> {
+async function one(source: GrowthSource, metric: GrowthMetric, range: StatsRange, scope: InternalScope): Promise<GrowthResult> {
   try {
-    const counts = await source.firstDays(metric);
+    const counts = await source.firstDays(metric, scope);
     const series = seriesOf(counts, range);
 
     return { metric, ever: counts.reduce((sum, row) => sum + row.count, 0), inRange: series.reduce((sum, point) => sum + point.count, 0), series };
@@ -91,4 +92,4 @@ async function one(source: GrowthSource, metric: GrowthMetric, range: StatsRange
   }
 }
 
-export const loadGrowth = (source: GrowthSource, metrics: GrowthMetric[], range: StatsRange) => Promise.all(metrics.map((metric) => one(source, metric, range)));
+export const loadGrowth = (source: GrowthSource, metrics: GrowthMetric[], range: StatsRange, scope: InternalScope = InternalScope.Exclude) => Promise.all(metrics.map((metric) => one(source, metric, range, scope)));

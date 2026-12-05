@@ -5,8 +5,11 @@
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import UsersIcon from '@lucide/svelte/icons/users';
   import CreditCardIcon from '@lucide/svelte/icons/credit-card';
+  import BugIcon from '@lucide/svelte/icons/bug';
   import FolderGitIcon from '@lucide/svelte/icons/folder-git-2';
+  import FunnelIcon from '@lucide/svelte/icons/funnel';
   import GlobeIcon from '@lucide/svelte/icons/globe';
+  import LaptopIcon from '@lucide/svelte/icons/laptop';
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import RepeatIcon from '@lucide/svelte/icons/repeat';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
@@ -35,7 +38,10 @@
     [AdminPage.Usage]: ChartColumnIcon,
     [AdminPage.Projects]: FolderGitIcon,
     [AdminPage.Billing]: CreditCardIcon,
-    [AdminPage.Traffic]: RadioTowerIcon
+    [AdminPage.Traffic]: RadioTowerIcon,
+    [AdminPage.Funnel]: FunnelIcon,
+    [AdminPage.Errors]: BugIcon,
+    [AdminPage.Devices]: LaptopIcon
   };
 
   const active = $derived(activeAdminPage(pathname));

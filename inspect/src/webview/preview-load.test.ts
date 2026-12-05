@@ -24,4 +24,8 @@ describe('emptyText', () => {
     expect(emptyText(Preview.Loading)).not.toMatch(/source map/);
     expect(emptyText(Preview.NoBridge)).toMatch(/source map/);
   });
+
+  it('tells the user to click anything once the page is ready', () => {
+    expect(emptyText(Preview.Ready)).toBe('Click anything in the page to edit it');
+  });
 });

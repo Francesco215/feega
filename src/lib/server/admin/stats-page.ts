@@ -1,3 +1,4 @@
+import { parseInternal, type InternalScope } from '$lib/admin/internal-scope';
 import { parseFilters } from '$lib/admin/retention-filters';
 import { AdminExtra, pageEntry, type AdminPage } from '$lib/admin/pages';
 import { billingMetrics, type BillingSource } from './billing-metrics';
@@ -52,8 +53,8 @@ async function traffic(sources: PageSources, range: StatsRange) {
   }
 }
 
-async function reach(source: GrowthSource, range: StatsRange) {
-  const results = await loadGrowth(source, REACH_METRICS, range);
+async function reach(source: GrowthSource, range: StatsRange, scope: InternalScope) {
+  const results = await loadGrowth(source, REACH_METRICS, range, scope);
   if (results.some((result) => result.series === null)) {
     return null;
   }
@@ -63,8 +64,18 @@ async function reach(source: GrowthSource, range: StatsRange) {
   return { installs: everOf(GrowthMetric.Installs), devices: everOf(GrowthMetric.Devices) };
 }
 
+async function internalOf(source: InsightsSource, scope: InternalScope) {
+  try {
+    return { scope, ready: await source.internalReady() };
+  } catch {
+    return { scope, ready: false };
+  }
+}
+
 export async function loadAdminPage(page: AdminPage, range: StatsRange, sources: PageSources) {
-  const { stats, extras } = pageEntry(page);
+  const { stats, extras, internal } = pageEntry(page);
+  const params = new URLSearchParams(sources.search);
+  const scope = parseInternal(params);
   const wants = (extra: AdminExtra) => extras.includes(extra);
 
   const parts = INSIGHT_PARTS.filter(([extra]) => wants(extra)).map(([, part]) => part);
@@ -74,14 +85,15 @@ export async function loadAdminPage(page: AdminPage, range: StatsRange, sources:
 
   const slowCollab = wants(AdminExtra.Collaboration) && sources.collab ? loadCollab(sources.collab, range, sources.now) : null;
 
-  const [own, insights, growth, adoption, projects, reached] = await Promise.all([
+  const [own, insights, growth, adoption, projects, reached, internalState] = await Promise.all([
     loadStats(sources.stats, stats),
-    parts.length > 0 ? loadInsights(sources.insights, range, sources.now, parts, parseFilters(new URLSearchParams(sources.search))) : null,
-    wants(AdminExtra.Growth) ? loadGrowth(sources.growth, GROWTH_METRICS, range) : null,
-    wants(AdminExtra.Adoption) ? loadGrowth(sources.growth, ADOPTION_METRICS, range) : null,
+    parts.length > 0 ? loadInsights(sources.insights, range, sources.now, parts, parseFilters(params), scope) : null,
+    wants(AdminExtra.Growth) ? loadGrowth(sources.growth, GROWTH_METRICS, range, scope) : null,
+    wants(AdminExtra.Adoption) ? loadGrowth(sources.growth, ADOPTION_METRICS, range, scope) : null,
     wants(AdminExtra.Projects) ? loadProjects(sources.projects) : null,
-    wants(AdminExtra.Reach) ? reach(sources.growth, range) : null
+    wants(AdminExtra.Reach) ? reach(sources.growth, range, scope) : null,
+    internal ? internalOf(sources.insights, scope) : null
   ]);
 
-  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, sandbox: slowSandbox, projects, reach: reached, traffic: slowTraffic, collab: slowCollab };
+  return { ...own, insights, growth, adoption, notTracked: adoption ? NOT_TRACKED : null, billing: slowBilling, sandbox: slowSandbox, projects, reach: reached, traffic: slowTraffic, collab: slowCollab, internal: internalState };
 }
