@@ -20,7 +20,7 @@ import type { Platform } from './platform';
 import { HintSurface, nodeHintFs } from './skill-hint';
 import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
 import { deviceDimsOf, nodeMachine } from './device-dims';
-import { deviceIdOf } from './device-id';
+import { nodeDeviceId } from './device-id';
 import { automated, Device, editorOf, globalStateFirstEdit, globalStateInstallStore, installOf, optedOut, type UsageHost } from './usage';
 
 const BEFORE_SCHEME = 'feega-before';
@@ -64,7 +64,7 @@ export const vsCodeUsage = (context: vscode.ExtensionContext): UsageHost => ({
     os: process.platform,
     arch: process.arch,
     device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop,
-    deviceId: deviceIdOf(vscode.env.machineId)
+    deviceId: nodeDeviceId()
   }),
   device: () => deviceDimsOf(nodeMachine(), vscode.version),
   enabled: () =>
