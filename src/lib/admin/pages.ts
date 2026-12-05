@@ -6,6 +6,7 @@ export enum AdminPage {
   Realtime = 'realtime',
   Retention = 'retention',
   Usage = 'usage',
+  Projects = 'projects',
   Billing = 'billing'
 }
 
@@ -13,7 +14,9 @@ export enum AdminExtra {
   Insights = 'insights',
   Growth = 'growth',
   Adoption = 'adoption',
-  Billing = 'billing'
+  Billing = 'billing',
+  Projects = 'projects',
+  Reach = 'reach'
 }
 
 export type StatsKey =
@@ -41,7 +44,7 @@ const RANGE_PARAMS = ['range', 'from', 'to'];
 const TRAILING_SLASHES = /\/+$/;
 
 export const ADMIN_PAGES: readonly AdminPageEntry[] = [
-  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.Insights], ranged: true },
+  { id: AdminPage.Overview, href: ADMIN_HOME, label: 'Overview', stats: ['active', 'signups', 'engagement'], extras: [AdminExtra.Insights, AdminExtra.Reach], ranged: true },
   { id: AdminPage.Growth, href: `${ADMIN_HOME}/growth`, label: 'Growth', stats: ['signups'], extras: [AdminExtra.Growth], ranged: true },
   { id: AdminPage.Adoption, href: `${ADMIN_HOME}/adoption`, label: 'Adoption', stats: [], extras: [AdminExtra.Adoption], ranged: true },
   { id: AdminPage.Geography, href: `${ADMIN_HOME}/geography`, label: 'Geography', stats: [], extras: [AdminExtra.Insights], ranged: true },
@@ -55,6 +58,7 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
     extras: [],
     ranged: false
   },
+  { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false },
   { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true }
 ];
 

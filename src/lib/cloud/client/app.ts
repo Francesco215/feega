@@ -16,6 +16,7 @@ import { LOGIN_PATH } from '$lib/dashboard/answers';
 import { pageAsker } from './agent-ask';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
+import { cloudUsage } from './usage';
 import { changesOf, patchOf } from './patch';
 import { guardUnload, Pending, pendingOf } from './unsaved';
 import { Ask, Leaving, leaveDialogOf } from './leave';
@@ -431,6 +432,9 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   projectSync?.stop();
   projectSync = fresh ? null : cloudProjectSync({ repo, ref, edits: editedInVm });
   projectSync?.start();
+  if (!fresh) {
+    void cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() }).opened(repo);
+  }
   if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }

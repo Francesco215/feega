@@ -19,6 +19,8 @@ import { AlertKind, type AlertPort } from './ai/agent-alert';
 import type { Platform } from './platform';
 import { HintSurface, nodeHintFs } from './skill-hint';
 import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
+import { deviceDimsOf, nodeMachine } from './device-dims';
+import { deviceIdOf } from './device-id';
 import { automated, Device, editorOf, globalStateFirstEdit, globalStateInstallStore, installOf, optedOut, type UsageHost } from './usage';
 
 const BEFORE_SCHEME = 'feega-before';
@@ -61,8 +63,10 @@ export const vsCodeUsage = (context: vscode.ExtensionContext): UsageHost => ({
     editor: editorOf(vscode.env.appName),
     os: process.platform,
     arch: process.arch,
-    device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop
+    device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop,
+    deviceId: deviceIdOf(vscode.env.machineId)
   }),
+  device: () => deviceDimsOf(nodeMachine(), vscode.version),
   enabled: () =>
     !automated(process.env) && !optedOut(process.env) && context.extensionMode !== vscode.ExtensionMode.Test && vscode.env.isTelemetryEnabled && config().get(SettingKey.Telemetry, true) === true,
   firstEdit: globalStateFirstEdit(context.globalState)

@@ -4,6 +4,7 @@
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import CreditCardIcon from '@lucide/svelte/icons/credit-card';
+  import FolderGitIcon from '@lucide/svelte/icons/folder-git-2';
   import GlobeIcon from '@lucide/svelte/icons/globe';
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import RepeatIcon from '@lucide/svelte/icons/repeat';
@@ -29,6 +30,7 @@
     [AdminPage.Realtime]: ActivityIcon,
     [AdminPage.Retention]: RepeatIcon,
     [AdminPage.Usage]: ChartColumnIcon,
+    [AdminPage.Projects]: FolderGitIcon,
     [AdminPage.Billing]: CreditCardIcon
   };
 

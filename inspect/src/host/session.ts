@@ -47,6 +47,8 @@ import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
+import { projectMetaOf } from './project-meta';
+import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
@@ -252,7 +254,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
-  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
+  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;

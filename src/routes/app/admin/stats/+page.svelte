@@ -15,7 +15,9 @@
       { label: 'Active now', value: data.insights?.activeNow.count },
       { label: 'Active, latest day', value: day?.installs },
       { label: 'Active, latest week', value: week?.installs },
-      { label: 'Sign-ups, latest week', value: signup?.total }
+      { label: 'Sign-ups, latest week', value: signup?.total },
+      { label: 'Installs, ever', value: data.reach?.installs },
+      { label: 'Devices, ever', value: data.reach?.devices }
     ].filter((tile) => tile.value !== undefined)
   );
 </script>

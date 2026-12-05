@@ -8,6 +8,7 @@ import Geography from './geography/+page.svelte';
 import Realtime from './realtime/+page.svelte';
 import Retention from './retention/+page.svelte';
 import Usage from './usage/+page.svelte';
+import Projects from './projects/+page.svelte';
 import Billing from './billing/+page.svelte';
 
 const RANGE = { preset: '7d', from: '2026-11-29', to: '2026-12-05' };
@@ -54,8 +55,16 @@ describe('overview', () => {
     },
     signups: [{ week: '2026-11-30', total: 6, confirmed: 5 }],
     engagement: null,
-    insights: INSIGHTS
+    insights: INSIGHTS,
+    reach: { installs: 40, devices: 31 }
   };
+
+  it('shows installs and devices ever, side by side', () => {
+    const body = page(Overview, data);
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>40<\/span><span class="label[^>]*>Installs, ever/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>31<\/span><span class="label[^>]*>Devices, ever/);
+  });
 
   it('shows the latest numbers as tiles, active now first', () => {
     const body = page(Overview, data);
@@ -80,16 +89,17 @@ describe('overview', () => {
 
 describe('growth', () => {
   it('draws a bar chart with a cumulative line for installs, users and teams', () => {
-    const body = page(Growth, { growth: [growthOf('installs'), growthOf('users'), growthOf('teams')], signups: null });
+    const body = page(Growth, { growth: [growthOf('installs'), growthOf('devices'), growthOf('users'), growthOf('teams')], signups: null });
 
-    expect(body.match(/<polyline/g)).toHaveLength(3);
+    expect(body.match(/<polyline/g)).toHaveLength(4);
+    expect(body).toContain('Devices');
     expect(body).toContain('Installs');
     expect(body).toContain('Users');
     expect(body).toContain('Teams');
   });
 
   it('shows a muted empty state for a metric that failed', () => {
-    const body = page(Growth, { growth: [growthOf('installs', null), growthOf('users'), growthOf('teams')], signups: null });
+    const body = page(Growth, { growth: [growthOf('installs', null), growthOf('devices'), growthOf('users'), growthOf('teams')], signups: null });
 
     expect(body).toContain('class="empty');
   });
@@ -172,5 +182,53 @@ describe('billing', () => {
 
   it('shows a muted empty state when Stripe could not be read', () => {
     expect(page(Billing, { billing: null })).toContain("Couldn't read Stripe.");
+  });
+});
+
+describe('projects', () => {
+  const count = (value: string, installs: number) => ({ value, installs });
+  const data = {
+    projects: {
+      empty: false,
+      distinct: { installs: 12, devices: 9 },
+      frameworks: [count('next', 5)],
+      frameworkVersions: [count('next 15', 4)],
+      packageManagers: [count('pnpm', 6)],
+      visibility: [count('public', 3), count('private', 7)],
+      hosts: [count('github', 9)],
+      sizes: [count('<200', 4)],
+      monorepo: [count('no', 8)],
+      typescript: [count('yes', 8)],
+      projectsPerInstall: [count('1', 6), count('2', 2)],
+      publicRepos: [{ name: 'ada/site', first: '2026-12-01', last: '2026-12-04', installs: 2 }],
+      devices: { os: [count('darwin', 7)], editors: [count('vscode', 5)], browsers: [count('chrome', 3)], formFactors: [count('mobile', 1)], viewports: [count('<640', 1)], nodeMajors: [count('22', 6)], cpus: [count('5-8', 4)], rams: [count('<=16', 4)], hostVersions: [count('1.92.0', 5)] }
+    }
+  };
+
+  it('shows frameworks, package managers, visibility, hosts, sizes and public repos', () => {
+    const body = page(Projects, data);
+
+    for (const text of ['next 15', 'pnpm', 'public', 'private', 'github', '&lt;200', 'ada/site', '2026-12-04']) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it('shows the devices: os, editors, browsers, form factor and buckets', () => {
+    const body = page(Projects, data);
+
+    for (const text of ['darwin', 'vscode', 'chrome', 'mobile', '5-8', '1.92.0']) {
+      expect(body).toContain(text);
+    }
+    expect(body).toMatch(/>9<\/span><span class="label[^>]*>Devices/);
+  });
+
+  it('says there is no data yet instead of drawing empty tables', () => {
+    const body = page(Projects, { projects: { ...data.projects, empty: true, frameworks: [], publicRepos: [], visibility: [] } });
+
+    expect(body).toContain('No project data yet');
+  });
+
+  it('says so when the read failed', () => {
+    expect(page(Projects, { projects: null })).toContain("Couldn't load this table.");
   });
 });

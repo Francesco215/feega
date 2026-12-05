@@ -82,4 +82,17 @@ describe('usage sink', () => {
 
     await expect(makeSink(insert)([row()])).rejects.toMatchObject({ code: '500' });
   });
+
+  it('retries without the project and device columns and keeps every event', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
+    const added = { repo_name: 'feega/app', repo_hash: 'a'.repeat(64), device_id: 'b'.repeat(32), browser: 'chrome', node_major: 22, size_bucket: '<50' };
+
+    await makeSink(insert)([row({ event: 'project_detected', styling: 'tailwind', ...added } as Partial<UsageRow>), row({ event: 'opened', ...added } as Partial<UsageRow>)]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['project_detected', 'opened']);
+    Object.keys(added).forEach((column) => expect(retried[0]).not.toHaveProperty(column));
+    expect(retried[0]).toHaveProperty('styling', 'tailwind');
+    expect(retried[0]).toHaveProperty('framework', 'next');
+  });
 });

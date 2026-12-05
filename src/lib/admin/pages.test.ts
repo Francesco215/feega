@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_PAGES, AdminExtra, AdminPage, activeAdminPage, adminHref, isAdminPath } from './pages';
 
 describe('admin pages', () => {
-  it('lists the eight pages in order', () => {
-    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Billing]);
+  it('lists the nine pages in order', () => {
+    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing]);
     expect(ADMIN_PAGES.map((page) => page.href)).toEqual([
       '/app/admin/stats',
       '/app/admin/stats/growth',
@@ -12,6 +12,7 @@ describe('admin pages', () => {
       '/app/admin/stats/realtime',
       '/app/admin/stats/retention',
       '/app/admin/stats/usage',
+      '/app/admin/stats/projects',
       '/app/admin/stats/billing'
     ]);
   });
@@ -46,6 +47,8 @@ describe('admin pages', () => {
     expect(by[AdminPage.Billing].extras).toEqual([AdminExtra.Billing]);
     expect(by[AdminPage.Overview].stats).toEqual(['active', 'signups', 'engagement']);
     expect(by[AdminPage.Usage].extras).toEqual([]);
-    expect(ADMIN_PAGES.filter((page) => !page.ranged).map((page) => page.id)).toEqual([AdminPage.Realtime, AdminPage.Usage]);
+    expect(by[AdminPage.Projects].extras).toEqual([AdminExtra.Projects]);
+    expect(by[AdminPage.Overview].extras).toEqual([AdminExtra.Insights, AdminExtra.Reach]);
+    expect(ADMIN_PAGES.filter((page) => !page.ranged).map((page) => page.id)).toEqual([AdminPage.Realtime, AdminPage.Usage, AdminPage.Projects]);
   });
 });

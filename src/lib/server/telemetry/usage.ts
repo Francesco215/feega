@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { deviceOf } from './device';
 
 export const MAX_EVENTS = 50;
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -38,6 +39,21 @@ const FOCUS_MODES = ['mount', 'snapshot'] as const;
 const CONTROL_KINDS = ['select', 'toggle', 'text', 'number', 'children'] as const;
 const LIBRARY_CATEGORIES = ['section', 'component', 'app'] as const;
 const DEVICES = ['desktop', 'web', 'cli'] as const;
+const WEB_DEVICE = 'web';
+const REPO_VISIBILITIES = ['public', 'private', 'unknown'] as const;
+const REPO_HOSTS = ['github', 'gitlab', 'bitbucket', 'other', 'none'] as const;
+const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun', 'other'] as const;
+const SIZE_BUCKETS = ['<50', '<200', '<1000', '1000+'] as const;
+const CPU_BUCKETS = ['1-2', '3-4', '5-8', '9-16', '17+'] as const;
+const RAM_BUCKETS = ['<=4', '<=8', '<=16', '<=32', '32+'] as const;
+const VIEWPORT_BUCKETS = ['<640', '<1024', '<1440', '1440+'] as const;
+const REPO_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const BRANCH_NAME = /^[A-Za-z0-9_./-]{1,100}$/;
+const HASH_64 = /^[0-9a-f]{64}$/;
+const HASH_32 = /^[0-9a-f]{32}$/;
+const MAJOR = /^\d{1,3}$/;
+const HOST_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const MAX_NODE_MAJOR = 99;
 const LAUNCHERS = ['claude_code', 'cursor', 'codex', 'gemini', 'vscode', 'terminal'] as const;
 
 const CI_HEADER = 'x-feega-ci';
@@ -90,6 +106,30 @@ const productFields = {
 
 export const PRODUCT_COLUMNS = Object.keys(productFields);
 
+const projectFields = {
+  repo_name: z.string().regex(REPO_NAME).optional(),
+  repo_hash: z.string().regex(HASH_64).optional(),
+  repo_visibility: z.enum(REPO_VISIBILITIES).optional(),
+  repo_host: z.enum(REPO_HOSTS).optional(),
+  repo_default_branch: z.string().regex(BRANCH_NAME).optional(),
+  framework_version: z.string().regex(MAJOR).optional(),
+  package_manager: z.enum(PACKAGE_MANAGERS).optional(),
+  monorepo: z.boolean().optional(),
+  typescript: z.boolean().optional(),
+  size_bucket: z.enum(SIZE_BUCKETS).optional(),
+  component_bucket: z.enum(SIZE_BUCKETS).optional(),
+  device_id: z.string().regex(HASH_32).optional(),
+  node_major: z.number().int().min(0).max(MAX_NODE_MAJOR).optional(),
+  cpu_bucket: z.enum(CPU_BUCKETS).optional(),
+  ram_bucket: z.enum(RAM_BUCKETS).optional(),
+  host_version: z.string().regex(HOST_VERSION).optional(),
+  viewport_bucket: z.enum(VIEWPORT_BUCKETS).optional()
+};
+
+const SERVER_DEVICE_COLUMNS = ['browser', 'browser_major', 'form_factor'];
+
+export const PROJECT_COLUMNS = [...Object.keys(projectFields), ...SERVER_DEVICE_COLUMNS];
+
 const eventSchema = z.object({
   event: z.enum(EVENTS),
   install_id: z.uuid(),
@@ -107,7 +147,8 @@ const eventSchema = z.object({
   step: z.enum(STEPS).optional(),
   tier: z.enum(TIERS).optional(),
   item: z.enum(SUPPORT_ITEMS).optional(),
-  ...productFields
+  ...productFields,
+  ...projectFields
 });
 
 const batchSchema = z.object({ events: z.array(eventSchema).min(1).max(MAX_EVENTS) });
@@ -195,7 +236,7 @@ export async function handleUsage(request: Request, client: string, sink: UsageS
   }
 
   const location = locationOf(request.headers);
-  const rows: UsageRow[] = parsed.data.events.map((e) => ({ ...e, edit_count: e.edit_count ?? null, duration_ms: e.duration_ms ?? null, framework: e.framework ?? null, edit_kind: e.edit_kind ?? null, signed_in: e.signed_in ?? null, step: e.step ?? null, tier: e.tier ?? null, ...location }));
+  const rows: UsageRow[] = parsed.data.events.map((e) => ({ ...e, ...(e.device === WEB_DEVICE ? deviceOf(request.headers) : {}), edit_count: e.edit_count ?? null, duration_ms: e.duration_ms ?? null, framework: e.framework ?? null, edit_kind: e.edit_kind ?? null, signed_in: e.signed_in ?? null, step: e.step ?? null, tier: e.tier ?? null, ...location }));
 
   try {
     await sink(rows);
