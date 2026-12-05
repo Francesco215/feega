@@ -38,10 +38,10 @@ describe('GET /api/v1/cloud/plan', () => {
     expect((await get()).status).toBe(401);
   });
 
-  it('tells a lone owner they share by link for free but need a team for collaborators only', async () => {
+  it('tells a lone owner they need Feega Cloud to share, by link or with collaborators only', async () => {
     as('owner-1', { 'owner-1': 'owner' });
 
-    expect(await (await get()).json()).toEqual({ state: 'solo_free', editors: 1, seats: 0, shareLink: true, shareOrg: false });
+    expect(await (await get()).json()).toEqual({ state: 'solo_free', editors: 1, seats: 0, shareLink: false, shareOrg: false });
   });
 
   it('tells an editor of an unpaid team they cannot share', async () => {

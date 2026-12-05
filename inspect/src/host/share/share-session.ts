@@ -16,6 +16,7 @@ export type ShareSessionDeps = {
   appUrl: () => string | null;
   projectId?: () => string | null;
   answers: (url: string) => Promise<boolean>;
+  upgradeShown?: () => void;
   hostAnswers?: HostAnswers;
   post: (message: ViewMessage) => unknown;
 };
@@ -28,32 +29,45 @@ const ENDED_TEXT: Record<Ended, string> = {
 };
 
 const FAILURE_TEXT: Record<CloudFailure, string | null> = {
-  [CloudFailure.PlanRequired]: 'Feega Cloud needs a paid plan',
-  [CloudFailure.SeatsExhausted]: 'All editor seats are in use. Add seats in your Feega plan.',
-  [CloudFailure.SeatsRequired]: 'Your team has more than one editor. Ask the owner to subscribe in Feega, then share again.',
+  [CloudFailure.PlanRequired]: null,
+  [CloudFailure.SeatsRequired]: null,
+    [CloudFailure.SeatsExhausted]: 'All editor seats are in use. Add seats in your Feega plan.',
   [CloudFailure.TeamRequired]: 'Sharing with collaborators only needs a Feega Cloud team. Share by link, or subscribe.',
   [CloudFailure.NotSignedIn]: 'Sign in to Feega to share',
   [CloudFailure.Http]: null
 };
 
+const NEEDS_UPGRADE: Record<CloudFailure, boolean> = {
+  [CloudFailure.PlanRequired]: true,
+  [CloudFailure.SeatsRequired]: true,
+  [CloudFailure.SeatsExhausted]: false,
+  [CloudFailure.TeamRequired]: false,
+  [CloudFailure.NotSignedIn]: false,
+  [CloudFailure.Http]: false
+};
+
 const TEAM_PATH = '/app/team';
+const BILLING_PATH = '/app/settings/billing';
 const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 
 const NO_EDITOR = 'The editor is not running';
 
 const NO_APP = 'The app does not answer. Check its dev server, then share again.';
 
+const needsUpgrade = (failure: unknown): boolean => failure instanceof CloudError && NEEDS_UPGRADE[failure.failure];
+
 const reasonOf = (failure: unknown): string => {
   const known = failure instanceof CloudError ? FAILURE_TEXT[failure.failure] : null;
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, answers, hostAnswers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, answers, upgradeShown, hostAnswers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
   let visibility: ShareVisibility = DEFAULT_VISIBILITY;
   let orgSharing = false;
+  let linkSharing = true;
   let live: { id: string; url: string; expiresAt: string } | null = null;
   let visitors: Present[] = [];
   let error: string | undefined;
@@ -71,7 +85,9 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
     name,
     visibility,
     orgSharing,
+    linkSharing,
     teamUrl: `${CLOUD_BASE}${TEAM_PATH}`,
+    upgradeUrl: `${CLOUD_BASE}${BILLING_PATH}`,
     url: live?.url,
     expiresAt: live?.expiresAt,
     visitors,
@@ -89,16 +105,29 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
 
   const hostViewed = (at: unknown) => ((hostSignal = { ...hostSignal, view: viewOf(at) ?? undefined }), showPeers());
 
-  const planAllowsOrg = async () => (await control?.plan().catch(() => ({ shareOrg: false })))?.shareOrg ?? false;
+  const UNKNOWN_PLAN = { shareLink: true, shareOrg: false };
+
+  const readPlan = async () => (await control?.plan().catch(() => UNKNOWN_PLAN)) ?? UNKNOWN_PLAN;
+
+  const allowLink = (allowed: boolean) => {
+    if (allowed === linkSharing) {
+      return;
+    }
+    linkSharing = allowed;
+    if (!allowed) {
+      upgradeShown?.();
+    }
+  };
 
   const show = async () => {
     await post(view());
     if (state !== ShareState.Idle) {
       return;
     }
-    const allowed = await planAllowsOrg();
-    if (allowed !== orgSharing) {
-      orgSharing = allowed;
+    const plan = await readPlan();
+    if (plan.shareOrg !== orgSharing || plan.shareLink !== linkSharing) {
+      orgSharing = plan.shareOrg;
+      allowLink(plan.shareLink);
       await post(view());
     }
   };
@@ -126,7 +155,11 @@ export function shareSession({ platform, workspace, appUrl, projectId, answers, 
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {
       state = ShareState.Idle;
-      error = reasonOf(failure);
+      if (needsUpgrade(failure)) {
+        allowLink(false);
+      } else {
+        error = reasonOf(failure);
+      }
     }
     await show();
   }

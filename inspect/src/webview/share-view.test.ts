@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AccountState, ShareState } from '../messages';
-import { COPIED_HOLD_MS, ORG_NEEDS_PLAN, CopyState, LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, copyFlash, expiryLabel, popoverOf, statusOf, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
+import { COPIED_HOLD_MS, ORG_NEEDS_PLAN, UPGRADE_BODY, UPGRADE_LABEL, UPGRADE_TITLE, CopyState, LIVE_LINK_EXPLAINER, LIVE_LINK_NAME, PopoverState, SignInLabel, copyFlash, expiryLabel, popoverOf, statusOf, openedBy, otherRole, roleLabel, roleToggleLabel, visibilityLabel } from './share-view';
 
 const NOW = Date.parse('2026-11-21T10:00:00Z');
 
@@ -52,7 +52,7 @@ describe('the kind of link the panel creates', () => {
   });
 });
 
-const shareOf = (over: Partial<Parameters<typeof popoverOf>[0] & object> = {}) => ({ kind: 'share', state: ShareState.Idle, available: true, name: 'site', visibility: 'link', orgSharing: false, teamUrl: 'https://t', visitors: [], notice: false, ...over }) as never;
+const shareOf = (over: Partial<Parameters<typeof popoverOf>[0] & object> = {}) => ({ kind: 'share', state: ShareState.Idle, available: true, name: 'site', visibility: 'link', orgSharing: false, linkSharing: true, upgradeUrl: 'https://u', teamUrl: 'https://t', visitors: [], notice: false, ...over }) as never;
 
 describe('the Share popover', () => {
   it('says sharing is unavailable where there is no share port', () => {
@@ -68,6 +68,24 @@ describe('the Share popover', () => {
 
   it('offers to start a live link when signed in and not sharing', () => {
     expect(popoverOf(shareOf(), AccountState.SignedIn).state).toBe(PopoverState.Offline);
+  });
+
+  it('offers the upgrade instead of the live link when the plan has none', () => {
+    expect(popoverOf(shareOf({ linkSharing: false }), AccountState.SignedIn).state).toBe(PopoverState.Upgrade);
+  });
+
+  it('asks to sign in first, then offers the upgrade', () => {
+    expect(popoverOf(shareOf({ linkSharing: false }), AccountState.SignedOut).state).toBe(PopoverState.SignedOut);
+  });
+
+  it('shows a live session even when the plan has no live link any more', () => {
+    expect(popoverOf(shareOf({ state: ShareState.Live, linkSharing: false }), AccountState.SignedIn).state).toBe(PopoverState.Live);
+  });
+
+  it('names the upgrade in plain words', () => {
+    expect(UPGRADE_TITLE).toBe('Live share is part of Feega Cloud');
+    expect(UPGRADE_BODY).toBe('Live links and real-time collaboration need an editor seat. Viewers are always free.');
+    expect(UPGRADE_LABEL).toBe('Upgrade');
   });
 
   it('shows the link while the session is live', () => {
