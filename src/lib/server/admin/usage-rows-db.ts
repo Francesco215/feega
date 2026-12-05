@@ -1,4 +1,5 @@
 import { ERROR_EVENTS } from '$lib/admin/errors';
+import { PARAM_COLUMNS } from '$lib/admin/event-params';
 import { USAGE_COLUMNS, type UsageRow } from '$lib/admin/usage-row';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
@@ -38,7 +39,9 @@ function db() {
   return createServiceRoleDb(USE) as unknown as Db;
 }
 
-const select = () => db().from('usage_events').select(USAGE_COLUMNS).filter('ext_version', 'match', SEMVER);
+const DETAIL_COLUMNS = [...new Set([...USAGE_COLUMNS.split(', '), ...PARAM_COLUMNS])].join(', ');
+
+const select = (columns = USAGE_COLUMNS) => db().from('usage_events').select(columns).filter('ext_version', 'match', SEMVER);
 
 async function unwrap(result: Result<UsageRow[]>) {
   const { data, error } = await result;
@@ -77,15 +80,15 @@ async function excludedInstalls() {
 }
 
 async function around(eventId: string): Promise<Surrounding | null> {
-  const [at] = await unwrap(select().eq('id', eventId).limit(1));
+  const [at] = await unwrap(select(DETAIL_COLUMNS).eq('id', eventId).limit(1));
 
   if (!at) {
     return null;
   }
 
   const [before, after] = await Promise.all([
-    unwrap(select().eq('install_id', at.install_id).lt('created_at', at.created_at).order('created_at', { ascending: false }).limit(NEIGHBOURS)),
-    unwrap(select().eq('install_id', at.install_id).gte('created_at', at.created_at).order('created_at').limit(NEIGHBOURS + 1))
+    unwrap(select(DETAIL_COLUMNS).eq('install_id', at.install_id).lt('created_at', at.created_at).order('created_at', { ascending: false }).limit(NEIGHBOURS)),
+    unwrap(select(DETAIL_COLUMNS).eq('install_id', at.install_id).gte('created_at', at.created_at).order('created_at').limit(NEIGHBOURS + 1))
   ]);
 
   return { before, at, after: after.filter((row) => row.id !== at.id) };

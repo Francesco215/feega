@@ -1,4 +1,5 @@
 import { LOG_PAGE_SIZE, collapseFloods, dailyByClass, isErrorRow, pageLog, publicRow, topClasses, type Incident, type LogFilters } from '$lib/admin/errors';
+import { eventParams } from '$lib/admin/event-params';
 import type { UsageRow } from '$lib/admin/usage-row';
 import { eachDay, shiftDay, type StatsRange } from './stats-range';
 import { included, internalState, type UsageRowSource } from './usage-rows';
@@ -61,7 +62,7 @@ export async function loadTimeline(source: UsageRowSource, eventId: string) {
 
   const events = [...around.before.slice(0, TIMELINE_LENGTH), around.at, ...around.after.slice(0, TIMELINE_LENGTH)]
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((row) => ({ id: row.id, event: row.event, errorClass: row.error_class, at: row.created_at, current: row.id === around.at.id }));
+    .map((row) => ({ id: row.id, event: row.event, errorClass: row.error_class, at: row.created_at, params: eventParams(row), current: row.id === around.at.id }));
 
   return { events };
 }

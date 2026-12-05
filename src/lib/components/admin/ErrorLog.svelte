@@ -1,9 +1,10 @@
 <script lang="ts">
   import { page } from '$app/stores';
   import type { LogRow } from '$lib/admin/errors';
+  import type { ParamChip } from '$lib/admin/event-params';
 
   type Log = { rows: LogRow[]; total: number; page: number; pages: number };
-  type TimelineEvent = { id: string; event: string; errorClass: string | null; at: string; current: boolean };
+  type TimelineEvent = { id: string; event: string; errorClass: string | null; at: string; current: boolean; params: ParamChip[] };
   type Timeline = { state: 'loading' | 'failed' | 'ready'; events: TimelineEvent[] };
 
   let { log }: { log: Log } = $props();
@@ -77,7 +78,7 @@
                 {#if timelines[row.id]?.state === 'ready'}
                   <ol>
                     {#each timelines[row.id].events as event (event.id)}
-                      <li class:current={event.current}><time>{clock(event.at)}</time><span>{event.event}</span>{#if event.errorClass}<em>{event.errorClass}</em>{/if}</li>
+                      <li class:current={event.current}><time>{clock(event.at)}</time><span>{event.event}</span>{#if event.errorClass}<em>{event.errorClass}</em>{/if}<span class="chips">{#each event.params as chip}<span class="chip"><b>{chip.label}</b> {chip.value}</span>{/each}</span></li>
                     {/each}
                   </ol>
                 {:else if timelines[row.id]?.state === 'failed'}
@@ -101,6 +102,10 @@
 {/if}
 
 <style>
+  :global(.admin .scroll) {
+    container-type: inline-size;
+  }
+
   .expand {
     padding: 0;
     border: 0;
@@ -136,6 +141,9 @@
   }
 
   ol {
+    position: sticky;
+    left: 0;
+    width: min(100%, calc(100cqw - 32px));
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -147,7 +155,8 @@
 
   li {
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 4px 14px;
     color: var(--sx-ink-2);
   }
 
@@ -158,6 +167,29 @@
 
   li.current span {
     color: var(--fx-orange);
+  }
+
+  .chips {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  li .chip,
+  li.current .chip {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sx-ink) 8%, transparent);
+    color: var(--sx-ink-2);
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  .chip b {
+    color: var(--sx-ink-3);
+    font-weight: 400;
   }
 
   li em {

@@ -105,6 +105,17 @@ describe('loadTimeline', () => {
     expect(timeline?.events.filter((entry) => entry.current)).toHaveLength(1);
   });
 
+  it('attaches the non-null parameters of each event, without the repository name', async () => {
+    const at = { ...row('error_webview', 'Error', '2026-12-03T10:00:05'), arch: 'arm64', repo_name: 'secret/repo', step: null };
+    const source: UsageRowSource = { since: vi.fn(), errorsSince: vi.fn(), excludedInstalls: vi.fn(), around: vi.fn(async () => ({ before: [], at, after: [] })) };
+
+    const timeline = await loadTimeline(source, at.id);
+
+    expect(timeline?.events[0].params).toContainEqual({ label: 'arch', value: 'arm64' });
+    expect(JSON.stringify(timeline)).not.toContain('secret');
+    expect(timeline?.events[0].params.map((chip) => chip.label)).not.toContain('step');
+  });
+
   it('is null for an unknown event', async () => {
     const source: UsageRowSource = { since: vi.fn(), errorsSince: vi.fn(), excludedInstalls: vi.fn(), around: vi.fn(async () => null) };
 
