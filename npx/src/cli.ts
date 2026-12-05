@@ -1,5 +1,5 @@
 import { access, readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
 import { NO_APP_MESSAGE, friendlyReason } from '../../inspect/src/host/first-run';
@@ -9,7 +9,9 @@ import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Browser, Run, argsOf, usageOf } from './args';
 import { editorServer } from '../../inspect/src/host/editor-server';
-import { editorWiring, hostModeOf } from './vm';
+import { editorWiring, HostMode, hostModeOf } from './vm';
+import { shareApiOf } from './sandbox-share';
+import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
@@ -173,12 +175,13 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const wiring = editorWiring(hostModeOf(process.env));
+  const hostMode = hostModeOf(process.env);
+  const wiring = editorWiring(hostMode);
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
   const accountApi = cloudApiOf(process.env, account);
-  const ports = cloudShare({ api: cloudApiOf(process.env, account), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
+  const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
   const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
   await killOrphans(memoOf(platform));
@@ -213,6 +216,9 @@ async function main(): Promise<number> {
   const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
   if (tip) {
     say(tip);
+  }
+  if (hostMode.mode === HostMode.Sandbox) {
+    say((await session.share(basename(root))) ? SHARE_LIVE : 'feega: share failed');
   }
   if (args.browser === Browser.Open) {
     await platform.openExternal(editor.url);

@@ -102,12 +102,15 @@ export async function dbCloudFacts(project: ProjectInfo, { userId }: Caller): Pr
   return { role: member.role, plan: await planOf(serviceDb(), project.orgId) };
 }
 
-export async function dbPlaces(project: ProjectInfo): Promise<Place[]> {
+export async function placesIn(db: unknown, project: ProjectInfo): Promise<Place[]> {
+  const table = (name: string) => (db as { from: (name: string) => Query }).from(name);
   const now = new Date();
   const [sessions, presence] = await Promise.all([
-    rowsOf(from('share_sessions').select('id, last_seen_at').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
-    rowsOf(from('project_presence').select('surface, last_seen_at').eq('project_id', project.id).eq('org_id', project.orgId))
+    rowsOf(table('share_sessions').select('id, last_seen_at').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
+    rowsOf(table('project_presence').select('surface, last_seen_at').eq('project_id', project.id).eq('org_id', project.orgId))
   ]);
 
   return placesOf({ sessions: sessions as SessionRow[], presence: presence as PresenceRow[] }, now);
 }
+
+export const dbPlaces = (project: ProjectInfo): Promise<Place[]> => placesIn({ from }, project);

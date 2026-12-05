@@ -1,14 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   call: null as unknown,
   pushed: [] as string[],
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0)
+  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0),
+  access: vi.fn(async (_userId: string, _repo: string) => 'push')
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/projects/repo-access-github', () => ({ liveRepoAccess: () => mocks.access }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
 
@@ -32,10 +34,11 @@ import { TokenCheck, verifyToken } from '$lib/server/cloud/token';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET, POST } from './+server';
 import { POST as CLOSE } from './[id]/close/+server';
+import { POST as TICKET } from './[id]/ticket/+server';
 import { GET as LIST_COMMENTS, POST as ADD_COMMENT } from './[id]/comments/+server';
 import { PATCH as RESOLVE } from './[id]/comments/[cid]/+server';
 import { POST as SNAPSHOT } from './[id]/snapshots/+server';
-import { POST as SET_ROLE } from './[id]/members/[userId]/+server';
+import { DELETE as REMOVE, POST as SET_ROLE } from './[id]/members/[userId]/+server';
 
 const ORG = 'org-1';
 const SID = 'abcdefghij';
@@ -90,6 +93,8 @@ beforeEach(() => {
   mocks.pushed.length = 0;
   mocks.seatCount.mockReset();
   mocks.seatCount.mockResolvedValue(0);
+  mocks.access.mockReset();
+  mocks.access.mockResolvedValue('push');
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -235,6 +240,15 @@ describe('POST /api/v1/sessions', () => {
     expect((await post({ projectName: 'P', visitorRole: 'viewer' })).status).toBe(403);
   });
 
+  it('names the key of the relay in the host token when one is configured', async () => {
+    mocks.env.RELAY_SIGNING_KID = 'k2';
+    as('host-1', seedDb());
+
+    const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer' })).json();
+
+    expect(JSON.parse(atob(body.hostToken.split('.')[0]))).toMatchObject({ kid: 'k2' });
+  });
+
   it('rejects a bad project name or role', async () => {
     as('host-1', seedDb());
 
@@ -254,7 +268,7 @@ describe('POST /api/v1/sessions', () => {
     expect(db.tables.share_sessions.some((row) => row.id === body.id)).toBe(true);
 
     const verdict = await verifyToken(body.hostToken, SECRET);
-    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: body.id, role: 'host', sub: 'host-1', org: ORG } });
+    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: body.id, role: 'host', sub: 'host-1', org: ORG, aud: 'host' } });
     if (verdict.check === TokenCheck.Valid) {
       expect(verdict.claims.exp).toBe(Math.floor(new Date(body.expiresAt).getTime() / 1000));
     }
@@ -292,6 +306,27 @@ describe('POST /api/v1/sessions', () => {
       const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'Acme/Shop' })).json();
 
       expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id).toBe(TEAM_PROJECT);
+    });
+
+    it.each(['read', 'none'])('leaves the session unbound when the server sees host access %s on the project repo', async (access) => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+      mocks.access.mockResolvedValue(access);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'acme/shop' });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+      expect(mocks.access).toHaveBeenCalledWith('host-1', 'acme/shop');
+    });
+
+    it('asks GitHub nothing for a project without a repo', async () => {
+      as('host-1', seedDb(teamProject(ORG)));
+
+      await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+
+      expect(mocks.access).not.toHaveBeenCalled();
     });
 
     it('refuses a session whose repo is not the project repo', async () => {
@@ -385,6 +420,56 @@ describe('POST /api/v1/sessions/:id/close', () => {
     as('ada', seedDb());
 
     expect((await close()).status).toBe(403);
+  });
+
+  describe('on the relay', () => {
+    const sent = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
+
+    beforeEach(() => {
+      sent.mockClear();
+      vi.stubGlobal('fetch', sent);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('tells the relay to end the session with a host token, so visitors are cut off at once', async () => {
+      as('host-1', seedDb());
+
+      await close();
+
+      const [url, init] = sent.mock.calls[0];
+      expect(url).toBe('https://relay.feega.link/close');
+      expect(init?.method).toBe('POST');
+      const token = (init?.headers as Record<string, string>).authorization.replace('Bearer ', '');
+      const verdict = await verifyToken(token, SECRET);
+      expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1', aud: 'host' } });
+    });
+
+    it('uses the relay address of the deployment when there is one', async () => {
+      mocks.env.RELAY_HTTP_URL = 'https://relay.example';
+      as('host-1', seedDb());
+
+      await close();
+
+      expect(sent.mock.calls[0][0]).toBe('https://relay.example/close');
+    });
+
+    it('still closes the session when the relay does not answer', async () => {
+      sent.mockRejectedValueOnce(new Error('offline'));
+      const db = seedDb();
+      as('host-1', db);
+
+      expect((await close()).status).toBe(200);
+      expect(db.tables.share_sessions[0].status).toBe('closed');
+    });
+
+    it('does not call the relay for someone who is not the host', async () => {
+      as('ada', seedDb());
+
+      await close();
+
+      expect(sent).not.toHaveBeenCalled();
+    });
   });
 
   it('does not reveal a session of another org', async () => {
@@ -580,6 +665,85 @@ describe('POST /api/v1/sessions/:id/members/:userId', () => {
 
     expect((await setRole({ role: 'editor' }, 'stranger')).status).toBe(404);
     expect((await setRole({ role: 'owner' })).status).toBe(400);
+  });
+});
+
+describe('POST /api/v1/sessions/:id/ticket', () => {
+  const ticket = (id = SID) => TICKET({ request: req('POST'), params: { id } } as never);
+
+  it('gives the host a host token of a minute that names when the session ends', async () => {
+    as('host-1', seedDb());
+
+    const response = await ticket();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.expiresIn).toBe(60);
+    const verdict = await verifyToken(body.ticket, SECRET);
+    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1', org: ORG, aud: 'host', sx: Math.floor(new Date(FUTURE).getTime() / 1000) } });
+    if (verdict.check === TokenCheck.Valid) {
+      expect(verdict.claims.exp - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it('refuses anyone but the host', async () => {
+    as('ada', seedDb());
+
+    expect((await ticket()).status).toBe(403);
+  });
+
+  it('refuses for a session that has ended', async () => {
+    const closed = { id: SID, org_id: ORG, host_user_id: 'host-1', status: 'closed', closed_at: new Date().toISOString(), expires_at: FUTURE, visitor_role: 'editor', project_name: 'Landing', project_id: 'p1', started_at: new Date().toISOString(), snapshot_path: null };
+    as('host-1', seedDb({ share_sessions: [closed] }));
+
+    expect((await ticket()).status).toBe(409);
+  });
+
+  it('answers 500 when the relay is not configured', async () => {
+    delete mocks.env.RELAY_SIGNING_SECRET;
+    as('host-1', seedDb());
+
+    expect((await ticket()).status).toBe(500);
+  });
+});
+
+describe('DELETE /api/v1/sessions/:id/members/:userId', () => {
+  const remove = (userId = 'ada', id = SID) => REMOVE({ request: req('DELETE'), params: { id, userId } } as never);
+
+  it('lets the host remove a joined member for good', async () => {
+    const db = seedDb({ share_members: [{ session_id: SID, org_id: ORG, user_id: 'ada', role: 'editor', removed_at: null }] });
+    as('host-1', db);
+
+    expect((await remove()).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'ada', removed_at: expect.any(String) })]);
+    as('ada', db);
+    expect((await ADD_COMMENT({ request: req('POST', COMMENT), params: { id: SID } } as never)).status).toBe(403);
+  });
+
+  it('removes an org member who never opened the link, so the link stays shut to them', async () => {
+    const db = seedDb();
+    as('host-1', db);
+
+    expect((await remove('vera')).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'vera', role: 'viewer', removed_at: expect.any(String) })]);
+  });
+
+  it('refuses anyone but the host, and the host removing themselves', async () => {
+    const db = seedDb();
+    as('ada', db);
+    expect((await remove('vera')).status).toBe(403);
+
+    as('host-1', db);
+    expect((await remove('host-1')).status).toBe(400);
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('answers 404 for a session of another org', async () => {
+    as('host-1', seedDb(), 'org-2');
+
+    expect((await remove()).status).toBe(404);
   });
 });
 

@@ -1,12 +1,13 @@
 import { basename } from 'node:path';
 import type { Present, VisitorRole as Role } from '../../../../packages/share-protocol/src/frame';
+import { isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { VisitorRole, type CloudApi } from '../cloud-api';
 import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
 import type { HostAnswers } from './host-answers';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
 
 export type ShareHostDeps = {
   api: ShareApi;
@@ -57,6 +58,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
+      ticket: async () => (await api.hostTicket(session.id)).ticket,
       editorUrl,
       appUrl,
       visitorOrigin: new URL(session.url).origin,
@@ -103,5 +105,10 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     return { shareLink, shareOrg };
   };
 
-  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole, plan };
+  function kick(id: string, userId: string): void {
+    held.get(id)?.kick(userId);
+    isGuest(userId) || void api.removeMember(id, userId).catch(() => undefined);
+  }
+
+  return { start, stop, kick, setRole, plan };
 }

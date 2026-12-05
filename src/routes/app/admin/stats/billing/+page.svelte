@@ -6,6 +6,18 @@
   let { data } = $props();
 </script>
 
+{#await data.sandbox then sandbox}
+  {#if sandbox}
+    <h2>Sandbox cost</h2>
+    <div class="tiles">
+      <Tile value={`$${(sandbox.monthToDateMicros / 1_000_000).toFixed(2)}`} label="Sandbox this month" />
+      <Tile value={`$${(sandbox.projectedMicros / 1_000_000).toFixed(2)}`} label="Projected month" />
+      <Tile value={sandbox.running} label="Running now" />
+      <Tile value={sandbox.worstCaseBooked} label="Booked at worst case" />
+    </div>
+  {/if}
+{/await}
+
 {#await data.billing}
   <p class="empty">Reading Stripe...</p>
 {:then billing}

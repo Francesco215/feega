@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
-import { Gate, ToHost, ToView, type Authored, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
+import { Gate, ShareState, ToHost, ToView, type Authored, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
@@ -32,10 +32,10 @@ function setup(live = false) {
     watchFiles: () => ({ dispose: () => undefined }),
     share: live ? { editorUrl: async () => 'http://127.0.0.1:1/', control: () => ({ start: async () => ({ id: 's', url: 'https://x.test', expiresAt: '2026-11-25T00:00:00Z' }), stop: async () => undefined, kick: () => undefined, setRole: async () => undefined, plan: async () => ({ shareOrg: false }) }) } : undefined
   } as unknown as Platform;
-  inspectSession(platform, root);
+  const session = inspectSession(platform, root);
   const text = (file: string) => readFileSync(join(root, file), 'utf8');
   const history = () => [...sent].reverse().find((m) => m.kind === ToView.History) as Extract<ViewMessage, { kind: ToView.History }>;
-  return { sent, text, history, send: (m: Authored) => deliver(m) };
+  return { sent, text, history, session, send: (m: Authored) => deliver(m) };
 }
 
 const colour = (at: string): EditAsk => ({ at, prop: LiveProp.Color, value: 'blue', css: { color: 'blue' } });
@@ -110,6 +110,14 @@ describe('guest edits in the host session', () => {
 
     expect(text('src/components/Card.module.css')).toBe(before);
     expect(history().changes).toEqual([]);
+  });
+
+  it('goes live on its own when the host process is told to share, with nobody clicking Share', async () => {
+    const { session, sent } = setup(true);
+
+    expect(await session.share('shop')).toBe(true);
+
+    expect(sent.filter((m) => m.kind === ToView.Share).at(-1)).toMatchObject({ state: ShareState.Live, url: 'https://x.test' });
   });
 
   it('shows the host selection and pointer to the guests while live', async () => {
