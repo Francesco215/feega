@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '../../packages/desktop-ui/tokens.css';
   import { page } from '$app/state';
   import { ErrorAction, errorId, errorView } from '$lib/error-copy';
 
@@ -13,6 +14,7 @@
 <svelte:head>
   <title>{view.title} · Feega</title>
   <meta name="robots" content="noindex" />
+  <meta name="color-scheme" content="dark" />
 </svelte:head>
 
 <main class="err-page">
@@ -29,9 +31,9 @@
     <div class="err-acts">
       {#each view.actions as button, index (button.label)}
         {#if button.action === ErrorAction.Retry}
-          <button class="btn" class:btn-primary={index === 0} onclick={() => location.reload()}>{button.label}</button>
+          <button class="err-btn" class:err-btn-primary={index === 0} onclick={() => location.reload()}>{button.label}</button>
         {:else}
-          <a class="btn" class:btn-primary={index === 0} href={button.href}>{button.label}</a>
+          <a class="err-btn" class:err-btn-primary={index === 0} href={button.href}>{button.label}</a>
         {/if}
       {/each}
     </div>
@@ -49,9 +51,9 @@
     place-items: center;
     overflow: hidden;
     padding: 40px 16px;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    font-family: var(--sans);
+    background: var(--sx-bg);
+    color: var(--sx-ink);
+    font-family: var(--sx-font);
   }
   .err-wall {
     position: absolute;
@@ -61,12 +63,12 @@
     grid-auto-rows: 1fr;
     justify-content: space-between;
     align-content: space-between;
-    padding: var(--ui-space-4);
+    padding: 16px;
     font-size: 44px;
     line-height: 0.9;
     letter-spacing: -0.04em;
-    color: var(--ui-text-tertiary);
-    opacity: 0.4;
+    color: var(--sx-grey-3);
+    opacity: 0.55;
     pointer-events: none;
     user-select: none;
     mask-image: radial-gradient(ellipse at center, transparent 30%, #000 85%);
@@ -81,69 +83,70 @@
     text-align: center;
   }
   .err-code {
-    margin-bottom: var(--ui-space-3);
-    font-family: var(--ui-mono);
-    font-size: var(--ui-type-caption);
+    margin-bottom: 12px;
+    font-family: var(--sx-mono);
+    font-size: 11px;
     letter-spacing: 0.08em;
-    color: var(--ui-text-tertiary);
+    color: var(--sx-ink-3);
   }
   h1 {
-    font-size: var(--ui-mega);
-    font-weight: var(--ui-mega-weight);
-    line-height: var(--ui-mega-leading);
-    letter-spacing: var(--ui-mega-tracking);
+    font-size: clamp(40px, 4.5vw, 72px);
+    font-weight: var(--sx-w-title);
+    line-height: 0.95;
+    letter-spacing: -0.04em;
     text-transform: lowercase;
     text-wrap: balance;
   }
   .err-body {
-    margin: var(--ui-space-4) auto 0;
+    margin: 16px auto 0;
     max-width: 36ch;
-    font-size: var(--ui-type-body);
-    line-height: var(--ui-leading);
-    color: var(--ui-text-secondary);
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--sx-ink-2);
     text-wrap: pretty;
   }
   .err-acts {
-    margin-top: var(--ui-space-6);
+    margin-top: 24px;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ui-space-2);
+    gap: 8px;
     justify-content: center;
   }
-  .btn {
+  .err-btn {
     display: inline-flex;
     align-items: center;
-    height: var(--ui-row-lg);
-    padding: 0 var(--ui-space-3);
+    justify-content: center;
+    height: 38px;
+    padding: 0 18px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
+    border-radius: 999px;
+    background: var(--sx-pill);
+    color: var(--sx-ink);
     font: inherit;
-    font-size: var(--ui-type-body);
-    font-weight: var(--ui-weight-medium);
+    font-size: 14px;
     text-decoration: none;
     cursor: pointer;
-    transition: background var(--ui-dur-fast) var(--ui-ease);
   }
-  .btn:hover {
-    background: var(--ui-input-hover);
+  .err-btn:hover {
+    background: var(--sx-hover);
   }
-  .btn:focus-visible {
-    outline: none;
-    box-shadow: var(--ui-ring);
+  .err-btn:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
   }
-  .btn-primary,
-  .btn-primary:hover {
-    background: var(--ui-accent-solid);
-    color: var(--ui-on-accent);
+  .err-btn-primary {
+    background: var(--sx-accent);
+    color: var(--sx-bg);
+  }
+  .err-btn-primary:hover {
+    background: var(--sx-accent-soft);
   }
   .err-ref {
-    margin-top: var(--ui-space-6);
-    font-family: var(--ui-mono);
-    font-size: var(--ui-type-caption);
+    margin-top: 24px;
+    font-family: var(--sx-mono);
+    font-size: 11px;
     letter-spacing: 0.04em;
-    color: var(--ui-text-tertiary);
+    color: var(--sx-ink-3);
   }
   @media (max-width: 1199px) {
     .err-wall {
@@ -154,14 +157,8 @@
     .err-wall {
       grid-template-columns: repeat(3, auto);
     }
-    .err-acts .btn {
+    .err-btn {
       flex: 1 1 100%;
-      justify-content: center;
-    }
-  }
-  @media (pointer: coarse) {
-    .btn {
-      height: 44px;
     }
   }
 </style>
