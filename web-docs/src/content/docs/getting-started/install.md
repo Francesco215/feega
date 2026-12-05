@@ -45,6 +45,25 @@ npx feega [dir] [--port N] [--no-open]
 
 Ctrl+C stops the editor and the dev server.
 
+### Always the latest version
+
+`npx feega` checks npm when it starts, waiting at most 1.5 seconds. If a newer version exists, it prints `feega: updated to <version>` and runs that one instead of the copy npx cached. Your arguments and the exit code pass through unchanged.
+
+Feega starts the version you have, silently, when:
+
+- the check fails or times out (offline, npm down). If the newer version cannot be started, Feega says so and runs the one you have.
+- `CI` is set.
+- you ran it from a local checkout rather than from npm.
+- you asked for help or the version (`--help`, `--version`).
+
+To stay on one version, pin it and opt out:
+
+```bash
+FEEGA_NO_UPDATE=1 npx feega@0.5.9
+```
+
+`FEEGA_NO_UPDATE=1` skips the check on its own. Feega cannot see the version npx was asked for, so pinning with `npx feega@<version>` alone does not stop the update. Add the variable.
+
 ### No app in the folder
 
 In a terminal, if the folder has no app, Feega asks:
