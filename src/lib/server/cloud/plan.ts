@@ -38,8 +38,8 @@ export type Plan = { state: PlanState; editors: number; seats: number };
 const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
-  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
-  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Owner, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
+  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
   [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
   [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
 };

@@ -1608,3 +1608,13 @@ che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare
 ## Cloud: un repo che non si apre è quasi sempre una classe, non un caso
 
 Segnale: un repo nuovo muore con una riga che non hai mai visto (`vendor/X is not served here`, `Downloading ...-wasm32-wasi`, `EUNSUPPORTEDPROTOCOL`). Mossa: prima cerca la riga in `FAILURES` (`src/lib/cloud/client/failure-class.ts`) e in `docs/cloud-robustness.md`; se la classe c'è, la difesa è una riga di tabella (`WASM_BINDINGS`, `UNUSABLE_DEPENDENCIES`, `OTHER_LOCKFILES` in `preflight.ts`), non una patch per repo. Il runtime Vivari chiede a runtime solo i path `vendor/` elencati in `vendor-assets.ts`: un tarball nuovo con un path non classificato fa fallire `vendor-assets.test.ts`.
+
+## Il cancello per il testo non protegge il canale binario
+
+Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin, lancia l'AI, fa push) pur con
+`gate.ts` verde, oppure un frame spazzatura chiude `npx feega` con `SyntaxError`. Causa: `fromVisitor` in
+`share/client.ts` passava i frame `WsBinary` all'editor senza `guarded()`, e `editor-server.ts` faceva
+`JSON.parse(String(data))` su testo e binario insieme. Il test del cancello provava solo frame di testo. Mossa:
+il canale dell'editor parla solo testo, il binario si scarta alla fonte, il parse non lancia mai. Ogni
+nuovo ingresso verso un handler d'host si prova con testo, binario e spazzatura (test: `drops every editor
+message that a viewer sends as a binary frame`, `survives garbage frames and ignores binary ones`).

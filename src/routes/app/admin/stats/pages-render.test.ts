@@ -10,6 +10,7 @@ import Retention from './retention/+page.svelte';
 import Usage from './usage/+page.svelte';
 import Projects from './projects/+page.svelte';
 import Billing from './billing/+page.svelte';
+import Traffic from './traffic/+page.svelte';
 
 const RANGE = { preset: '7d', from: '2026-11-29', to: '2026-12-05' };
 const days = ['2026-12-03', '2026-12-04', '2026-12-05'];
@@ -232,3 +233,118 @@ describe('projects', () => {
     expect(page(Projects, { projects: null })).toContain("Couldn't load this table.");
   });
 });
+
+describe('traffic', () => {
+  const point = (day: string, value: number, growth: number | null, partial = false) => ({ day, value, total: value, growth, partial });
+  const chip = (id: string, label: string, selected: boolean) => ({ id, label, selected, href: `/app/admin/stats/traffic?sites=${id}` });
+  const rows = [{ name: '/pricing', visitors: 10, pageviews: 12 }];
+  const data = {
+    traffic: {
+      status: 'ok',
+      metric: 'visitors',
+      metrics: [
+        { id: 'visitors', label: 'Visitors', active: true, href: '/app/admin/stats/traffic' },
+        { id: 'pageviews', label: 'Pageviews', active: false, href: '/app/admin/stats/traffic?metric=pageviews' }
+      ],
+      sites: [chip('landing', 'Landing', true), chip('app', 'App', true), chip('docs', 'Docs', false), chip('blog', 'Blog', false)],
+      notices: [],
+      series: { points: [point('2026-11-16', 200, 100), point('2026-11-23', 400, 100), point('2026-11-30', 300, null, true)], last: 400, change: 100, average: 300, avgGrowth: 41.4 },
+      pages: rows,
+      referrers: [{ name: 'Direct', visitors: 30, pageviews: 40 }],
+      countries: [{ country: 'IT', installs: 30, share: 100 }],
+      devices: [{ name: 'desktop', visitors: 35, pageviews: 60 }]
+    }
+  };
+
+  it('offers each site as a toggle chip, the selected ones pressed', () => {
+    const body = page(Traffic, data);
+
+    for (const label of ['Landing', 'App', 'Docs', 'Blog']) {
+      expect(body).toContain(`>${label}</a>`);
+    }
+    expect(body).toMatch(/aria-current="true"[^>]*>Landing/);
+    expect(body).toMatch(/aria-current="true"[^>]*>App/);
+    expect(body).not.toMatch(/aria-current="true"[^>]*>Docs/);
+    expect(body).toContain('href="/app/admin/stats/traffic?sites=docs"');
+  });
+
+  it('shows the average weekly growth, the average per week and the last full week', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>\+41\.4%<\/span><span class="label[^>]*>Avg weekly growth/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>300<\/span><span class="label[^>]*>Avg visitors per week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>400<\/span><span class="label[^>]*>Visitors, last full week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>\+100%<\/span><span class="label[^>]*>Week over week/);
+  });
+
+  it('draws bars with the cumulative line, the partial week greyed out', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toContain('<polyline');
+    expect(body.match(/<rect/g)).toHaveLength(3);
+    expect(body.match(/class="bar partial"/g)).toHaveLength(1);
+  });
+
+  it('writes the growth of each week above its bar and in a row under the chart', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/<text[^>]*class="bar-note[^"]*"[^>]*>\+100%<\/text>/);
+    expect(body).toMatch(/<td[^>]*>11-23<\/td>[\s\S]*?<td[^>]*>\+100%<\/td>/);
+    expect(body).toContain('partial');
+  });
+
+  it('toggles between visitors and pageviews', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/aria-current="true"[^>]*>Visitors/);
+    expect(body).toContain('href="/app/admin/stats/traffic?metric=pageviews"');
+  });
+
+  it('names the metric in the labels when pageviews are shown', () => {
+    const views = { traffic: { ...data.traffic, metric: 'pageviews' } };
+
+    expect(page(Traffic, views)).toContain('Avg pageviews per week');
+  });
+
+  it('lists pages, referrers, countries and devices', () => {
+    const body = page(Traffic, data);
+
+    for (const text of ['/pricing', 'Direct', 'Italy', 'desktop']) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it('mutes a selected site without analytics and one that failed to load', () => {
+    const notices = [{ label: 'Docs', state: 'disabled' }, { label: 'Blog', state: 'failed' }];
+    const body = page(Traffic, { traffic: { ...data.traffic, notices } });
+
+    expect(body).toMatch(/Docs[\s\S]*?Analytics not enabled for this project/);
+    expect(body).toMatch(/Blog[\s\S]*?Couldn't read Vercel Analytics/);
+  });
+
+  it('draws nothing when no selected site has data', () => {
+    const body = page(Traffic, { traffic: { ...data.traffic, series: null, pages: null, referrers: null, countries: null, devices: null, notices: [{ label: 'Docs', state: 'disabled' }] } });
+
+    expect(body).toContain('Analytics not enabled for this project');
+    expect(body).not.toContain('<rect');
+    expect(body).not.toContain('Top pages');
+  });
+
+  it('names the missing variable when there is no token', () => {
+    const body = page(Traffic, { traffic: { status: 'no-token', envVar: 'VERCEL_ANALYTICS_TOKEN' } });
+
+    expect(body).toContain('VERCEL_ANALYTICS_TOKEN');
+    expect(body).not.toContain('<rect');
+  });
+
+  it('says so when the read broke', () => {
+    expect(page(Traffic, { traffic: null })).toContain("Couldn't read Vercel Analytics.");
+  });
+
+  it('writes no semicolons in the copy', () => {
+    const text = page(Traffic, data).replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ');
+
+    expect(text).not.toContain(';');
+  });
+});
+

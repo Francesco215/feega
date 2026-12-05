@@ -41,6 +41,7 @@ import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
 import type { Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
 import type { ViewState } from '../../packages/share-protocol/src/view';
+import { EDITOR_SOCKET_PATH } from '../../packages/share-protocol/src/visitor';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
@@ -684,7 +685,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
-  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; teamUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
+  | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
@@ -778,6 +779,6 @@ export enum Slot {
   Hovered = 'hovered'
 }
 
-export const SOCKET_PATH = '/feega-host';
+export const SOCKET_PATH = EDITOR_SOCKET_PATH;
 
 export const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d+$/;

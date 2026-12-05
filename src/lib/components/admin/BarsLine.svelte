@@ -1,54 +1,72 @@
 <script lang="ts">
-  type Point = { day: string; value: number; total?: number };
+  import { labelStep, notesFit, plotHeight } from './bars-layout';
 
-  type Props = { points: Point[]; label: string; format?: (value: number) => string; valueName?: string; totalName?: string };
+  type Point = { day: string; value: number; total?: number; partial?: boolean; note?: string };
 
-  let { points, label, format = String, valueName = 'Per day', totalName = 'Cumulative' }: Props = $props();
+  type Props = { points: Point[]; label: string; format?: (value: number) => string; valueName?: string; totalName?: string; noteName?: string };
 
-  const WIDTH = 640;
-  const HEIGHT = 200;
-  const PAD = { left: 44, right: 44, top: 12, bottom: 28 };
+  let { points, label, format = String, valueName = 'Per day', totalName = 'Cumulative', noteName = '' }: Props = $props();
+
+  const DEFAULT_WIDTH = 640;
+  const PAD_LEFT = 40;
+  const PAD_RIGHT_TOTAL = 40;
+  const PAD_RIGHT = 12;
+  const PAD_TOP = 12;
+  const NOTE_STRIP = 18;
+  const NOTE_Y = 14;
+  const PAD_BOTTOM = 28;
   const GRID_LINES = 3;
   const BAR_GAP = 0.25;
-  const MAX_X_LABELS = 6;
 
-  const plotWidth = WIDTH - PAD.left - PAD.right;
-  const plotHeight = HEIGHT - PAD.top - PAD.bottom;
+  let measured = $state(0);
 
+  const width = $derived(measured || DEFAULT_WIDTH);
   const hasTotal = $derived(points.some((point) => point.total !== undefined));
+  const padRight = $derived(hasTotal ? PAD_RIGHT_TOTAL : PAD_RIGHT);
+  const plotWidth = $derived(width - PAD_LEFT - padRight);
+  const slot = $derived(plotWidth / Math.max(points.length, 1));
+  const showNotes = $derived(notesFit(points.flatMap((point) => (point.note ? [point.note] : [])), slot));
+  const top = $derived(showNotes ? PAD_TOP + NOTE_STRIP : PAD_TOP);
+  const plot = $derived(plotHeight(width));
+  const height = $derived(top + plot + PAD_BOTTOM);
   const maxValue = $derived(Math.max(1, ...points.map((point) => point.value)));
   const maxTotal = $derived(Math.max(1, ...points.map((point) => point.total ?? 0)));
-  const slot = $derived(plotWidth / Math.max(points.length, 1));
-  const yOf = (value: number, max: number) => PAD.top + plotHeight - (value / max) * plotHeight;
-  const xOf = (index: number) => PAD.left + index * slot + slot / 2;
-  const step = $derived(Math.max(1, Math.ceil(points.length / MAX_X_LABELS)));
+  const step = $derived(labelStep(slot));
+  const yOf = (value: number, max: number) => top + plot - (value / max) * plot;
+  const xOf = (index: number) => PAD_LEFT + index * slot + slot / 2;
   const grid = Array.from({ length: GRID_LINES + 1 }, (_, index) => index / GRID_LINES);
   const linePoints = $derived(points.map((point, index) => `${xOf(index)},${yOf(point.total ?? 0, maxTotal)}`).join(' '));
 </script>
 
 <div class="chart">
-  <svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label={label}>
-    {#each grid as fraction (fraction)}
-      <line x1={PAD.left} x2={WIDTH - PAD.right} y1={yOf(fraction * maxValue, maxValue)} y2={yOf(fraction * maxValue, maxValue)} class="grid" />
-      <text x={PAD.left - 8} y={yOf(fraction * maxValue, maxValue) + 4} class="axis" text-anchor="end">{format(Math.round(fraction * maxValue))}</text>
-      {#if hasTotal}
-        <text x={WIDTH - PAD.right + 8} y={yOf(fraction * maxTotal, maxTotal) + 4} class="axis">{format(Math.round(fraction * maxTotal))}</text>
+  <div class="plot" bind:clientWidth={measured}>
+    <svg viewBox="0 0 {width} {height}" role="img" aria-label={label}>
+      {#each grid as fraction (fraction)}
+        <line x1={PAD_LEFT} x2={width - padRight} y1={yOf(fraction * maxValue, maxValue)} y2={yOf(fraction * maxValue, maxValue)} class="grid" />
+        <text x={PAD_LEFT - 8} y={yOf(fraction * maxValue, maxValue) + 4} class="axis" text-anchor="end">{format(Math.round(fraction * maxValue))}</text>
+        {#if hasTotal}
+          <text x={width - padRight + 8} y={yOf(fraction * maxTotal, maxTotal) + 4} class="axis" text-anchor="start">{format(Math.round(fraction * maxTotal))}</text>
+        {/if}
+      {/each}
+      {#each points as point, index (point.day)}
+        <rect class={point.partial ? 'bar partial' : 'bar'} x={PAD_LEFT + index * slot + (slot * BAR_GAP) / 2} y={yOf(point.value, maxValue)} width={slot * (1 - BAR_GAP)} height={top + plot - yOf(point.value, maxValue)} rx="2">
+          <title>{point.day}: {format(point.value)}{point.total === undefined ? '' : `, total ${format(point.total)}`}{point.partial ? ', week in progress' : ''}{point.note ? `, ${point.note}` : ''}</title>
+        </rect>
+        {#if showNotes && point.note}
+          <text x={xOf(index)} y={NOTE_Y} class="bar-note" text-anchor="middle">{point.note}</text>
+        {/if}
+        {#if index % step === 0}
+          <text x={xOf(index)} y={height - 8} class="axis" text-anchor="middle">{point.day.slice(5)}</text>
+        {/if}
+      {/each}
+      {#if hasTotal && points.length}
+        <polyline class="line" fill="none" points={linePoints} />
       {/if}
-    {/each}
-    {#each points as point, index (point.day)}
-      <rect class="bar" x={PAD.left + index * slot + (slot * BAR_GAP) / 2} y={yOf(point.value, maxValue)} width={slot * (1 - BAR_GAP)} height={PAD.top + plotHeight - yOf(point.value, maxValue)} rx="2">
-        <title>{point.day}: {format(point.value)}{point.total === undefined ? '' : `, total ${format(point.total)}`}</title>
-      </rect>
-      {#if index % step === 0}
-        <text x={xOf(index)} y={HEIGHT - 8} class="axis" text-anchor="middle">{point.day.slice(5)}</text>
-      {/if}
-    {/each}
-    {#if hasTotal && points.length}
-      <polyline class="line" fill="none" points={linePoints} />
-    {/if}
-  </svg>
+    </svg>
+  </div>
   <p class="legend">
     <span>{valueName}</span>
-    {#if hasTotal}<span>{totalName}</span>{/if}
+    {#if hasTotal}<span>{totalName}, right axis</span>{/if}
+    {#if showNotes && noteName}<span>{noteName}, above the bars</span>{/if}
   </p>
 </div>

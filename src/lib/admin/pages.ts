@@ -7,7 +7,8 @@ export enum AdminPage {
   Retention = 'retention',
   Usage = 'usage',
   Projects = 'projects',
-  Billing = 'billing'
+  Billing = 'billing',
+  Traffic = 'traffic'
 }
 
 export enum AdminExtra {
@@ -16,7 +17,8 @@ export enum AdminExtra {
   Adoption = 'adoption',
   Billing = 'billing',
   Projects = 'projects',
-  Reach = 'reach'
+  Reach = 'reach',
+  Traffic = 'traffic'
 }
 
 export type StatsKey =
@@ -59,7 +61,8 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
     ranged: false
   },
   { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false },
-  { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true }
+  { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true },
+  { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true }
 ];
 
 const trimmed = (pathname: string) => (pathname.length > 1 ? pathname.replace(TRAILING_SLASHES, '') : pathname);

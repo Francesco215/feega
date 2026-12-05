@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_PAGES, AdminExtra, AdminPage, activeAdminPage, adminHref, isAdminPath } from './pages';
 
 describe('admin pages', () => {
-  it('lists the nine pages in order', () => {
-    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing]);
+  it('lists the ten pages in order', () => {
+    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing, AdminPage.Traffic]);
     expect(ADMIN_PAGES.map((page) => page.href)).toEqual([
       '/app/admin/stats',
       '/app/admin/stats/growth',
@@ -13,7 +13,8 @@ describe('admin pages', () => {
       '/app/admin/stats/retention',
       '/app/admin/stats/usage',
       '/app/admin/stats/projects',
-      '/app/admin/stats/billing'
+      '/app/admin/stats/billing',
+      '/app/admin/stats/traffic'
     ]);
   });
 
@@ -45,6 +46,7 @@ describe('admin pages', () => {
     expect(by[AdminPage.Growth]).toMatchObject({ stats: ['signups'], extras: [AdminExtra.Growth] });
     expect(by[AdminPage.Adoption].extras).toEqual([AdminExtra.Adoption]);
     expect(by[AdminPage.Billing].extras).toEqual([AdminExtra.Billing]);
+    expect(by[AdminPage.Traffic]).toMatchObject({ stats: [], extras: [AdminExtra.Traffic], ranged: true });
     expect(by[AdminPage.Overview].stats).toEqual(['active', 'signups', 'engagement']);
     expect(by[AdminPage.Usage].extras).toEqual([]);
     expect(by[AdminPage.Projects].extras).toEqual([AdminExtra.Projects]);

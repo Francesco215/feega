@@ -118,6 +118,14 @@ describe('shareHost', () => {
     await host.stop('sess-1');
   });
 
+  it('reads both share rights from the Cloud plan', async () => {
+    const { url } = await relay(true);
+    const { api } = apiStub({ cloudPlan: async () => ({ state: 'solo_free', editors: 1, seats: 0, shareLink: false, shareOrg: false }) });
+    const host = shareHost({ api, relayUrl: url, send: fetch });
+
+    expect(await host.plan()).toEqual({ shareLink: false, shareOrg: false });
+  });
+
   it('passes the plan error through without connecting', async () => {
     const { url, tokens } = await relay(true);
     const { api } = apiStub({ startSession: async () => Promise.reject(new CloudError(CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan', 402)) });

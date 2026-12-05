@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CloudError, CloudFailure } from '../cloud-api';
 import { ShareState, ToView, type ViewMessage } from '../../messages';
 import { Stored } from '../platform';
@@ -10,7 +10,7 @@ import { shareSession } from './share-session';
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
 
-function rig(over: { projectId?: string | null; shareOrg?: boolean; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
+function rig(over: { projectId?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
   const stored = new Map<string, unknown>();
@@ -21,12 +21,12 @@ function rig(over: { projectId?: string | null; shareOrg?: boolean; control?: Pa
     stop: async () => undefined,
     kick: () => undefined,
     setRole: async () => undefined,
-    plan: async () => ({ shareOrg: over.shareOrg ?? true }),
+    plan: async () => ({ shareLink: over.shareLink ?? true, shareOrg: over.shareOrg ?? true }),
     ...over.control
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, answers: async () => over.answers ?? true, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, answers: async () => over.answers ?? true, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
   return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
@@ -184,18 +184,73 @@ describe('shareSession', () => {
     expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The session closed after 30 minutes with nobody in it' });
   });
 
-  it('says what to do when the plan is missing or the user is signed out', async () => {
-    for (const [failure, text] of [[CloudFailure.PlanRequired, 'Feega Cloud needs a paid plan'], [CloudFailure.NotSignedIn, 'Sign in to Feega to share']] as const) {
-      const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
+  it('says to sign in when the user is signed out', async () => {
+    const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(CloudFailure.NotSignedIn, 'x')) } });
 
-      await session.start('x');
+    await session.start('x');
 
-      expect(last()).toMatchObject({ state: ShareState.Idle, error: text });
-    }
+    expect(last()).toMatchObject({ state: ShareState.Idle, error: 'Sign in to Feega to share', linkSharing: true });
+  });
+
+  it.each([CloudFailure.SeatsRequired, CloudFailure.PlanRequired])('asks to upgrade, without an error, when the server refuses with %s', async (failure) => {
+    const { session, last } = rig({ shareLink: false, control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
+
+    await session.start('x');
+
+    expect(last()).toMatchObject({ state: ShareState.Idle, linkSharing: false, upgradeUrl: 'https://oh.feega.app/app/settings/billing' });
+    expect(last().error).toBeUndefined();
+  });
+
+  it('knows before the click that the plan has no live link', async () => {
+    const { session, last } = rig({ shareLink: false });
+
+    await session.show();
+
+    expect(last()).toMatchObject({ linkSharing: false });
+  });
+
+  it('offers the live link when the plan allows it or cannot be read', async () => {
+    const allowed = rig({ shareLink: true });
+    const offline = rig({ control: { plan: async () => Promise.reject(new Error('offline')) } });
+
+    await allowed.session.show();
+    await offline.session.show();
+
+    expect(allowed.last()).toMatchObject({ linkSharing: true });
+    expect(offline.last()).toMatchObject({ linkSharing: true });
+  });
+
+  it('counts the upgrade prompt once each time it appears', async () => {
+    const upgraded = vi.fn();
+    const { session } = rig({ shareLink: false, upgraded });
+
+    await session.show();
+    await session.show();
+
+    expect(upgraded).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the upgrade prompt when a start is refused', async () => {
+    const upgraded = vi.fn();
+    const { session } = rig({ upgraded, shareLink: false, control: { start: async () => Promise.reject(new CloudError(CloudFailure.SeatsRequired, 'x')) } });
+
+    await session.start('x');
+
+    expect(upgraded).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a session that is already live running when the plan stops allowing links', async () => {
+    let allowed = true;
+    const { session, last } = rig({ control: { plan: async () => ({ shareLink: allowed, shareOrg: false }) } });
+    await session.start('Landing');
+    allowed = false;
+
+    await session.show();
+
+    expect(last()).toMatchObject({ state: ShareState.Live, linkSharing: true, url: 'https://abcdefghij.sessions.test' });
   });
 
   it.each([
-    [CloudFailure.SeatsRequired, 'Your team has more than one editor. Ask the owner to subscribe in Feega, then share again.'],
     [CloudFailure.TeamRequired, 'Sharing with collaborators only needs a Feega Cloud team. Share by link, or subscribe.']
   ] as const)('explains a %s refusal in plain words', async (failure, text) => {
     const { session, last } = rig({ control: { start: async () => Promise.reject(new CloudError(failure, 'x')) } });
