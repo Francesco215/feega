@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Point = { day: string; value: number; total?: number };
+  type Point = { day: string; value: number; total?: number; partial?: boolean; note?: string };
 
   type Props = { points: Point[]; label: string; format?: (value: number) => string; valueName?: string; totalName?: string };
 
@@ -11,6 +11,7 @@
   const GRID_LINES = 3;
   const BAR_GAP = 0.25;
   const MAX_X_LABELS = 6;
+  const MIN_NOTE_SLOT = 34;
 
   const plotWidth = WIDTH - PAD.left - PAD.right;
   const plotHeight = HEIGHT - PAD.top - PAD.bottom;
@@ -36,9 +37,12 @@
       {/if}
     {/each}
     {#each points as point, index (point.day)}
-      <rect class="bar" x={PAD.left + index * slot + (slot * BAR_GAP) / 2} y={yOf(point.value, maxValue)} width={slot * (1 - BAR_GAP)} height={PAD.top + plotHeight - yOf(point.value, maxValue)} rx="2">
-        <title>{point.day}: {format(point.value)}{point.total === undefined ? '' : `, total ${format(point.total)}`}</title>
+      <rect class={point.partial ? 'bar partial' : 'bar'} x={PAD.left + index * slot + (slot * BAR_GAP) / 2} y={yOf(point.value, maxValue)} width={slot * (1 - BAR_GAP)} height={PAD.top + plotHeight - yOf(point.value, maxValue)} rx="2">
+        <title>{point.day}: {format(point.value)}{point.total === undefined ? '' : `, total ${format(point.total)}`}{point.partial ? ', week in progress' : ''}{point.note ? `, ${point.note}` : ''}</title>
       </rect>
+      {#if point.note && slot >= MIN_NOTE_SLOT}
+        <text x={xOf(index)} y={yOf(point.value, maxValue) - 5} class="bar-note" text-anchor="middle">{point.note}</text>
+      {/if}
       {#if index % step === 0}
         <text x={xOf(index)} y={HEIGHT - 8} class="axis" text-anchor="middle">{point.day.slice(5)}</text>
       {/if}

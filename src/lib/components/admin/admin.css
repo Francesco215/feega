@@ -252,3 +252,34 @@
 .admin .muted td {
   color: var(--sx-ink-3);
 }
+
+.admin .bar.partial {
+  opacity: 0.35;
+}
+
+.admin .bar-note {
+  fill: var(--sx-ink-3);
+  font-size: 10px;
+}
+
+.admin .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.admin .chips a {
+  padding: 8px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-pill);
+  background: var(--fd-card);
+  color: var(--sx-ink-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.admin .chips [aria-current='true'] {
+  border-color: var(--sx-accent);
+  color: var(--sx-ink);
+}

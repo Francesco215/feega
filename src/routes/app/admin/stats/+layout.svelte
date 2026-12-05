@@ -7,6 +7,13 @@
 
   let { data, children } = $props();
 
+  const RANGE_PARAMS = ['range', 'from', 'to'];
+  const keep = $derived(
+    [...$page.url.searchParams]
+      .filter(([name]) => !RANGE_PARAMS.includes(name))
+      .map(([name, value]) => `${name}=${encodeURIComponent(value).replace(/%2C/g, ',')}`)
+      .join('&')
+  );
   const current = $derived(ADMIN_PAGES.find((entry) => entry.id === activeAdminPage($page.url.pathname)));
 </script>
 
@@ -14,7 +21,7 @@
 
 <AdminShell pathname={$page.url.pathname} search={$page.url.search}>
   <div data-testid="admin-stats">
-    <StatsHeader title={current?.label ?? 'Stats'} range={data.range} ranged={current?.ranged ?? false} />
+    <StatsHeader title={current?.label ?? 'Stats'} range={data.range} ranged={current?.ranged ?? false} {keep} />
     {@render children()}
   </div>
 </AdminShell>

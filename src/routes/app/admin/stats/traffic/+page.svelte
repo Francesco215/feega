@@ -10,67 +10,63 @@
   const READ_FAILED = "Couldn't read Vercel Analytics.";
 
   const traffic = $derived(data.traffic);
-  const weekly = (weeks: { day: string; visitors: number; pageviews: number }[], key: 'visitors' | 'pageviews') => weeks.map((week) => ({ day: week.day, value: week[key] }));
   const signed = (change: number | null) => (change === null ? '-' : `${change > 0 ? '+' : ''}${change}%`);
 </script>
 
 {#if traffic?.status === 'ok'}
-  {@const selected = traffic.selected}
+  {@const name = traffic.metric === 'visitors' ? 'Visitors' : 'Pageviews'}
+  {@const series = traffic.series}
 
-  <h2>All sites</h2>
-  <div class="tiles">
-    <Tile value={traffic.combined.last.visitors} label="Visitors, last full week" />
-    <Tile value={signed(traffic.combined.last.visitorsChange)} label="Visitors, week over week" />
-    <Tile value={traffic.combined.last.pageviews} label="Pageviews, last full week" />
-    <Tile value={signed(traffic.combined.last.pageviewsChange)} label="Pageviews, week over week" />
-  </div>
-  <BarsLine points={weekly(traffic.combined.weeks, 'visitors')} label="Combined visitors per week" valueName="Combined visitors per week" />
-
-  <h3>By site</h3>
-  <div class="scroll"><table>
-    <thead><tr><th>Site</th><th>Visitors</th><th>Change</th><th>Pageviews</th><th>Change</th></tr></thead>
-    <tbody>
-      {#each traffic.sites as site (site.id)}
-        {#if site.last}
-          <tr><td>{site.label}</td><td>{site.last.visitors}</td><td>{signed(site.last.visitorsChange)}</td><td>{site.last.pageviews}</td><td>{signed(site.last.pageviewsChange)}</td></tr>
-        {:else}
-          <tr class="muted"><td>{site.label}</td><td colspan="4">{site.state === 'disabled' ? NOT_ENABLED : READ_FAILED}</td></tr>
-        {/if}
-      {/each}
-    </tbody>
-  </table></div>
-  <p class="note">Last full week against the week before. The latest bar can be a week still in progress.</p>
-
-  <h2>{selected.label}</h2>
-  <nav class="range" aria-label="Site">
+  <nav class="chips" aria-label="Sites">
     {#each traffic.sites as site (site.id)}
-      <a href={site.href} aria-current={site.id === selected.id ? 'true' : undefined}>{site.label}</a>
+      <a href={site.href} aria-current={site.selected ? 'true' : undefined}>{site.label}</a>
     {/each}
   </nav>
 
-  {#if selected.state === 'ok' && selected.last}
+  <nav class="chips" aria-label="Metric">
+    {#each traffic.metrics as metric (metric.id)}
+      <a href={metric.href} aria-current={metric.active ? 'true' : undefined}>{metric.label}</a>
+    {/each}
+  </nav>
+
+  {#each traffic.notices as notice (notice.label)}
+    <p class="note">{notice.label}: {notice.state === 'disabled' ? NOT_ENABLED : READ_FAILED}</p>
+  {/each}
+
+  {#if series}
     <div class="tiles">
-      <Tile value={selected.last.visitors} label="Visitors, last full week" />
-      <Tile value={signed(selected.last.visitorsChange)} label="Visitors, week over week" />
-      <Tile value={selected.last.pageviews} label="Pageviews, last full week" />
-      <Tile value={signed(selected.last.pageviewsChange)} label="Pageviews, week over week" />
+      <Tile value={series.last} label="{name}, last full week" />
+      <Tile value={signed(series.change)} label="Week over week" />
+      <Tile value={series.average} label="Avg {name.toLowerCase()} per week" />
+      <Tile value={signed(series.avgGrowth)} label="Avg weekly growth" />
     </div>
 
-    <BarsLine points={weekly(selected.weeks, 'visitors')} label="Visitors per week" valueName="Visitors per week" />
-    <BarsLine points={weekly(selected.weeks, 'pageviews')} label="Pageviews per week" valueName="Pageviews per week" />
+    <BarsLine
+      points={series.points.map((point) => ({ day: point.day, value: point.value, total: point.total, partial: point.partial, note: point.growth === null ? undefined : signed(point.growth) }))}
+      label="{name} per week"
+      valueName="{name} per week"
+      totalName="Cumulative"
+    />
 
-    <RankedTable title="Top pages" head="Page" rows={selected.pages} />
-    <RankedTable title="Top referrers" head="Referrer" rows={selected.referrers} />
+    <h3>Week over week</h3>
+    <div class="scroll"><table>
+      <tbody>
+        <tr><th>Week</th>{#each series.points as point (point.day)}<td>{point.day.slice(5)}</td>{/each}</tr>
+        <tr><th>Growth</th>{#each series.points as point (point.day)}<td class={point.partial ? 'muted' : undefined}>{point.partial ? 'partial' : signed(point.growth)}</td>{/each}</tr>
+      </tbody>
+    </table></div>
+    <p class="note">Avg weekly growth is the compounded weekly rate, from the first week with traffic to the last full week. The average per week covers the same weeks. The week in progress is greyed out and left out.</p>
+
+    <RankedTable title="Top pages" head="Page" rows={traffic.pages} />
+    <RankedTable title="Top referrers" head="Referrer" rows={traffic.referrers} />
     <h3>Top countries</h3>
-    {#if selected.countries?.length}
-      <CountryBars rows={selected.countries} />
+    {#if traffic.countries?.length}
+      <CountryBars rows={traffic.countries} />
     {:else}
-      <p class="empty">{selected.countries ? 'No traffic in this range.' : READ_FAILED}</p>
+      <p class="empty">No traffic in this range.</p>
     {/if}
-    <RankedTable title="Devices" head="Device" rows={selected.devices} />
-    <p class="note">Top ten of each list, for the selected range. Visitors are counted per list, so they do not add up across lists.</p>
-  {:else}
-    <p class="empty">{selected.state === 'disabled' ? NOT_ENABLED : READ_FAILED}</p>
+    <RankedTable title="Devices" head="Device" rows={traffic.devices} />
+    <p class="note">Top ten of each list for the selected range, summed over the selected sites.</p>
   {/if}
 {:else if traffic?.status === 'no-token'}
   <p class="empty">Traffic needs a Vercel access token. Set {traffic.envVar} on the server and reload.</p>

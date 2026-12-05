@@ -235,46 +235,75 @@ describe('projects', () => {
 });
 
 describe('traffic', () => {
-  const weeks = [
-    { day: '2026-11-23', visitors: 200, pageviews: 300 },
-    { day: '2026-11-30', visitors: 300, pageviews: 400 }
-  ];
-  const last = { visitors: 200, pageviews: 300, visitorsChange: 100, pageviewsChange: -12 };
-  const site = (id: string, label: string, state = 'ok') => ({ id, label, href: `/app/admin/stats/traffic?site=${id}`, state, weeks: state === 'ok' ? weeks : [], last: state === 'ok' ? last : null });
+  const point = (day: string, value: number, growth: number | null, partial = false) => ({ day, value, total: value, growth, partial });
+  const chip = (id: string, label: string, selected: boolean) => ({ id, label, selected, href: `/app/admin/stats/traffic?sites=${id}` });
   const rows = [{ name: '/pricing', visitors: 10, pageviews: 12 }];
   const data = {
     traffic: {
       status: 'ok',
-      sites: [site('landing', 'Landing'), site('app', 'App'), site('docs', 'Docs', 'disabled'), site('blog', 'Blog', 'failed')],
-      selected: { ...site('landing', 'Landing'), pages: rows, referrers: [{ name: 'Direct', visitors: 30, pageviews: 40 }], countries: [{ country: 'IT', installs: 30, share: 100 }], devices: [{ name: 'desktop', visitors: 35, pageviews: 60 }] },
-      combined: { weeks, last }
+      metric: 'visitors',
+      metrics: [
+        { id: 'visitors', label: 'Visitors', active: true, href: '/app/admin/stats/traffic' },
+        { id: 'pageviews', label: 'Pageviews', active: false, href: '/app/admin/stats/traffic?metric=pageviews' }
+      ],
+      sites: [chip('landing', 'Landing', true), chip('app', 'App', true), chip('docs', 'Docs', false), chip('blog', 'Blog', false)],
+      notices: [],
+      series: { points: [point('2026-11-16', 200, 100), point('2026-11-23', 400, 100), point('2026-11-30', 300, null, true)], last: 400, change: 100, average: 300, avgGrowth: 41.4 },
+      pages: rows,
+      referrers: [{ name: 'Direct', visitors: 30, pageviews: 40 }],
+      countries: [{ country: 'IT', installs: 30, share: 100 }],
+      devices: [{ name: 'desktop', visitors: 35, pageviews: 60 }]
     }
   };
 
-  it('shows the last full week as tiles with the week over week change', () => {
-    const body = page(Traffic, data);
-
-    expect(body).toMatch(/class="value[^"]*"[^>]*>200<\/span><span class="label[^>]*>Visitors, last full week/);
-    expect(body).toMatch(/class="value[^"]*"[^>]*>\+100%<\/span><span class="label[^>]*>Visitors, week over week/);
-    expect(body).toMatch(/class="value[^"]*"[^>]*>-12%<\/span><span class="label[^>]*>Pageviews, week over week/);
-  });
-
-  it('draws the weekly bars for visitors and pageviews', () => {
-    const body = page(Traffic, data);
-
-    expect(body).toContain('<rect');
-    expect(body).toContain('Visitors per week');
-    expect(body).toContain('Pageviews per week');
-  });
-
-  it('switches between the four sites, keeping the range', () => {
+  it('offers each site as a toggle chip, the selected ones pressed', () => {
     const body = page(Traffic, data);
 
     for (const label of ['Landing', 'App', 'Docs', 'Blog']) {
       expect(body).toContain(`>${label}</a>`);
     }
-    expect(body).toContain('href="/app/admin/stats/traffic?site=app"');
     expect(body).toMatch(/aria-current="true"[^>]*>Landing/);
+    expect(body).toMatch(/aria-current="true"[^>]*>App/);
+    expect(body).not.toMatch(/aria-current="true"[^>]*>Docs/);
+    expect(body).toContain('href="/app/admin/stats/traffic?sites=docs"');
+  });
+
+  it('shows the average weekly growth, the average per week and the last full week', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>\+41\.4%<\/span><span class="label[^>]*>Avg weekly growth/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>300<\/span><span class="label[^>]*>Avg visitors per week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>400<\/span><span class="label[^>]*>Visitors, last full week/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>\+100%<\/span><span class="label[^>]*>Week over week/);
+  });
+
+  it('draws bars with the cumulative line, the partial week greyed out', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toContain('<polyline');
+    expect(body.match(/<rect/g)).toHaveLength(3);
+    expect(body.match(/class="bar partial"/g)).toHaveLength(1);
+  });
+
+  it('writes the growth of each week above its bar and in a row under the chart', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/<text[^>]*class="bar-note[^"]*"[^>]*>\+100%<\/text>/);
+    expect(body).toMatch(/<td[^>]*>11-23<\/td>[\s\S]*?<td[^>]*>\+100%<\/td>/);
+    expect(body).toContain('partial');
+  });
+
+  it('toggles between visitors and pageviews', () => {
+    const body = page(Traffic, data);
+
+    expect(body).toMatch(/aria-current="true"[^>]*>Visitors/);
+    expect(body).toContain('href="/app/admin/stats/traffic?metric=pageviews"');
+  });
+
+  it('names the metric in the labels when pageviews are shown', () => {
+    const views = { traffic: { ...data.traffic, metric: 'pageviews' } };
+
+    expect(page(Traffic, views)).toContain('Avg pageviews per week');
   });
 
   it('lists pages, referrers, countries and devices', () => {
@@ -285,25 +314,19 @@ describe('traffic', () => {
     }
   });
 
-  it('shows the combined total across sites', () => {
-    const body = page(Traffic, data);
-
-    expect(body).toContain('All sites');
-    expect(body).toContain('Combined visitors per week');
-  });
-
-  it('mutes a site without analytics and one that failed to load', () => {
-    const body = page(Traffic, data);
+  it('mutes a selected site without analytics and one that failed to load', () => {
+    const notices = [{ label: 'Docs', state: 'disabled' }, { label: 'Blog', state: 'failed' }];
+    const body = page(Traffic, { traffic: { ...data.traffic, notices } });
 
     expect(body).toMatch(/Docs[\s\S]*?Analytics not enabled for this project/);
     expect(body).toMatch(/Blog[\s\S]*?Couldn't read Vercel Analytics/);
   });
 
-  it('explains the analytics are off when the selected site has none', () => {
-    const docs = { ...site('docs', 'Docs', 'disabled'), pages: null, referrers: null, countries: null, devices: null };
-    const body = page(Traffic, { traffic: { ...data.traffic, selected: docs } });
+  it('draws nothing when no selected site has data', () => {
+    const body = page(Traffic, { traffic: { ...data.traffic, series: null, pages: null, referrers: null, countries: null, devices: null, notices: [{ label: 'Docs', state: 'disabled' }] } });
 
     expect(body).toContain('Analytics not enabled for this project');
+    expect(body).not.toContain('<rect');
     expect(body).not.toContain('Top pages');
   });
 
@@ -324,3 +347,4 @@ describe('traffic', () => {
     expect(text).not.toContain(';');
   });
 });
+

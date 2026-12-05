@@ -1,41 +1,53 @@
 import { ADMIN_HOME, adminHref } from '$lib/admin/pages';
 import { shiftDay, type StatsRange } from './stats-range';
+import { weeklySeries, type Metric, type Series, type Weekly } from './traffic-growth';
 import { SITES, TRAFFIC_TOKEN_ENV, Site } from './traffic-sites';
 import { TrafficStatus, type TrafficDim, type TrafficResult, type TrafficRow, type TrafficSource } from './traffic-vercel';
 
 export const TRAFFIC_HREF = `${ADMIN_HOME}/traffic`;
 
-export type Weekly = { day: string; visitors: number; pageviews: number }[];
-
-export type LastWeek = { visitors: number; pageviews: number; visitorsChange: number | null; pageviewsChange: number | null };
-
 type Ranked = { name: string; visitors: number; pageviews: number };
 
-type SiteView = {
-  id: Site;
-  label: string;
-  href: string;
-  state: TrafficStatus.Ok | TrafficStatus.Disabled | TrafficStatus.Failed;
-  weeks: Weekly;
-  last: LastWeek | null;
-};
+type Notice = { label: string; state: TrafficStatus.Disabled | TrafficStatus.Failed };
 
-type Selected = SiteView & { pages: Ranked[] | null; referrers: Ranked[] | null; countries: { country: string; installs: number; share: number }[] | null; devices: Ranked[] | null };
+type Chip = { id: Site; label: string; selected: boolean; href: string };
 
-export type TrafficData = { status: 'no-token'; envVar: string } | { status: 'ok'; selected: Selected; sites: SiteView[]; combined: { weeks: Weekly; last: LastWeek } };
+type MetricToggle = { id: Metric; label: string; active: boolean; href: string };
+
+export type TrafficData =
+  | { status: 'no-token'; envVar: string }
+  | {
+      status: 'ok';
+      metric: Metric;
+      metrics: MetricToggle[];
+      sites: Chip[];
+      notices: Notice[];
+      series: Series | null;
+      pages: Ranked[] | null;
+      referrers: Ranked[] | null;
+      countries: { country: string; installs: number; share: number }[] | null;
+      devices: Ranked[] | null;
+    };
 
 const MIN_WEEKS = 12;
 const DAYS_PER_WEEK = 7;
-const LAST_DAY_OF_WEEK = DAYS_PER_WEEK - 1;
 const MONDAY_OFFSET = 6;
 const PERCENT = 100;
 const TOP_LIMIT = 10;
 const DIRECT = 'Direct';
 const UNKNOWN = 'Unknown';
-const SITE_PARAM = 'site';
+const SITES_PARAM = 'sites';
+const METRIC_PARAM = 'metric';
+const DEFAULT_SITES = [Site.Landing];
+const DEFAULT_METRIC: Metric = 'visitors';
 const START_OF_DAY = 'T00:00:00.000Z';
 const END_OF_DAY = 'T23:59:59.999Z';
 const DAY_LENGTH = 10;
+
+const METRICS: { id: Metric; label: string }[] = [
+  { id: 'visitors', label: 'Visitors' },
+  { id: 'pageviews', label: 'Pageviews' }
+];
 
 const LISTS = { pages: 'requestPath', referrers: 'referrerHostname', countries: 'country', devices: 'deviceType' } as const satisfies Record<string, TrafficDim>;
 
@@ -61,22 +73,7 @@ const weeklyOf = (grid: string[], rows: TrafficRow[]): Weekly => {
   return grid.map((day) => ({ day, visitors: byDay.get(day)?.visitors ?? 0, pageviews: byDay.get(day)?.pageviews ?? 0 }));
 };
 
-const change = (now: number, before: number) => (before === 0 ? null : Math.round(((now - before) / before) * PERCENT));
-
-function lastWeek(weeks: Weekly, range: StatsRange): LastWeek {
-  const full = weeks.filter((week) => shiftDay(week.day, LAST_DAY_OF_WEEK) <= range.to);
-  const now = full.at(-1) ?? { visitors: 0, pageviews: 0 };
-  const before = full.at(-2);
-
-  return {
-    visitors: now.visitors,
-    pageviews: now.pageviews,
-    visitorsChange: before ? change(now.visitors, before.visitors) : null,
-    pageviewsChange: before ? change(now.pageviews, before.pageviews) : null
-  };
-}
-
-function combine(grid: string[], all: Weekly[]): Weekly {
+function sumWeeks(grid: string[], all: Weekly[]): Weekly {
   return grid.map((day, index) => ({
     day,
     visitors: all.reduce((sum, weeks) => sum + weeks[index].visitors, 0),
@@ -84,62 +81,100 @@ function combine(grid: string[], all: Weekly[]): Weekly {
   }));
 }
 
-function siteHref(search: string, id: Site) {
-  const base = adminHref(TRAFFIC_HREF, search);
+function selectedSites(params: URLSearchParams) {
+  const asked = (params.get(SITES_PARAM) ?? '').split(',');
+  const own = SITES.filter((site) => asked.includes(site.id)).map((site) => site.id);
 
-  return `${base}${base.includes('?') ? '&' : '?'}${SITE_PARAM}=${id}`;
+  return own.length ? own : DEFAULT_SITES;
 }
 
-function ranked(dim: TrafficDim, result: TrafficResult): Ranked[] | null {
-  if (result.status !== TrafficStatus.Ok) {
-    return null;
+function metricOf(params: URLSearchParams): Metric {
+  return METRICS.find((entry) => entry.id === params.get(METRIC_PARAM))?.id ?? DEFAULT_METRIC;
+}
+
+function hrefOf(search: string, sites: Site[], metric: Metric) {
+  const base = adminHref(TRAFFIC_HREF, search);
+  const extra = [
+    sites.join() === DEFAULT_SITES.join() ? '' : `${SITES_PARAM}=${sites.join()}`,
+    metric === DEFAULT_METRIC ? '' : `${METRIC_PARAM}=${metric}`
+  ].filter(Boolean);
+
+  return extra.length ? `${base}${base.includes('?') ? '&' : '?'}${extra.join('&')}` : base;
+}
+
+function toggled(selected: Site[], id: Site) {
+  const next = selected.includes(id) ? selected.filter((site) => site !== id) : [...selected, id];
+
+  return next.length ? SITES.filter((site) => next.includes(site.id)).map((site) => site.id) : selected;
+}
+
+function ranked(dim: TrafficDim, rows: TrafficRow[], metric: Metric): Ranked[] {
+  const name = NAMES[dim] ?? ((key: string) => key || UNKNOWN);
+  const summed = new Map<string, Ranked>();
+
+  for (const row of rows) {
+    const own = name(row.key);
+    const entry = summed.get(own) ?? { name: own, visitors: 0, pageviews: 0 };
+    summed.set(own, { name: own, visitors: entry.visitors + row.visitors, pageviews: entry.pageviews + row.pageviews });
   }
 
-  const name = NAMES[dim] ?? ((key: string) => key || UNKNOWN);
-
-  return result.rows.map((row) => ({ name: name(row.key), visitors: row.visitors, pageviews: row.pageviews }));
+  return [...summed.values()].sort((a, b) => b[metric] - a[metric]).slice(0, TOP_LIMIT);
 }
 
-function countries(rows: Ranked[] | null) {
-  const total = (rows ?? []).reduce((sum, row) => sum + row.visitors, 0);
+function countries(rows: Ranked[], metric: Metric) {
+  const total = rows.reduce((sum, row) => sum + row[metric], 0);
 
-  return rows?.map((row) => ({ country: row.name, installs: row.visitors, share: Math.round((row.visitors / total) * PERCENT) })) ?? null;
+  return rows.map((row) => ({ country: row.name, installs: row[metric], share: Math.round((row[metric] / total) * PERCENT) }));
 }
 
-async function lists(source: TrafficSource, projectId: string, range: StatsRange) {
+async function lists(source: TrafficSource, projectIds: string[], range: StatsRange, metric: Metric) {
   const since = `${range.from}${START_OF_DAY}`;
   const until = `${range.to}${END_OF_DAY}`;
   const entries = Object.entries(LISTS);
-  const results = await Promise.all(entries.map(([, by]) => source.visits({ projectId, by, since, until, limit: TOP_LIMIT })));
-  const own = Object.fromEntries(entries.map(([name, by], index) => [name, ranked(by, results[index])]));
+  const asked = entries.flatMap(([, by]) => projectIds.map((projectId) => ({ by, request: source.visits({ projectId, by, since, until, limit: TOP_LIMIT }) })));
+  const answers = await Promise.all(asked.map(async (item) => ({ by: item.by, result: await item.request })));
 
-  return { pages: own.pages, referrers: own.referrers, countries: countries(own.countries), devices: own.devices };
+  const rowsOf = (by: TrafficDim) => answers.filter((answer) => answer.by === by).flatMap((answer) => (answer.result.status === TrafficStatus.Ok ? answer.result.rows : []));
+  const own = Object.fromEntries(entries.map(([name, by]) => [name, ranked(by, rowsOf(by), metric)]));
+
+  return { pages: own.pages, referrers: own.referrers, countries: countries(own.countries, metric), devices: own.devices };
 }
 
-const EMPTY_LISTS = { pages: null, referrers: null, countries: null, devices: null };
+const NO_LISTS = { pages: null, referrers: null, countries: null, devices: null };
+
+const noticeOf = (label: string, result: TrafficResult): Notice | null => {
+  if (result.status === TrafficStatus.Ok) {
+    return null;
+  }
+
+  return { label, state: result.status === TrafficStatus.Disabled ? TrafficStatus.Disabled : TrafficStatus.Failed };
+};
 
 export async function loadTraffic(source: TrafficSource, range: StatsRange, search: string): Promise<TrafficData> {
+  const params = new URLSearchParams(search);
+  const selected = selectedSites(params);
+  const metric = metricOf(params);
+  const chosen = SITES.filter((site) => selected.includes(site.id));
   const grid = chartWeeks(range);
   const since = `${grid[0]}${START_OF_DAY}`;
   const until = `${range.to}${END_OF_DAY}`;
-  const results = await Promise.all(SITES.map((site) => source.visits({ projectId: site.projectId, by: 'week', since, until })));
+  const results = await Promise.all(chosen.map((site) => source.visits({ projectId: site.projectId, by: 'week', since, until })));
 
   if (results.every((result) => result.status === TrafficStatus.NoToken)) {
     return { status: 'no-token', envVar: TRAFFIC_TOKEN_ENV };
   }
 
-  const sites: SiteView[] = SITES.map((site, index) => {
-    const result = results[index];
-    const weeks = result.status === TrafficStatus.Ok ? weeklyOf(grid, result.rows) : [];
-    const state = result.status === TrafficStatus.Ok || result.status === TrafficStatus.Disabled ? result.status : TrafficStatus.Failed;
+  const live = chosen.filter((_, index) => results[index].status === TrafficStatus.Ok);
+  const weeks = results.flatMap((result) => (result.status === TrafficStatus.Ok ? [weeklyOf(grid, result.rows)] : []));
+  const own = live.length ? await lists(source, live.map((site) => site.projectId), range, metric) : NO_LISTS;
 
-    return { id: site.id, label: site.label, href: siteHref(search, site.id), state, weeks, last: weeks.length ? lastWeek(weeks, range) : null };
-  });
-
-  const wanted = new URLSearchParams(search).get(SITE_PARAM);
-  const chosen = sites.find((site) => site.id === wanted) ?? sites[0];
-  const own = chosen.state === TrafficStatus.Ok ? await lists(source, SITES.find((site) => site.id === chosen.id)!.projectId, range) : EMPTY_LISTS;
-  const combinedWeeks = combine(grid, sites.filter((site) => site.weeks.length).map((site) => site.weeks));
-
-  return { status: 'ok', selected: { ...chosen, ...own }, sites, combined: { weeks: combinedWeeks, last: lastWeek(combinedWeeks, range) } };
+  return {
+    status: 'ok',
+    metric,
+    metrics: METRICS.map((entry) => ({ ...entry, active: entry.id === metric, href: hrefOf(search, selected, entry.id) })),
+    sites: SITES.map((site) => ({ id: site.id, label: site.label, selected: selected.includes(site.id), href: hrefOf(search, toggled(selected, site.id), metric) })),
+    notices: chosen.flatMap((site, index) => noticeOf(site.label, results[index]) ?? []),
+    series: live.length ? weeklySeries(sumWeeks(grid, weeks), metric, range.to) : null,
+    ...own
+  };
 }
