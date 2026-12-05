@@ -45,4 +45,21 @@ describe('the browser home host', () => {
   it('keeps the normal page gutter, there are no window buttons in a page', () => {
     expect(webHost(depsOf({ ok: true })).titlebarInset).toBe(14);
   });
+
+  it('opens the folder the host picked with a native dialog', async () => {
+    const deps = { ...depsOf({ ok: true }), pick: vi.fn(async () => '/code/chosen') };
+
+    await webHost(deps).pickFolder();
+
+    expect(deps.pick).toHaveBeenCalled();
+    expect(deps.post).toHaveBeenCalledWith('open', { dir: '/code/chosen' });
+  });
+
+  it('opens nothing when the dialog is cancelled', async () => {
+    const deps = { ...depsOf({ ok: true }), pick: vi.fn(async () => null) };
+
+    await webHost(deps).pickFolder();
+
+    expect(deps.post).not.toHaveBeenCalled();
+  });
 });

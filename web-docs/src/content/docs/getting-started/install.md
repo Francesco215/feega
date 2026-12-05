@@ -32,17 +32,29 @@ npx feega
 
 Feega finds the app, starts its dev server and opens the editor in your browser.
 
+In a terminal, when Feega finds a project, it asks what to open. Use the arrow keys and Enter; Enter on the first line opens the project:
+
+```
+Found my-app (Next.js) in ./apps/web
+❯ Open my-app
+  Open the Feega dashboard
+```
+
+With several projects found, each one is listed, then the dashboard. The dashboard is the same home that opens where there is no project. Feega waits as long as you take. It does not ask without a terminal (CI, pipes, agents), or when you give a `dir`, `--open` or `--yes`.
+
 Run it where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine.
 
 Options:
 
 ```
-npx feega [dir] [--port N] [--no-open]
+npx feega [dir] [--open | --dashboard] [--port N] [--no-open]
 ```
 
 | Option | Meaning |
 |---|---|
-| `dir` | The app folder. Default: the current one. With several apps inside, Feega asks which. |
+| `dir` | The app folder. Default: the current one. Giving it skips the question. With several apps inside, Feega asks which. |
+| `--open`, `--yes`, `-y` | Open the project without asking. |
+| `--dashboard` | Open the Feega dashboard without asking. |
 | `--port N` | Port of the editor. Default: a free one. |
 | `--no-open` | Print the editor URL instead of opening the browser. |
 | `--help`, `--version` | Help and version. |

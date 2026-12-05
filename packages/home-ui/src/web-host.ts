@@ -8,13 +8,14 @@ export type WebHostDeps = {
   busy: (name: string) => void;
   failed: (name: string, reason: string) => void;
   reload: () => void;
+  pick?: () => Promise<string | null>;
 };
 
 const nameOf = (dir: string) => dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir;
 
 const nothing = async () => undefined;
 
-export function webHost({ post, busy, failed, reload }: WebHostDeps): HomeHost {
+export function webHost({ post, busy, failed, reload, pick }: WebHostDeps): HomeHost {
   const settle = async (name: string, route: 'open' | 'create', body: unknown) => {
     busy(name);
     const outcome = (await post(route, body)) as Outcome;
@@ -26,12 +27,21 @@ export function webHost({ post, busy, failed, reload }: WebHostDeps): HomeHost {
     failed(name, outcome.reason);
   };
 
+  const open = (dir: string) => settle(nameOf(dir), 'open', { dir });
+
+  const pickFolder = async () => {
+    const dir = await pick?.();
+    if (dir) {
+      await open(dir);
+    }
+  };
+
   return {
     titlebarInset: GUTTER,
-    open: (dir) => settle(nameOf(dir), 'open', { dir }),
+    open,
     create: (ask: NewProjectAsk) => settle(ask.name, 'create', ask),
-    pickFolder: nothing,
-    pickParent: async () => null,
+    pickFolder: pick ? pickFolder : nothing,
+    pickParent: pick ?? (async () => null),
     openInBrowser: nothing,
     clone: nothing
   };
