@@ -51,7 +51,13 @@ function main() {
     return;
   }
 
-  build();
+  try {
+    build();
+  } catch (error) {
+    console.error(`cloud-vendor-packs: building the packs from ${FORK.url} at ${FORK.ref} failed: ${error.message}`);
+    process.exit(1);
+  }
+
   const missing = missingPacks(presentIn(SERVED_AT));
   if (missing.length) {
     console.error(`cloud-vendor-packs: missing after the build: ${missing.join(', ')}`);

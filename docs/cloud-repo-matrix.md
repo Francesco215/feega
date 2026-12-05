@@ -133,7 +133,7 @@ Chromium only, `vite dev` on :5177, three runners at once on one machine (`scrip
 | repo | cold | warm | what the log says |
 |---|---|---|---|
 | sveltejs/realworld | pass 51s | pass 16s | |
-| sveltejs/kit-template-default | ready, app blank 56s | ready, app blank 20s | Vite 8 and SvelteKit 3: `failed to load config`, `TypeError: adapter is not a function` from `import adapter from '@sveltejs/adapter-auto'` in `vite.config.js` (the config bundled by rolldown runs, the default import is not the function). The sync failure was tolerated by `prepare`, the dev server then exited |
+| sveltejs/kit-template-default | ready, app blank 56s | ready, app blank 20s | Vite 8 and SvelteKit 3: `failed to load config`, `TypeError: adapter is not a function` from `import adapter from '@sveltejs/adapter-auto'` in `vite.config.js` (the config bundled by rolldown runs, the default import is not the function). The sync failure was tolerated by `prepare`, the dev server then exited. Fixed in `vivari-core-1.3.10-feega.2` (a static import of a module with top-level await waits for it): 2026-12-05, cold 56s and warm 20s, styled app |
 | mattjennings/sveltekit-blog-template | pass 114s | pass 23s | |
 | bradtraversy/react-crash-2024 | pass 24s | fail timeout | warm open never reached a phase in 240 s, no error: the old WebKit-class stall, here on Chromium |
 | bradtraversy/vue-crash-2024 | pass 16s | pass 7s | |
