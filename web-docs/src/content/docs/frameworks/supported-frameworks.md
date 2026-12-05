@@ -13,7 +13,7 @@ Select an element, edit it, and the change is written to your source. Each frame
 | Next.js | [Next.js](/frameworks/nextjs/) | |
 | Vue (Vite) | [Vue](/frameworks/vue/) | |
 | SvelteKit | [SvelteKit](/frameworks/sveltekit/) | |
-| Nuxt 4 | [Nuxt](/frameworks/nuxt/) | Feega must start the dev server |
+| Nuxt 3, Nuxt 4 | [Nuxt](/frameworks/nuxt/) | Feega must start the dev server |
 | React Router 7, framework mode | [React Router](/frameworks/react-router/) | |
 | Astro 5 | [Astro](/frameworks/astro/) | Feega must start the dev server |
 | Vite, no framework | [Vite](/frameworks/vite/) | Edits land in `index.html` |
