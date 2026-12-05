@@ -2,10 +2,11 @@
   import { page } from '$app/stores';
   import type { LogRow } from '$lib/admin/errors';
   import type { ParamChip } from '$lib/admin/event-params';
+  import TimelineEvent from './TimelineEvent.svelte';
 
   type Log = { rows: LogRow[]; total: number; page: number; pages: number };
-  type TimelineEvent = { id: string; event: string; errorClass: string | null; at: string; current: boolean; params: ParamChip[] };
-  type Timeline = { state: 'loading' | 'failed' | 'ready'; events: TimelineEvent[] };
+  type TimelineItem = { id: string; event: string; errorClass: string | null; at: string; current: boolean; params: ParamChip[] };
+  type Timeline = { state: 'loading' | 'failed' | 'ready'; events: TimelineItem[] };
 
   let { log }: { log: Log } = $props();
 
@@ -18,7 +19,6 @@
   let timelines = $state<Record<string, Timeline>>({});
 
   const shown = (iso: string) => iso.slice(TIME_START, TIME_END).replace('T', ' ');
-  const clock = (iso: string) => iso.slice(11, TIME_END);
 
   function linkTo(target: number) {
     const params = new URLSearchParams($page.url.searchParams);
@@ -78,7 +78,7 @@
                 {#if timelines[row.id]?.state === 'ready'}
                   <ol>
                     {#each timelines[row.id].events as event (event.id)}
-                      <li class:current={event.current}><time>{clock(event.at)}</time><span>{event.event}</span>{#if event.errorClass}<em>{event.errorClass}</em>{/if}<span class="chips">{#each event.params as chip}<span class="chip"><b>{chip.label}</b> {chip.value}</span>{/each}</span></li>
+                      <TimelineEvent {event} />
                     {/each}
                   </ol>
                 {:else if timelines[row.id]?.state === 'failed'}
@@ -151,55 +151,6 @@
     padding: 0;
     list-style: none;
     font-size: 13px;
-  }
-
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    color: var(--sx-ink-2);
-  }
-
-  li.current {
-    color: var(--sx-ink);
-    font-weight: 600;
-  }
-
-  li.current span {
-    color: var(--fx-orange);
-  }
-
-  .chips {
-    flex: 1 1 100%;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  li .chip,
-  li.current .chip {
-    padding: 0 7px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--sx-ink) 8%, transparent);
-    color: var(--sx-ink-2);
-    font-size: 11px;
-    font-weight: 400;
-  }
-
-  .chip b {
-    color: var(--sx-ink-3);
-    font-weight: 400;
-  }
-
-  li em {
-    color: var(--fx-lost);
-    font-style: normal;
-  }
-
-  time {
-    font-variant-numeric: tabular-nums;
-    color: var(--sx-ink-3);
   }
 
   .pager {
