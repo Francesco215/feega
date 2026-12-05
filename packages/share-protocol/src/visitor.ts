@@ -2,8 +2,10 @@ import type { Headers, VisitorInfo, VisitorRole } from './frame';
 
 export const VISITOR_HEADER = 'x-feega-visitor';
 export const VISIT_COOKIE = 'feega_visit';
+export const HOST_VISIT_COOKIE = '__Host-feega_visit';
 export const AUTH_PATH = '/__feega/auth';
 export const HOST_PATH = '/host';
+export const CLOSE_PATH = '/close';
 export const EDITOR_SOCKET_PATH = '/feega-host';
 export const GUEST_PREFIX = 'guest:';
 

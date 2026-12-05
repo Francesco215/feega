@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
 import type { RequestHandler } from './$types';
 import { openOrg } from '$lib/server/cli-auth';
 import { appOrigin } from '$lib/server/app-url';
@@ -9,7 +8,8 @@ import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { dbNotifyStore } from '$lib/server/cloud/notify-db';
 import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
-import { signToken } from '$lib/server/cloud/token';
+import { relayKey } from '$lib/server/cloud/relay-key';
+import { Audience, signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
 import { BINDING_MISMATCH, MISMATCH_MESSAGE, Binding, bindingOf, boundProject } from '$lib/server/projects/binding';
 import { liveRepoAccess } from '$lib/server/projects/repo-access-github';
@@ -68,14 +68,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return refusePlan(refusal, plan);
   }
 
-  const secret = env.RELAY_SIGNING_SECRET;
+  const secret = relayKey();
   if (!secret) {
     return reject('relay_not_configured', Http.ServerError);
   }
 
   const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project && binding === Binding.Bound ? project.id : null, now: new Date() });
   const hostToken = await signToken(
-    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND) },
+    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND), aud: Audience.Host },
     secret
   );
 

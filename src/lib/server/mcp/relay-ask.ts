@@ -1,8 +1,8 @@
 import { answeredOf } from '../../../../packages/share-protocol/src/ask';
-import { signToken } from '$lib/server/cloud/token';
+import { Audience, signToken, type RelayKey } from '$lib/server/cloud/token';
 import { ToolRefusal, type Asker } from './ports';
 
-export type RelayAskDeps = { secret: string; base: string; send: typeof fetch; now: () => number };
+export type RelayAskDeps = { secret: RelayKey | null; base: string; send: typeof fetch; now: () => number };
 
 enum Http {
   Unavailable = 503,
@@ -26,7 +26,7 @@ export function relayAsker({ secret, base, send, now }: RelayAskDeps): Asker {
     }
 
     const exp = Math.floor(now() / MS_PER_S) + TOKEN_TTL_S;
-    const token = await signToken({ sid: place.session, role: 'agent', sub: caller.userId, org: project.orgId, exp, ask: kind }, secret);
+    const token = await signToken({ sid: place.session, role: 'agent', sub: caller.userId, org: project.orgId, exp, ask: kind, aud: Audience.Agent }, secret);
     const response = await send(`${base}${ASK_PATH}?${new URLSearchParams({ kind })}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, ...(args && JSON_HEADER) }, ...(args && { body: JSON.stringify(args) }) });
     if (!response.ok) {
       throw new ToolRefusal(REFUSALS[response.status] ?? `The relay refused the question (${response.status}).`);

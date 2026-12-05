@@ -29,7 +29,7 @@ describe('relayAsker', () => {
     expect(url).toBe('https://relay.example/ask?kind=changes');
     expect(init.method).toBe('POST');
     const token = String((init.headers as Record<string, string>).authorization).replace('Bearer ', '');
-    expect(await verifyToken(token, SECRET, NOW / 1000)).toEqual({ ok: true, claims: { sid: SID, role: 'agent', sub: 'u1', org: 'org1', exp: NOW / 1000 + 60, ask: 'changes' } });
+    expect(await verifyToken(token, SECRET, NOW / 1000)).toEqual({ ok: true, claims: { sid: SID, role: 'agent', sub: 'u1', org: 'org1', exp: NOW / 1000 + 60, ask: 'changes', aud: 'agent' } });
   });
 
   it('posts the path and content of a file question as the body', async () => {
