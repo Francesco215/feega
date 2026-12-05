@@ -19,7 +19,7 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Who can open the link
 
-- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Signing in from the account menu later gives them the link's normal role. Free for everyone, including a lone editor.
+- **Anyone with the link**: the visitor signs in to Feega with a free account and opens it, or chooses **Not now** on the sign-in page and joins as a **Guest**. A guest is always a viewer: they see the app live, the editing controls are off, and you see "Guest" in **Who is here**. Someone who signs in but is not on your team is a viewer too, until you make them an editor in **Who is here**. Members of your team who open the link are editors. Free for everyone, including a lone editor.
 - **Only collaborators**: only members of your team can open it, and they must sign in: there is no guest option. Without a paid Feega Cloud team it is disabled and shows **Needs Feega Cloud**, a link to your team page. Anyone else sees that the link is for collaborators only. It needs a Feega Cloud team, so it is disabled in the editor until your team subscribes. See [Plans and editors](#plans-and-editors).
 
 ## Plans and editors
@@ -58,7 +58,7 @@ Each person gets a colour. Their selected element is outlined in that colour wit
 
 Everyone in the session also appears as a circle next to **Share**: up to two, then **+N**. It shows the person's [profile picture](/more/account/#your-name-and-picture), or a coloured circle with their initials. Hover one to see the name and role, and **Guest** for someone outside your team. Click one to land where that person is: the same page or the same component open on its own, their screen size and theme, and the element they selected. A guest can click the host's circle too. Nothing keeps following afterwards, so click again to catch up.
 
-Visitors who sign in are **Editors** and can edit. A guest who joined with **Not now** is always a **Viewer** and can only look. In **Who is here** you can switch a person between the two, or remove them.
+Members of your team who open the link are **Editors** and can edit. Guests who joined with **Not now** and signed-in visitors from outside your team are **Viewers** and can only look. In **Who is here** you can make a signed-in person an editor or a viewer, or remove them. A guest always stays a viewer.
 
 ## Comments
 

@@ -88,7 +88,7 @@ export async function visit(
   }
 
   if (role !== 'host') {
-    await joinSession(db, session, input.userId);
+    await joinSession(db, session, input.userId, role);
   }
 
   const visitorRole = role === 'host' ? 'editor' : role;

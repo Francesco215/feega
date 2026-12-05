@@ -100,7 +100,7 @@
         <button type="button" class="secondary danger" data-testid="share-stop" onclick={() => (onstop(), (open = false))}>Stop sharing</button>
       {:else if share}
         {#if share.notice}
-          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Visitors who sign in to Feega can edit, guests can only view, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
+          <p class="note" data-testid="share-notice">Sharing puts your dev server on the internet for the people you invite: every page, asset and file it serves is visible to them. Members of your team who sign in can edit, everyone else can only view until you make them an editor, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         <label class="field-label">Project name<input class="text-input" bind:value={name} data-testid="share-name" spellcheck="false" /></label>
         <fieldset class="visibility" data-testid="share-visibility">

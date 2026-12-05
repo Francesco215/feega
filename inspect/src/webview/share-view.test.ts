@@ -38,7 +38,7 @@ describe('share visibility labels', () => {
   });
 
   it('says what a visitor needs to open it', () => {
-    expect(openedBy('link')).toBe('Anyone with the link can open it. Visitors who sign in to Feega can edit, guests can only view.');
+    expect(openedBy('link')).toBe('Anyone with the link can open it. Members of your team who sign in can edit. Everyone else can only view until you make them an editor.');
     expect(openedBy('org')).toBe('Only members of your team can open it, after signing in to Feega.');
   });
 });
