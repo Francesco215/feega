@@ -12,7 +12,7 @@ const SIBLING_SHEETS = ['.module.css', '.css'];
 const escaped = (token: string) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const indentOf = (line: string) => line.match(/^[ \t]*/)![0];
 
-function reindented(piece: string, indent: string): string {
+export function reindented(piece: string, indent: string): string {
   const lines = piece.replace(/\n$/, '').split('\n');
   const first = lines.find((l) => l.trim()) ?? '';
   const strip = indentOf(first).length;
