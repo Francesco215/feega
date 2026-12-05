@@ -352,6 +352,7 @@ export enum WebviewUsage {
 export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; area: string }>;
 
 export enum GitState {
+  Off = 'off',
   NoGit = 'no-git',
   NotRepo = 'not-repo',
   Ready = 'ready'

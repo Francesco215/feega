@@ -5,10 +5,12 @@ const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   call: null as unknown,
   pushed: [] as string[],
-  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0)
+  seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0),
+  access: vi.fn(async (_userId: string, _repo: string) => 'push')
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/projects/repo-access-github', () => ({ liveRepoAccess: () => mocks.access }));
 vi.mock('$lib/server/stripe', () => ({ cloudSeatCount: mocks.seatCount }));
 const unauthorized = () => json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
 
@@ -36,7 +38,7 @@ import { POST as TICKET } from './[id]/ticket/+server';
 import { GET as LIST_COMMENTS, POST as ADD_COMMENT } from './[id]/comments/+server';
 import { PATCH as RESOLVE } from './[id]/comments/[cid]/+server';
 import { POST as SNAPSHOT } from './[id]/snapshots/+server';
-import { POST as SET_ROLE } from './[id]/members/[userId]/+server';
+import { DELETE as REMOVE, POST as SET_ROLE } from './[id]/members/[userId]/+server';
 
 const ORG = 'org-1';
 const SID = 'abcdefghij';
@@ -91,6 +93,8 @@ beforeEach(() => {
   mocks.pushed.length = 0;
   mocks.seatCount.mockReset();
   mocks.seatCount.mockResolvedValue(0);
+  mocks.access.mockReset();
+  mocks.access.mockResolvedValue('push');
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -302,6 +306,27 @@ describe('POST /api/v1/sessions', () => {
       const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'Acme/Shop' })).json();
 
       expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id).toBe(TEAM_PROJECT);
+    });
+
+    it.each(['read', 'none'])('leaves the session unbound when the server sees host access %s on the project repo', async (access) => {
+      const db = seedDb(teamProject(ORG, { repo: 'acme/shop' }));
+      as('host-1', db);
+      mocks.access.mockResolvedValue(access);
+
+      const response = await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT, repo: 'acme/shop' });
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(db.tables.share_sessions.find((row) => row.id === body.id)?.team_project_id ?? null).toBeNull();
+      expect(mocks.access).toHaveBeenCalledWith('host-1', 'acme/shop');
+    });
+
+    it('asks GitHub nothing for a project without a repo', async () => {
+      as('host-1', seedDb(teamProject(ORG)));
+
+      await post({ projectName: 'Landing', visitorRole: 'viewer', teamProjectId: TEAM_PROJECT });
+
+      expect(mocks.access).not.toHaveBeenCalled();
     });
 
     it('refuses a session whose repo is not the project repo', async () => {
@@ -679,6 +704,46 @@ describe('POST /api/v1/sessions/:id/ticket', () => {
     as('host-1', seedDb());
 
     expect((await ticket()).status).toBe(500);
+  });
+});
+
+describe('DELETE /api/v1/sessions/:id/members/:userId', () => {
+  const remove = (userId = 'ada', id = SID) => REMOVE({ request: req('DELETE'), params: { id, userId } } as never);
+
+  it('lets the host remove a joined member for good', async () => {
+    const db = seedDb({ share_members: [{ session_id: SID, org_id: ORG, user_id: 'ada', role: 'editor', removed_at: null }] });
+    as('host-1', db);
+
+    expect((await remove()).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'ada', removed_at: expect.any(String) })]);
+    as('ada', db);
+    expect((await ADD_COMMENT({ request: req('POST', COMMENT), params: { id: SID } } as never)).status).toBe(403);
+  });
+
+  it('removes an org member who never opened the link, so the link stays shut to them', async () => {
+    const db = seedDb();
+    as('host-1', db);
+
+    expect((await remove('vera')).status).toBe(200);
+
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'vera', role: 'viewer', removed_at: expect.any(String) })]);
+  });
+
+  it('refuses anyone but the host, and the host removing themselves', async () => {
+    const db = seedDb();
+    as('ada', db);
+    expect((await remove('vera')).status).toBe(403);
+
+    as('host-1', db);
+    expect((await remove('host-1')).status).toBe(400);
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('answers 404 for a session of another org', async () => {
+    as('host-1', seedDb(), 'org-2');
+
+    expect((await remove()).status).toBe(404);
   });
 });
 

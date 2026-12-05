@@ -1635,3 +1635,6 @@ Signal: the GitHub path refused `package.json` and the live-session path did not
 
 ## The web app and the relay deploy on their own, so a token change that one side needs breaks visitors after a minute
 Signal: after the web app started putting a 60 second ticket in the sign in link, a relay that had not been deployed yet stored that ticket as the cookie and every visitor was cut off a minute later. Move: ship the relay first (it accepts both forms until `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts`), then set `RELAY_TICKETS=1` on the web app; the host client sends its token in a header and falls back to the URL on a 401, so an extension can be released before or after the relay.
+
+## A policy subquery that says `s.org_id = org_id` compares the session with itself
+Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.

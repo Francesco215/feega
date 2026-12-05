@@ -207,6 +207,7 @@ describe('visit', () => {
 
   it('shows a closed session read only, with its snapshot and every comment', async () => {
     const db = fakeDb({
+      orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }],
       share_sessions: [session({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })],
       share_comments: [{ id: 'c1', session_id: SID, author_id: 'ada', author_name: 'Ada', body: 'b', selector: 's', source_file: 'f', source_line: 1, source_col: 1, parent_id: null, created_at: '2026-11-21T09:10:00Z', resolved_at: '2026-11-21T09:20:00Z', resolved_by: 'host-1' }]
     });
@@ -216,6 +217,25 @@ describe('visit', () => {
     expect(result).toMatchObject({ kind: VisitKind.Ended, ended: { projectName: 'Landing', endedAt: '2026-11-21T09:50:00Z', snapshot: true } });
     expect((result as { ended: { comments: unknown[] } }).ended.comments).toHaveLength(1);
     expect(db.tables.share_members ?? []).toHaveLength(0);
+  });
+
+  describe('the comments of a closed link session', () => {
+    const comment = (id: string, authorId: string) => ({ id, session_id: SID, author_id: authorId, author_name: authorId, body: 'b', selector: 's', source_file: 'f', source_line: 1, source_col: 1, parent_id: null, created_at: '2026-11-21T09:10:00Z', resolved_at: null, resolved_by: null });
+    const closed = () => session({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', visibility: 'link' });
+    const idsFor = async (db: ReturnType<typeof fakeDb>, userId: string) => ((await run(db, userId)) as { ended: { comments: { id: string }[] } }).ended.comments.map((c) => c.id);
+
+    it('stay with the team: a stranger sees only their own', async () => {
+      const db = fakeDb({ orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }], share_sessions: [closed()], share_comments: [comment('c1', 'ada'), comment('c2', 'stranger')] });
+
+      expect(await idsFor(db, 'stranger')).toEqual(['c2']);
+    });
+
+    it('are all visible to a member of the org and to the host', async () => {
+      const db = fakeDb({ orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }], share_sessions: [closed()], share_comments: [comment('c1', 'ada'), comment('c2', 'stranger')] });
+
+      expect(await idsFor(db, 'ada')).toEqual(['c1', 'c2']);
+      expect(await idsFor(db, 'host-1')).toEqual(['c1', 'c2']);
+    });
   });
 
   it('shows a live session whose host is offline as read only, without joining it', async () => {

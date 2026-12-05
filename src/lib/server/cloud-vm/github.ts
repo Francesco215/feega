@@ -211,6 +211,17 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     }
   }
 
+  async function permissionsOf(repo: string): Promise<{ pull: boolean; push: boolean } | null> {
+    const response = await answer('GET', `/repos/${repo}`);
+    if (!response.ok) {
+      return null;
+    }
+
+    const { permissions } = await response.json();
+
+    return { pull: Boolean(permissions?.pull), push: Boolean(permissions?.push) };
+  }
+
   const tarball = async (repo: string, ref: string) => (await call('GET', `/repos/${repo}/tarball/${ref}`)).body;
 
   async function headOf(repo: string, ref: string) {
@@ -260,5 +271,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { user, account, createRepo, startHistory, repos, canRead, branches, tarball, headOf, pullRequest };
+  return { user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, tarball, headOf, pullRequest };
 }

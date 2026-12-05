@@ -76,6 +76,8 @@ export async function visit(
 
   if (isEnded(session, input.now) || hostOffline) {
     const revisions = await listRevisions(db, session.id);
+    const team = role === 'host' || (await isOrgMember(db, session.org_id, input.userId));
+    const comments = (await listComments(db, session.id, false)).filter((comment) => team || comment.authorId === input.userId);
 
     return {
       kind: VisitKind.Ended,
@@ -83,7 +85,7 @@ export async function visit(
         projectName: session.project_name,
         endedAt: session.closed_at ?? (hostOffline ? input.now.toISOString() : session.expires_at),
         snapshot: Boolean(session.snapshot_path),
-        comments: await listComments(db, session.id, false),
+        comments,
         revisions,
         status: revisions.at(-1)?.status ?? ReviewStatus.Open,
         mayDecide: input.userId !== session.host_user_id,
