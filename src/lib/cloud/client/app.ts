@@ -28,6 +28,8 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { sourceOf } from './source';
+import { failureReportOf } from './failure-class';
+import { commandFailure } from './step-failure';
 import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
@@ -243,8 +245,9 @@ async function install() {
     code = await (await run('npm', [...INSTALL_ARGS, '--legacy-peer-deps'], APP_DIR)).exit;
   }
 
-  if (code !== 0) {
-    throw new Error(`npm install exited with ${code}`);
+  const failure = commandFailure({ step: 'install', command: 'npm install', code, output: ($('log').textContent ?? '').slice(logged.length) });
+  if (failure) {
+    throw failure;
   }
 }
 
@@ -452,7 +455,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   projectSync = fresh ? null : cloudProjectSync({ repo, ref, edits: editedInVm });
   projectSync?.start();
   if (!fresh) {
-    void cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() }).opened(repo);
+    void usage().opened(repo);
   }
   if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
@@ -601,11 +604,15 @@ async function download() {
 
 cloud.prefetch = prefetch;
 
+const usage = () => cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
+
 function showFailure(error: unknown) {
   const cause = causeOf(error);
-  window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: causeLine(cause) }));
+  const { kind, step, line } = failureReportOf(error instanceof Error ? error : new Error(cause.message), $('log').textContent ?? '');
+  window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: error instanceof Refusal ? causeLine(cause) : line }));
   enter(Phase.Failed);
   log(`${causeLine(cause)}\n${cause.frames.join('\n')}\n`);
+  void usage().failed({ kind, step });
 }
 
 async function repair() {
