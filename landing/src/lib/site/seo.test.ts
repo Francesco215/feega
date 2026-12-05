@@ -10,6 +10,8 @@ import { HOME_META, OG, PRICING_META, robotsFor } from './seo';
 import { breadcrumbJsonLd, faqJsonLd, HOME_JSON_LD } from './structured-data';
 import { llmsFullTxt, llmsTxt, trailOf } from './llms';
 import { SITE_PATHS } from './paths';
+import { ICONS_PATH, PLUGINS, PLUGINS_PATH, pluginPage, pluginPath } from './plugins/plugins';
+import vercel from '../../../vercel.json';
 
 const MAX_TITLE = 60;
 const MAX_DESCRIPTION = 160;
@@ -41,6 +43,24 @@ describe('robots meta', () => {
     for (const id of ['ascii-pride', 'parallax-gallery', 'hover-reveal']) {
       expect(robotsFor(`/templates/${id}`)).toMatch(/^noindex, follow/);
     }
+  });
+
+  it('keeps the thin plugin pages out of the index, and the hubs in', () => {
+    for (const p of PLUGINS.filter((x) => pluginPage(x.id))) {
+      expect(robotsFor(pluginPath(p.id))).toMatch(/^noindex, follow/);
+    }
+    expect(robotsFor(PLUGINS_PATH)).not.toContain('noindex');
+    expect(robotsFor(ICONS_PATH)).not.toContain('noindex');
+  });
+
+  it('lists no noindex page in the sitemap', () => {
+    expect(SITE_PATHS.filter((p) => robotsFor(p).includes('noindex'))).toEqual([]);
+  });
+
+  it('tells search engines to skip every vercel.app host', () => {
+    const rule = (vercel.headers as { has?: unknown; headers: { key: string; value: string }[] }[]).find((h) => h.headers.some((x) => x.key === 'X-Robots-Tag'));
+    expect(rule?.has).toEqual([{ type: 'host', value: '.*\\.vercel\\.app' }]);
+    expect(rule?.headers).toContainEqual({ key: 'X-Robots-Tag', value: 'noindex' });
   });
 
   it('leaves every other page indexable', () => {

@@ -1,5 +1,6 @@
 import { HERO_HEADLINE } from './home';
 import { SITE_URL } from './links';
+import { NOINDEX_PLUGIN_PATHS } from './plugins/plugins';
 import { NOINDEX_PATHS } from './templates/paths';
 
 export const HOME_META = {
@@ -32,7 +33,7 @@ export const ICONS_META = {
 const ROBOTS_DEFAULT = 'max-image-preview:large';
 const ROBOTS_NOINDEX = `noindex, follow, ${ROBOTS_DEFAULT}`;
 
-export const robotsFor = (path: string): string => (NOINDEX_PATHS.includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
+export const robotsFor = (path: string): string => ([...NOINDEX_PATHS, ...NOINDEX_PLUGIN_PATHS].includes(path) ? ROBOTS_NOINDEX : ROBOTS_DEFAULT);
 
 export const DOWNLOAD_META = {
   title: 'Download Feega: free VS Code extension | Feega',

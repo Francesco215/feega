@@ -6,7 +6,6 @@ import { PRICING_PATH, SITE_PATHS } from './paths';
 import { CLAUDE_CODE_COMMAND, MCP_CLIENT_CONFIG, MCP_URL, PLUGIN_INSTALL_COMMAND, PLUGIN_MARKETPLACE_COMMAND, claudeConnectorLink } from '../../../../packages/connect/src/connect';
 import { LEGAL_DOCS } from './legal';
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from './alternatives';
-import { ALT_LANDINGS, ALT_LANDING_PATHS, altLandingPath } from './alt-landings';
 import { plainText } from './text';
 import type { Crumb } from './structured-data';
 import { HUBS } from './topics';
@@ -74,7 +73,6 @@ export const PAGE_TITLES: Record<string, string> = {
   ...TEMPLATE_TITLES,
   ...Object.fromEntries(HUBS.map((h) => [h.path, h.title])),
   ...Object.fromEntries(HUBS.flatMap((h) => Object.entries(h.topics).map(([slug, t]) => [topicPath(h, slug), t.title]))),
-  ...Object.fromEntries(ALT_LANDINGS.map((v) => [altLandingPath(v.slug), v.title])),
   ...Object.fromEntries(Object.entries(ALTERNATIVES).map(([slug, a]) => [alternativePath(slug), a.title])),
   ...Object.fromEntries(Object.entries(LEGAL_DOCS).map(([slug, d]) => [`/${slug}`, d.title]))
 };
@@ -85,9 +83,7 @@ const prefixesOf = (path: string) => path.split('/').filter(Boolean).map((_, i, 
 
 export const trailOf = (path: string): Crumb[] => prefixesOf(path).flatMap((p) => (PAGE_TITLES[p] ? [{ name: PAGE_TITLES[p], path: p }] : []));
 
-const OTHER_PATHS = SITE_PATHS.filter((p) => !TEMPLATE_PATHS.includes(p) && !ALT_LANDING_PATHS.includes(p));
-
-const quickAlternatives = () => ALT_LANDINGS.map((v) => `- [${v.title}](${SITE_URL}${altLandingPath(v.slug)}): ${v.meta.description}`).join('\n');
+const OTHER_PATHS = SITE_PATHS.filter((p) => !TEMPLATE_PATHS.includes(p));
 
 const TEMPLATES_SUMMARY = `${TEMPLATES.length} free website sections, UI components and app screens, each in Svelte, React, Vue, Astro and HTML with --feega-* tokens, light and dark.`;
 
@@ -123,8 +119,6 @@ export const llmsTxt = () =>
     '## Templates',
     templatesIndex(),
     templatesList(),
-    '## Alternatives (quick)',
-    quickAlternatives(),
     '## Pages',
     OTHER_PATHS.map(link).join('\n'),
     '## Install',
@@ -159,8 +153,6 @@ export const llmsFullTxt = () =>
     templatesIndex(),
     '### All templates',
     templatesList(),
-    '## Alternatives (quick)',
-    quickAlternatives(),
     '## Pages',
     OTHER_PATHS.map(link).join('\n')
   ].join('\n\n') + '\n';
