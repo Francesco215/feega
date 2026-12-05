@@ -1604,3 +1604,7 @@ Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on We
 che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
 prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
 che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
+
+## Cloud: un repo che non si apre è quasi sempre una classe, non un caso
+
+Segnale: un repo nuovo muore con una riga che non hai mai visto (`vendor/X is not served here`, `Downloading ...-wasm32-wasi`, `EUNSUPPORTEDPROTOCOL`). Mossa: prima cerca la riga in `FAILURES` (`src/lib/cloud/client/failure-class.ts`) e in `docs/cloud-robustness.md`; se la classe c'è, la difesa è una riga di tabella (`WASM_BINDINGS`, `UNUSABLE_DEPENDENCIES`, `OTHER_LOCKFILES` in `preflight.ts`), non una patch per repo. Il runtime Vivari chiede a runtime solo i path `vendor/` elencati in `vendor-assets.ts`: un tarball nuovo con un path non classificato fa fallire `vendor-assets.test.ts`.
