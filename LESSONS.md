@@ -1604,3 +1604,8 @@ Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on We
 che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
 prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
 che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
+
+## A phone tab that dies after `ready` loops with no report: the trail was settled too early
+
+- **Signal:** `traidue.com` on a phone: the editor opens, the app never shows, the page reloads again and again, and no `crashed` report arrives. The trail of `crash-trail.ts` had been wiped 60 s after `ready`, but the dev server and the first load of the app (Vite dependency scan, `three`, `firebase`) run after that.
+- **Move:** the trail lives until the dev server answered plus a quiet window (`settleOnceAppRuns`), the stage after `ready` is `running the app`, and a hidden tab clears it (`clearWhenHidden`), because the OS killing a background tab is not a crash of ours. Memory on a real phone is not modelled by Playwright: confirm with Safari Web Inspector.

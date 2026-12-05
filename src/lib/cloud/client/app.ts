@@ -46,6 +46,7 @@ import { CRASH_EVENT, type Explained } from './crash-screen';
 import { Entry, browserTrailMemory, clearTrail, entryFor, grantRetry, leaveTrail, settled, takeStaleTrail } from './crash-trail';
 import { devServerUp, firstStart } from './first-start';
 import { browserBudget, keepsDeps } from './memory-budget';
+import { clearWhenHidden, settleOnceAppRuns } from './trail-settle';
 import { detached, onlyText } from './text-files';
 import { tailOf } from './dev-exit';
 import { browserStorage, wipeStorage } from './stale-storage';
@@ -85,7 +86,7 @@ const Phase = {
 };
 
 const RESTING_PHASES = [Phase.Idle, Phase.Failed, Phase.Exited, Phase.Crashed];
-const IDLE_READY_MS = 60_000;
+const Stage = { RunningApp: 'running the app' };
 const KEEPING_DEPS = 'keeping dependencies';
 
 const $ = byId;
@@ -447,7 +448,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
-  setTimeout(() => settled(trailMemory, trail), IDLE_READY_MS);
+  leaveStage(Stage.RunningApp);
   projectSync?.stop();
   projectSync = fresh ? null : cloudProjectSync({ repo, ref, edits: editedInVm });
   projectSync?.start();
@@ -461,8 +462,12 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   facts.draft = Boolean(fresh);
   tellState();
   showDraftNotice();
-  await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
-  await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  const appUp = (async () => {
+    await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+    await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  })();
+  settleOnceAppRuns({ appUp, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), settle: () => settled(trailMemory, trail) });
+  await appUp;
   markOpened(browserMemory());
   watchDevServer(feegaProc);
 }
@@ -622,6 +627,7 @@ function reportBoot(repo: string, { attempt, outcome, error }: Report) {
 }
 
 addEventListener('pagehide', () => clearTrail(trailMemory));
+clearWhenHidden(document, () => clearTrail(trailMemory));
 
 function explainCrash(entry: Explained) {
   window.dispatchEvent(new CustomEvent(CRASH_EVENT, { detail: entry }));
