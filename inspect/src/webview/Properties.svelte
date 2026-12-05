@@ -849,7 +849,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .hex[aria-invalid] {
+  :global(.hex[aria-invalid]) {
     outline: 1px solid var(--ui-danger, #e5484d);
     outline-offset: -1px;
   }

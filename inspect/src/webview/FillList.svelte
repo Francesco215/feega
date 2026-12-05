@@ -222,7 +222,7 @@
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
   }
 
-  .hex[aria-invalid] {
+  :global(.hex[aria-invalid]) {
     outline: 1px solid var(--ui-danger, #e5484d);
     outline-offset: -1px;
   }
