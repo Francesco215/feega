@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASK_KINDS, AskKind, MAX_PNG_CHARS, answeredOf, isAskKind } from './ask';
+import { ASK_KINDS, AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS, answeredOf, argsOf, isAskKind } from './ask';
 import { FRAME_PAYLOADS, FrameType, Payload } from './frame';
 import { signToken, verifyToken, TokenFault, type Claims } from './token';
 
@@ -8,8 +8,8 @@ const NOW = 1_700_000_000;
 const agent = (over: Partial<Claims> = {}): Claims => ({ sid: 'abcdefghij', role: 'agent', sub: 'user-1', org: 'org-1', exp: NOW + 60, ask: AskKind.Selection, ...over });
 
 describe('ask kinds', () => {
-  it('lists the three questions the MCP can put to a host', () => {
-    expect([...ASK_KINDS].sort()).toEqual(['changes', 'screenshot', 'selection']);
+  it('lists the questions the MCP can put to a host', () => {
+    expect([...ASK_KINDS].sort()).toEqual(['changes', 'read_file', 'screenshot', 'selection', 'write_file']);
   });
 
   it('recognises only those', () => {
@@ -35,9 +35,29 @@ describe('answeredOf', () => {
     expect(answeredOf({ text: null, png: 'x'.repeat(MAX_PNG_CHARS + 1) })).toEqual({ text: null, png: null });
   });
 
+  it('keeps the reason a host gave for refusing', () => {
+    expect(answeredOf({ text: null, png: null, error: 'no such file' })).toEqual({ text: null, png: null, error: 'no such file' });
+  });
+
   it('turns anything else into no answer', () => {
     expect(answeredOf(null)).toEqual({ text: null, png: null });
     expect(answeredOf({ text: 4, png: {} })).toEqual({ text: null, png: null });
+  });
+});
+
+describe('argsOf', () => {
+  it('keeps a path and the content to write', () => {
+    expect(argsOf({ path: 'src/a.ts', content: 'x' })).toEqual({ path: 'src/a.ts', content: 'x' });
+    expect(argsOf({ path: 'src/a.ts' })).toEqual({ path: 'src/a.ts' });
+  });
+
+  it('refuses what has no path, a path outside the project, or content over the cap', () => {
+    expect(argsOf(null)).toBeNull();
+    expect(argsOf({ content: 'x' })).toBeNull();
+    expect(argsOf({ path: '../x' })).toBeNull();
+    expect(argsOf({ path: '.env' })).toBeNull();
+    expect(argsOf({ path: 'a', content: 'x'.repeat(MAX_FILE_CHARS + 1) })).toBeNull();
+    expect(argsOf({ path: 'a', content: 4 })).toBeNull();
   });
 });
 
