@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPage } from '$lib/admin/pages';
+import { DEFAULT_FILTERS } from '$lib/admin/retention-filters';
 import { projectsFromSummary } from './stats-projects';
 import { loadAdminPage } from './stats-page';
 import { parseRange } from './stats-range';
@@ -67,7 +68,7 @@ beforeEach(() => {
   ]);
   insightsSource.activeNow.mockReset().mockResolvedValue({ count: 1, minutes: [{ ago: 0, installs: 1 }] });
   insightsSource.countries.mockReset().mockResolvedValue([{ country: 'IT', installs: 1 }]);
-  insightsSource.cohorts.mockReset().mockResolvedValue({ firsts: [], retained: [], weekActive: [] });
+  insightsSource.cohorts.mockReset().mockResolvedValue({ raw: { firsts: [], retained: [], weekActive: [] }, filters: DEFAULT_FILTERS, extended: true });
   growthSource.firstDays.mockReset().mockResolvedValue([{ day: '2026-12-03', count: 1 }]);
   projectsSource.summary.mockReset().mockResolvedValue(projectsFromSummary({ empty: true, installs: 0, devices: 0, counts: [], perInstall: [], publicRepos: [] }));
   trafficSource.visits.mockReset().mockResolvedValue({ status: TrafficStatus.Disabled });

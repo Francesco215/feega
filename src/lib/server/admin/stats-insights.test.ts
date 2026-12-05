@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_FILTERS } from '$lib/admin/retention-filters';
 import { ALL_PARTS, InsightPart, loadInsights, type ActivityRow, type InsightsSource } from './stats-insights';
 import { pagedInsights } from './stats-insights-paged';
 
@@ -10,6 +11,8 @@ const row = (install_id: string, day: string, country: string | null = 'IT', tim
   created_at: `${day}T${time}+00:00`,
   country
 });
+
+const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: async () => Promise.reject(new Error('not asked')), countries: async () => Promise.reject(new Error('not asked')), cohorts: async () => Promise.reject(new Error('not asked')), ...over });
 
 const load = (rows: ActivityRow[], range = RANGE) => loadInsights(pagedInsights(async () => rows), range, NOW, ALL_PARTS);
 
@@ -182,9 +185,13 @@ describe('parts', () => {
           { country: 'IT', installs: 3 }
         ],
         cohorts: async () => ({
-          firsts: [{ day: '2026-11-10', installs: 2 }],
-          retained: [{ offset: 1, installs: 1 }],
-          weekActive: [{ week: '2026-11-09', offset: 1, installs: 1 }]
+          raw: {
+            firsts: [{ day: '2026-11-10', installs: 2 }],
+            retained: [{ offset: 1, installs: 1 }],
+            weekActive: [{ week: '2026-11-09', offset: 1, installs: 1 }]
+          },
+          filters: DEFAULT_FILTERS,
+          extended: true
         })
       }),
       RANGE,
@@ -198,5 +205,34 @@ describe('parts', () => {
     ]);
     expect(insights?.dailyRetention[0]).toEqual({ day: 1, eligible: 2, retained: 1, rate: 50 });
     expect(insights?.weeklyCohorts.find((entry) => entry.week === '2026-11-09')?.cells[0]).toEqual({ week: 1, rate: 50 });
+  });
+});
+
+describe('filters', () => {
+  const asked = vi.fn();
+  const filtered = { ...DEFAULT_FILTERS, entry: 'edit' };
+  const raw = { firsts: [], retained: [], weekActive: [] };
+
+  it('passes the requested filters to the source and reports what it applied', async () => {
+    asked.mockResolvedValue({ raw, filters: filtered, extended: true });
+
+    const insights = await loadInsights(source({ cohorts: asked }), RANGE, NOW, [InsightPart.Retention], filtered);
+
+    expect(asked).toHaveBeenCalledWith(RANGE, '2026-12-05', filtered);
+    expect(insights?.retention).toEqual({ requested: filtered, applied: filtered, extended: true });
+  });
+
+  it('reports the defaults as applied when the source could not filter', async () => {
+    asked.mockResolvedValue({ raw, filters: DEFAULT_FILTERS, extended: false });
+
+    const insights = await loadInsights(source({ cohorts: asked }), RANGE, NOW, [InsightPart.Retention], filtered);
+
+    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false });
+  });
+
+  it('asks the paged source for the defaults only and says so', async () => {
+    const insights = await loadInsights(pagedInsights(async () => []), RANGE, NOW, [InsightPart.Retention], filtered);
+
+    expect(insights?.retention).toEqual({ requested: filtered, applied: DEFAULT_FILTERS, extended: false });
   });
 });

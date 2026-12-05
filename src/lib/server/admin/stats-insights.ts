@@ -1,3 +1,4 @@
+import { DEFAULT_FILTERS, type RetentionFilters } from '$lib/admin/retention-filters';
 import { shiftDay, type StatsRange } from './stats-range';
 
 export type ActivityRow = { install_id: string; created_at: string; country: string | null };
@@ -10,10 +11,12 @@ export type CohortRaw = {
   weekActive: { week: string; offset: number; installs: number }[];
 };
 
+export type CohortResult = { raw: CohortRaw; filters: RetentionFilters; extended: boolean };
+
 export type InsightsSource = {
   activeNow: (now: Date) => Promise<ActiveNowRaw>;
   countries: (range: StatsRange) => Promise<CountryRaw[]>;
-  cohorts: (range: StatsRange, today: string) => Promise<CohortRaw>;
+  cohorts: (range: StatsRange, today: string, filters: RetentionFilters) => Promise<CohortResult>;
 };
 
 export enum InsightPart {
@@ -107,13 +110,13 @@ function weeklyCohorts(raw: CohortRaw, range: StatsRange, today: string) {
   });
 }
 
-export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date, parts: readonly InsightPart[]) {
+export async function loadInsights(source: InsightsSource, range: StatsRange, now: Date, parts: readonly InsightPart[], filters: RetentionFilters = DEFAULT_FILTERS) {
   try {
     const today = now.toISOString().slice(0, 10);
     const [active, own, cohort] = await Promise.all([
       parts.includes(InsightPart.ActiveNow) ? source.activeNow(now) : null,
       parts.includes(InsightPart.Countries) ? source.countries(range) : null,
-      parts.includes(InsightPart.Retention) ? source.cohorts(range, today) : null
+      parts.includes(InsightPart.Retention) ? source.cohorts(range, today, filters) : null
     ]);
     const none: CohortRaw = { firsts: [], retained: [], weekActive: [] };
 
@@ -121,8 +124,9 @@ export async function loadInsights(source: InsightsSource, range: StatsRange, no
       range,
       countries: own ? countries(own) : [],
       activeNow: active ? activeNow(active) : EMPTY_ACTIVE_NOW,
-      dailyRetention: cohort ? dailyRetention(cohort, today) : dailyRetention(none, today),
-      weeklyCohorts: cohort ? weeklyCohorts(cohort, range, today) : []
+      dailyRetention: cohort ? dailyRetention(cohort.raw, today) : dailyRetention(none, today),
+      weeklyCohorts: cohort ? weeklyCohorts(cohort.raw, range, today) : [],
+      retention: cohort ? { requested: filters, applied: cohort.filters, extended: cohort.extended } : null
     };
   } catch (error) {
     console.error('admin stats: insights failed', error);
