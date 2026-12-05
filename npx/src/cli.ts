@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
+import { readyLine } from './ready-line';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
@@ -281,7 +282,7 @@ async function main(): Promise<number> {
       say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
-    say(`feega: editor ready  (Ctrl+C to stop)`);
+    say(readyLine(editor.url));
     const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
     if (tip) {
       say(tip);
