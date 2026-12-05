@@ -82,6 +82,11 @@
       "statusCode": 301
     },
     {
+      "source": "/:page(lovable-alternative-for-claude-code|lovable-alternative-for-codex|lovable-alternative-for-cursor|framer-alternative-for-claude-code|framer-alternative-for-codex|framer-alternative-for-cursor)",
+      "destination": "/alternatives/:page",
+      "statusCode": 301
+    },
+    {
       "source": "/plugins/lucide-icons",
       "destination": "/plugins/icons#lucide-icons",
       "statusCode": 301
