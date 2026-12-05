@@ -85,7 +85,8 @@ enum Verb {
   Get = 'GET',
   Post = 'POST',
   Patch = 'PATCH',
-  Put = 'PUT'
+  Put = 'PUT',
+  Delete = 'DELETE'
 }
 
 export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: CloudDeps) {
@@ -133,6 +134,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
+    removeMember: (id: string, userId: string) => call<unknown>(Verb.Delete, `/sessions/${id}/members/${userId}`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),
     liveSessions: async () => (await call<{ sessions: LiveSession[] }>(Verb.Get, '/sessions?status=live')).sessions,
     snapshot: (id: string, name: string) => call<{ url: string }>(Verb.Post, `/sessions/${id}/snapshots`, { name }),

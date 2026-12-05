@@ -184,6 +184,14 @@ describe('cloud api client', () => {
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/members/u9', method: 'POST', body: { role: 'editor' } });
   });
 
+  it('removes a member', async () => {
+    const { api, calls } = recorder(200, { ok: true });
+
+    await api.removeMember('s1', 'u9');
+
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/members/u9', method: 'DELETE' });
+  });
+
   it('refuses without a token and sends nothing', async () => {
     const { api, calls } = recorder(200, {}, null);
 
