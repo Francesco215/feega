@@ -1657,3 +1657,11 @@ Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce c
 
 ## A second Playwright context signed in with the same magic link is signed out
 Signal: the dialog says "You are signed out" in the second viewport of a screenshot script, with no request sent. Move: `generateLink` once per browser context, the `token_hash` is single use. Also keep scripts and logs in your own subfolder of the scratchpad, other agents overwrite shared names like `shoot.mjs` and `dev.log`.
+
+## `npx feega@0.5.9` is invisible to the process it starts
+
+Signal: a launcher that wants to skip its self-update when the user pinned a version finds nothing
+in the environment: npx sets `npm_command=exec` and `npm_lifecycle_script="feega"` whether or not
+a version was given, and `npm_config_package` only exists with `-p`. Move: the opt-out is
+`FEEGA_NO_UPDATE=1`, documented next to the pin; the table in `npx/src/relaunch.ts` only detects
+`-p feega@<version>`.

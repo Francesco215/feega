@@ -120,6 +120,8 @@ const NO_CODE = 'connect needs the code shown by Feega Cloud';
 
 const FLAGS: Record<string, Run.Help | Run.Version | Run.DeviceId> = { '--help': Run.Help, '-h': Run.Help, '--version': Run.Version, '-v': Run.Version, '--device-id': Run.DeviceId };
 
+export const INFO_FLAGS = Object.keys(FLAGS);
+
 function pluginRun(argv: string[], cwd: string): Args {
   const parsed = pluginArgsOf(argv);
   if ('error' in parsed) {
