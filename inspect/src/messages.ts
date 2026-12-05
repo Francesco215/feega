@@ -311,6 +311,7 @@ export enum ToHost {
   PluginRemove = 'plugin-remove',
   PluginInstall = 'plugin-install',
   PreviewReady = 'preview-ready',
+  NoSource = 'no-source',
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
@@ -349,7 +350,7 @@ export enum WebviewUsage {
   ErrorWebview = 'error_webview'
 }
 
-export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; area: string }>;
+export type WebviewUsageDims = Partial<{ variant: string; mode: string; control: string; prop_count: number; state: string; breakpoint: string; error_class: string; error_hint: string; area: string }>;
 
 export enum GitState {
   Off = 'off',
@@ -634,6 +635,7 @@ export type HostMessage =
   | { kind: ToHost.PluginRemove; id: string }
   | { kind: ToHost.PluginInstall; source: string }
   | { kind: ToHost.PreviewReady }
+  | { kind: ToHost.NoSource }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }

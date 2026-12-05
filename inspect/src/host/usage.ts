@@ -98,6 +98,7 @@ export type UsageDims = Partial<{
   prop_count: number;
   tool: string;
   error_class: string;
+  error_hint: string;
   action: string;
   ci: boolean;
   tty: boolean;

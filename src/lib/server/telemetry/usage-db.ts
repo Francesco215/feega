@@ -46,7 +46,15 @@ const withoutFunnel: Reduce = (rows) =>
     .filter((row) => LEGACY_EVENTS.includes(row.event))
     .map(({ framework: _framework, edit_kind: _editKind, signed_in: _signedIn, step: _step, tier: _tier, ...legacy }) => legacy as UsageRow);
 
-const FALLBACKS: Reduce[] = [withoutProject, withoutProduct, withoutSupport, withoutFunnel];
+const withoutHint: Reduce = (rows) => {
+  if (!rows.some((row) => 'error_hint' in row)) {
+    return rows;
+  }
+
+  return rows.map(({ error_hint: _hint, ...rest }) => rest as UsageRow);
+};
+
+const FALLBACKS: Reduce[] = [withoutHint, withoutProject, withoutProduct, withoutSupport, withoutFunnel];
 
 export const makeSink =
   (insert: Insert): UsageSink =>
