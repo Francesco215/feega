@@ -204,7 +204,7 @@ run('retention sql against a real postgres', () => {
     ];
 
     const week = (rows: { week: string; offset: number; installs: number }[]) => rows.map((row) => [row.week, row.offset, row.installs]);
-    const v3 = (args: Record<string, unknown>, from = RANGE.from) => rpc<CohortRaw>('admin_retention_v3', { p_from: from, p_to: RANGE.to, p_today: TODAY, ...args });
+    const v3 = (args: Record<string, unknown>, from: string = RANGE.from) => rpc<CohortRaw>('admin_retention_v3', { p_from: from, p_to: RANGE.to, p_today: TODAY, ...args });
 
     beforeAll(async () => {
       await db.query('insert into public.admin_internal_devices (device_id, label) values ($1, $2)', [INTERNAL, 'Andrea laptop']);

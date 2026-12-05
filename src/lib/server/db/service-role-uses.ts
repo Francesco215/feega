@@ -55,8 +55,13 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
-    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries, admin_retention and admin_retention_v2 functions, which return counts per country, minute, day and week; admin_retention_v2 takes fixed-whitelist filter arguments (unit, population, cohort entry, return event, CI) and returns the same counts. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
+    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries, admin_countries_v2, admin_retention, admin_retention_v2, admin_retention_v3 and admin_activation_funnel functions, which return counts per country, minute, day, week and funnel step; admin_retention_v2 and v3 take fixed-whitelist filter arguments (unit, population, cohort entry, return event, CI, internal devices, day or week) and return the same counts; the v3, countries_v2 and funnel functions leave out the installs seen on a device of the admin_internal_devices list, and the funnel also returns the count of installs per failure event and reason. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
     tables: ['usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/internal-devices-db.ts — internalDevicesDb (page /app/admin/stats/devices)',
+    why: "admin_internal_devices keeps the hashed ids of the team's own machines so the admin numbers leave them out; it grants nothing to anon/authenticated and its rows are not the viewer's org. The page load and both form actions check the signed-in email against the ADMIN_EMAILS allowlist before any call. It lists the rows with their event counts through admin_internal_devices_overview, upserts one row (a 32 hex device id and a label of at most 60 characters, both validated before the call) and deletes one row by id. It never returns events, install ids or any other user's data.",
+    tables: ['admin_internal_devices', 'usage_events']
   },
   {
     path: 'src/lib/server/admin/projects-db.ts — projectsDb (page /app/admin/stats/projects)',
@@ -65,7 +70,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/admin/growth-db.ts — growthDb (pages /app/admin/stats/growth and /adoption)',
-    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_growth_first_days function returns first-day counts per metric over usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections; until it exists it falls back to selecting one id and one timestamp per row from the same tables. The page only receives per-day counts, never ids, emails or names.',
+    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_growth_first_days and admin_growth_first_days_v2 functions return first-day counts per metric (v2 leaves out the installs seen on an internal device) over usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections; until it exists it falls back to selecting one id and one timestamp per row from the same tables. The page only receives per-day counts, never ids, emails or names.',
     tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {
