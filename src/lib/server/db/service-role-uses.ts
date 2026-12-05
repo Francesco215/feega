@@ -147,5 +147,10 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     path: 'src/lib/server/repos/github-connections.ts — githubVault (routes /api/cloud/*, /api/v1/me/settings/github and /mcp)',
     why: "The user-to-server GitHub token is sealed with the server secret and github_connections grants the authenticated role only the non-secret columns, so the sealed grant and the installation ids that authorise edits are readable and writable by the server alone. The remote MCP carries an MCP token that maps to a user_id, not a Supabase session, so it has no JWT either. Every call takes the user_id of the verified session or MCP token, never a request value, and touches only that user's row. The status shown to the user is read with the user's own JWT (RLS own row).",
     tables: ['github_connections']
+  },
+  {
+    path: 'src/lib/server/cloud-sandbox/service-db.ts — sandboxDb (routes /api/cloud/sandbox/open, status, activity, stay and stop, and the crons /api/v1/cloud/sandbox/reap and stop-all)',
+    why: "cloud_sandboxes and cloud_sandbox_sessions grant the authenticated role select only: a sandbox row is written by the server after the route checked the user is signed in, belongs to the project's org and may edit, and the org is read from the team_projects row, never from the request. The reaper and stop-all are crons with no user. It also writes share_sessions.last_seen_at for the session of a sandbox the server runs, since nothing in the sandbox has a JWT to heartbeat with, and inserts the share_sessions row (and its cloud_projects row) for the member who opened the sandbox, host and org taken from that user and the project row.",
+    tables: ['cloud_sandboxes', 'cloud_sandbox_sessions', 'share_sessions', 'cloud_projects']
   }
 ] as const;

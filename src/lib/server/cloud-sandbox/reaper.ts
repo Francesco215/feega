@@ -1,5 +1,5 @@
 import { IDLE_DELETE_MS, REAP_GRACE_MS, STUCK_MS } from './limits';
-import type { SandboxRow } from './ledger-db';
+import { NotReady, type SandboxRow } from './ledger-db';
 import { RunState, type ProviderView } from './provider';
 import { closeRow, fail, headroom, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
@@ -101,7 +101,13 @@ export async function stopAll(deps: Deps): Promise<{ stopped: number }> {
   for (const name of names) {
     await deps.provider.stop(name);
   }
-  for (const row of (await deps.store.live()).filter((one) => isLive(one.state))) {
+  const rows = await deps.store.live().catch((error: unknown) => {
+    if (error instanceof NotReady) {
+      return [];
+    }
+    throw error;
+  });
+  for (const row of rows.filter((one) => isLive(one.state))) {
     await closeRow(deps, row);
   }
 

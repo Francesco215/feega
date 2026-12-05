@@ -260,5 +260,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { user, account, createRepo, startHistory, repos, canRead, branches, tarball, headOf, pullRequest };
+  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, branches, tarball, headOf, pullRequest };
 }
