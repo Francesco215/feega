@@ -1,6 +1,5 @@
 <script lang="ts">
   import CohortTable from './CohortTable.svelte';
-  import RetentionTiles from './RetentionTiles.svelte';
   import { ACTIVATED_DEFINITION } from '$lib/admin/retention-activated';
   import { cohortAverage, targetRows } from '$lib/admin/retention-benchmarks';
 
@@ -10,10 +9,11 @@
   let { activated }: { activated: Activated | null } = $props();
 
   const NO_DATA = 'No data yet';
-  const BENCHMARKED = ['w1', 'w4'];
+  const NO_DEVICES = 'No device has made a first edit with a device id yet. Device ids reach events from 5 December 2026, so this fills up as people update.';
   const UNAVAILABLE = 'Activated retention needs the database update that is not applied yet.';
   const INTERNAL_MISSING = 'Internal devices are not left out yet: the database update is not applied.';
 
+  const counted = $derived(activated ? activated.cohorts.reduce((sum, cohort) => sum + cohort.installs, 0) : 0);
   const averages = $derived(activated ? activated.weeks.map((week) => ({ week, rate: cohortAverage(activated.cohorts, week) })) : []);
   const grades = $derived(activated ? targetRows(activated.cohorts) : []);
   const gradeOf = (week: number) => grades.find((row) => row.id === `w${week}`);
@@ -29,6 +29,10 @@
       <p class="note unavailable" data-testid="activated-internal-missing">{INTERNAL_MISSING}</p>
     {/if}
 
+    {#if counted === 0}
+      <p class="note" data-testid="activated-empty">{NO_DEVICES}</p>
+    {/if}
+
     <div class="week-strip" data-testid="activated-weeks">
       {#each averages as item (item.week)}
         {@const target = gradeOf(item.week)}
@@ -42,8 +46,6 @@
         </div>
       {/each}
     </div>
-
-    <RetentionTiles daily={[]} cohorts={activated.cohorts} only={BENCHMARKED} definition={ACTIVATED_DEFINITION} />
 
     <h3>Weekly cohorts, by first edit</h3>
     <CohortTable rows={activated.cohorts} unit="Devices" />

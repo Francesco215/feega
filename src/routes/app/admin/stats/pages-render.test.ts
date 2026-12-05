@@ -25,7 +25,6 @@ const INSIGHTS = {
   activeNow: { count: 3, series: Array.from({ length: 30 }, (_, index) => (index === 29 ? 3 : 0)) },
   dailyRetention: Array.from({ length: 30 }, (_, index) => ({ day: index + 1, eligible: 10, retained: 3, rate: 30 })),
   activated: null,
-  funnel: null,
   weeklyCohorts: [{ week: '2026-11-23', installs: 5, cells: [{ week: 1, rate: 40 }, { week: 2, rate: 20 }, { week: 3, rate: null }, { week: 4, rate: null }] }]
 };
 
@@ -187,7 +186,7 @@ describe('activated retention', () => {
   it('states what it measures', () => {
     const body = page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null });
 
-    expect(body).toContain('Devices whose first edit starts the cohort, active again with an edit in week N. CI and internal devices excluded.');
+    expect(body).toContain('Devices whose first edit starts the cohort, active again with an edit in week N. CI, internal devices and bots excluded.');
   });
 
   it('shows W1 to W12 averages, W1 and W4 graded against the benchmarks', () => {
@@ -196,6 +195,16 @@ describe('activated retention', () => {
     expect(body).toMatch(/data-testid="activated-weeks"[\s\S]*?W1[\s\S]*?50%[\s\S]*?W8[\s\S]*?13%/);
     expect(body).toContain('<span class="grade great">great</span>');
     expect(body).toMatch(/<th[^>]*>\+8 weeks<\/th><th[^>]*>\+12 weeks<\/th>/);
+  });
+
+  it('explains an empty cohort list by the late arrival of device ids', () => {
+    const body = page(Retention, { insights: withActivated({ ...ACTIVATED, cohorts: [{ week: '2026-11-30', installs: 0, cells: [] }] }), retention: null, funnel: null });
+
+    expect(body).toContain('No device has made a first edit with a device id yet. Device ids reach events from 5 December 2026, so this fills up as people update.');
+  });
+
+  it('does not explain it when devices are counted', () => {
+    expect(page(Retention, { insights: withActivated(ACTIVATED), retention: null, funnel: null })).not.toContain('No device has made a first edit');
   });
 
   it('says it is not available yet when the database cannot count it', () => {
@@ -209,41 +218,6 @@ describe('activated retention', () => {
     const body = page(Retention, { insights: withActivated({ ...ACTIVATED, internal: false }), retention: null, funnel: null });
 
     expect(body).toContain('Internal devices are not left out yet: the database update is not applied.');
-  });
-});
-
-const FUNNEL = {
-  rows: [
-    { id: 'installed', label: 'Installed', installs: 200, stepRate: null, dropOff: null, ofFirst: 100 },
-    { id: 'project_detected', label: 'Project detected', installs: 100, stepRate: 50, dropOff: 100, ofFirst: 50 },
-    { id: 'editor_opened', label: 'Editor opened', installs: 80, stepRate: 80, dropOff: 20, ofFirst: 40 },
-    { id: 'element_selected', label: 'Element selected', installs: 40, stepRate: 50, dropOff: 40, ofFirst: 20 },
-    { id: 'first_edit', label: 'First edit written', installs: 10, stepRate: 25, dropOff: 30, ofFirst: 5 }
-  ],
-  failures: [{ label: 'No project found', reason: 'no_package', installs: 12, events: 14 }]
-};
-
-const USAGE_EMPTY = { bySurface: null, weekly: null, surfaces: null, onboarding: null, diffs: null, editDims: null, features: null, agents: null, errors: null, frameworks: null };
-
-describe('activation funnel', () => {
-  it('shows each step with its count, step conversion and drop-off', () => {
-    const body = page(Usage, { ...USAGE_EMPTY, insights: { ...INSIGHTS, funnel: FUNNEL } });
-
-    expect(body).toContain('Activation funnel');
-    expect(body).toMatch(/Project detected[\s\S]*?<td[^>]*>100<\/td>[\s\S]*?50%[\s\S]*?\u2212100/);
-    expect(body).toMatch(/First edit written[\s\S]*?<td[^>]*>10<\/td>[\s\S]*?25%[\s\S]*?\u221230/);
-  });
-
-  it('lists the top failure reasons', () => {
-    const body = page(Usage, { ...USAGE_EMPTY, insights: { ...INSIGHTS, funnel: FUNNEL } });
-
-    expect(body).toMatch(/No project found[\s\S]*?no_package[\s\S]*?<td[^>]*>12<\/td>/);
-  });
-
-  it('says it is not available yet without the database update', () => {
-    const body = page(Usage, { ...USAGE_EMPTY, insights: { ...INSIGHTS, funnel: null } });
-
-    expect(body).toContain('The activation funnel needs the database update that is not applied yet.');
   });
 });
 
@@ -276,7 +250,7 @@ describe('internal devices page', () => {
 
 describe('usage', () => {
   it('says so for each block that could not load', () => {
-    const body = page(Usage, { ...USAGE_EMPTY, insights: null });
+    const body = page(Usage, { bySurface: null, weekly: null, surfaces: null, onboarding: null, diffs: null, editDims: null, features: null, agents: null, errors: null, frameworks: null });
 
     expect(body).toContain("Couldn't load this table.");
   });

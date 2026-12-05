@@ -11,7 +11,7 @@
 </script>
 
 <h2>Internal devices</h2>
-<p class="note">Events from these devices are left out of the admin numbers by default: retention, the activation funnel, installs, devices and countries. Switch a page to Included to see them.</p>
+<p class="note">Events from these devices, and from npm scanner bots (installs that are all linux, npx, no terminal and never detected a project), are left out of the admin numbers by default: retention, installs, devices and countries. Switch a page to Included to see them.</p>
 
 {#if data.devices}
   <div class="scroll"><table data-testid="internal-devices">

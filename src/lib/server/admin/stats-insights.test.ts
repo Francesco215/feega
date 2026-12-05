@@ -15,7 +15,7 @@ const row = (install_id: string, day: string, country: string | null = 'IT', tim
 
 const notAsked = async () => Promise.reject(new Error('not asked'));
 
-const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: notAsked, countries: notAsked, cohorts: notAsked, activated: async () => null, funnel: async () => null, internalReady: async () => true, ...over });
+const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: notAsked, countries: notAsked, cohorts: notAsked, activated: async () => null, internalReady: async () => true, ...over });
 
 const load = (rows: ActivityRow[], range = RANGE) => loadInsights(pagedInsights(async () => rows), range, NOW, ALL_PARTS);
 
@@ -283,26 +283,6 @@ describe('activated retention', () => {
     const insights = await loadInsights(source({ countries: async () => [] }), RANGE, NOW, [InsightPart.Countries]);
 
     expect(insights?.activated).toBeNull();
-  });
-});
-
-describe('activation funnel', () => {
-  it('shapes steps and failures', async () => {
-    const funnel = async () => ({
-      steps: [{ step: 'installed', installs: 10 }, { step: 'project_detected', installs: 5 }],
-      failures: [{ event: 'no_project', reason: 'no_package', installs: 3, events: 4 }]
-    });
-
-    const insights = await loadInsights(source({ funnel }), RANGE, NOW, [InsightPart.Funnel]);
-
-    expect(insights?.funnel?.rows[1]).toMatchObject({ id: 'project_detected', installs: 5, stepRate: 50, dropOff: 5 });
-    expect(insights?.funnel?.failures).toEqual([{ label: 'No project found', reason: 'no_package', installs: 3, events: 4 }]);
-  });
-
-  it('is null when the source cannot count it', async () => {
-    const insights = await loadInsights(source({ funnel: async () => null }), RANGE, NOW, [InsightPart.Funnel]);
-
-    expect(insights?.funnel).toBeNull();
   });
 });
 

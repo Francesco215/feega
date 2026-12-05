@@ -8,7 +8,7 @@ export enum Granularity {
 
 export const ACTIVATED_FILTERS: RetentionFilters = { unit: 'devices', population: 'all', entry: 'edit', return: 'edit', ci: 'exclude' };
 
-export const ACTIVATED_DEFINITION = 'Devices whose first edit starts the cohort, active again with an edit in week N. CI and internal devices excluded.';
+export const ACTIVATED_DEFINITION = 'Devices whose first edit starts the cohort, active again with an edit in week N. CI, internal devices and bots excluded.';
 
 export const ACTIVATED_WEEKS = [1, 2, 3, 4, 8, 12];
 

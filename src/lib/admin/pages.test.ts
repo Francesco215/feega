@@ -51,7 +51,7 @@ describe('admin pages', () => {
     expect(by[AdminPage.Overview].stats).toEqual(['active', 'signups', 'engagement']);
     expect(by[AdminPage.Projects].extras).toEqual([AdminExtra.Projects]);
     expect(by[AdminPage.Overview].extras).toEqual([AdminExtra.InsightsActive, AdminExtra.Reach]);
-    expect(by[AdminPage.Usage].extras).toEqual([AdminExtra.InsightsFunnel]);
+    expect(by[AdminPage.Usage].extras).toEqual([]);
     expect(ADMIN_PAGES.filter((page) => !page.ranged).map((page) => page.id)).toEqual([AdminPage.Realtime, AdminPage.Usage, AdminPage.Projects, AdminPage.Devices]);
   });
 

@@ -18,7 +18,6 @@ export enum AdminExtra {
   InsightsActive = 'insightsActive',
   InsightsCountries = 'insightsCountries',
   InsightsRetention = 'insightsRetention',
-  InsightsFunnel = 'insightsFunnel',
   Growth = 'growth',
   Adoption = 'adoption',
   Billing = 'billing',
@@ -64,7 +63,7 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
     href: `${ADMIN_HOME}/usage`,
     label: 'Usage',
     stats: ['bySurface', 'weekly', 'surfaces', 'onboarding', 'diffs', 'editDims', 'features', 'agents', 'errors', 'frameworks'],
-    extras: [AdminExtra.InsightsFunnel],
+    extras: [],
     ranged: false,
     internal: true
   },

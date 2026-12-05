@@ -85,7 +85,5 @@ export const pagedInsights = (activity: (since: string) => Promise<ActivityRow[]
 
   activated: async () => null,
 
-  funnel: async () => null,
-
   internalReady: async () => false
 });

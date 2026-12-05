@@ -20,7 +20,7 @@ const TABLE_FUNCTIONS = ['admin_countries', 'admin_countries_v2', 'admin_growth_
 
 const ids = { a: '00000000-0000-0000-0000-00000000000a', b: '00000000-0000-0000-0000-00000000000b', c: '00000000-0000-0000-0000-00000000000c', d: '00000000-0000-0000-0000-00000000000d' };
 
-type Fixture = { install: string; day: string; event?: string; signed_in?: boolean | null; ci?: boolean | null; device_id?: string | null; country?: string; error_class?: string };
+type Fixture = { install: string; day: string; event?: string; signed_in?: boolean | null; ci?: boolean | null; device_id?: string | null; country?: string; error_class?: string; os?: string; tty?: boolean; editor?: string };
 
 const FIXTURE: Fixture[] = [
   { install: ids.a, day: '2026-11-10', device_id: 'dev-a' },
@@ -62,7 +62,7 @@ run('retention sql against a real postgres', () => {
 
   const insert = async (rows: Fixture[]) => {
     for (const row of rows) {
-      await db.query('insert into public.usage_events (created_at, install_id, device_id, event, ext_version, signed_in, ci, country, error_class) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
+      await db.query('insert into public.usage_events (created_at, install_id, device_id, event, ext_version, signed_in, ci, country, error_class, os, tty, editor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)', [
         `${row.day}T12:00:00Z`,
         row.install,
         row.device_id ?? null,
@@ -71,7 +71,10 @@ run('retention sql against a real postgres', () => {
         row.signed_in ?? null,
         row.ci ?? null,
         row.country ?? null,
-        row.error_class ?? null
+        row.error_class ?? null,
+        row.os ?? 'darwin',
+        row.tty ?? null,
+        row.editor ?? 'vscode'
       ]);
     }
   };
@@ -184,7 +187,7 @@ run('retention sql against a real postgres', () => {
       { install: e, day: '2026-11-18', event: 'edit', device_id: INTERNAL }
     ];
 
-    const FUNNEL: Fixture[] = [
+    const COUNTRIES: Fixture[] = [
       { install: i1, day: '2026-11-10', country: 'IT' },
       { install: i1, day: '2026-11-10', event: 'project_detected', country: 'IT' },
       { install: i1, day: '2026-11-10', event: 'editor_opened', country: 'IT' },
@@ -275,31 +278,9 @@ run('retention sql against a real postgres', () => {
       expect(raw).toEqual({ firsts: [], retained: [], weekActive: [] });
     });
 
-    it('counts the funnel from every install, failed ones too, without CI and internal devices', async () => {
-      await reset(FUNNEL);
-
-      const funnel = await sqlInsights(rpc).funnel(RANGE, InternalScope.Exclude);
-
-      expect(funnel?.steps).toEqual([
-        { step: 'installed', installs: 4 },
-        { step: 'project_detected', installs: 2 },
-        { step: 'editor_opened', installs: 2 },
-        { step: 'element_selected', installs: 1 },
-        { step: 'first_edit', installs: 1 }
-      ]);
-      expect(funnel?.failures).toEqual([
-        { event: 'framework_unsupported', reason: 'vue2', installs: 1, events: 1 },
-        { event: 'no_project', reason: 'no_package', installs: 1, events: 1 }
-      ]);
-    });
-
-    it('counts internal devices in the funnel when asked', async () => {
-      const funnel = await sqlInsights(rpc).funnel(RANGE, InternalScope.Include);
-
-      expect(funnel?.steps.map((step) => step.installs)).toEqual([5, 3, 3, 2, 2]);
-    });
-
     it('leaves internal installs out of the countries', async () => {
+      await reset(COUNTRIES);
+
       const excluded = await sqlInsights(rpc).countries(RANGE, InternalScope.Exclude);
       const included = await sqlInsights(rpc).countries(RANGE, InternalScope.Include);
 
@@ -326,10 +307,27 @@ run('retention sql against a real postgres', () => {
         has_table_privilege('authenticated', 'public.admin_internal_devices', 'select') as auth_table,
         has_table_privilege('service_role', 'public.admin_internal_devices', 'select, insert, delete') as service_table,
         has_function_privilege('anon', 'public.admin_retention_v3(date,date,date,text,text,text,text,boolean,boolean,text)', 'execute') as anon_v3,
-        has_function_privilege('authenticated', 'public.admin_activation_funnel(date,date,boolean)', 'execute') as auth_funnel,
+        has_function_privilege('authenticated', 'public.admin_excluded_installs(boolean)', 'execute') as auth_excluded,
         has_function_privilege('service_role', 'public.admin_retention_v3(date,date,date,text,text,text,text,boolean,boolean,text)', 'execute') as service_v3`);
 
-      expect(rows[0]).toEqual({ anon_table: false, auth_table: false, service_table: true, anon_v3: false, auth_funnel: false, service_v3: true });
+      expect(rows[0]).toEqual({ anon_table: false, auth_table: false, service_table: true, anon_v3: false, auth_excluded: false, service_v3: true });
+    });
+
+    it('drops npm scanner bots: all linux, no tty, npx, never a project', async () => {
+      const bot = { os: 'linux', tty: false, editor: 'npx' };
+      const [b1, b2, b3] = [31, 32, 33].map(uuid);
+      await reset([
+        { install: b1, day: '2026-11-10', ...bot },
+        { install: b1, day: '2026-11-11', event: 'session_end', ...bot },
+        { install: b2, day: '2026-11-10', ...bot },
+        { install: b2, day: '2026-11-10', event: 'project_detected', ...bot },
+        { install: b3, day: '2026-11-10', ...bot },
+        { install: b3, day: '2026-11-11', os: 'darwin' },
+        { install: g, day: '2026-11-10' }
+      ]);
+
+      expect((await v3(rawArgs(DEFAULT_FILTERS, InternalScope.Exclude))).firsts).toEqual([{ day: '2026-11-10', installs: 3 }]);
+      expect((await v3(rawArgs(DEFAULT_FILTERS, InternalScope.Include))).firsts).toEqual([{ day: '2026-11-10', installs: 4 }]);
     });
 
     it('refuses a device id that is not 32 hex characters', async () => {

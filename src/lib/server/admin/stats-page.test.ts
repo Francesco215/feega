@@ -25,7 +25,7 @@ const source = {
   editDims: vi.fn(),
   engagement: vi.fn()
 };
-const insightsSource = { activeNow: vi.fn(), countries: vi.fn(), cohorts: vi.fn(), activated: vi.fn(), funnel: vi.fn(), internalReady: vi.fn() };
+const insightsSource = { activeNow: vi.fn(), countries: vi.fn(), cohorts: vi.fn(), activated: vi.fn(), internalReady: vi.fn() };
 const growthSource = { firstDays: vi.fn() };
 const billingSource = { snapshot: vi.fn() };
 const projectsSource = { summary: vi.fn() };
@@ -70,7 +70,6 @@ beforeEach(() => {
   insightsSource.countries.mockReset().mockResolvedValue([{ country: 'IT', installs: 1 }]);
   insightsSource.cohorts.mockReset().mockResolvedValue({ raw: { firsts: [], retained: [], weekActive: [] }, filters: DEFAULT_FILTERS, extended: true, internal: true });
   insightsSource.activated.mockReset().mockResolvedValue(null);
-  insightsSource.funnel.mockReset().mockResolvedValue({ steps: [{ step: 'installed', installs: 4 }], failures: [] });
   insightsSource.internalReady.mockReset().mockResolvedValue(true);
   growthSource.firstDays.mockReset().mockResolvedValue([{ day: '2026-12-03', count: 1 }]);
   projectsSource.summary.mockReset().mockResolvedValue(projectsFromSummary({ empty: true, installs: 0, devices: 0, counts: [], perInstall: [], publicRepos: [] }));
@@ -340,12 +339,6 @@ describe('internal devices', () => {
     expect(insightsSource.internalReady).not.toHaveBeenCalled();
   });
 
-  it('loads the activation funnel on usage', async () => {
-    const data = await run(AdminPage.Usage);
-
-    expect(insightsSource.funnel).toHaveBeenCalledWith(expect.anything(), 'exclude');
-    expect(data.insights.funnel.rows[0]).toMatchObject({ id: 'installed', installs: 4 });
-  });
 });
 
 describe('traffic', () => {

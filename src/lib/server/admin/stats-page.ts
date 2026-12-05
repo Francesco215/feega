@@ -19,8 +19,7 @@ const MS_PER_DAY = 86_400_000;
 const INSIGHT_PARTS = [
   [AdminExtra.InsightsActive, InsightPart.ActiveNow],
   [AdminExtra.InsightsCountries, InsightPart.Countries],
-  [AdminExtra.InsightsRetention, InsightPart.Retention],
-  [AdminExtra.InsightsFunnel, InsightPart.Funnel]
+  [AdminExtra.InsightsRetention, InsightPart.Retention]
 ] as const;
 
 async function billing(source: BillingSource, range: StatsRange, now: Date) {

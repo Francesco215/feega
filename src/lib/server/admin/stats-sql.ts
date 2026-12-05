@@ -3,7 +3,7 @@ import { ACTIVATED_FILTERS, activatedArgs, rawArgs } from '$lib/admin/retention-
 import { DEFAULT_FILTERS, rpcArgs } from '$lib/admin/retention-filters';
 import { isMissingFunction, noFunction } from './fallback';
 import { GrowthMetric, type DayCount, type GrowthSource } from './stats-growth';
-import type { ActiveNowRaw, ActivatedResult, CohortRaw, CohortResult, CountryRaw, FunnelResult, InsightsSource } from './stats-insights';
+import type { ActiveNowRaw, ActivatedResult, CohortRaw, CohortResult, CountryRaw, InsightsSource } from './stats-insights';
 import { projectsFromSummary, type ProjectsSource, type ProjectsSummary } from './stats-projects';
 
 export type Rpc = <T>(fn: string, args?: Record<string, unknown>) => Promise<T>;
@@ -71,8 +71,6 @@ export const sqlInsights = (rpc: Rpc): InsightsSource => {
         rung('admin_retention_v2', { ...window, ...rpcArgs(ACTIVATED_FILTERS) }, (raw: CohortRaw) => ({ raw, internal: false }))
       ]);
     },
-
-    funnel: (range, scope) => first<FunnelResult>([rung('admin_activation_funnel', { p_from: range.from, p_to: range.to, p_exclude_internal: excludesInternal(scope) })]),
 
     internalReady: async () => {
       const found = await first<boolean>([rung('admin_internal_devices_overview', {}, () => true)]).catch(() => null);

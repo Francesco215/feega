@@ -26,6 +26,25 @@ as $$
   order by d.added_at, d.device_id
 $$;
 
+create or replace function public.admin_excluded_installs(p_exclude boolean)
+returns table (install_id uuid)
+language sql stable
+set search_path = public, pg_temp
+as $$
+  select e.install_id
+  from public.usage_events e
+  join public.admin_internal_devices d on d.device_id = e.device_id
+  where coalesce(p_exclude, false)
+  union
+  select e.install_id
+  from public.usage_events e
+  where coalesce(p_exclude, false)
+    and e.ext_version ~ '^\d+\.\d+\.\d+'
+  group by e.install_id
+  having bool_and(e.os = 'linux' and e.tty is false and e.editor = 'npx')
+    and not bool_or(e.event = 'project_detected')
+$$;
+
 create or replace function public.admin_retention_v3(
   p_from date,
   p_to date,
@@ -56,15 +75,8 @@ as $$
     from valid
     where ok
   ),
-  internal_devices as (
-    select d.device_id
-    from public.admin_internal_devices d, valid
-    where valid.ok and p_exclude_internal
-  ),
   internal_installs as (
-    select distinct e.install_id
-    from public.usage_events e
-    join internal_devices d on d.device_id = e.device_id
+    select x.install_id from public.admin_excluded_installs(p_exclude_internal) x, valid where valid.ok
   ),
   events as (
     select
@@ -78,7 +90,6 @@ as $$
       and e.created_at >= since.at
       and (not p_exclude_ci or e.ci is distinct from true)
       and (p_unit = 'installs' or e.device_id is not null)
-      and not exists (select 1 from internal_devices d where d.device_id = e.device_id)
       and not exists (select 1 from internal_installs i where i.install_id = e.install_id)
   ),
   units as (
@@ -134,78 +145,13 @@ as $$
   )
 $$;
 
-create or replace function public.admin_activation_funnel(p_from date, p_to date, p_exclude_internal boolean)
-returns jsonb
-language sql stable
-set search_path = public, pg_temp
-as $$
-  with internal_devices as (
-    select device_id from public.admin_internal_devices where coalesce(p_exclude_internal, false)
-  ),
-  internal_installs as (
-    select distinct e.install_id
-    from public.usage_events e
-    join internal_devices d on d.device_id = e.device_id
-  ),
-  events as (
-    select e.install_id, e.event, coalesce(e.error_class, 'unknown') as reason, (e.created_at at time zone 'utc')::date as day
-    from public.usage_events e
-    where e.ext_version ~ '^\d+\.\d+\.\d+'
-      and e.ci is distinct from true
-      and not exists (select 1 from internal_installs i where i.install_id = e.install_id)
-  ),
-  cohort as (
-    select install_id from events group by install_id having min(day) between p_from and p_to
-  ),
-  reached as (
-    select
-      e.install_id,
-      bool_or(e.event in ('project_detected', 'preview_ready')) as project,
-      bool_or(e.event = 'editor_opened') as opened,
-      bool_or(e.event = 'element_selected') as picked,
-      bool_or(e.event in ('first_edit', 'edit')) as edited
-    from events e
-    join cohort using (install_id)
-    group by e.install_id
-  ),
-  steps as (
-    select 1 as ord, 'installed' as step, count(*) as installs from reached
-    union all
-    select 2, 'project_detected', count(*) from reached where project or opened or picked or edited
-    union all
-    select 3, 'editor_opened', count(*) from reached where opened or picked or edited
-    union all
-    select 4, 'element_selected', count(*) from reached where picked or edited
-    union all
-    select 5, 'first_edit', count(*) from reached where edited
-  ),
-  failures as (
-    select e.event, e.reason, count(distinct e.install_id) as installs, count(*) as events
-    from events e
-    join cohort using (install_id)
-    where e.event in ('no_project', 'framework_unsupported', 'dev_server_failed', 'setup_failed')
-    group by e.event, e.reason
-    order by installs desc, events desc, e.event, e.reason
-    limit 20
-  )
-  select jsonb_build_object(
-    'steps', coalesce((select jsonb_agg(jsonb_build_object('step', step, 'installs', installs) order by ord) from steps), '[]'::jsonb),
-    'failures', coalesce((select jsonb_agg(jsonb_build_object('event', event, 'reason', reason, 'installs', installs, 'events', events)) from failures), '[]'::jsonb)
-  )
-$$;
-
 create or replace function public.admin_countries_v2(p_from date, p_to date, p_exclude_internal boolean)
 returns table (country text, installs bigint)
 language sql stable
 set search_path = public, pg_temp
 as $$
-  with internal_devices as (
-    select device_id from public.admin_internal_devices where coalesce(p_exclude_internal, false)
-  ),
-  internal_installs as (
-    select distinct e.install_id
-    from public.usage_events e
-    join internal_devices d on d.device_id = e.device_id
+  with internal_installs as (
+    select x.install_id from public.admin_excluded_installs(p_exclude_internal) x
   ),
   events as (
     select install_id, country, created_at, (created_at at time zone 'utc')::date as day
@@ -231,13 +177,8 @@ returns table (day date, installs bigint)
 language sql stable
 set search_path = public, pg_temp
 as $$
-  with internal_devices as (
-    select device_id from public.admin_internal_devices where coalesce(p_exclude_internal, false)
-  ),
-  internal_installs as (
-    select distinct e.install_id
-    from public.usage_events e
-    join internal_devices d on d.device_id = e.device_id
+  with internal_installs as (
+    select x.install_id from public.admin_excluded_installs(p_exclude_internal) x
   ),
   picked as (
     select
@@ -257,15 +198,15 @@ as $$
   select f.first_day, count(*) from (select min(day) as first_day from picked group by key) f group by 1
 $$;
 
+revoke all on function public.admin_excluded_installs(boolean) from public, anon, authenticated;
 revoke all on function public.admin_internal_devices_overview() from public, anon, authenticated;
 revoke all on function public.admin_retention_v3(date, date, date, text, text, text, text, boolean, boolean, text) from public, anon, authenticated;
-revoke all on function public.admin_activation_funnel(date, date, boolean) from public, anon, authenticated;
 revoke all on function public.admin_countries_v2(date, date, boolean) from public, anon, authenticated;
 revoke all on function public.admin_growth_first_days_v2(text, boolean) from public, anon, authenticated;
 
+grant execute on function public.admin_excluded_installs(boolean) to service_role;
 grant execute on function public.admin_internal_devices_overview() to service_role;
 grant execute on function public.admin_retention_v3(date, date, date, text, text, text, text, boolean, boolean, text) to service_role;
-grant execute on function public.admin_activation_funnel(date, date, boolean) to service_role;
 grant execute on function public.admin_countries_v2(date, date, boolean) to service_role;
 grant execute on function public.admin_growth_first_days_v2(text, boolean) to service_role;
 

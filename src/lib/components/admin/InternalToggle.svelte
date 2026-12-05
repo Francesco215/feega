@@ -33,8 +33,8 @@
 </script>
 
 <div class="internal-toggle" data-testid="internal-toggle">
-  <span class="internal-label">Internal devices</span>
-  <nav class="range" aria-label="Internal devices" data-sveltekit-noscroll data-sveltekit-keepfocus>
+  <span class="internal-label">Internal and bots</span>
+  <nav class="range" aria-label="Internal devices and bots" data-sveltekit-noscroll data-sveltekit-keepfocus>
     {#each CHOICES as [choice, label] (choice)}
       <a href={hrefFor(choice)} aria-current={scope === choice ? 'true' : undefined}>{label}</a>
     {/each}

@@ -13,7 +13,7 @@ describe('the activated view', () => {
   });
 
   it('states its definition', () => {
-    expect(ACTIVATED_DEFINITION).toBe('Devices whose first edit starts the cohort, active again with an edit in week N. CI and internal devices excluded.');
+    expect(ACTIVATED_DEFINITION).toBe('Devices whose first edit starts the cohort, active again with an edit in week N. CI, internal devices and bots excluded.');
   });
 
   it('maps to the weekly arguments, internal excluded by default', () => {

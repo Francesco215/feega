@@ -596,35 +596,15 @@
   letter-spacing: 0.02em;
 }
 
+.admin .week-strip .grade {
+  align-self: flex-start;
+}
+
 .admin .week-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 12px;
   margin-top: 18px;
-}
-
-.admin .funnel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.admin .funnel-bar {
-  position: relative;
-  width: max(var(--share), 18%);
-  padding: 10px 16px;
-  border-radius: var(--sx-radius-md);
-  background: color-mix(in srgb, var(--sx-blue) 55%, transparent);
-  border: 1px solid var(--sx-blue);
-  color: var(--sx-ink);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.admin .funnel-bar:last-child {
-  background: color-mix(in srgb, var(--sx-accent) 55%, transparent);
-  border-color: var(--sx-accent);
 }
 
 .admin .internal-toggle {

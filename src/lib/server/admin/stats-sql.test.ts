@@ -11,7 +11,7 @@ describe('sql insights', () => {
   const WINDOW = { p_from: '2026-11-29', p_to: '2026-12-05', p_today: '2026-12-05' };
   const EMPTY = { firsts: [], retained: [], weekActive: [] };
   const MISSING = { code: 'PGRST202' };
-  const without = (...gone: string[]) => vi.fn(async (fn: string) => (gone.includes(fn) ? Promise.reject(MISSING) : fn === 'admin_activation_funnel' ? { steps: [], failures: [] } : EMPTY));
+  const without = (...gone: string[]) => vi.fn(async (fn: string) => (gone.includes(fn) ? Promise.reject(MISSING) : EMPTY));
 
   it('asks active now for the 30 minutes ending at now', async () => {
     const rpc = vi.fn().mockResolvedValue({ count: 1, minutes: [] });
@@ -114,23 +114,6 @@ describe('sql insights', () => {
       const rpc = without('admin_retention_v3', 'admin_retention_v2');
 
       expect(await sqlInsights(rpc as unknown as Rpc).activated(RANGE, '2026-12-05', InternalScope.Exclude)).toBeNull();
-    });
-  });
-
-  describe('funnel', () => {
-    it('asks for the installs first seen in the range', async () => {
-      const rpc = vi.fn().mockResolvedValue({ steps: [{ step: 'installed', installs: 3 }], failures: [] });
-
-      const result = await sqlInsights(rpc).funnel(RANGE, InternalScope.Exclude);
-
-      expect(rpc).toHaveBeenCalledWith('admin_activation_funnel', { p_from: '2026-11-29', p_to: '2026-12-05', p_exclude_internal: true });
-      expect(result).toEqual({ steps: [{ step: 'installed', installs: 3 }], failures: [] });
-    });
-
-    it('is not available while the function is missing', async () => {
-      const rpc = without('admin_activation_funnel');
-
-      expect(await sqlInsights(rpc as unknown as Rpc).funnel(RANGE, InternalScope.Exclude)).toBeNull();
     });
   });
 

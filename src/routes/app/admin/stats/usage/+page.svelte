@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ActivationFunnel from '$lib/components/admin/ActivationFunnel.svelte';
   import Failed from '$lib/components/admin/Failed.svelte';
   let { data } = $props();
 
@@ -11,8 +10,6 @@
     ['state', 'State']
   ] as const;
 </script>
-
-<ActivationFunnel funnel={data.insights?.funnel ?? null} />
 
 <h2>By surface, last 30 days</h2>
 {#if data.bySurface}
