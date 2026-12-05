@@ -248,10 +248,24 @@ describe('websockets through the tunnel', () => {
     await expect.poll(() => visitor.texts).toEqual(['from host']);
   });
 
-  it('relays binary messages', async () => {
+  it('drops binary messages a visitor sends on the editor channel', async () => {
     const sid = freshSid();
     const host = await connectHost(sid);
-    const visitor = await connectVisitor(sid);
+    const visitor = await connectVisitor(sid, '/feega-host?x=1');
+    await host.next((f) => f.type === FrameType.WsOpen);
+
+    visitor.socket.send(new Uint8Array([1, 2, 3]));
+    visitor.socket.send('after');
+    const up = await host.next((f) => f.type === FrameType.WsText || f.type === FrameType.WsBinary);
+
+    expect(up.type).toBe(FrameType.WsText);
+    expect(textOf(up.payload)).toBe('after');
+  });
+
+  it('relays binary messages on a tunneled app websocket', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const visitor = await connectVisitor(sid, '/_hmr');
     const open = await host.next((f) => f.type === FrameType.WsOpen);
 
     visitor.socket.send(new Uint8Array([1, 2, 3]));
