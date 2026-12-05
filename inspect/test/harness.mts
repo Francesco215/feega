@@ -78,7 +78,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   }
   const reply = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
   let closed = false;
-  void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, undefined, '').forEach(reply) });
+  void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
   const picks = new Map<number, (p: Pick | null) => void>();
   const saves: unknown[] = [];
   const copied: string[] = [];

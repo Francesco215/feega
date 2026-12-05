@@ -71,6 +71,26 @@ describe('a markup operation writes plain elements', () => {
   });
 });
 
+describe('a blob edit is one undoable step', () => {
+  it('undoes attributes and content together, twice in a row', async () => {
+    const { root, read } = app('');
+    writeFileSync(join(root, 'src/Page.svelte'), '<main>\n  <svg data-blur="0">\n    <path />\n  </svg>\n</main>\n');
+    const before = read('src/Page.svelte');
+    const edits = fileEdits(root);
+    const edit = (blur: string): Op[] => [
+      { kind: OpKind.Attributes, at: 'src/Page.svelte:2:3', set: { 'data-blur': blur } },
+      { kind: OpKind.Markup, at: 'src/Page.svelte:2:3', place: Place.Content, markup: `<path data-b="${blur}" />`, sheet: SHEET }
+    ];
+    await edits.proposal({ label: 'Blob', ops: edit('4') }, '');
+    const middle = read('src/Page.svelte');
+    await edits.proposal({ label: 'Blob', ops: edit('6') }, '');
+    await edits.undo();
+    expect(read('src/Page.svelte')).toBe(middle);
+    await edits.undo();
+    expect(read('src/Page.svelte')).toBe(before);
+  });
+});
+
 describe('a markup operation can bring its stylesheet rules', () => {
   it('appends them to the global stylesheet once', async () => {
     const { root, read } = app('body { margin: 0; }\n');

@@ -20,7 +20,7 @@ describe('permission words', () => {
 
 describe('plugins', () => {
   it('lists the built-ins', () => {
-    expect(PLUGINS.map((p) => p.id)).toEqual(['mesh-gradient', '3d-object', 'lucide-icons', 'brand-logos', 'gradient-presets', 'phosphor-icons', 'heroicons', 'shadergradient']);
+    expect(PLUGINS.map((p) => p.id)).toEqual(['mesh-gradient', '3d-object', 'lucide-icons', 'brand-logos', 'gradient-presets', 'phosphor-icons', 'heroicons', 'shadergradient', 'blobs']);
   });
 
   it('writes each permission in plain words', () => {
