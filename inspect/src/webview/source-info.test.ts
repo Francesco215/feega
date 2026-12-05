@@ -13,6 +13,13 @@ describe('hasSourceInfo', () => {
     expect(hasSourceInfo([node(null, [node(null)])])).toBe(false);
   });
 
+  it('is false when only the html and body layers have a source, the synthetic page ones', () => {
+    const body = node({ file: '(page)', line: 0, col: 0 });
+    const html = node({ file: '(html)', line: 0, col: 0 }, [body]);
+
+    expect(hasSourceInfo([html])).toBe(false);
+  });
+
   it('is true while there are no layers yet, so nothing is claimed early', () => {
     expect(hasSourceInfo([])).toBe(true);
   });

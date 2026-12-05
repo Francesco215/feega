@@ -221,6 +221,7 @@ describe('handleUsage', () => {
     ['a prop name as a control kind', { event: 'focus_props_changed', control: 'variant' }],
     ['a negative prop count', { event: 'focus_props_changed', prop_count: -1 }],
     ['a free-text library category', { event: 'library_insert', library_category: 'my hero' }],
+    ['an error hint longer than 120 characters', { event: 'error_webview', error_hint: 'x'.repeat(121) }],
     ['a sentence as an error class', { event: 'error_host', error_class: 'Cannot read file /a/b' }],
     ['a free-text launcher', { event: 'opened', launched_by: '/Users/me/bin/tool' }],
     ['a string as the ci flag', { event: 'opened', ci: 'yes' }]
@@ -230,6 +231,14 @@ describe('handleUsage', () => {
 
     expect(res.status).toBe(400);
     expect(rows).toEqual([]);
+  });
+
+  it('records an anonymous error hint', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'error_webview', error_class: 'TypeError.other', error_hint: 'Panel.svelte: x is not a function' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ error_hint: 'Panel.svelte: x is not a function' });
   });
 
   it('drops a batch from a client that declares CI', async () => {

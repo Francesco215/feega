@@ -17,6 +17,8 @@ export enum Run {
   Error = 'error'
 }
 
+export const opensBrowser = (browser: Browser, interactive: boolean): boolean => browser === Browser.Open && interactive;
+
 export enum SignInMode {
   Browser = 'browser',
   Device = 'device'
@@ -28,7 +30,7 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; port: number; browser: Browser; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; url?: string; devPlugins?: string[] }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
@@ -154,6 +156,7 @@ function reviewRun(flags: string[], cwd: string): Args {
 
 export function argsOf(argv: string[], cwd: string): Args {
   let dir = cwd;
+  let explicitDir = false;
   let port = 0;
   let browser = Browser.Open;
   let url: string | undefined;
@@ -211,7 +214,8 @@ export function argsOf(argv: string[], cwd: string): Args {
       return { run: Run.Error, reason: `unknown option ${arg}` };
     }
     dir = resolve(cwd, arg);
+    explicitDir = true;
   }
 
-  return { run: Run.Editor, dir, port, browser, ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(url && { url }) };
 }

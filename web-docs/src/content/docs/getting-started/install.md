@@ -30,7 +30,7 @@ cd my-app
 npx feega
 ```
 
-Feega finds the app, starts its dev server and opens the editor in your browser. Options:
+Feega finds the app, installs its dependencies on the first run (set `FEEGA_NO_INSTALL=1` to skip), starts its dev server and opens the editor in your browser. The last line is `Open Feega → <url>`. Options:
 
 ```
 npx feega [dir] [--port N] [--no-open]
@@ -38,9 +38,9 @@ npx feega [dir] [--port N] [--no-open]
 
 | Option | Meaning |
 |---|---|
-| `dir` | The app folder. Default: the current one. With several apps inside, Feega asks which. |
+| `dir` | The app folder. Default: the current one, or the one app found up to three levels below it. With several apps inside, Feega asks which, or lists `npx feega ./apps/web` for each. |
 | `--port N` | Port of the editor. Default: a free one. |
-| `--no-open` | Print the editor URL instead of opening the browser. |
+| `--no-open` | Print the editor URL instead of opening the browser. Without a terminal the browser never opens. |
 | `--help`, `--version` | Help and version. |
 
 Ctrl+C stops the editor and the dev server.

@@ -7,7 +7,11 @@ export enum Recovery {
   Install = 'install'
 }
 
-export const NO_APP_MESSAGE = "No app found here. Run Feega in your app's folder (the one with package.json and a dev script).";
+export const DOCS_URL = 'https://docs.feega.app/getting-started/install/';
+
+export const NO_APP_MESSAGE = `No web project found here or in the folders below it. Feega needs a folder with a package.json and a framework (Vite, Next.js, SvelteKit, Astro, Nuxt and others) or a dev script. Docs: ${DOCS_URL}`;
+
+export const NO_APP_TIP = 'Tip: cd your-app && npx feega';
 
 const DEPS_MESSAGE = "Dependencies aren't installed.";
 
@@ -25,5 +29,7 @@ export const recoveryOf = (cause: StartCause | undefined): Recovery => (cause &&
 export const friendlyReason = (cause: StartCause | undefined, raw: string): string => (cause && CAUSES[cause]?.message) || raw;
 
 export const commandFor = (run: string[], script: string): string => [...run, script].join(' ');
+
+export const devCommandOf = (run: string[], scripts: string[], answer: string): string => (scripts.includes(answer) ? commandFor(run, answer) : answer);
 
 export const scriptOfCommand = (command: string, scripts: string[]): string | null => scripts.find((script) => command.trim().endsWith(` ${script}`)) ?? null;

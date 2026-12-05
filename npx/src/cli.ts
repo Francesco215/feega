@@ -1,15 +1,15 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
-import { access, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
-import { NO_APP_MESSAGE, friendlyReason } from '../../inspect/src/host/first-run';
+import { appListing, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
+import { diskTree } from '../../inspect/src/host/disk-tree';
+import { NO_APP_MESSAGE, NO_APP_TIP, friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
-import { Browser, Run, argsOf, usageOf } from './args';
+import { Run, argsOf, opensBrowser, usageOf } from './args';
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
@@ -37,12 +37,12 @@ import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
-import { NO_APP_MENU, resolveNoApp } from './no-app';
+import { resolveNoApp } from './no-app';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
 
 declare const FEEGA_VERSION: string;
 
-async function noProject() {
+async function trackNoProject() {
   const usage = usageSession({
     identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
     device: () => deviceDimsOf(nodeMachine(), null),
@@ -53,37 +53,41 @@ async function noProject() {
   await usage.end();
 }
 
-async function appRoot(dir: string): Promise<string | null> {
-  const found = await chosenApp(dir, dir, tree, askApp);
-  if (found) {
-    return found;
-  }
-
-  await noProject();
+async function noProject(dir: string): Promise<string | null> {
+  await trackNoProject();
   if (!interactive()) {
-    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_MENU}`);
+    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_TIP}`);
     return null;
   }
 
   const chosen = await resolveNoApp({ ask: askLine, say, ports: nodePorts(), catalog: () => catalogAt(__dirname) }, dir);
-  const root = chosen && (await chosenApp(chosen, chosen, tree, askApp));
+  const root = chosen && (await chosenApp(chosen, chosen, diskTree, askApp));
   if (chosen && !root) {
-    say(`feega: ${NO_APP_MESSAGE}`);
+    say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_TIP}`);
   }
 
   return root || null;
+}
+
+const relativeLabel = (root: string, dir: string) => `./${relative(dir, root).split(sep).join('/')}`;
+
+async function appRoot(dir: string, asked: boolean): Promise<string | null> {
+  if (asked && !existsSync(dir)) {
+    say(`feega: ${dir} does not exist yet.`);
+  }
+  let several = false;
+  const found = await chosenApp(dir, dir, diskTree, async (apps) => ((several = true), askApp(apps)));
+  if (found && found !== dir) {
+    say(`feega: Using ${relativeLabel(found, dir)}`);
+  }
+
+  return found ?? (several ? null : await noProject(dir));
 }
 
 const KEEP_RUNNING = -1;
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 
 const say = (line: string) => console.log(line);
-
-const tree: Tree = {
-  has: (path) => access(path).then(() => true, () => false),
-  dirs: (path) => readdir(path, { withFileTypes: true }).then((all) => all.filter((e) => e.isDirectory()).map((e) => e.name), () => []),
-  runs: (dir) => readFile(join(dir, 'package.json'), 'utf8').then(hasDevScript, () => false)
-};
 
 async function ask(question: string): Promise<string> {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
@@ -94,7 +98,7 @@ async function ask(question: string): Promise<string> {
 
 async function askApp(apps: AppChoice[]): Promise<string | null> {
   if (!process.stdin.isTTY) {
-    say(`feega: several apps here (${apps.map((a) => a.label).join(', ')}): run npx feega <dir>`);
+    say(`feega: several apps here. Open one with:\n${appListing(apps.map((a) => a.label))}`);
     return null;
   }
   apps.forEach((app, i) => say(`  ${i + 1}) ${app.label}`));
@@ -104,23 +108,16 @@ async function askApp(apps: AppChoice[]): Promise<string | null> {
 
 async function askScript(scripts: string[], app: string): Promise<string | null> {
   if (!process.stdin.isTTY) {
-    say(`feega: ${app} has no dev script (${scripts.join(', ')}): set feegaInspect.devCommand in .feega/settings.json`);
+    say(`feega: ${app} has no dev script. Tell Feega how to start it: set feegaInspect.devCommand in .feega/settings.json, for example "npm run start:local".`);
     return null;
+  }
+  if (!scripts.length) {
+    return (await ask(`feega: ${app} has no dev script. Command that starts the app? `)) || null;
   }
   say(`feega: ${app} has no dev script. Which one starts the app?`);
   scripts.forEach((script, i) => say(`  ${i + 1}) ${script}`));
   const answer = await ask('feega: script? (number) ');
   return scripts.find((script, i) => answer === script || answer === String(i + 1)) ?? null;
-}
-
-const YES = /^(|y|yes)$/i;
-
-async function askYes(question: string): Promise<boolean> {
-  if (!process.stdin.isTTY) {
-    say(`feega: ${question} Run it yourself, then run npx feega again.`);
-    return false;
-  }
-  return YES.test(await ask(`feega: ${question} [Y/n] `));
 }
 
 async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
@@ -198,7 +195,7 @@ async function main(): Promise<number> {
   }
   await offerCommand();
 
-  const root = args.url ? args.dir : await appRoot(args.dir);
+  const root = args.url ? args.dir : await appRoot(args.dir, args.explicitDir);
   if (!root) {
     return 1;
   }
@@ -211,7 +208,7 @@ async function main(): Promise<number> {
   const accountApi = cloudApiOf(process.env, account);
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
-  const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
+  const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript };
   await killOrphans(memoOf(platform));
   const session = inspectSession(platform, root);
 
@@ -240,7 +237,7 @@ async function main(): Promise<number> {
     say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
     say(`feega: preview of ${started.upstream} on ${started.url}`);
   }
-  say(`feega: editor ready on ${editor.url}  (Ctrl+C to stop)`);
+  say(`feega: editor ready  (Ctrl+C to stop)`);
   const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
   if (tip) {
     say(tip);
@@ -249,7 +246,8 @@ async function main(): Promise<number> {
     const shared = await session.share(basename(root));
     say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
   }
-  if (args.browser === Browser.Open) {
+  say(`\nOpen Feega → ${editor.url}`);
+  if (opensBrowser(args.browser, interactive())) {
     await platform.openExternal(editor.url);
   }
   return KEEP_RUNNING;
