@@ -1,0 +1,347 @@
+import { createHash } from 'node:crypto';
+import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, hostEnv, hostScript, stageOf } from './bootstrap';
+import { CapHit, headroomOf } from './caps';
+import { Availability, availabilityOf, capsOf, type Env } from './config';
+import { bookSession } from './cost';
+import { LeaseMove, leaseOf, warningIn } from './lease';
+import { MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
+import { networkPolicyOf } from './policy';
+import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { SandboxState, isLive, statesFrom } from './states';
+
+export type SharedSession = { sid: string; url: string; expiresAtMs: number };
+
+export type SharePort = {
+  fresh: (projectId: string, nowMs: number) => Promise<string | null>;
+  session: (sid: string) => Promise<SharedSession | null>;
+  start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
+  touch: (sid: string, nowMs: number) => Promise<void>;
+  hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
+};
+
+export type Deps = {
+  provider: SandboxProvider;
+  store: SandboxStore;
+  shares: SharePort;
+  env: Env;
+  nowMs: () => number;
+  host: { spec: string; bytes?: Uint8Array };
+  region: string;
+};
+
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null };
+
+export enum Outcome {
+  Refused = 'refused',
+  Joined = 'joined',
+  Started = 'started',
+  Waking = 'waking',
+  Running = 'running',
+  Busy = 'busy'
+}
+
+export enum Refusal {
+  NotAllowed = 'not_allowed',
+  Killed = 'killed',
+  Unconfigured = 'unconfigured',
+  NotReady = 'not_ready',
+  CapDaily = 'cap_daily',
+  CapMonthly = 'cap_monthly',
+  NoCommit = 'no_commit'
+}
+
+export type Opened = { outcome: Outcome.Refused; why: Refusal } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
+
+export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null };
+
+const TAG_APP = 'feega-sandbox';
+const NAME_PREFIX = 'fs-';
+const NAME_HEX = 24;
+const FAILED_STAGE_CREATE = 'create';
+const FAILED_STAGE_WAKE = 'wake';
+const FAILED_STAGE_BOOTSTRAP = 'bootstrap';
+const READY_PROBE = 'curl -sf http://127.0.0.1:4701/ >/dev/null && echo ready || echo starting';
+
+const REFUSAL_OF: Record<Availability, Refusal | null> = {
+  [Availability.Open]: null,
+  [Availability.NotAllowed]: Refusal.NotAllowed,
+  [Availability.Killed]: Refusal.Killed,
+  [Availability.Unconfigured]: Refusal.Unconfigured
+};
+
+const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily, [CapHit.Monthly]: Refusal.CapMonthly };
+
+const PROBE_OF: Partial<Record<SandboxState, string>> = {
+  [SandboxState.Creating]: `cat ${STAGE_FILE}`,
+  [SandboxState.Installing]: `cat ${STAGE_FILE}`,
+  [SandboxState.Starting]: READY_PROBE
+};
+
+export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
+
+const refused = (why: Refusal): Opened => ({ outcome: Outcome.Refused, why });
+
+const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Opened => ({ outcome, sid, state: row?.state ?? null });
+
+export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null> {
+  const nowMs = deps.nowMs();
+  const sessions = await deps.store.sessionsSince(orgId, nowMs - MONTH_WINDOW_MS);
+  const snapshotBytes = await deps.store.snapshotBytesOf(orgId);
+  const { hit } = headroomOf({ caps: capsOf(deps.env), sessions, snapshotBytes, nowMs });
+
+  return hit;
+}
+
+async function sharedFor(deps: Deps, row: SandboxRow | null, input: OpenInput): Promise<SharedSession> {
+  const kept = row?.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
+  if (kept && kept.expiresAtMs > deps.nowMs()) {
+    return kept;
+  }
+
+  return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id }, deps.nowMs());
+}
+
+async function envOf(deps: Deps, share: SharedSession, input: OpenInput): Promise<Record<string, string>> {
+  const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
+  const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
+
+  return hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString() });
+}
+
+async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
+  await deps.provider.run(name, { cmd: 'sh', args: ['-c', hostScript()], env: await envOf(deps, share, input), detached: true });
+}
+
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
+  const env = await envOf(deps, share, input);
+  const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
+
+  if (deps.host.bytes) {
+    await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
+  }
+
+  await deps.provider.run(name, { cmd: 'sh', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage })], env, detached: true });
+}
+
+export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
+  await deps.provider.stop(row.providerName).catch(() => undefined);
+  await bookSessions(deps, row);
+  await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
+}
+
+async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Opened> {
+  const nowMs = deps.nowMs();
+  const name = nameOf(input.orgId, input.project.id);
+  const claimed = row
+    ? await deps.store.move(row.id, [SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null })
+    : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
+  if (!claimed) {
+    return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
+  }
+
+  try {
+    const share = await sharedFor(deps, claimed, input);
+    const view = await deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }) });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
+    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+    await bootstrap(deps, name, share, input);
+
+    return opened(Outcome.Started, moved, share.sid);
+  } catch (error) {
+    await fail(deps, claimed, FAILED_STAGE_CREATE);
+    throw error;
+  }
+}
+
+async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Opened> {
+  const claimed = await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Starting, { stoppedAtMs: null });
+  if (!claimed) {
+    return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
+  }
+
+  try {
+    const nowMs = deps.nowMs();
+    const share = await sharedFor(deps, claimed, input);
+    const view = await deps.provider.wake(row.providerName);
+    if (view.state !== RunState.Running) {
+      throw new NotRunning(row.providerName, view.state);
+    }
+
+    await deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken }));
+    await startHost(deps, row.providerName, share, input);
+    const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs });
+    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+
+    return opened(Outcome.Waking, moved, share.sid);
+  } catch (error) {
+    await fail(deps, claimed, FAILED_STAGE_WAKE);
+    throw error;
+  }
+}
+
+async function recordStart(deps: Deps, row: SandboxRow, sessionId: string | null, nowMs: number): Promise<void> {
+  if (!sessionId) {
+    return;
+  }
+
+  await deps.store.book({ providerSessionId: sessionId, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs: nowMs, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
+}
+
+export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened> {
+  const why = REFUSAL_OF[availabilityOf(input.orgId, deps.env)];
+  if (why) {
+    return refused(why);
+  }
+
+  try {
+    return await open(deps, input);
+  } catch (error) {
+    if (error instanceof NotReady) {
+      return refused(Refusal.NotReady);
+    }
+    throw error;
+  }
+}
+
+async function open(deps: Deps, input: OpenInput): Promise<Opened> {
+  const live = await deps.shares.fresh(input.project.id, deps.nowMs());
+  if (live) {
+    return { outcome: Outcome.Joined, sid: live, state: null };
+  }
+
+  const row = await deps.store.byProject(input.project.id);
+  if (row && [SandboxState.Running, SandboxState.Warning].includes(row.state)) {
+    return opened(Outcome.Running, row);
+  }
+  if (row && isLive(row.state)) {
+    return opened(Outcome.Busy, row);
+  }
+
+  const hit = await headroom(deps, input.orgId);
+  if (hit) {
+    return refused(CAP_REFUSAL[hit]);
+  }
+  if (!input.sha && (!row || row.state !== SandboxState.Stopped)) {
+    return refused(Refusal.NoCommit);
+  }
+
+  return row?.state === SandboxState.Stopped ? wake(deps, input, row) : create(deps, input, row);
+}
+
+export async function bookSessions(deps: Deps, row: SandboxRow): Promise<ProviderSession[]> {
+  const nowMs = deps.nowMs();
+  const sessions = await deps.provider.sessions(row.providerName);
+
+  for (const one of sessions) {
+    const startedAtMs = one.startedAtMs ?? row.startedAtMs ?? nowMs;
+    const finished = one.stoppedAtMs !== null;
+    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }) : { micros: 0, worstCase: true };
+
+    await deps.store.book({ providerSessionId: one.id, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs, stoppedAtMs: one.stoppedAtMs, stopReason: null, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, ingressBytes: one.ingressBytes, egressBytes: one.egressBytes, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: finished ? nowMs : null });
+  }
+
+  return sessions;
+}
+
+export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
+  await bookSessions(deps, row);
+  const snapshotBytes = await deps.provider.snapshotBytes(row.providerName).catch(() => null);
+
+  await deps.store.move(row.id, statesFrom(SandboxState.Stopped), SandboxState.Stopped, { stoppedAtMs: deps.nowMs(), ...(snapshotBytes !== null && { snapshotBytes }) });
+}
+
+export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<void> {
+  const parked = await deps.store.move(row.id, statesFrom(SandboxState.Stopping), SandboxState.Stopping);
+  if (!parked) {
+    return;
+  }
+
+  await deps.provider.stop(row.providerName);
+  await closeRow(deps, parked);
+}
+
+async function readStage(deps: Deps, row: SandboxRow): Promise<Stage | null> {
+  const probe = PROBE_OF[row.state];
+  if (!probe) {
+    return null;
+  }
+
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'sh', args: ['-c', probe] });
+
+    return stageOf(stdout);
+  } catch (error) {
+    if (error instanceof NotRunning) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
+  const stage = await readStage(deps, row);
+  if (stage === Stage.Failed) {
+    await fail(deps, row, FAILED_STAGE_BOOTSTRAP);
+
+    return (await deps.store.byProject(row.projectId)) ?? row;
+  }
+  if (stage !== Stage.Ready) {
+    return row;
+  }
+
+  const view = await deps.provider.view(row.providerName);
+
+  return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
+}
+
+export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
+  const first = await deps.store.byProject(projectId);
+  if (!first) {
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null };
+  }
+
+  const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
+  const running = row.state === SandboxState.Running;
+  if (running && row.shareSessionId) {
+    await deps.shares.touch(row.shareSessionId, deps.nowMs());
+  }
+
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null };
+}
+
+export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {
+  const row = await deps.store.byProject(projectId);
+  if (!row) {
+    return { extended: false };
+  }
+
+  const nowMs = deps.nowMs();
+  const lease = leaseOf({ state: row.state, deadlineMs: row.deadlineAtMs, startedAtMs: row.startedAtMs }, nowMs);
+  if (lease.move !== LeaseMove.Extend) {
+    return { extended: false };
+  }
+
+  const won = await deps.store.extend(row.id, { readMs: row.deadlineAtMs as number, nextMs: lease.deadlineMs, by: userId, atMs: nowMs });
+  if (!won) {
+    return { extended: false };
+  }
+
+  try {
+    const view = await deps.provider.extend(row.providerName, lease.byMs);
+    await deps.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? lease.deadlineMs });
+  } catch (error) {
+    if (!(error instanceof NotRunning)) {
+      throw error;
+    }
+    await closeRow(deps, won);
+
+    return { extended: false };
+  }
+
+  if (row.shareSessionId) {
+    await deps.shares.touch(row.shareSessionId, nowMs);
+  }
+
+  return { extended: true };
+}

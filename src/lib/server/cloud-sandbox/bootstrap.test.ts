@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { Stage, bootstrapScript, hostEnv, hostScript, stageOf } from './bootstrap';
+
+describe('the bootstrap script', () => {
+  const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+
+  it('fetches the tarball of the resolved commit through the brokered GitHub host, with no token in it', () => {
+    expect(script).toContain('https://api.github.com/repos/acme/shop/tarball/abc123');
+    expect(script).not.toMatch(/Bearer|ghs_|token/i);
+  });
+
+  it('inits git with a remote and no credentials, and enables corepack because yarn is not in the image', () => {
+    expect(script).toContain('git remote add origin https://github.com/acme/shop.git');
+    expect(script).toContain('corepack enable');
+  });
+
+  it('marks the stages in the stage file so the status poll can read them', () => {
+    expect(script.indexOf(Stage.Installing)).toBeLessThan(script.indexOf(Stage.Starting));
+    expect(script).toContain(Stage.Starting);
+  });
+
+  it('refuses a repo or sha that is not plain, since both end up in a shell', () => {
+    expect(() => bootstrapScript({ repo: 'acme/shop; rm -rf /', sha: 'abc', hostPackage: 'feega@1' })).toThrow();
+    expect(() => bootstrapScript({ repo: 'acme/shop', sha: 'abc; ls', hostPackage: 'feega@1' })).toThrow();
+    expect(() => bootstrapScript({ repo: 'acme/shop', sha: 'abc', hostPackage: 'feega@1 && x' })).toThrow();
+  });
+});
+
+describe('the host script', () => {
+  it('starts the host only when it is not already running, so a resume can run it again', () => {
+    const text = hostScript();
+
+    expect(text).toContain('kill -0');
+    expect(text).toContain('nohup node');
+    expect(text).toContain('--no-open');
+  });
+});
+
+describe('the host environment', () => {
+  it('carries the share session, the host token and nothing of ours', () => {
+    const env = hostEnv({ sid: 'abc123', hostToken: 'tok', url: 'https://oh.feega.app/s/abc123', expiresAt: '2026-12-05T10:00:00Z' });
+
+    expect(env).toEqual({ FEEGA_SHARE_SID: 'abc123', FEEGA_SHARE_HOST_TOKEN: 'tok', FEEGA_SHARE_URL: 'https://oh.feega.app/s/abc123', FEEGA_SHARE_EXPIRES_AT: '2026-12-05T10:00:00Z' });
+  });
+});
+
+describe('the stage file', () => {
+  it('is read as a stage, and anything else is unknown', () => {
+    expect(stageOf('ready\n')).toBe(Stage.Ready);
+    expect(stageOf(' installing ')).toBe(Stage.Installing);
+    expect(stageOf('')).toBeNull();
+    expect(stageOf('weird')).toBeNull();
+  });
+});

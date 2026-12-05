@@ -43,7 +43,8 @@ export interface SandboxProvider {
   extend(name: string, ms: number): Promise<ProviderView>;
   retarget(name: string, policy: NetworkPolicy): Promise<void>;
   run(name: string, command: Command): Promise<RunResult>;
-  write(name: string, path: string, content: string): Promise<void>;
+  write(name: string, path: string, content: string | Uint8Array): Promise<void>;
+  snapshotBytes(name: string): Promise<number>;
   sessions(name: string): Promise<ProviderSession[]>;
   tagged(tags: Record<string, string>): Promise<string[]>;
 }

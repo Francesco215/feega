@@ -13,6 +13,7 @@ export const WARNING_LEAD_MS = MINUTE_MS;
 export const EXTEND_SLACK_MS = MINUTE_MS;
 export const IDLE_DELETE_MS = 7 * DAY_MS;
 export const REAP_GRACE_MS = 2 * MINUTE_MS;
+export const STUCK_MS = 15 * MINUTE_MS;
 export const SNAPSHOTS_KEPT = 1;
 export const DAY_WINDOW_MS = DAY_MS;
 export const MONTH_WINDOW_MS = 30 * DAY_MS;

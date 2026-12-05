@@ -177,6 +177,12 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
       await box.writeFiles([{ path, content }]);
     },
 
+    async snapshotBytes(name) {
+      const page = await sdk.listSnapshots({ name, ...credentials });
+
+      return (await page.toArray()).filter((one) => one.status !== SNAPSHOT_DELETED).reduce((sum, one) => sum + one.sizeBytes, 0);
+    },
+
     async sessions(name) {
       const box = await find(name, false);
       if (!box) {

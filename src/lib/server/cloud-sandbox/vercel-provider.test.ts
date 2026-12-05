@@ -198,6 +198,20 @@ describe('the Vercel provider', () => {
     ]);
   });
 
+  it('sums the size of the live snapshots of a sandbox, leaving deleted ones out', async () => {
+    const { port } = provider('stopped');
+
+    expect(await port.snapshotBytes(NAME)).toBe(5);
+  });
+
+  it('writes bytes as well as text', async () => {
+    const { calls, port } = provider('running');
+
+    await port.write(NAME, '/vercel/feega.tgz', new Uint8Array([1, 2]));
+
+    expect(calls.find((call) => call.op === 'writeFiles')?.args).toEqual([{ path: '/vercel/feega.tgz', content: new Uint8Array([1, 2]) }]);
+  });
+
   it('lists sandbox names by tag', async () => {
     const { calls, port } = provider('running');
 
