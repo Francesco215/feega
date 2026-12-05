@@ -1605,6 +1605,11 @@ che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vend
 prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
 che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
 
+## A phone tab that dies after `ready` loops with no report: the trail was settled too early
+
+- **Signal:** `traidue.com` on a phone: the editor opens, the app never shows, the page reloads again and again, and no `crashed` report arrives. The trail of `crash-trail.ts` had been wiped 60 s after `ready`, but the dev server and the first load of the app (Vite dependency scan, `three`, `firebase`) run after that.
+- **Move:** the trail lives until the dev server answered plus a quiet window (`settleOnceAppRuns`), the stage after `ready` is `running the app`, and a hidden tab clears it (`clearWhenHidden`), because the OS killing a background tab is not a crash of ours. Memory on a real phone is not modelled by Playwright: confirm with Safari Web Inspector.
+
 ## Admin stats slow on 15k rows: the cost is the round trips, not the data
 Signal: `/app/admin/stats/*` takes 2 to 3 s per load and per range change, while `usage_events` is 4 MB.
 Cause: three adapters paged 1000 rows at a time (about 15 requests per section, up to 29 on the overview) and
@@ -1646,3 +1651,6 @@ Signal: after the web app started putting a 60 second ticket in the sign in link
 
 ## A policy subquery that says `s.org_id = org_id` compares the session with itself
 Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.
+
+## Dopo un riposo di cinque minuti la condivisione al risveglio a volte fallisce
+Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce con `share failed` e lo stato resta `starting`; con uno stop esplicito subito prima il risveglio riesce. Mossa: l host riprova la condivisione (4 tentativi, 5 s) e stampa il motivo; leggere `/vercel/feega.log`.
