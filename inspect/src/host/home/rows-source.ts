@@ -1,5 +1,5 @@
-import type { HomeRow } from '../../../packages/home-ui/src/host';
-import { frameworkLabelOf } from '../../../inspect/src/host/framework-label';
+import type { HomeRow } from '../../../../packages/home-ui/src/host';
+import { frameworkLabelOf } from '../framework-label';
 import { recentsOf } from './recents';
 import { homeRowsOf, type KnownProject } from './rows';
 import { scanProjects, type ScanFs } from './scan';

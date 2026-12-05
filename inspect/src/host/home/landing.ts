@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
-import type { Scaffolded } from '../../../cli/lib/scaffold/scaffold';
-import type { Landing, LandingCall, LandingReply } from '../../../inspect/src/host/landing-server';
-import type { HomeRow, NewProjectAsk } from '../../../packages/home-ui/src/host';
+import type { Scaffolded } from '../../../../cli/lib/scaffold/scaffold';
+import type { Landing, LandingCall, LandingReply } from '../landing-server';
+import type { HomeRow, NewProjectAsk } from '../../../../packages/home-ui/src/host';
 import { homeHtml } from './home-html';
 
 export type EditResult = { ok: true } | { ok: false; reason: string };

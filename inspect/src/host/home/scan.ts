@@ -1,7 +1,7 @@
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hasDevScript } from '../../../inspect/src/host/app-root';
-import { frameworkLabelOf } from '../../../inspect/src/host/framework-label';
+import { hasDevScript } from '../app-root';
+import { frameworkLabelOf } from '../framework-label';
 import type { ScanRules } from './scan-table';
 
 export type ScanFs = {

@@ -39,11 +39,11 @@ import { askLine, installGlobal, interactive, openUrl, runChild } from './termin
 import { runSignIn } from './sign-in-cli';
 import { NO_APP_MENU, resolveNoApp } from './no-app';
 import { NO_PROJECT_TIP, NoProject, homeLine, noProjectRoute } from './no-project-route';
-import { homeLanding, type EditResult } from './home/landing';
-import { desktopSettingsPath } from './home/recents';
-import { homeRowSource } from './home/rows-source';
-import { nodeScanFs } from './home/scan';
-import { SCAN } from './home/scan-table';
+import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
+import { desktopSettingsPath } from '../../inspect/src/host/home/recents';
+import { homeRowSource } from '../../inspect/src/host/home/rows-source';
+import { nodeScanFs } from '../../inspect/src/host/home/scan';
+import { SCAN } from '../../inspect/src/host/home/scan-table';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
 import { scaffoldProject } from '../../cli/lib/scaffold/scaffold';
 import type { NewProjectAsk } from '../../packages/home-ui/src/host';

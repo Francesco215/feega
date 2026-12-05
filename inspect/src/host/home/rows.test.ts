@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HomeAction } from '../../../packages/home-ui/src/host';
+import { HomeAction } from '../../../../packages/home-ui/src/host';
 import { desktopSettingsPath, recentsOf } from './recents';
 import { homeRowsOf } from './rows';
 

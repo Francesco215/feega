@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { editorServer, type EditorServer } from '../../../inspect/src/host/editor-server';
-import { Stack } from '../../../cli/lib/scaffold/stacks';
-import { Template } from '../../../cli/lib/scaffold/templates';
-import { HomeAction, type HomeRow } from '../../../packages/home-ui/src/host';
+import { editorServer, type EditorServer } from '../editor-server';
+import { Stack } from '../../../../cli/lib/scaffold/stacks';
+import { Template } from '../../../../cli/lib/scaffold/templates';
+import { HomeAction, type HomeRow } from '../../../../packages/home-ui/src/host';
 import { homeLanding, type LandingDeps } from './landing';
 
 const ROW: HomeRow = { name: 'app-a', framework: 'vite', dir: '/Users/me/code/app-a', at: 1, projectId: null, action: HomeAction.OpenLocal, browserUrl: null, cloneUrl: null, lines: [], active: false };

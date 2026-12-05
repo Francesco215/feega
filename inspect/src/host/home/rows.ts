@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { HomeAction, type HomeRow } from '../../../packages/home-ui/src/host';
+import { HomeAction, type HomeRow } from '../../../../packages/home-ui/src/host';
 import type { Found } from './scan';
 
 export type KnownProject = { dir: string; at: number; framework: string };
