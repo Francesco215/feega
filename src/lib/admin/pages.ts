@@ -8,7 +8,9 @@ export enum AdminPage {
   Usage = 'usage',
   Projects = 'projects',
   Billing = 'billing',
-  Traffic = 'traffic'
+  Traffic = 'traffic',
+  Funnel = 'funnel',
+  Errors = 'errors'
 }
 
 export enum AdminExtra {
@@ -64,7 +66,9 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
   },
   { id: AdminPage.Projects, href: `${ADMIN_HOME}/projects`, label: 'Projects', stats: [], extras: [AdminExtra.Projects], ranged: false },
   { id: AdminPage.Billing, href: `${ADMIN_HOME}/billing`, label: 'Billing', stats: [], extras: [AdminExtra.Billing], ranged: true },
-  { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true }
+  { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true },
+  { id: AdminPage.Funnel, href: `${ADMIN_HOME}/funnel`, label: 'Funnel', stats: [], extras: [], ranged: true },
+  { id: AdminPage.Errors, href: `${ADMIN_HOME}/errors`, label: 'Errors', stats: [], extras: [], ranged: true }
 ];
 
 const trimmed = (pathname: string) => (pathname.length > 1 ? pathname.replace(TRAILING_SLASHES, '') : pathname);
