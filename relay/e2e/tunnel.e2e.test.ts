@@ -5,10 +5,10 @@ import { shareClient, type ShareClient } from '../../inspect/src/host/share/clie
 import { shareHost, type ShareApi } from '../../inspect/src/host/share/share-host';
 import { SOCKET_PATH, ToHost, ToView } from '../../inspect/src/messages';
 import { MAX_VISITORS } from '../src/limits';
-import { BOOT_MS, WAIT_MS, HOUR_S, HTTP_FOUND, HTTP_OK, HTTP_UNAVAILABLE, LOOPBACK, WEB_ORIGIN, bootRelay, cookieOf, get, listening, localApp, localEditor, openVisitor, replyWhere, token, until, type Relay, type Visitor } from './rig';
+import { BOOT_MS, EDITOR_ECHO, WAIT_MS, HOUR_S, HTTP_FOUND, HTTP_OK, HTTP_UNAVAILABLE, LOOPBACK, WEB_ORIGIN, bootRelay, cookieOf, get, listening, localApp, localEditor, openVisitor, replyWhere, token, until, type Relay, type Visitor } from './rig';
 import type { Server } from 'node:http';
 
-const heard = (message: string, userId: string) => `editor-got:${JSON.stringify({ ...JSON.parse(message), by: { userId, name: 'Ada' } })}`;
+const heard = (message: string, userId: string) => JSON.stringify({ kind: ToView.Status, text: EDITOR_ECHO, heard: { ...JSON.parse(message), by: { userId, name: 'Ada' } } });
 
 describe('the real host client through the real relay', () => {
   let relay: Relay;

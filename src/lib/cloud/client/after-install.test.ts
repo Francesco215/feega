@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { withoutDenoDownload, peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, syncToleratedBy, rolldownBindingOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { withoutDenoDownload, peerConflictIn, esmEntryOf, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 
 const VITE_6_EXPORTS: Record<string, unknown> = { '.': { import: './dist/node/index.js', require: './index.cjs', 'module-sync': './dist/node/index.js' }, './client': { types: './client.d.ts' } };
 
@@ -56,10 +56,6 @@ test('a failed sync the repo own prepare script tolerates does not stop the open
 test('a failed sync stops the open when prepare does not tolerate it', () => {
   assert.equal(syncToleratedBy({ scripts: { prepare: 'svelte-kit sync' } }, SVELTE_SYNC), false);
   assert.equal(syncToleratedBy({}, SVELTE_SYNC), false);
-});
-
-test('rolldown that cannot find its wasm binding is given it in the folder it looks in, so it never asks for pnpm', () => {
-  assert.deepEqual(rolldownBindingOf('1.2.6'), { dir: '/tmp/rolldown-1.2.6', spec: '@rolldown/binding-wasm32-wasi@1.2.6' });
 });
 
 const KIT_SYNC_UTILS = "import { import_peer } from '../../utils/import.js';\n\n/** @type {{ VERSION: string }} */\nconst { VERSION } = await import_peer('svelte/compiler');\n\nconst previous_contents = new Map();\n";

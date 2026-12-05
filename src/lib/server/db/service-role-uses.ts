@@ -139,9 +139,9 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['mcp_oauth_clients', 'mcp_oauth_codes', 'mcp_oauth_grants']
   },
   {
-    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive (route /mcp)',
-    why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. Read-only.",
-    tables: ['orgs_members', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
+    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive, dbCloudFacts (route /mcp)',
+    why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. open_project reads the caller's own orgs_members row for the project's org (role) and the plan of that org (orgs billing columns, editor count). Read-only.",
+    tables: ['orgs_members', 'orgs', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
   },
   {
     path: 'src/lib/server/repos/github-connections.ts — githubVault (routes /api/cloud/*, /api/v1/me/settings/github and /mcp)',

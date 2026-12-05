@@ -32,3 +32,36 @@ describe('SLIDES', () => {
     expect(SLIDES.map((slide) => slide.step)).not.toContain(OnboardingStep.Agent);
   });
 });
+
+describe('CLAUDE_ROWS', () => {
+  it('copies the Claude Code command, the two plugin lines and the any-agent prompt', async () => {
+    const { CLAUDE_ROWS } = await import('./onboarding-slides');
+
+    expect(CLAUDE_ROWS.map((row) => row.text)).toEqual([
+      'claude mcp add --transport http feega https://oh.feega.app/mcp',
+      '/plugin marketplace add andreabuttarelli/feega\n/plugin install feega@feega',
+      'set up feega \u2014 https://www.feega.app/llms.txt'
+    ]);
+  });
+
+  it('gives every row its own key so copy feedback stays on one button', async () => {
+    const { CLAUDE_ROWS } = await import('./onboarding-slides');
+
+    expect(new Set(CLAUDE_ROWS.map((row) => row.key)).size).toBe(CLAUDE_ROWS.length);
+  });
+
+  it('opens the Add to Claude.ai link', async () => {
+    const { CLAUDE_CONNECTOR_LINK } = await import('./onboarding-slides');
+
+    expect(CLAUDE_CONNECTOR_LINK).toBe('https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Feega&connectorUrl=https%3A%2F%2Foh.feega.app%2Fmcp');
+  });
+});
+
+describe('slideIndexOf', () => {
+  it('finds the connect-your-agents slide so the menu can open it', async () => {
+    const { SLIDES, slideIndexOf } = await import('./onboarding-slides');
+    const { OnboardingStep } = await import('../messages');
+
+    expect(SLIDES[slideIndexOf(OnboardingStep.Agents)].step).toBe(OnboardingStep.Agents);
+  });
+});

@@ -40,6 +40,42 @@ args = ["-y", "feega", "mcp"]
 
 Start the agent from your project folder: Feega picks the editor that has that project open.
 
+## Use the remote server instead
+
+Feega also runs a remote MCP server at `https://oh.feega.app/mcp`, with OAuth sign-in in the browser, so there is no token to paste. It lists your projects and edits their repos, and works from the Claude apps too. See [Use Feega from Claude](/more/use-feega-from-claude/).
+
+Claude Code, one command:
+
+```bash
+claude mcp add --transport http feega https://oh.feega.app/mcp
+```
+
+Claude Code plugin:
+
+```
+/plugin marketplace add andreabuttarelli/feega
+/plugin install feega@feega
+```
+
+Any other client that supports remote HTTP servers, with this config:
+
+```json
+{
+  "mcpServers": {
+    "feega": {
+      "type": "http",
+      "url": "https://oh.feega.app/mcp"
+    }
+  }
+}
+```
+
+Or paste this into any agent and let it pick the right step:
+
+```
+set up feega — https://www.feega.app/llms.txt
+```
+
 ## Local tools
 
 They need no sign-in. Open Feega in the project first, with `npx feega` or the VS Code panel.

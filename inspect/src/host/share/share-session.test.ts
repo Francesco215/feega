@@ -10,7 +10,7 @@ import { shareSession } from './share-session';
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
 
-function rig(over: { projectId?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
+function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
   const stored = new Map<string, unknown>();
@@ -26,7 +26,7 @@ function rig(over: { projectId?: string | null; shareOrg?: boolean; shareLink?: 
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, answers: async () => over.answers ?? true, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, repo: async () => over.repo ?? null, answers: async () => over.answers ?? true, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
   return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
@@ -63,6 +63,14 @@ describe('shareSession', () => {
     await session.start('Landing', 'link');
 
     expect(requests[0]).toMatchObject({ teamProjectId: 'p1' });
+  });
+
+  it('shares under the repo of the folder', async () => {
+    const { session, requests } = rig({ projectId: 'p1', repo: 'acme/shop' });
+
+    await session.start('Landing', 'link');
+
+    expect(requests[0]).toMatchObject({ teamProjectId: 'p1', repo: 'acme/shop' });
   });
 
   it('shares without a project when none was reported', async () => {

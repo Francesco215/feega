@@ -9,13 +9,16 @@ const reasonOf = (failure: unknown): string => (failure instanceof ToolRefusal ?
 
 export function liveOf({ places, askers }: LiveDeps): LivePort {
   return {
-    ask: async (project, caller, kind) => {
+    places,
+    ask: async (project, caller, kind, args) => {
       const candidates = await places(project);
       const failures: string[] = [];
 
       for (const place of candidates) {
         try {
-          return await askers[place.surface]({ project, caller, kind, place });
+          const answer = await askers[place.surface]({ project, caller, kind, place, ...(args && { args }) });
+
+          return { ...answer, place };
         } catch (failure) {
           failures.push(`${place.surface}: ${reasonOf(failure)}`);
         }

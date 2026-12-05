@@ -7,6 +7,7 @@ import { appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { contained } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
@@ -28,6 +29,7 @@ import { refusedReason, shownFor, watchServer } from './server-watch';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { hostAnswers } from './share/host-answers';
+import { AskKind } from '../../../packages/share-protocol/src/ask';
 import { pageAnswers } from './share/page-answers';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
@@ -90,6 +92,8 @@ const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const REMOTE_AGENT = 'Claude (remote)';
+const FILE_ASKS = { [AgentAsk.Read]: AskKind.ReadFile, [AgentAsk.Write]: AskKind.WriteFile };
 enum Install {
   Ask = 'ask',
   Yes = 'yes'
@@ -226,14 +230,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
-    write: async (path, content, agent) => {
-      const out = await edits.agentWrite(path, content, agent);
-      if (!out.ok) {
-        throw new Error(out.reason);
-      }
-      agentEdited(out);
-      await postHistory();
-    },
+    write: agentWrote,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -301,6 +298,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       source: replay === Replay.History ? 'revert' : 'manual',
       impact: impactClass
     };
+  }
+
+  async function agentWrote(path: string, content: string, agent: string) {
+    const out = await edits.agentWrite(path, content, agent);
+    if (!out.ok) {
+      throw new Error(out.reason);
+    }
+    agentEdited(out);
+    await postHistory();
+    if (agent === REMOTE_AGENT) {
+      await post({ kind: ToView.RemoteWrite, path: out.path, agent });
+    }
   }
 
   function agentEdited(out: Written & { ok: true }) {
@@ -522,7 +531,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null }), post });
+  const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, ...contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }) });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, answers: pageAnswers, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: liveAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -1147,6 +1157,10 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
     [ToHost.AgentAnswer]: viewAsks.answer,
+    [ToHost.AgentFile]: async (m) => {
+      const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
+      await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
+    },
     [ToHost.AiCancel]: () => (aiStats?.cancelled(), ai.cancel()),
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId)),
     [ToHost.AiMode]: (m) => void ai.setMode(m.id),

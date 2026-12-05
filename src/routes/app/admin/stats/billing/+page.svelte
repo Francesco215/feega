@@ -19,10 +19,10 @@
   </div>
 
   <h2>MRR</h2>
-  <BarsLine points={billing.mrrTrend.map((point) => ({ day: point.day, value: point.mrrCents }))} label="MRR per day" format={cash} valueName="MRR" />
+  <BarsLine points={billing.mrrTrend.map((point) => ({ day: point.day, value: point.mrrCents }))} label="MRR per day" kind="money" currency={billing.currency} valueName="MRR" />
 
   <h2>Revenue</h2>
-  <BarsLine points={billing.revenue.map((point) => ({ day: point.day, value: point.cents, total: point.totalCents }))} label="Paid invoices per day and cumulative" format={cash} valueName="Paid per day" />
+  <BarsLine points={billing.revenue.map((point) => ({ day: point.day, value: point.cents, total: point.totalCents }))} label="Paid invoices per day and cumulative" kind="money" currency={billing.currency} valueName="Paid per day" />
 
   <h2>Active subscriptions by plan</h2>
   <div class="scroll"><table>

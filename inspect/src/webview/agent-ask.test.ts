@@ -8,7 +8,8 @@ const row: ChangeRow = { id: 1, at: 'src/App.svelte:4:2', prop: 'color', value: 
 
 const deps = (png: string | null, text: string | null, changes: ChangeRow[] = []) => {
   const captured: boolean[] = [];
-  return { captured, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes } };
+  const files: unknown[] = [];
+  return { captured, files, deps: { capture: async (selection: boolean) => (captured.push(selection), png), context: () => text, changes: () => changes, file: async (op: AgentAsk, args: unknown) => (files.push([op, args]), { text: 'from the host', error: null }) } };
 };
 
 describe('answering the agent from the panel', () => {
@@ -53,5 +54,28 @@ describe('answering the agent from the panel', () => {
     const { deps: d } = deps(null, null, []);
 
     expect(await answerAsk({ id: 8, ask: AgentAsk.Changes, selection: false }, d)).toEqual({ kind: ToHost.AgentAnswer, id: 8, png: null, text: null });
+  });
+
+  it('hands a file question to the host and answers with what the host said', async () => {
+    const { deps: d, files } = deps(null, null);
+
+    const answer = await answerAsk({ id: 7, ask: AgentAsk.Write, selection: false, file: { path: 'src/a.ts', content: 'x' } }, d);
+
+    expect(files).toEqual([[AgentAsk.Write, { path: 'src/a.ts', content: 'x' }]]);
+    expect(answer).toEqual({ kind: ToHost.AgentAnswer, id: 7, png: null, text: 'from the host' });
+  });
+
+  it('carries the reason the host refused a file', async () => {
+    const { deps: d } = deps(null, null);
+    d.file = async () => ({ text: null, error: 'no such file' });
+
+    expect(await answerAsk({ id: 8, ask: AgentAsk.Read, selection: false, file: { path: 'a.ts' } }, d)).toEqual({ kind: ToHost.AgentAnswer, id: 8, png: null, text: null, error: 'no such file' });
+  });
+
+  it('refuses a file question that names no file', async () => {
+    const { deps: d, files } = deps(null, null);
+
+    expect(await answerAsk({ id: 9, ask: AgentAsk.Read, selection: false }, d)).toMatchObject({ error: expect.any(String) });
+    expect(files).toEqual([]);
   });
 });

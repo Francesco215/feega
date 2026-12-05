@@ -1,10 +1,10 @@
-import { answeredOf, type Answered, type AskKind } from '../../../../packages/share-protocol/src/ask';
+import { answeredOf, type Answered, type AskArgs, type AskKind } from '../../../../packages/share-protocol/src/ask';
 import { ToolRefusal, type Asker } from './ports';
 
 export type RoomRef = { repo: string; ref: string };
 
 export type Line = {
-  ask: (message: { id: string; ask: AskKind }) => void;
+  ask: (message: { id: string; ask: AskKind; args?: AskArgs }) => void;
   onAnswer: (handler: (payload: Record<string, unknown>) => void) => void;
   leave: () => void;
 };
@@ -15,7 +15,7 @@ const NO_REPO = 'This project has no GitHub repo, so there is no browser editor 
 const NO_ANSWER = 'The browser editor did not answer in time. Reload the project tab and ask again.';
 
 export function cloudAsker({ join, newId, timeoutMs }: CloudAskDeps): Asker {
-  return async ({ project, kind }) => {
+  return async ({ project, kind, args }) => {
     if (!project.repo) {
       throw new ToolRefusal(NO_REPO);
     }
@@ -29,7 +29,7 @@ export function cloudAsker({ join, newId, timeoutMs }: CloudAskDeps): Asker {
       return await new Promise<Answered>((resolve, reject) => {
         timer = setTimeout(() => reject(new ToolRefusal(NO_ANSWER)), timeoutMs);
         line.onAnswer((payload) => payload.id === id && resolve(answeredOf(payload)));
-        line.ask({ id, ask: kind });
+        line.ask({ id, ask: kind, ...(args && { args }) });
       });
     } finally {
       clearTimeout(timer);

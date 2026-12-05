@@ -17,12 +17,14 @@
       return code;
     }
   }
+
+  const detail = (row: Row) => `${countryName(row.country)}: ${row.installs.toLocaleString('en')} installs, ${row.share}% of the total`;
 </script>
 
 {#if rows.length}
   <ul class="bars">
     {#each rows as row (row.country)}
-      <li>
+      <li title={detail(row)} aria-label={detail(row)}>
         <span class="name">{countryName(row.country)}</span>
         <span class="track"><span class="fill" style="width: {row.share}%"></span></span>
         <span class="count">{row.installs}</span>
