@@ -55,8 +55,13 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
-    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it calls four SQL functions that return aggregate counts per week, cohort, funnel step and sign-up week, never rows, ids, emails or locations.",
+    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus insightsDb, which selects install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregates them in memory into country shares, active now and retention; the page never sends ids or rows to the browser.",
     tables: ['usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/growth-db.ts — growthDb (pages /app/admin/stats/growth and /adoption)',
+    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects one id and one timestamp per row from usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections, and the page only receives per-day counts, never ids, emails or names.',
+    tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {
     path: 'src/lib/server/cloud-emails/send-once.ts — dbStore (sendOnce)',

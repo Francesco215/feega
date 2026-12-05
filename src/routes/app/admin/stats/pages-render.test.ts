@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import '$lib/i18n';
+import Overview from './+page.svelte';
+import Growth from './growth/+page.svelte';
+import Adoption from './adoption/+page.svelte';
+import Geography from './geography/+page.svelte';
+import Realtime from './realtime/+page.svelte';
+import Retention from './retention/+page.svelte';
+import Usage from './usage/+page.svelte';
+import Billing from './billing/+page.svelte';
+
+const RANGE = { preset: '7d', from: '2026-11-29', to: '2026-12-05' };
+const days = ['2026-12-03', '2026-12-04', '2026-12-05'];
+
+const INSIGHTS = {
+  range: RANGE,
+  countries: [
+    { country: 'IT', installs: 8, share: 67 },
+    { country: 'Unknown', installs: 4, share: 33 }
+  ],
+  activeNow: { count: 3, series: Array.from({ length: 30 }, (_, index) => (index === 29 ? 3 : 0)) },
+  dailyRetention: Array.from({ length: 30 }, (_, index) => ({ day: index + 1, eligible: 10, retained: 3, rate: 30 })),
+  weeklyCohorts: [{ week: '2026-11-23', installs: 5, cells: [{ week: 1, rate: 40 }, { week: 2, rate: 20 }, { week: 3, rate: null }, { week: 4, rate: null }] }]
+};
+
+const growthOf = (metric: string, series: object[] | null = days.map((day, index) => ({ day, count: index, total: index * 2 }))) => ({ metric, ever: 9, inRange: 3, series });
+
+const BILLING = {
+  currency: 'eur',
+  mrrCents: 12000,
+  activeSubscriptions: 5,
+  arpuCents: 2400,
+  byPlan: [{ plan: 'Pro', subscriptions: 5, mrrCents: 12000 }],
+  mrrTrend: days.map((day) => ({ day, mrrCents: 12000 })),
+  movement: days.map((day) => ({ day, created: 1, cancelled: 0, churned: 0 })),
+  revenue: days.map((day, index) => ({ day, cents: 1000, totalCents: 1000 * (index + 1) })),
+  revenueInRangeCents: 3000,
+  trials: { started: 4, ended: 2, converted: 1, conversionPercent: 50 },
+  failed: { count: 2, cents: 1800 },
+  refunded: { count: 1, cents: 400 }
+};
+
+const page = (component: typeof Overview, data: object) => render(component, { props: { data } as never }).body;
+
+describe('overview', () => {
+  const data = {
+    active: {
+      day: [
+        { period: '2026-12-02', installs: 4, signed_in: 1, anonymous: 3 },
+        { period: '2026-12-03', installs: 9, signed_in: 5, anonymous: 4 }
+      ],
+      week: [{ period: '2026-11-30', installs: 21, signed_in: 8, anonymous: 13 }]
+    },
+    signups: [{ week: '2026-11-30', total: 6, confirmed: 5 }],
+    engagement: null,
+    insights: INSIGHTS
+  };
+
+  it('shows the latest numbers as tiles, active now first', () => {
+    const body = page(Overview, data);
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>3<\/span><span class="label[^>]*>Active now/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>9<\/span><span class="label[^>]*>Active, latest day/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>21<\/span>/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>6<\/span>/);
+  });
+
+  it('renders a table row per period', () => {
+    expect(page(Overview, data)).toMatch(/<td[^>]*>2026-12-03<\/td><td[^>]*>9<\/td><td[^>]*>5<\/td><td[^>]*>4<\/td>/);
+  });
+
+  it('says so when a table could not load, and shows no tiles', () => {
+    const body = page(Overview, { active: null, signups: null, engagement: null, insights: null });
+
+    expect(body).toContain("Couldn't load this table.");
+    expect(body).not.toContain('class="tiles"');
+  });
+});
+
+describe('growth', () => {
+  it('draws a bar chart with a cumulative line for installs, users and teams', () => {
+    const body = page(Growth, { growth: [growthOf('installs'), growthOf('users'), growthOf('teams')], signups: null });
+
+    expect(body.match(/<polyline/g)).toHaveLength(3);
+    expect(body).toContain('Installs');
+    expect(body).toContain('Users');
+    expect(body).toContain('Teams');
+  });
+
+  it('shows a muted empty state for a metric that failed', () => {
+    const body = page(Growth, { growth: [growthOf('installs', null), growthOf('users'), growthOf('teams')], signups: null });
+
+    expect(body).toContain('class="empty');
+  });
+});
+
+describe('adoption', () => {
+  const adoption = ['relayShares', 'collaborations', 'cloudProjects', 'firstEdits', 'signIns', 'githubConnections'].map((metric) => growthOf(metric));
+
+  it('shows each first with its ever total', () => {
+    const body = page(Adoption, { adoption, notTracked: [{ label: 'Pull requests or commits made from Feega', event: 'pr_created' }] });
+
+    expect(body).toContain('Shared a relay link');
+    expect(body).toContain('Collaborated in real time');
+    expect(body).toContain('Opened a Cloud project');
+  });
+
+  it('lists what is not tracked yet, with the event to add', () => {
+    const body = page(Adoption, { adoption, notTracked: [{ label: 'Pull requests or commits made from Feega', event: 'pr_created' }] });
+
+    expect(body).toContain('Not tracked yet');
+    expect(body).toContain('Pull requests or commits made from Feega');
+    expect(body).toContain('pr_created');
+  });
+});
+
+describe('geography, realtime and retention', () => {
+  it('draws a bar per country with its share', () => {
+    const body = page(Geography, { insights: INSIGHTS });
+
+    expect(body).toMatch(/Italy[\s\S]*?>8</);
+    expect(body).toContain('67%');
+    expect(body).toContain('Unknown');
+  });
+
+  it('shows who is active now with the last 30 minutes', () => {
+    const body = page(Realtime, { insights: INSIGHTS });
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>3<\/span><span class="label[^>]*>Active now/);
+    expect(body).toContain('<rect');
+  });
+
+  it('draws the daily retention curve and the cohort table', () => {
+    const body = page(Retention, { insights: INSIGHTS, retention: null, funnel: null });
+
+    expect(body).toContain('<polyline');
+    expect(body).toMatch(/<td[^>]*>2026-11-23<\/td><td[^>]*>5<\/td>[\s\S]*?<td[^>]*>40%<\/td><td[^>]*>20%<\/td><td[^>]*>-<\/td>/);
+  });
+
+  it('says so when the charts could not load', () => {
+    expect(page(Geography, { insights: null })).toContain("Couldn't load these charts.");
+  });
+});
+
+describe('usage', () => {
+  it('says so for each block that could not load', () => {
+    const body = page(Usage, { bySurface: null, weekly: null, surfaces: null, onboarding: null, diffs: null, editDims: null, features: null, agents: null, errors: null, frameworks: null });
+
+    expect(body).toContain("Couldn't load this table.");
+  });
+});
+
+describe('billing', () => {
+  it('shows MRR, ARPU and the active subscriptions as tiles in the billing currency', () => {
+    const body = page(Billing, { billing: BILLING });
+
+    expect(body).toMatch(/class="value[^"]*"[^>]*>€120<\/span><span class="label[^>]*>MRR/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>€24<\/span><span class="label[^>]*>ARPU/);
+    expect(body).toMatch(/class="value[^"]*"[^>]*>5<\/span><span class="label[^>]*>Active subscriptions/);
+  });
+
+  it('draws revenue with its cumulative line, subscriptions by plan, trials, failed payments and refunds', () => {
+    const body = page(Billing, { billing: BILLING });
+
+    expect(body).toContain('<polyline');
+    expect(body).toMatch(/<td[^>]*>Pro<\/td><td[^>]*>5<\/td><td[^>]*>€120<\/td>/);
+    expect(body).toContain('50%');
+    expect(body).toContain('Failed payments');
+    expect(body).toContain('Refunds');
+  });
+
+  it('shows a muted empty state when Stripe could not be read', () => {
+    expect(page(Billing, { billing: null })).toContain("Couldn't read Stripe.");
+  });
+});

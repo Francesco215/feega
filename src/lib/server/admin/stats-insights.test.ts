@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from 'vitest';
+import { loadInsights, type ActivityRow } from './stats-insights';
+
+const NOW = new Date('2026-12-05T10:00:00Z');
+const RANGE = { preset: '30d', from: '2026-11-06', to: '2026-12-05' } as const;
+
+const row = (install_id: string, day: string, country: string | null = 'IT', time = '12:00:00'): ActivityRow => ({
+  install_id,
+  created_at: `${day}T${time}+00:00`,
+  country
+});
+
+const load = (rows: ActivityRow[], range = RANGE) => loadInsights({ activity: async () => rows }, range, NOW);
+
+describe('countries', () => {
+  it('counts distinct installs per country in range, biggest first', async () => {
+    const insights = await load([
+      row('a', '2026-11-20', 'IT'),
+      row('a', '2026-11-21', 'IT'),
+      row('b', '2026-11-20', 'IT'),
+      row('c', '2026-11-22', 'US'),
+      row('d', '2026-10-01', 'US')
+    ]);
+
+    expect(insights?.countries).toEqual([
+      { country: 'IT', installs: 2, share: 67 },
+      { country: 'US', installs: 1, share: 33 }
+    ]);
+  });
+
+  it('files installs without a country under Unknown', async () => {
+    const insights = await load([row('a', '2026-11-20', null)]);
+
+    expect(insights?.countries).toEqual([{ country: 'Unknown', installs: 1, share: 100 }]);
+  });
+
+  it('uses the latest country of an install that moved', async () => {
+    const insights = await load([row('a', '2026-11-20', 'IT'), row('a', '2026-11-25', 'DE')]);
+
+    expect(insights?.countries).toEqual([{ country: 'DE', installs: 1, share: 100 }]);
+  });
+});
+
+describe('active now', () => {
+  it('counts installs seen in the last 5 minutes', async () => {
+    const insights = await load([
+      row('a', '2026-12-05', 'IT', '09:57:00'),
+      row('a', '2026-12-05', 'IT', '09:59:30'),
+      row('b', '2026-12-05', 'IT', '09:55:30'),
+      row('c', '2026-12-05', 'IT', '09:54:00')
+    ]);
+
+    expect(insights?.activeNow.count).toBe(2);
+  });
+
+  it('gives one value per minute over the last 30 minutes', async () => {
+    const insights = await load([row('a', '2026-12-05', 'IT', '09:59:30'), row('b', '2026-12-05', 'IT', '09:59:10'), row('c', '2026-12-05', 'IT', '09:30:10')]);
+    const series = insights?.activeNow.series ?? [];
+
+    expect(series).toHaveLength(30);
+    expect(series.at(-1)).toBe(2);
+    expect(series[0]).toBe(1);
+  });
+});
+
+describe('daily retention', () => {
+  it('shares the installs active exactly N days after their first day', async () => {
+    const insights = await load([
+      row('a', '2026-11-10'),
+      row('a', '2026-11-11'),
+      row('a', '2026-11-12'),
+      row('b', '2026-11-10'),
+      row('b', '2026-11-12')
+    ]);
+    const [d1, d2, d3] = insights?.dailyRetention ?? [];
+
+    expect(d1).toEqual({ day: 1, eligible: 2, retained: 1, rate: 50 });
+    expect(d2).toEqual({ day: 2, eligible: 2, retained: 2, rate: 100 });
+    expect(d3).toEqual({ day: 3, eligible: 2, retained: 0, rate: 0 });
+  });
+
+  it('leaves out installs too young to have reached day N', async () => {
+    const insights = await load([row('old', '2026-11-10'), row('old', '2026-11-11'), row('new', '2026-12-05')]);
+
+    expect(insights?.dailyRetention[0]).toEqual({ day: 1, eligible: 1, retained: 1, rate: 100 });
+  });
+
+  it('does not count installs first seen before the range as new', async () => {
+    const insights = await load([row('veteran', '2026-10-01'), row('veteran', '2026-11-10'), row('veteran', '2026-11-11')]);
+
+    expect(insights?.dailyRetention[0].eligible).toBe(0);
+  });
+
+  it('covers day 1 to 30 and reports rate 0 with nobody eligible', async () => {
+    const insights = await load([]);
+
+    expect(insights?.dailyRetention).toHaveLength(30);
+    expect(insights?.dailyRetention[0]).toEqual({ day: 1, eligible: 0, retained: 0, rate: 0 });
+  });
+});
+
+describe('weekly cohorts', () => {
+  it('groups installs by the Monday of their first week and tracks 4 weeks', async () => {
+    const insights = await load([
+      row('a', '2026-11-10'),
+      row('a', '2026-11-18'),
+      row('a', '2026-11-26'),
+      row('b', '2026-11-11'),
+      row('b', '2026-11-19')
+    ]);
+    const cohort = insights?.weeklyCohorts.find((entry) => entry.week === '2026-11-09');
+
+    expect(cohort?.installs).toBe(2);
+    expect(cohort?.cells.map((cell) => cell.rate)).toEqual([100, 50, null, null]);
+  });
+
+  it('leaves a cell empty until that week is over', async () => {
+    const insights = await load([row('a', '2026-11-30')]);
+    const cohort = insights?.weeklyCohorts.find((entry) => entry.week === '2026-11-30');
+
+    expect(cohort?.cells.map((cell) => cell.rate)).toEqual([null, null, null, null]);
+  });
+
+  it('lists every cohort week of the range, oldest first', async () => {
+    const insights = await load([]);
+
+    expect(insights?.weeklyCohorts.map((entry) => entry.week)).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
+  });
+});
+
+describe('failure', () => {
+  it('returns null and logs when the source throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const insights = await loadInsights({ activity: async () => Promise.reject(new Error('down')) }, RANGE, NOW);
+
+    expect(insights).toBeNull();
+    expect(error).toHaveBeenCalled();
+  });
+
+  it('asks the source for rows from 30 days before the range', async () => {
+    const activity = vi.fn(async () => []);
+    await loadInsights({ activity }, RANGE, NOW);
+
+    expect(activity).toHaveBeenCalledWith('2026-10-07');
+  });
+});
