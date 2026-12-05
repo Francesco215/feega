@@ -138,7 +138,7 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
-  import { answerAsk } from './agent-ask';
+  import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
@@ -254,6 +254,11 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = null), TOAST_MS);
   }
+  let remoteWrite = $state<{ path: string; agent: string } | null>(null);
+  const undoRemoteWrite = () => {
+    toHost({ kind: ToHost.Undo });
+    remoteWrite = null;
+  };
   let frame = $state<HTMLIFrameElement | null>(null);
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
@@ -483,7 +488,13 @@
   let agents = $state<AgentId[]>([]);
   let adapters = $state<AdapterRow[]>([]);
 
+  let reopened = $state(false);
+
   function finishOnboarding(outcome: OnboardingOutcome) {
+    if (reopened) {
+      reopened = false;
+      return;
+    }
     onboarding = Onboarding.Seen;
     toHost({ kind: ToHost.OnboardingDone, outcome });
   }
@@ -983,6 +994,7 @@
   };
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
+  const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
@@ -1010,6 +1022,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
@@ -1028,6 +1041,7 @@
       }
       held = null;
       problem = null;
+      remoteWrite = null;
       emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
       saved = m.saved ?? null;
       warning = m.note ?? '';
@@ -1083,7 +1097,8 @@
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((tab = Tab.Ai), (barClosed = false)),
     [ToView.AiChat]: aiHeard,
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
+    [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
@@ -2009,7 +2024,7 @@
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
-    <FeegaMenu {github} ongithub={openGithub} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
+    <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     </div>
     <div class="tb-center">
@@ -2168,6 +2183,14 @@
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
       {/if}
 
+      {#if remoteWrite}
+        <div class="notice" data-testid="remote-write">
+          <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
+          <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
+          <CloseButton onclose={() => (remoteWrite = null)} />
+        </div>
+      {/if}
+
       {#if problem || saved || warning}
         <div class="notice" class:bad={problem} data-testid="status">
           {#if problem}
@@ -2287,8 +2310,8 @@
   </nav>
 {/if}
 
-{#if onboarding === Onboarding.Pending}
-  <OnboardingDialog {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind) => toHost({ kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
+{#if onboarding === Onboarding.Pending || reopened}
+  <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind) => toHost({ kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 
 <style>

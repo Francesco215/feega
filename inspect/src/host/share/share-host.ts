@@ -51,8 +51,8 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     beats.set(id, setInterval(beat, heartbeatMs));
   }
 
-  async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId }: ShareRequest): Promise<ShareInfo> {
-    const session = await api.startSession(projectName ?? basename(dir), TEAM_MEMBER_ROLE, visibility, teamProjectId);
+  async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId, repo }: ShareRequest): Promise<ShareInfo> {
+    const session = await api.startSession(projectName ?? basename(dir), TEAM_MEMBER_ROLE, visibility, teamProjectId, repo);
     const hostName = await api.profileName().catch(() => undefined);
     const client = shareClient({
       relayUrl,

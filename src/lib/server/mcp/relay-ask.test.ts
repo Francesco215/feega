@@ -32,6 +32,20 @@ describe('relayAsker', () => {
     expect(await verifyToken(token, SECRET, NOW / 1000)).toEqual({ ok: true, claims: { sid: SID, role: 'agent', sub: 'u1', org: 'org1', exp: NOW / 1000 + 60, ask: 'changes' } });
   });
 
+  it('posts the path and content of a file question as the body', async () => {
+    const send = reply(200, { text: 'written', png: null });
+
+    await asker(send as never)({ ...question(AskKind.WriteFile), args: { path: 'src/a.ts', content: 'x' } });
+
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://relay.example/ask?kind=write_file');
+    expect(JSON.parse(init.body as string)).toEqual({ path: 'src/a.ts', content: 'x' });
+  });
+
+  it('carries the refusal of the host', async () => {
+    expect(await asker(reply(200, { text: null, png: null, error: 'no such file' }) as never)(question(AskKind.ReadFile))).toEqual({ text: null, png: null, error: 'no such file' });
+  });
+
   it('returns what the host answered', async () => {
     expect(await asker(reply(200, { text: 'x', png: 'iVBOR' }) as never)(question())).toEqual({ text: 'x', png: 'iVBOR' });
   });

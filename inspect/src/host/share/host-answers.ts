@@ -1,20 +1,55 @@
-import { AskKind, NO_ANSWER, answeredOf, type Answered } from '../../../../packages/share-protocol/src/ask';
+import { AskKind, MAX_FILE_CHARS, NO_ANSWER, answeredOf, questionOf, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import type { ChangeRow } from '../../messages';
 
-export type HostFacts = { root: string; selection: () => string | null; changes: () => ChangeRow[]; screenshot: () => Promise<string | null> };
+export type HostFacts = {
+  root: string;
+  selection: () => string | null;
+  changes: () => ChangeRow[];
+  screenshot: () => Promise<string | null>;
+  read: (path: string) => Promise<string | null>;
+  write: (path: string, content: string) => Promise<void>;
+};
 
-export type HostAnswers = (kind: AskKind) => Promise<Answered>;
+export type HostAnswers = (kind: AskKind, args?: AskArgs) => Promise<Answered>;
+
+type Answer = { reply: (facts: HostFacts, args: AskArgs) => Promise<Answered>; scrubsRoot: boolean };
 
 const ROOT_MARK = '.';
+const WRITTEN = 'written';
+const INVALID_QUESTION = 'The question needs a path inside the project, and the whole new file to write.';
 
-const ANSWERS: Record<AskKind, (facts: HostFacts) => Promise<Answered>> = {
-  [AskKind.Selection]: async (facts) => ({ text: facts.selection(), png: null }),
-  [AskKind.Changes]: async (facts) => {
-    const rows = facts.changes();
+const refused = (error: string): Answered => ({ text: null, png: null, error });
 
-    return { text: rows.length ? JSON.stringify(rows) : null, png: null };
+const ANSWERS: Record<AskKind, Answer> = {
+  [AskKind.Selection]: { scrubsRoot: true, reply: async (facts) => ({ text: facts.selection(), png: null }) },
+  [AskKind.Changes]: {
+    scrubsRoot: true,
+    reply: async (facts) => {
+      const rows = facts.changes();
+
+      return { text: rows.length ? JSON.stringify(rows) : null, png: null };
+    }
   },
-  [AskKind.Screenshot]: async (facts) => ({ text: null, png: await facts.screenshot() })
+  [AskKind.Screenshot]: { scrubsRoot: true, reply: async (facts) => ({ text: null, png: await facts.screenshot() }) },
+  [AskKind.ReadFile]: {
+    scrubsRoot: false,
+    reply: async (facts, { path }) => {
+      const content = await facts.read(path);
+      if (content === null) {
+        return refused(`${path} does not exist in the open session.`);
+      }
+
+      return content.length > MAX_FILE_CHARS ? refused(`${path} is too large to send.`) : { text: content, png: null };
+    }
+  },
+  [AskKind.WriteFile]: {
+    scrubsRoot: false,
+    reply: async (facts, { path, content }) => {
+      await facts.write(path, content ?? '');
+
+      return { text: WRITTEN, png: null };
+    }
+  }
 };
 
 const withoutRoot = (text: string | null, root: string): string | null => {
@@ -24,13 +59,21 @@ const withoutRoot = (text: string | null, root: string): string | null => {
 };
 
 export function hostAnswers(facts: HostFacts): HostAnswers {
-  return async (kind) => {
-    try {
-      const { text, png } = answeredOf(await ANSWERS[kind](facts));
+  return async (kind, args) => {
+    const question = questionOf(kind, args);
+    if (!question.ok) {
+      return refused(INVALID_QUESTION);
+    }
 
-      return { text: withoutRoot(text, facts.root), png };
-    } catch {
-      return NO_ANSWER;
+    const { reply, scrubsRoot } = ANSWERS[kind];
+
+    try {
+      const { text, png, error } = answeredOf(await reply(facts, question.args as AskArgs));
+      const answered = { text: scrubsRoot ? withoutRoot(text, facts.root) : text, png };
+
+      return error === undefined ? answered : { ...answered, error };
+    } catch (failure) {
+      return scrubsRoot ? NO_ANSWER : refused((failure as Error).message);
     }
   };
 }
