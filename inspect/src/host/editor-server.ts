@@ -8,6 +8,7 @@ import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { editGate } from './share/gate';
+import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 
 const HOST = '127.0.0.1';
@@ -50,12 +51,15 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null): Promise<EditorServer> {
   const sockets = new Set<WebSocket>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const gate = editGate();
 
   const server = createServer(async (request, response) => {
+    if (landing && (await serveLanding(landing, webview, request, response, { origins: ownOrigins(bound), hosts: [`${HOST}:${bound}`, `localhost:${bound}`] }))) {
+      return;
+    }
     const path = new URL(request.url ?? '/', 'http://x').pathname;
     const type = ASSETS[path];
     if (type) {

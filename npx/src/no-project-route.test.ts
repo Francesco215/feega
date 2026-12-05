@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { Browser } from './args';
+import { NO_PROJECT_TIP, NoProject, homeLine, noProjectRoute } from './no-project-route';
+
+describe('what npx feega does where there is no project', () => {
+  it('opens the home in the browser by default', () => {
+    expect(noProjectRoute({ browser: Browser.Open, ci: false })).toBe(NoProject.Home);
+  });
+
+  it('keeps to the terminal when the browser must stay closed', () => {
+    expect(noProjectRoute({ browser: Browser.Stay, ci: false })).toBe(NoProject.Terminal);
+  });
+
+  it('keeps to the terminal in CI', () => {
+    expect(noProjectRoute({ browser: Browser.Open, ci: true })).toBe(NoProject.Terminal);
+  });
+
+  it('prints one line with the address and a tip to run it from an app', () => {
+    expect(homeLine('http://127.0.0.1:4801/')).toBe('No project here. Opened Feega → http://127.0.0.1:4801/');
+    expect(NO_PROJECT_TIP).toBe('Tip: cd your-app && npx feega');
+  });
+});

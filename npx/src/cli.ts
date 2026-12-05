@@ -1,6 +1,6 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { chosenApp, hasDevScript, type AppChoice, type Tree } from '../../inspect/src/host/app-root';
@@ -27,7 +27,7 @@ import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
-import { Device, terminalEditor, UsageKind, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { StartCause } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -37,28 +37,41 @@ import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } 
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { NO_APP_MENU, resolveNoApp } from './no-app';
+import { NO_PROJECT_TIP, NoProject, homeLine, noProjectRoute } from './no-project-route';
+import { homeLanding, type EditResult } from './home/landing';
+import { desktopSettingsPath } from './home/recents';
+import { homeRowSource } from './home/rows-source';
+import { nodeScanFs } from './home/scan';
+import { SCAN } from './home/scan-table';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
+import { scaffoldProject } from '../../cli/lib/scaffold/scaffold';
+import type { NewProjectAsk } from '../../packages/home-ui/src/host';
 
 declare const FEEGA_VERSION: string;
 
-async function noProject() {
+async function usageOnce(kind: UsageKind, dims: UsageDims) {
   const usage = usageSession({
     identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
     device: () => deviceDimsOf(nodeMachine(), null),
     enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
   });
   usage.begin();
-  usage.track(UsageKind.NoProject, { error_class: StartCause.NoPackage });
+  usage.track(kind, dims);
   await usage.end();
 }
 
-async function appRoot(dir: string): Promise<string | null> {
+const noProject = () => usageOnce(UsageKind.NoProject, { error_class: StartCause.NoPackage });
+
+async function appRoot(dir: string, browser: Browser): Promise<string | NoProject.Home | null> {
   const found = await chosenApp(dir, dir, tree, askApp);
   if (found) {
     return found;
   }
 
   await noProject();
+  if (noProjectRoute({ browser, ci: Boolean(process.env.CI) }) === NoProject.Home) {
+    return NoProject.Home;
+  }
   if (!interactive()) {
     say(`feega: ${NO_APP_MESSAGE}\n${NO_APP_MENU}`);
     return null;
@@ -90,6 +103,12 @@ async function ask(question: string): Promise<string> {
   prompt.close();
   return answer;
 }
+
+const settingsText = () => readFile(desktopSettingsPath(process.platform, process.env, homedir()), 'utf8').catch(() => null);
+
+const homeRows = homeRowSource({ home: homedir(), settingsText, fs: nodeScanFs, now: Date.now, rules: SCAN, scanned: (bucket) => void usageOnce(UsageKind.HomeScan, { found_bucket: bucket }) });
+
+const scaffoldHere = async (ask: NewProjectAsk) => scaffoldProject({ ...ask, catalog: await catalogAt(__dirname) }, nodePorts(), () => undefined);
 
 async function askApp(apps: AppChoice[]): Promise<string | null> {
   if (!process.stdin.isTTY) {
@@ -194,25 +213,68 @@ async function main(): Promise<number> {
   }
   await offerCommand();
 
-  const root = args.url ? args.dir : await appRoot(args.dir);
-  if (!root) {
+  const found = args.url ? args.dir : await appRoot(args.dir, args.browser);
+  if (!found) {
     return 1;
   }
 
   const hostMode = hostModeOf(process.env);
   const wiring = editorWiring(hostMode);
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin);
+  const landing = found === NoProject.Home ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
   const accountApi = cloudApiOf(process.env, account);
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
-  const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
-  await killOrphans(memoOf(platform));
-  const session = inspectSession(platform, root);
+  let session: ReturnType<typeof inspectSession> | null = null;
+
+  async function edit(root: string): Promise<boolean> {
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+    const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript, consentInstall: (app: string) => askYes(`Dependencies for ${app} are not installed. Install them now?`) };
+    await killOrphans(memoOf(platform));
+    const editing = inspectSession(platform, root);
+    session = editing;
+
+    say(`feega: editing ${root}`);
+    say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
+    const started = await (args.url ? editing.attachUrl(args.url) : editing.start());
+    if ('refused' in started && started.attachRefused) {
+      await editing.stop();
+      return false;
+    }
+    if ('refused' in started) {
+      say(`feega: ${friendlyReason(started.cause, started.refused)}`);
+    } else {
+      say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
+      say(`feega: preview of ${started.upstream} on ${started.url}`);
+    }
+    say(`feega: editor ready on ${editor.url}  (Ctrl+C to stop)`);
+    const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
+    if (tip) {
+      say(tip);
+    }
+    if (hostMode.mode === HostMode.Sandbox) {
+      const shared = await editing.share(basename(root));
+      say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
+    }
+    if (args.browser === Browser.Open && found !== NoProject.Home) {
+      await platform.openExternal(editor.url);
+    }
+
+    return true;
+  }
+
+  async function editFolder(dir: string): Promise<EditResult> {
+    const root = await chosenApp(dir, dir, tree, async () => null);
+    if (!root) {
+      return { ok: false, reason: `No web app found in ${dir}.` };
+    }
+
+    return (await edit(root)) ? { ok: true } : { ok: false, reason: `Could not open ${root}.` };
+  }
 
   const stop = async () => {
-    await session.stop();
+    await session?.stop();
     await editor.close();
     process.exit(0);
   };
@@ -222,32 +284,17 @@ async function main(): Promise<number> {
     process.stdin.once('end', stop).resume();
   }
 
-  say(`feega: editing ${root}`);
-  say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
-  const started = await (args.url ? session.attachUrl(args.url) : session.start());
-  if ('refused' in started && started.attachRefused) {
-    await session.stop();
+  if (found === NoProject.Home) {
+    say(homeLine(editor.url));
+    say(NO_PROJECT_TIP);
+    openUrl(editor.url);
+    return KEEP_RUNNING;
+  }
+  if (!(await edit(found))) {
     await editor.close();
     return 1;
   }
-  if ('refused' in started) {
-    say(`feega: ${friendlyReason(started.cause, started.refused)}`);
-  } else {
-    say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
-    say(`feega: preview of ${started.upstream} on ${started.url}`);
-  }
-  say(`feega: editor ready on ${editor.url}  (Ctrl+C to stop)`);
-  const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
-  if (tip) {
-    say(tip);
-  }
-  if (hostMode.mode === HostMode.Sandbox) {
-    const shared = await session.share(basename(root));
-    say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
-  }
-  if (args.browser === Browser.Open) {
-    await platform.openExternal(editor.url);
-  }
+
   return KEEP_RUNNING;
 }
 
