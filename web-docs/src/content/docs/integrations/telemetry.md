@@ -26,6 +26,8 @@ to an account: signed-out use is counted the same way as signed-in use.
 
 The server adds country, region and city from the request. It does not store the IP address.
 
+To see the `device_id` of your computer, run `npx feega device-id`. A team can list its own devices in its statistics so they are left out of the numbers.
+
 ## Device details
 
 Sent with `install` and `opened`, as ranges, never exact values.
