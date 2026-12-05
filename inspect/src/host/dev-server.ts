@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { timeline, timelineModeOf } from './timeline';
 import { access, readFile, readdir } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
@@ -321,20 +322,6 @@ export async function attachDev(root: string, launcherSource: string, url: strin
   return attachedTo(url, planned, join(root, planned.appDir), launcherSource);
 }
 
-function timeline(log: (line: string) => void) {
-  const begun = Date.now();
-  let last = begun;
-  const marks: string[] = [];
-  return {
-    mark: (stage: string) => {
-      const now = Date.now();
-      marks.push(`${stage} ${now - last}ms`);
-      last = now;
-    },
-    done: (how: string) => log(`feega timeline (${how}): ${marks.join(', ')}, total ${Date.now() - begun}ms\n`)
-  };
-}
-
 const portFor = async (preferred: number | null) => (preferred !== null && !(await listening(preferred)) ? preferred : freePort());
 
 async function plannedFor(root: string, asked: string | null, command: string, preferred: number | null): Promise<Planned> {
@@ -369,7 +356,7 @@ enum Retry {
 }
 
 async function attempt(root: string, launcherSource: string, hooks: StartHooks, command: string, attach: Attach, asked: string | null, preferredPort: number | null, retry = Retry.Never): Promise<Running | Refused> {
-  const time = timeline(hooks.log);
+  const time = timeline(hooks.log, timelineModeOf(process.env));
   const planned: Planned = await plannedFor(root, asked, command, preferredPort);
   time.mark('plan');
   if (!planned.ok) {

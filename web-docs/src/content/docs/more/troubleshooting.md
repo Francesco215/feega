@@ -67,6 +67,10 @@ Feega refuses what it cannot write safely: text from data, class names built by 
 
 Update the extension, or run `npx feega@latest`.
 
+## Startup timings
+
+Set `FEEGA_DEBUG=1` to print how long each start step took.
+
 ## Still stuck
 
 Open an issue: [github.com/andreabuttarelli/feega/issues](https://github.com/andreabuttarelli/feega/issues).
