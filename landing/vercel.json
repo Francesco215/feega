@@ -2,6 +2,11 @@
   "ignoreCommand": "bash ../scripts/vercel-ignore.sh . ../src/lib/content/changelog",
   "headers": [
     {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": ".*\\.vercel\\.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/_app/immutable/(.*)",
       "headers": [
         {

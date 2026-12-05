@@ -72,11 +72,11 @@ describe('the icon packs', () => {
     }
   });
 
-  it('leave every other plugin on a page of its own', () => {
+  it('leave every other plugin on a page of its own, kept out of the sitemap', () => {
     for (const plugin of PLUGINS.filter((p) => !ICON_PACKS.includes(p))) {
       expect(pluginHref(plugin.id)).toBe(pluginPath(plugin.id));
       expect(pluginPage(plugin.id)).toBe(true);
-      expect(SITE_PATHS).toContain(pluginPath(plugin.id));
+      expect(SITE_PATHS).not.toContain(pluginPath(plugin.id));
     }
   });
 });
