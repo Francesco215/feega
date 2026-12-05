@@ -26,8 +26,6 @@ export const syncFailureOf = ({ bin, args }: SyncStep, code: number, output: str
 
 export const syncToleratedBy = (pkg: Pkg, { bin, args }: SyncStep) => new RegExp(`${bin} ${args.join(' ')}\\s*\\|\\|`).test(pkg.scripts?.prepare ?? '');
 
-export const rolldownBindingOf = (version: string) => ({ dir: `/tmp/rolldown-${version}`, spec: `@rolldown/binding-wasm32-wasi@${version}` });
-
 export function esmEntryOf(pkg: Pkg): Pkg | null {
   const root = pkg.exports?.[ROOT] as Record<string, unknown> | undefined;
   if (!pkg.name || !CJS_BROKEN.includes(pkg.name) || typeof root !== 'object' || root === null || !root.import || !root.require) {

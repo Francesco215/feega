@@ -28,13 +28,14 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { sourceOf } from './source';
+import { WASM_BINDINGS, preflightOf, wasmSeedsOf } from './preflight';
 import { failureReportOf } from './failure-class';
 import { commandFailure } from './step-failure';
 import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { envNoticeOf } from './env-notice';
-import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, rolldownBindingOf, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
@@ -288,15 +289,12 @@ async function loadPluginsFromFile() {
   }
 }
 
-async function seedRolldown() {
-  const installed = await readJson(installedPath('rolldown')).catch(() => null);
-  if (!installed) {
-    return;
+async function seedWasmBindings() {
+  const versions = await Promise.all(WASM_BINDINGS.map(async ({ pkg }) => [pkg, (await readJson(installedPath(pkg)).catch(() => null))?.version]));
+  for (const { dir, spec } of wasmSeedsOf(Object.fromEntries(versions))) {
+    await vm.fs.mkdir(dir);
+    await (await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--force', spec], dir)).exit;
   }
-
-  const { dir, spec } = rolldownBindingOf(installed.version);
-  await vm.fs.mkdir(dir);
-  await (await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--force', spec], dir)).exit;
 }
 
 async function syncFramework(app: Pkg) {
@@ -323,7 +321,7 @@ async function afterInstall() {
   await awaitNoVersion();
   await skipDenoDownload();
   await loadPluginsFromFile();
-  await seedRolldown();
+  await seedWasmBindings();
   await syncFramework(app);
 }
 
@@ -406,6 +404,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   const ticket = fresh ? null : roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
   mark('repo fetched');
+  preflightOf(files).forEach(({ level, message }) => log(`\n${level}: ${message}\n`));
   const envNotice = envNoticeOf(files);
   if (envNotice) {
     log(`\nnote: ${envNotice}\n`);
