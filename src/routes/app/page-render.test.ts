@@ -44,6 +44,18 @@ describe('the /app projects page', () => {
     expect(body.match(/href="\/app\/p\/new"/g)).toHaveLength(1);
   });
 
+  it('draws the start cards like the desktop: framework logos on blue, a pixel folder on orange', () => {
+    const body = page([CARD]);
+    const newCard = body.match(/<a[^>]*data-testid="start-new"[\s\S]*?<\/a>/)?.[0] ?? '';
+    const openCard = body.match(/<a[^>]*data-testid="start-open"[\s\S]*?<\/a>/)?.[0] ?? '';
+
+    expect(newCard).toMatch(/class="logos[ "]/);
+    expect(newCard.match(/<svg/g)?.length).toBeGreaterThanOrEqual(6);
+    expect(openCard).toContain('shape-rendering="crispEdges"');
+    expect(openCard).toContain('fill="#ff5100"');
+    expect(openCard).not.toContain('lucide');
+  });
+
   it('draws one card per project and no empty state', () => {
     const body = page([CARD, { ...CARD, id: 'p2', name: 'Docs' }]);
 
@@ -68,6 +80,7 @@ describe('the /app projects page', () => {
       expect(body).toContain(text);
     }
     expect(body.match(/data-testid="connect-copy"/g)).toHaveLength(3);
+    expect(body).toContain('data-testid="connect-logos"');
     expect(body).not.toMatch(/token/i);
   });
 

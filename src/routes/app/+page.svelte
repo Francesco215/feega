@@ -6,10 +6,13 @@
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
-  import GitBranchIcon from '@lucide/svelte/icons/git-branch';
+  import { PIXELS, pixelSvg } from '../../../desktop/src/renderer/pixel';
   import { STACK_FRAMEWORK, STACK_ORDER } from '$lib/projects/draft';
 
   const LOGOS = STACK_ORDER.map((stack) => frameworkIconPath(STACK_FRAMEWORK[stack])).filter((path): path is string => Boolean(path));
+
+  const FOLDER_PIXEL_SIZE = 6;
+  const FOLDER = pixelSvg(PIXELS.folder, FOLDER_PIXEL_SIZE);
 
   let { data } = $props();
 </script>
@@ -20,19 +23,23 @@
   <AppHead title={$_('app.projects.title')} />
 
   <div class="starts">
-    <a class="start" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
+    <a class="start new" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
       <span class="logos">
         {#each LOGOS as path (path)}
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={path} /></svg>
         {/each}
       </span>
-      <span class="name">{$_('app.projects.newProject')}</span>
-      <span class="hint">{$_('app.projects.newProjectHint')}</span>
+      <span class="text">
+        <span class="name">{$_('app.projects.newProject')}</span>
+        <span class="hint">{$_('app.projects.newProjectHint')}</span>
+      </span>
     </a>
-    <a class="start" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="start-open">
-      <span class="logos"><GitBranchIcon size={22} aria-hidden="true" /></span>
-      <span class="name">{$_('app.projects.openRepo')}</span>
-      <span class="hint">{$_('app.projects.openRepoHint')}</span>
+    <a class="start open" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="start-open">
+      <span class="art">{@html FOLDER}</span>
+      <span class="text">
+        <span class="name">{$_('app.projects.openRepo')}</span>
+        <span class="hint">{$_('app.projects.openRepoHint')}</span>
+      </span>
     </a>
   </div>
 
@@ -61,51 +68,101 @@
 
   .starts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
     gap: 14px;
-    margin-bottom: 28px;
+    margin-bottom: 14px;
   }
 
   .start {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    min-height: 190px;
+    justify-content: space-between;
+    gap: 40px;
+    min-width: 0;
+    min-height: 192px;
     padding: 24px;
-    border: 1px solid rgb(255 255 255 / 0.12);
+    border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-xl);
-    background: var(--sx-tint-blue);
-    color: var(--sx-ink);
+    color: #fff;
     text-decoration: none;
-  }
-
-  .start:first-child {
-    background: var(--sx-tint-accent);
+    transition:
+      background 160ms var(--fd-ease),
+      border-color 160ms var(--fd-ease),
+      transform 160ms var(--fd-ease);
   }
 
   .start:hover {
-    border-color: var(--sx-ink-2);
+    transform: translateY(-2px);
+  }
+
+  .start:active {
+    transform: translateY(0);
+  }
+
+  .start.new {
+    border-color: rgb(0 77 255 / 0.35);
+    background: var(--sx-tint-blue);
+  }
+
+  .start.new:hover {
+    border-color: var(--sx-blue);
+    background: rgb(0 77 255 / 0.18);
+  }
+
+  .start.open {
+    border-color: rgb(255 81 0 / 0.35);
+    background: var(--sx-tint-accent);
+  }
+
+  .start.open:hover {
+    border-color: var(--sx-accent);
+    background: rgb(255 81 0 / 0.14);
+  }
+
+  .logos,
+  .art {
+    display: flex;
+    transition: transform 260ms var(--fd-ease);
   }
 
   .logos {
-    display: flex;
-    gap: 10px;
-    margin-bottom: auto;
+    gap: 14px;
+    color: #6f94ff;
   }
 
   .logos svg {
-    width: 22px;
-    height: 22px;
+    flex: none;
+    width: 28px;
+    height: 28px;
+  }
+
+  .art :global(svg) {
+    display: block;
+  }
+
+  .start:hover .logos,
+  .start:hover .art {
+    transform: translateY(-3px);
+  }
+
+  .text {
+    display: block;
+    min-width: 0;
   }
 
   .name {
-    font-size: 20px;
-    font-weight: 600;
+    display: block;
+    font-size: 26px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1.05;
+    text-transform: lowercase;
   }
 
   .hint {
+    display: block;
+    margin-top: 10px;
     font-size: 14px;
-    line-height: 1.5;
     color: var(--sx-ink-2);
   }
 
