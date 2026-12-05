@@ -255,31 +255,21 @@ function editText(win, target, request, reply, unsaved) {
   element.focus?.();
   placeCaret(win, element, request);
 
-  const finish = (commit) => {
+  const finish = () => {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
     element.removeAttribute('contenteditable');
-    if (!commit) {
-      element.innerHTML = wasHtml;
-      reply({ type: TEXT_CANCEL });
-      return;
-    }
     unsaved.set(element.getAttribute(SOURCE_ATTR), wasHtml);
     reply({ type: TEXT_DONE, source: element.getAttribute(SOURCE_ATTR), text: element.textContent, was });
   };
 
   const onKey = (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
-      finish(false);
-      return;
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      finish(true);
+      finish();
     }
   };
-  const onBlur = () => finish(true);
+  const onBlur = () => finish();
 
   element.addEventListener('keydown', onKey);
   element.addEventListener('blur', onBlur);

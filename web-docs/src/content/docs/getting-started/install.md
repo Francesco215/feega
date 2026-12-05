@@ -81,7 +81,7 @@ Without a terminal (CI, a pipe), Feega prints the same text and exits.
 
 ### The `feega` command
 
-The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.
+The first time you run `npx feega` in a terminal, Feega asks once: "Do you want us to install the `feega` command on this computer? It runs `npm i -g feega`. [y/N]". Enter means no. This prompt belongs to `npx feega` and shows in the terminal only: the extension and the desktop app never ask it. Your answer is remembered in `~/.feega/command.json`, and Feega never asks without a terminal or in CI.
 
 To install it later:
 

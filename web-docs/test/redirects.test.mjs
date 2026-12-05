@@ -26,3 +26,8 @@ test('no redirect swallows a page that exists', () => {
     .filter(redirected);
   assert.deepEqual(swallowed, []);
 });
+
+test('/install goes to the install page', () => {
+  const rule = redirects.find((r) => r.source === '/install');
+  assert.equal(rule?.destination, '/getting-started/install/');
+});
