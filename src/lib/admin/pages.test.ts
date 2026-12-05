@@ -42,7 +42,7 @@ describe('admin pages', () => {
   it('declares what each page loads', () => {
     const by = Object.fromEntries(ADMIN_PAGES.map((page) => [page.id, page]));
 
-    expect(by[AdminPage.Geography]).toMatchObject({ stats: [], extras: [AdminExtra.Insights] });
+    expect(by[AdminPage.Geography]).toMatchObject({ stats: [], extras: [AdminExtra.InsightsCountries] });
     expect(by[AdminPage.Growth]).toMatchObject({ stats: ['signups'], extras: [AdminExtra.Growth] });
     expect(by[AdminPage.Adoption].extras).toEqual([AdminExtra.Adoption]);
     expect(by[AdminPage.Billing].extras).toEqual([AdminExtra.Billing]);
@@ -50,7 +50,7 @@ describe('admin pages', () => {
     expect(by[AdminPage.Overview].stats).toEqual(['active', 'signups', 'engagement']);
     expect(by[AdminPage.Usage].extras).toEqual([]);
     expect(by[AdminPage.Projects].extras).toEqual([AdminExtra.Projects]);
-    expect(by[AdminPage.Overview].extras).toEqual([AdminExtra.Insights, AdminExtra.Reach]);
+    expect(by[AdminPage.Overview].extras).toEqual([AdminExtra.InsightsActive, AdminExtra.Reach]);
     expect(ADMIN_PAGES.filter((page) => !page.ranged).map((page) => page.id)).toEqual([AdminPage.Realtime, AdminPage.Usage, AdminPage.Projects]);
   });
 });

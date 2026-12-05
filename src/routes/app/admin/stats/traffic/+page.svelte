@@ -9,10 +9,12 @@
   const NOT_ENABLED = 'Analytics not enabled for this project';
   const READ_FAILED = "Couldn't read Vercel Analytics.";
 
-  const traffic = $derived(data.traffic);
   const signed = (change: number | null) => (change === null ? '-' : `${change > 0 ? '+' : ''}${change}%`);
 </script>
 
+{#await data.traffic}
+  <p class="empty">Reading Vercel...</p>
+{:then traffic}
 {#if traffic?.status === 'ok'}
   {@const name = traffic.metric === 'visitors' ? 'Visitors' : 'Pageviews'}
   {@const series = traffic.series}
@@ -77,3 +79,4 @@
 {:else}
   <p class="empty">{READ_FAILED}</p>
 {/if}
+{/await}

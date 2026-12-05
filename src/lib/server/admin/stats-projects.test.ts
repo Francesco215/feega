@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadProjects, type ProjectEventRow } from './stats-projects';
+import { loadProjects, pagedProjects, projectsFromSummary, type ProjectEventRow } from './stats-projects';
 
 const row = (over: Partial<ProjectEventRow> = {}): ProjectEventRow => ({
   install_id: 'a',
@@ -29,7 +29,7 @@ const row = (over: Partial<ProjectEventRow> = {}): ProjectEventRow => ({
   ...over
 });
 
-const load = (rows: ProjectEventRow[]) => loadProjects({ events: async () => rows });
+const load = (rows: ProjectEventRow[]) => loadProjects(pagedProjects(async () => rows));
 
 describe('loadProjects', () => {
   it('is empty, not failed, while no project data exists', async () => {
@@ -109,11 +109,72 @@ describe('loadProjects', () => {
 
   it('is null when the read fails', async () => {
     const data = await loadProjects({
-      events: async () => {
+      summary: async () => {
         throw new Error('down');
       }
     });
 
     expect(data).toBeNull();
+  });
+});
+
+describe('sql summary', () => {
+  const summary = {
+    empty: false,
+    installs: 3,
+    devices: 2,
+    counts: [
+      { dim: 'frameworks', value: 'astro', installs: 1 },
+      { dim: 'frameworks', value: 'next', installs: 2 },
+      { dim: 'os', value: 'darwin', installs: 3 },
+      { dim: 'nodeMajors', value: '22', installs: 2 }
+    ],
+    perInstall: [
+      { projects: 1, installs: 2 },
+      { projects: 5, installs: 1 },
+      { projects: 3, installs: 1 }
+    ],
+    publicRepos: [{ name: 'a/b', first: '2026-12-01', last: '2026-12-03', installs: 2 }]
+  };
+
+  it('shapes the raw counts like the in-memory path', () => {
+    const data = projectsFromSummary(summary);
+
+    expect(data.frameworks).toEqual([
+      { value: 'next', installs: 2 },
+      { value: 'astro', installs: 1 }
+    ]);
+    expect(data.devices.os).toEqual([{ value: 'darwin', installs: 3 }]);
+    expect(data.devices.nodeMajors).toEqual([{ value: '22', installs: 2 }]);
+    expect(data.devices.browsers).toEqual([]);
+    expect(data.distinct).toEqual({ installs: 3, devices: 2 });
+    expect(data.publicRepos).toEqual(summary.publicRepos);
+  });
+
+  it('buckets installs with many projects under 3+', () => {
+    expect(projectsFromSummary(summary).projectsPerInstall).toEqual([
+      { value: '1', installs: 2 },
+      { value: '3+', installs: 2 }
+    ]);
+  });
+
+  it('answers the same as the paged source for the same rows', async () => {
+    const rows = [row({ install_id: 'a', framework: 'next' }), row({ install_id: 'b', framework: 'next' }), row({ install_id: 'c', framework: 'astro' })];
+    const paged = await loadProjects(pagedProjects(async () => rows));
+    const sql = projectsFromSummary({
+      empty: false,
+      installs: 3,
+      devices: 0,
+      counts: [
+        { dim: 'frameworks', value: 'next', installs: 2 },
+        { dim: 'frameworks', value: 'astro', installs: 1 },
+        { dim: 'os', value: 'darwin', installs: 3 },
+        { dim: 'editors', value: 'vscode', installs: 3 }
+      ],
+      perInstall: [],
+      publicRepos: []
+    });
+
+    expect(sql).toEqual(paged);
   });
 });

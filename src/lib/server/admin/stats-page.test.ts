@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPage } from '$lib/admin/pages';
+import { projectsFromSummary } from './stats-projects';
 import { loadAdminPage } from './stats-page';
 import { parseRange } from './stats-range';
 import { TrafficStatus } from './traffic-vercel';
@@ -23,10 +24,10 @@ const source = {
   editDims: vi.fn(),
   engagement: vi.fn()
 };
-const insightsSource = { activity: vi.fn() };
-const growthSource = { times: vi.fn() };
+const insightsSource = { activeNow: vi.fn(), countries: vi.fn(), cohorts: vi.fn() };
+const growthSource = { firstDays: vi.fn() };
 const billingSource = { snapshot: vi.fn() };
-const projectsSource = { events: vi.fn() };
+const projectsSource = { summary: vi.fn() };
 const trafficSource = { visits: vi.fn() };
 
 const SIGNUPS = [{ week: '2026-11-16', total: 7, confirmed: 5 }];
@@ -64,9 +65,11 @@ beforeEach(() => {
     { dim: 'prop_category', value: 'color', diffs: 30 },
     { dim: 'target', value: 'text', diffs: 5 }
   ]);
-  insightsSource.activity.mockReset().mockResolvedValue([{ install_id: 'a', created_at: NOW.toISOString(), country: 'IT' }]);
-  growthSource.times.mockReset().mockResolvedValue([{ key: 'a', at: '2026-12-03T10:00:00+00:00' }]);
-  projectsSource.events.mockReset().mockResolvedValue([]);
+  insightsSource.activeNow.mockReset().mockResolvedValue({ count: 1, minutes: [{ ago: 0, installs: 1 }] });
+  insightsSource.countries.mockReset().mockResolvedValue([{ country: 'IT', installs: 1 }]);
+  insightsSource.cohorts.mockReset().mockResolvedValue({ firsts: [], retained: [], weekActive: [] });
+  growthSource.firstDays.mockReset().mockResolvedValue([{ day: '2026-12-03', count: 1 }]);
+  projectsSource.summary.mockReset().mockResolvedValue(projectsFromSummary({ empty: true, installs: 0, devices: 0, counts: [], perInstall: [], publicRepos: [] }));
   trafficSource.visits.mockReset().mockResolvedValue({ status: TrafficStatus.Disabled });
   billingSource.snapshot.mockReset().mockResolvedValue({ currency: 'eur', subscriptions: [], paidInvoices: [], failedPayments: [], refunds: [] });
 });
@@ -78,7 +81,7 @@ describe('loading only what a page shows', () => {
     expect(source.signups).toHaveBeenCalled();
     expect(source.weekly).not.toHaveBeenCalled();
     expect(source.active).not.toHaveBeenCalled();
-    expect(insightsSource.activity).not.toHaveBeenCalled();
+    expect(insightsSource.countries).not.toHaveBeenCalled();
     expect(billingSource.snapshot).not.toHaveBeenCalled();
     expect(trafficSource.visits).not.toHaveBeenCalled();
   });
@@ -86,7 +89,7 @@ describe('loading only what a page shows', () => {
   it('reads the activity only for the pages that chart it', async () => {
     await run(AdminPage.Geography);
 
-    expect(insightsSource.activity).toHaveBeenCalled();
+    expect(insightsSource.countries).toHaveBeenCalled();
     expect(source.signups).not.toHaveBeenCalled();
   });
 });
@@ -114,16 +117,31 @@ describe('overview', () => {
 });
 
 describe('geography and realtime', () => {
-  it('shows countries and retention for the range', async () => {
+  it('shows countries on geography without reading active now or cohorts', async () => {
     const data = await run(AdminPage.Geography);
 
     expect(data.insights.countries).toEqual([{ country: 'IT', installs: 1, share: 100 }]);
+    expect(insightsSource.activeNow).not.toHaveBeenCalled();
+    expect(insightsSource.cohorts).not.toHaveBeenCalled();
+  });
+
+  it('shows retention on its own page without reading countries', async () => {
+    const data = await run(AdminPage.Retention);
+
     expect(data.insights.dailyRetention).toHaveLength(30);
+    expect(insightsSource.cohorts).toHaveBeenCalled();
+    expect(insightsSource.countries).not.toHaveBeenCalled();
+  });
+
+  it('answers the heavy sections as promises so the page shell renders first', async () => {
+    const data = await run(AdminPage.Billing);
+
+    expect(data.billing).toBeInstanceOf(Promise);
   });
 
   it('shows the rest of the page when the activity read fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    insightsSource.activity.mockRejectedValue(new Error('down'));
+    insightsSource.activeNow.mockRejectedValue(new Error('down'));
 
     const data = await run(AdminPage.Overview);
 
@@ -205,30 +223,31 @@ describe('growth and adoption', () => {
 describe('billing', () => {
   it('works the metrics out of the billing snapshot', async () => {
     const data = await run(AdminPage.Billing, 'range=7d');
+    const billing = await data.billing;
 
-    expect(data.billing).toMatchObject({ mrrCents: 0, currency: 'eur' });
-    expect(data.billing.revenue).toHaveLength(7);
+    expect(billing).toMatchObject({ mrrCents: 0, currency: 'eur' });
+    expect(billing.revenue).toHaveLength(7);
   });
 
   it('shows nothing, not a failure page, when Stripe cannot be read', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     billingSource.snapshot.mockRejectedValue(new Error('no key'));
 
-    expect((await run(AdminPage.Billing)).billing).toBeNull();
+    expect(await (await run(AdminPage.Billing)).billing).toBeNull();
     log.mockRestore();
   });
 });
 
 describe('projects and devices', () => {
   it('loads the projects page from the projects source only', async () => {
-    projectsSource.events.mockResolvedValue([{ install_id: 'a', device_id: 'd', event: 'project_detected', created_at: '2026-12-03T10:00:00+00:00', framework: 'next', repo_name: null, repo_hash: null, monorepo: null, typescript: null, node_major: null }]);
+    projectsSource.summary.mockResolvedValue(projectsFromSummary({ empty: false, installs: 1, devices: 1, counts: [{ dim: 'frameworks', value: 'next', installs: 1 }], perInstall: [], publicRepos: [] }));
 
     const data = await run(AdminPage.Projects);
 
     expect(data.projects.frameworks).toEqual([{ value: 'next', installs: 1 }]);
     expect(data.projects.distinct).toEqual({ installs: 1, devices: 1 });
     expect(source.signups).not.toHaveBeenCalled();
-    expect(growthSource.times).not.toHaveBeenCalled();
+    expect(growthSource.firstDays).not.toHaveBeenCalled();
   });
 
   it('shows an empty projects page before the data exists', async () => {
@@ -240,11 +259,11 @@ describe('projects and devices', () => {
   it('reads projects only for the projects page', async () => {
     await run(AdminPage.Overview);
 
-    expect(projectsSource.events).not.toHaveBeenCalled();
+    expect(projectsSource.summary).not.toHaveBeenCalled();
   });
 
   it('counts distinct installs and devices on the overview', async () => {
-    growthSource.times.mockImplementation(async (metric: string) => (metric === 'devices' ? [{ key: 'd1', at: '2026-12-03T10:00:00+00:00' }] : [{ key: 'a', at: '2026-12-03T10:00:00+00:00' }, { key: 'b', at: '2026-12-03T10:00:00+00:00' }]));
+    growthSource.firstDays.mockImplementation(async (metric: string) => [{ day: '2026-12-03', count: metric === 'devices' ? 1 : 2 }]);
 
     const data = await run(AdminPage.Overview);
 
@@ -263,7 +282,7 @@ describe('traffic', () => {
     const data = await run(AdminPage.Traffic);
 
     expect(trafficSource.visits).toHaveBeenCalled();
-    expect(data.traffic.status).toBe('ok');
+    expect((await data.traffic).status).toBe('ok');
     expect(source.signups).not.toHaveBeenCalled();
   });
 
@@ -273,7 +292,7 @@ describe('traffic', () => {
 
     const data = await run(AdminPage.Traffic);
 
-    expect(data.traffic).toBeNull();
+    expect(await data.traffic).toBeNull();
     log.mockRestore();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadInsights, type ActivityRow } from './stats-insights';
+import { ALL_PARTS, InsightPart, loadInsights, type ActivityRow, type InsightsSource } from './stats-insights';
+import { pagedInsights } from './stats-insights-paged';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 const RANGE = { preset: '30d', from: '2026-11-06', to: '2026-12-05' } as const;
@@ -10,7 +11,7 @@ const row = (install_id: string, day: string, country: string | null = 'IT', tim
   country
 });
 
-const load = (rows: ActivityRow[], range = RANGE) => loadInsights({ activity: async () => rows }, range, NOW);
+const load = (rows: ActivityRow[], range = RANGE) => loadInsights(pagedInsights(async () => rows), range, NOW, ALL_PARTS);
 
 describe('countries', () => {
   it('counts distinct installs per country in range, biggest first', async () => {
@@ -131,16 +132,71 @@ describe('weekly cohorts', () => {
 describe('failure', () => {
   it('returns null and logs when the source throws', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const insights = await loadInsights({ activity: async () => Promise.reject(new Error('down')) }, RANGE, NOW);
+    const insights = await loadInsights(pagedInsights(async () => Promise.reject(new Error('down'))), RANGE, NOW, ALL_PARTS);
 
     expect(insights).toBeNull();
     expect(error).toHaveBeenCalled();
   });
+});
 
-  it('asks the source for rows from 30 days before the range', async () => {
+describe('paged source windows', () => {
+  it('asks for 30 days before the range for retention', async () => {
     const activity = vi.fn(async () => []);
-    await loadInsights({ activity }, RANGE, NOW);
+    await loadInsights(pagedInsights(activity), RANGE, NOW, [InsightPart.Retention]);
 
     expect(activity).toHaveBeenCalledWith('2026-10-07');
+  });
+
+  it('asks only for the last 30 minutes for active now', async () => {
+    const activity = vi.fn(async () => []);
+    await loadInsights(pagedInsights(activity), RANGE, NOW, [InsightPart.ActiveNow]);
+
+    expect(activity).toHaveBeenCalledWith('2026-12-05T09:30:00.000Z');
+  });
+
+  it('asks from the start of the range for countries', async () => {
+    const activity = vi.fn(async () => []);
+    await loadInsights(pagedInsights(activity), RANGE, NOW, [InsightPart.Countries]);
+
+    expect(activity).toHaveBeenCalledWith('2026-11-06');
+  });
+});
+
+describe('parts', () => {
+  const never = async () => Promise.reject(new Error('not asked'));
+  const source = (over: Partial<InsightsSource>): InsightsSource => ({ activeNow: never, countries: never, cohorts: never, ...over });
+
+  it('only asks the source for the parts a page shows', async () => {
+    const insights = await loadInsights(source({ activeNow: async () => ({ count: 4, minutes: [{ ago: 0, installs: 4 }] }) }), RANGE, NOW, [InsightPart.ActiveNow]);
+
+    expect(insights?.activeNow.count).toBe(4);
+    expect(insights?.activeNow.series.at(-1)).toBe(4);
+    expect(insights?.countries).toEqual([]);
+  });
+
+  it('shapes the raw counts of a sql source like the paged one', async () => {
+    const insights = await loadInsights(
+      source({
+        countries: async () => [
+          { country: null, installs: 1 },
+          { country: 'IT', installs: 3 }
+        ],
+        cohorts: async () => ({
+          firsts: [{ day: '2026-11-10', installs: 2 }],
+          retained: [{ offset: 1, installs: 1 }],
+          weekActive: [{ week: '2026-11-09', offset: 1, installs: 1 }]
+        })
+      }),
+      RANGE,
+      NOW,
+      [InsightPart.Countries, InsightPart.Retention]
+    );
+
+    expect(insights?.countries).toEqual([
+      { country: 'IT', installs: 3, share: 75 },
+      { country: 'Unknown', installs: 1, share: 25 }
+    ]);
+    expect(insights?.dailyRetention[0]).toEqual({ day: 1, eligible: 2, retained: 1, rate: 50 });
+    expect(insights?.weeklyCohorts.find((entry) => entry.week === '2026-11-09')?.cells[0]).toEqual({ week: 1, rate: 50 });
   });
 });
