@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CONTROL_STREAM, FrameType, MAX_STREAM_ID, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type ErrorBody, type Frame, type Kick, type Present, type Roled, type ReqHead, type ResHead, type WsClose } from '../../packages/share-protocol/src/frame';
-import { ASK_TIMEOUT_MS, answeredOf, isAskKind, type Answered } from '../../packages/share-protocol/src/ask';
+import { ASK_TIMEOUT_MS, answeredOf, isAskKind, questionOf, type Answered } from '../../packages/share-protocol/src/ask';
 import { VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, CloseCode, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
@@ -72,6 +72,10 @@ export class Session extends DurableObject<Env> {
     if (!isAskKind(kind)) {
       return failure(HTTP_BAD_REQUEST, 'unknown question');
     }
+    const question = questionOf(kind, await request.json().catch(() => null));
+    if (!question.ok) {
+      return failure(HTTP_BAD_REQUEST, 'the question is incomplete or names a path outside the project');
+    }
     if (!this.hostSocket()) {
       return failure(HTTP_UNAVAILABLE, 'the host is offline');
     }
@@ -80,7 +84,7 @@ export class Session extends DurableObject<Env> {
       const timer = setTimeout(() => resolve(null), Number(this.env.ASK_TIMEOUT_MS ?? ASK_TIMEOUT_MS));
       this.asking.set(streamId, (answer) => (clearTimeout(timer), resolve(answer)));
     });
-    this.sendToHost(jsonFrame(streamId, FrameType.Ask, { kind }));
+    this.sendToHost(jsonFrame(streamId, FrameType.Ask, { kind, args: question.args }));
     const answer = await answered;
     const waiting = this.asking.delete(streamId);
     if (answer) {

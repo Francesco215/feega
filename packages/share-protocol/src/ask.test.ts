@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASK_KINDS, AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS, answeredOf, argsOf, isAskKind } from './ask';
+import { ASK_KINDS, AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS, answeredOf, argsOf, isAskKind, questionOf } from './ask';
 import { FRAME_PAYLOADS, FrameType, Payload } from './frame';
 import { signToken, verifyToken, TokenFault, type Claims } from './token';
 
@@ -58,6 +58,19 @@ describe('argsOf', () => {
     expect(argsOf({ path: '.env' })).toBeNull();
     expect(argsOf({ path: 'a', content: 'x'.repeat(MAX_FILE_CHARS + 1) })).toBeNull();
     expect(argsOf({ path: 'a', content: 4 })).toBeNull();
+  });
+});
+
+describe('questionOf', () => {
+  it('needs nothing for the questions about the editor', () => {
+    expect(questionOf(AskKind.Changes, null)).toEqual({ ok: true });
+  });
+
+  it('needs a path to read and a path with content to write', () => {
+    expect(questionOf(AskKind.ReadFile, { path: 'a.ts' })).toEqual({ ok: true, args: { path: 'a.ts' } });
+    expect(questionOf(AskKind.ReadFile, {})).toEqual({ ok: false });
+    expect(questionOf(AskKind.WriteFile, { path: 'a.ts' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.WriteFile, { path: 'a.ts', content: '' })).toEqual({ ok: true, args: { path: 'a.ts', content: '' } });
   });
 });
 

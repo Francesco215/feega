@@ -40,3 +40,31 @@ export function argsOf(value: unknown): AskArgs | null {
 
   return content === undefined ? { path: path.path } : { path: path.path, content };
 }
+
+enum Needs {
+  Nothing,
+  Path,
+  PathAndContent
+}
+
+const NEEDS: Record<AskKind, Needs> = {
+  [AskKind.Selection]: Needs.Nothing,
+  [AskKind.Changes]: Needs.Nothing,
+  [AskKind.Screenshot]: Needs.Nothing,
+  [AskKind.ReadFile]: Needs.Path,
+  [AskKind.WriteFile]: Needs.PathAndContent
+};
+
+export type Question = { ok: true; args?: AskArgs } | { ok: false };
+
+export function questionOf(kind: AskKind, body: unknown): Question {
+  const needs = NEEDS[kind];
+  if (needs === Needs.Nothing) {
+    return { ok: true };
+  }
+
+  const args = argsOf(body);
+  const complete = args !== null && (needs === Needs.Path || args.content !== undefined);
+
+  return complete ? { ok: true, args } : { ok: false };
+}
