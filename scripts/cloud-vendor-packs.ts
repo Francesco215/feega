@@ -17,15 +17,15 @@ const STAMP = join(SERVED_AT, '.packs-ref');
 const FORK_OUT = ['packages', 'studio', 'public', 'vendor'];
 const MB = 1e6;
 
-export const missingPacks = (present) => PACKS.map(({ file }) => file).filter((file) => !present.includes(file));
+export const missingPacks = (present: string[]) => PACKS.map(({ file }) => file).filter((file) => !present.includes(file));
 
-const presentIn = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => statSync(join(dir, name)).size > 0) : []);
+const presentIn = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => statSync(join(dir, name)).size > 0) : []);
 
 const stampedRef = () => (existsSync(STAMP) ? readFileSync(STAMP, 'utf-8').trim() : '');
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'inherit' });
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'inherit' });
 
-function checkoutFork(dir) {
+function checkoutFork(dir: string) {
   mkdirSync(dir, { recursive: true });
   if (!existsSync(join(dir, '.git'))) {
     git(dir, 'init', '-q');
@@ -54,7 +54,7 @@ function main() {
   try {
     build();
   } catch (error) {
-    console.error(`cloud-vendor-packs: building the packs from ${FORK.url} at ${FORK.ref} failed: ${error.message}`);
+    console.error(`cloud-vendor-packs: building the packs from ${FORK.url} at ${FORK.ref} failed: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
   }
 

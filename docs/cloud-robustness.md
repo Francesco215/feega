@@ -62,7 +62,7 @@ The kernel worker names these paths (`kernel-worker-*.js`, `vendorUrl(...)`):
 
 Source: the fork `andreabuttarelli/web-runtime` (MIT, forked from `maitrungduc1410/vivari`) builds each asset with `npm run vendor:<name>` (`scripts/vendor-*.mjs`): it downloads a pinned release from the npm registry and packs it into one gzip. The tarball `vendor/vivari-core-*.tgz` contains the runtime only, never these.
 
-Build: `scripts/cloud-vendor-packs.mjs` (run by `prebuild`) fetches the fork at a pinned commit (`FORK.ref`), runs its `vendor-pnpm|yarn|corepack` scripts and writes `static/vendor/pnpm-pack.bin` (4.8 MB), `yarn-pack.bin` (1.2 MB) and `corepack-pack.bin` (0.1 MB). Outputs are gitignored and stamped with the ref; a missing pack, or a fork fetch that fails, fails the build with the fork url and ref in the message. The Deploy workflow caches `static/vendor` keyed on the script's hash. `npm-pack.bin` stays committed. To change a version, bump `FORK.ref`.
+Build: `scripts/cloud-vendor-packs.ts` (run by `prebuild`) fetches the fork at a pinned commit (`FORK.ref`), runs its `vendor-pnpm|yarn|corepack` scripts and writes `static/vendor/pnpm-pack.bin` (4.8 MB), `yarn-pack.bin` (1.2 MB) and `corepack-pack.bin` (0.1 MB). Outputs are gitignored and stamped with the ref; a missing pack, or a fork fetch that fails, fails the build with the fork url and ref in the message. The Deploy workflow caches `static/vendor` keyed on the script's hash. `npm-pack.bin` stays committed. To change a version, bump `FORK.ref`.
 
 ## Preflight rules
 

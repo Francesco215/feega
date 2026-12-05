@@ -68,7 +68,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: static/vendor
-          key: cloud-vendor-packs-${{ hashFiles('scripts/cloud-vendor-packs.mjs') }}
+          key: cloud-vendor-packs-${{ hashFiles('scripts/cloud-vendor-packs.ts') }}
 
       - name: Build and deploy
         if: steps.changed.outputs.deploy == 'true'

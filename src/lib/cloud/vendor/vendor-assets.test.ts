@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { VENDOR_ASSETS, Need, vendorPathsIn } from './vendor-assets';
-// @ts-expect-error plain module run by the build
-import { PACKS, missingPacks } from '../../../../scripts/cloud-vendor-packs.mjs';
+import { PACKS, missingPacks } from '../../../../scripts/cloud-vendor-packs.ts';
 
 const RUNTIME_ASSETS = 'node_modules/@vivari/core/dist/assets';
 
@@ -46,7 +45,7 @@ test('every package manager pack is committed or built by the build', () => {
 test('the build runs the pack script before the app is built', () => {
   const scripts = JSON.parse(readFileSync('package.json', 'utf-8')).scripts;
 
-  assert.ok(scripts.prebuild.includes('scripts/cloud-vendor-packs.mjs'));
+  assert.ok(scripts.prebuild.includes('scripts/cloud-vendor-packs.ts'));
 });
 
 test('the packs the build writes are not committed', () => {
@@ -59,7 +58,7 @@ test('the production deploy keeps the packs between runs', () => {
   const deploy = readFileSync('.github/workflows/deploy.yml', 'utf-8');
 
   assert.ok(deploy.includes('static/vendor'));
-  assert.ok(deploy.includes("hashFiles('scripts/cloud-vendor-packs.mjs')"));
+  assert.ok(deploy.includes("hashFiles('scripts/cloud-vendor-packs.ts')"));
 });
 
 test('a pack that is missing after the script ran stops the build', () => {
