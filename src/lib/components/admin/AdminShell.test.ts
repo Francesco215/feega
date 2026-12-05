@@ -9,12 +9,12 @@ const shell = (pathname: string, search = '') => render(AdminShell, { props: { p
 const nav = (body: string) => body.match(/<nav[^>]*data-testid="admin-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 
 describe('admin shell', () => {
-  it('links the thirteen sections in one nav', () => {
+  it('links the fourteen sections in one nav', () => {
     const links = [...nav(shell('/app/admin/stats')).matchAll(/href="([^"]+)"[^>]*>[\s\S]*?<span class="nav-text[^"]*">([^<]+)<\/span>/g)];
 
-    expect(links.map((match) => match[2])).toEqual(['Overview', 'Growth', 'Adoption', 'Geography', 'Realtime', 'Retention', 'Usage', 'Projects', 'Billing', 'Traffic', 'Funnel', 'Errors', 'Internal devices']);
+    expect(links.map((match) => match[2])).toEqual(['Overview', 'Growth', 'Adoption', 'Collaboration', 'Geography', 'Realtime', 'Retention', 'Usage', 'Projects', 'Billing', 'Traffic', 'Funnel', 'Errors', 'Internal devices']);
     expect(links[0][1]).toBe('/app/admin/stats');
-    expect(links[8][1]).toBe('/app/admin/stats/billing');
+    expect(links[9][1]).toBe('/app/admin/stats/billing');
   });
 
   it('marks only the current section', () => {

@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_PAGES, AdminExtra, AdminPage, activeAdminPage, adminHref, isAdminPath } from './pages';
 
 describe('admin pages', () => {
-  it('lists the thirteen pages in order', () => {
-    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing, AdminPage.Traffic, AdminPage.Funnel, AdminPage.Errors, AdminPage.Devices]);
+  it('lists the fourteen pages in order', () => {
+    expect(ADMIN_PAGES.map((page) => page.id)).toEqual([AdminPage.Overview, AdminPage.Growth, AdminPage.Adoption, AdminPage.Collaboration, AdminPage.Geography, AdminPage.Realtime, AdminPage.Retention, AdminPage.Usage, AdminPage.Projects, AdminPage.Billing, AdminPage.Traffic, AdminPage.Funnel, AdminPage.Errors, AdminPage.Devices]);
     expect(ADMIN_PAGES.map((page) => page.href)).toEqual([
       '/app/admin/stats',
       '/app/admin/stats/growth',
       '/app/admin/stats/adoption',
+      '/app/admin/stats/collaboration',
       '/app/admin/stats/geography',
       '/app/admin/stats/realtime',
       '/app/admin/stats/retention',
