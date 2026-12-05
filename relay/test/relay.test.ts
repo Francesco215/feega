@@ -3,13 +3,14 @@ import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
 import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
-import { GUEST_ADMITS_PER_MINUTE, IDLE_MS, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MAX_VISITORS, MESSAGE_BURST } from '../src/limits';
+import { GUEST_ADMITS_PER_MINUTE, IDLE_MS, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MAX_VISITORS } from '../src/limits';
 import { Audience, signToken } from '../../packages/share-protocol/src/token';
 import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 import { legacyAccepted } from '../../packages/share-protocol/src/transition';
 import { HOUR_S, ORIGIN, PREVIOUS_SECRET, SECRET, Via, claimsFor, connectHost, connectVisitor, cookieFor, freshSid, headOf, nowS, sessionStub, ticketFor, tokenFor, visit, visitorUrl, type Peer } from './harness';
 
 const CLOSE_NORMAL = 1000;
+const TEST_MESSAGE_BURST = 20;
 const encode = (text: string) => new TextEncoder().encode(text);
 
 async function answer(host: Peer, body: string, status = 200) {
@@ -775,7 +776,7 @@ describe('flooding the relay', () => {
     const host = await connectHost(sid);
     const visitor = await connectVisitor(sid, '/hmr');
 
-    for (let i = 0; i < MESSAGE_BURST + 50; i++) {
+    for (let i = 0; i < TEST_MESSAGE_BURST + 5; i++) {
       visitor.socket.send('ping');
     }
 

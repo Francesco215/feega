@@ -10,6 +10,8 @@ export type Env = {
   VISITOR_BASE: string;
   WEB_ORIGIN: string;
   ASK_TIMEOUT_MS?: string;
+  MESSAGE_BURST?: string;
+  MESSAGES_PER_SECOND?: string;
 };
 
 export const keysOf = (env: Env): SigningKey[] => [
