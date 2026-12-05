@@ -17,7 +17,7 @@ export function previewOf(facts: PreviewFacts): Preview {
 
 const EMPTY_TEXT: Record<Preview, string> = {
   [Preview.Loading]: 'Waiting for the page to load…',
-  [Preview.Ready]: 'Click an element to edit it. Double-click text to rewrite it.',
+  [Preview.Ready]: 'Click anything in the page to edit it',
   [Preview.NoBridge]: 'The page has no Feega source map: element picking needs the feega-source-map plugin.'
 };
 
