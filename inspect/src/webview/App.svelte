@@ -138,6 +138,7 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
+  import { clickMiss, startupHint } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -500,6 +501,14 @@
   }
 
   const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver }));
+  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers));
+  let noSourceReported = false;
+  $effect(() => {
+    if (noSource && !noSourceReported) {
+      noSourceReported = true;
+      toHost({ kind: ToHost.NoSource });
+    }
+  });
   $effect(() => {
     loadTick;
     graceOver = false;
@@ -1201,6 +1210,9 @@
     if (hit && clickOf(e, isMac, Surface.Preview) === Click.Toggle) {
       applySelection(toggle(selection, refOf(hit.source, hit.instanceIndex)));
       return;
+    }
+    if (!hit) {
+      showToast(clickMiss(serverInfo?.framework ?? null));
     }
     setSingle(hit);
   }
@@ -2143,9 +2155,9 @@
           {/if}
         </div>
       {/if}
-      {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
+      {#if noSource && !noSourceDismissed}
         <div class="notice nosource" data-testid="no-source">
-          <span>This page has no source info</span>
+          <span>{startupHint(serverInfo?.framework ?? null)}</span>
           <CloseButton onclose={() => (noSourceDismissed = true)} />
           <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
           <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
