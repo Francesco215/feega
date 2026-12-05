@@ -12,7 +12,7 @@
   let { funnel, selected = $bindable('') }: { funnel: Funnel; selected?: string } = $props();
 
   const WIDTH = 1240;
-  const LABEL_ROOM = 170;
+  const LABEL_ROOM = 290;
   const HEIGHT = 430;
   const NODE_WIDTH = 14;
   const GAP = 12;
