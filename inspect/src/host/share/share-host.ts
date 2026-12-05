@@ -58,6 +58,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
+      ticket: async () => (await api.hostTicket(session.id)).ticket,
       editorUrl,
       appUrl,
       visitorOrigin: new URL(session.url).origin,

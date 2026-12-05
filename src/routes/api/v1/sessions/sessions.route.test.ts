@@ -34,6 +34,7 @@ import { TokenCheck, verifyToken } from '$lib/server/cloud/token';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET, POST } from './+server';
 import { POST as CLOSE } from './[id]/close/+server';
+import { POST as TICKET } from './[id]/ticket/+server';
 import { GET as LIST_COMMENTS, POST as ADD_COMMENT } from './[id]/comments/+server';
 import { PATCH as RESOLVE } from './[id]/comments/[cid]/+server';
 import { POST as SNAPSHOT } from './[id]/snapshots/+server';
@@ -239,6 +240,15 @@ describe('POST /api/v1/sessions', () => {
     expect((await post({ projectName: 'P', visitorRole: 'viewer' })).status).toBe(403);
   });
 
+  it('names the key of the relay in the host token when one is configured', async () => {
+    mocks.env.RELAY_SIGNING_KID = 'k2';
+    as('host-1', seedDb());
+
+    const body = await (await post({ projectName: 'Landing', visitorRole: 'viewer' })).json();
+
+    expect(JSON.parse(atob(body.hostToken.split('.')[0]))).toMatchObject({ kid: 'k2' });
+  });
+
   it('rejects a bad project name or role', async () => {
     as('host-1', seedDb());
 
@@ -258,7 +268,7 @@ describe('POST /api/v1/sessions', () => {
     expect(db.tables.share_sessions.some((row) => row.id === body.id)).toBe(true);
 
     const verdict = await verifyToken(body.hostToken, SECRET);
-    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: body.id, role: 'host', sub: 'host-1', org: ORG } });
+    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: body.id, role: 'host', sub: 'host-1', org: ORG, aud: 'host' } });
     if (verdict.check === TokenCheck.Valid) {
       expect(verdict.claims.exp).toBe(Math.floor(new Date(body.expiresAt).getTime() / 1000));
     }
@@ -432,7 +442,7 @@ describe('POST /api/v1/sessions/:id/close', () => {
       expect(init?.method).toBe('POST');
       const token = (init?.headers as Record<string, string>).authorization.replace('Bearer ', '');
       const verdict = await verifyToken(token, SECRET);
-      expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1' } });
+      expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1', aud: 'host' } });
     });
 
     it('uses the relay address of the deployment when there is one', async () => {
@@ -655,6 +665,45 @@ describe('POST /api/v1/sessions/:id/members/:userId', () => {
 
     expect((await setRole({ role: 'editor' }, 'stranger')).status).toBe(404);
     expect((await setRole({ role: 'owner' })).status).toBe(400);
+  });
+});
+
+describe('POST /api/v1/sessions/:id/ticket', () => {
+  const ticket = (id = SID) => TICKET({ request: req('POST'), params: { id } } as never);
+
+  it('gives the host a host token of a minute that names when the session ends', async () => {
+    as('host-1', seedDb());
+
+    const response = await ticket();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.expiresIn).toBe(60);
+    const verdict = await verifyToken(body.ticket, SECRET);
+    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: SID, role: 'host', sub: 'host-1', org: ORG, aud: 'host', sx: Math.floor(new Date(FUTURE).getTime() / 1000) } });
+    if (verdict.check === TokenCheck.Valid) {
+      expect(verdict.claims.exp - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it('refuses anyone but the host', async () => {
+    as('ada', seedDb());
+
+    expect((await ticket()).status).toBe(403);
+  });
+
+  it('refuses for a session that has ended', async () => {
+    const closed = { id: SID, org_id: ORG, host_user_id: 'host-1', status: 'closed', closed_at: new Date().toISOString(), expires_at: FUTURE, visitor_role: 'editor', project_name: 'Landing', project_id: 'p1', started_at: new Date().toISOString(), snapshot_path: null };
+    as('host-1', seedDb({ share_sessions: [closed] }));
+
+    expect((await ticket()).status).toBe(409);
+  });
+
+  it('answers 500 when the relay is not configured', async () => {
+    delete mocks.env.RELAY_SIGNING_SECRET;
+    as('host-1', seedDb());
+
+    expect((await ticket()).status).toBe(500);
   });
 });
 

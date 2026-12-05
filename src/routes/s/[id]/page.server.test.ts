@@ -15,6 +15,7 @@ vi.mock('$lib/server/cloud/return-path', () => ({ stashReturn: (...args: unknown
 vi.mock('$lib/server/cloud/visitor-db', async (original) => ({ ...(await original<object>()), visitorDb: () => mocks.service.current }));
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
+import { GUEST_MINTS_PER_MINUTE, resetGuestMints } from '$lib/server/cloud/guest-rate';
 import { actions, load } from './+page.server';
 
 const SID = 'abcdefghij';
@@ -36,12 +37,13 @@ function sessionRow(over: Record<string, unknown> = {}) {
   };
 }
 
-function run(db: FakeDb | null, search = '', service: FakeDb | null = null) {
+function run(db: FakeDb | null, search = '', service: FakeDb | null = null, address = '198.51.100.1') {
   mocks.service.current ??= service ?? db;
   return (load as never as (event: unknown) => Promise<unknown>)({
     params: { id: SID },
     url: new URL(`https://oh.feega.app/s/${SID}${search}`),
     cookies: { get: () => undefined },
+    getClientAddress: () => address,
     locals: { safeGetSession: async () => ({ user: db ? { id: 'ada' } : null }), db: async () => db }
   });
 }
@@ -54,6 +56,7 @@ beforeEach(() => {
   mocks.onboardingPathFor.mockReset().mockResolvedValue(null);
   mocks.stash.mockReset();
   mocks.service.current = null;
+  resetGuestMints();
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
   }
@@ -77,6 +80,19 @@ describe('/s/[id] load', () => {
     expect(error.status).toBe(303);
     expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
     expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('turns away a client that mints guest links in a flood, per link and address', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] });
+    const outcomes: number[] = [];
+
+    for (let i = 0; i < GUEST_MINTS_PER_MINUTE + 3; i++) {
+      outcomes.push(((await thrown(run(null, '?guest=1', service, '203.0.113.7'))) as { status: number }).status);
+    }
+
+    expect(outcomes.slice(0, GUEST_MINTS_PER_MINUTE)).toEqual(Array(GUEST_MINTS_PER_MINUTE).fill(303));
+    expect(outcomes.slice(GUEST_MINTS_PER_MINUTE)).toEqual([429, 429, 429]);
+    expect(((await thrown(run(null, '?guest=1', service, '203.0.113.8'))) as { status: number }).status).toBe(303);
   });
 
   it('sends a signed-out visitor to login when the session is collaborators only, even with guest=1', async () => {

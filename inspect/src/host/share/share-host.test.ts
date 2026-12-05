@@ -15,7 +15,7 @@ async function relay(accept: boolean) {
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (request, socket, head) => {
-    tokens.push(new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? '');
+    tokens.push((request.headers.authorization ?? '').replace('Bearer ', '') || (new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? ''));
     accept ? wss.handleUpgrade(request, socket, head, (peer) => peer.on('message', (data: Buffer) => void frames.push(decodeFrame(new Uint8Array(data))!))) : socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -117,6 +117,17 @@ describe('shareHost', () => {
     expect(info).toEqual({ id: 'sess-1', url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
     expect(calls.started).toEqual([['My App', VisitorRole.Editor, 'link']]);
     expect(tokens).toEqual(['host-jwt']);
+    await host.stop('sess-1');
+  });
+
+  it('connects with a short ticket from the server, keeping the long token for older servers', async () => {
+    const { url, tokens } = await relay(true);
+    const { api } = apiStub({ hostTicket: async (id) => ({ ticket: `ticket-for-${id}` }) });
+    const host = shareHost({ api, relayUrl: url, send: fetch });
+
+    await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });
+
+    expect(tokens).toEqual(['ticket-for-sess-1']);
     await host.stop('sess-1');
   });
 
