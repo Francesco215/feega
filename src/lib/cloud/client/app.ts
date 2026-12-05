@@ -32,7 +32,7 @@ import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { envNoticeOf } from './env-notice';
-import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, rolldownBindingOf, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
@@ -285,11 +285,29 @@ async function loadPluginsFromFile() {
   }
 }
 
+async function seedRolldown() {
+  const installed = await readJson(installedPath('rolldown')).catch(() => null);
+  if (!installed) {
+    return;
+  }
+
+  const { dir, spec } = rolldownBindingOf(installed.version);
+  await vm.fs.mkdir(dir);
+  await (await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--force', spec], dir)).exit;
+}
+
 async function syncFramework(app: Pkg) {
   for (const step of syncStepsOf(app)) {
     const installed = await readJson(installedPath(step.pkg));
     const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[step.bin];
-    const failure = syncFailureOf(step, await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit);
+    const logged = $('log').textContent ?? '';
+    const code = await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit;
+    const failure = syncFailureOf(step, code, ($('log').textContent ?? '').slice(logged.length));
+    if (failure && syncToleratedBy(app, step)) {
+      log(`\n${failure.message}\nthe repo's prepare script tolerates it, going on\n`);
+      continue;
+    }
+
     if (failure) {
       throw failure;
     }
@@ -302,6 +320,7 @@ async function afterInstall() {
   await awaitNoVersion();
   await skipDenoDownload();
   await loadPluginsFromFile();
+  await seedRolldown();
   await syncFramework(app);
 }
 
