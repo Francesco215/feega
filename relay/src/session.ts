@@ -296,7 +296,7 @@ export class Session extends DurableObject<Env> {
       isOpen(socket) && socket.close(WS_TOO_BIG, 'message too big');
       return true;
     }
-    const taken = takeToken(this.buckets.get(userId), Date.now(), MESSAGE_BURST, MESSAGES_PER_SECOND);
+    const taken = takeToken(this.buckets.get(userId), Date.now(), Number(this.env.MESSAGE_BURST ?? MESSAGE_BURST), Number(this.env.MESSAGES_PER_SECOND ?? MESSAGES_PER_SECOND));
     this.buckets.set(userId, taken.bucket);
     taken.allowed || (isOpen(socket) && socket.close(WS_POLICY, 'too many messages'));
     return !taken.allowed;
