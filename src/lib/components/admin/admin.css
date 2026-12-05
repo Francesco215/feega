@@ -101,13 +101,13 @@
 }
 
 .admin .axis {
-  fill: var(--sx-ink-3);
+  fill: var(--sx-ink-2);
   font-size: 11px;
 }
 
 .admin .bar {
-  fill: var(--sx-tint-accent, var(--sx-accent));
-  opacity: 0.55;
+  fill: var(--sx-accent);
+  opacity: 0.5;
 }
 
 .admin .line {
@@ -254,12 +254,12 @@
 }
 
 .admin .bar.partial {
-  opacity: 0.35;
+  opacity: 0.2;
 }
 
 .admin .bar-note {
-  fill: var(--sx-ink-3);
-  font-size: 10px;
+  fill: var(--sx-ink-2);
+  font-size: 11px;
 }
 
 .admin .chips {

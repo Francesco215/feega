@@ -46,13 +46,16 @@
       label="{name} per week"
       valueName="{name} per week"
       totalName="Cumulative"
+      noteName="Week over week"
     />
 
     <h3>Week over week</h3>
     <div class="scroll"><table>
+      <thead><tr><th>Week</th><th>{name}</th><th>Growth</th></tr></thead>
       <tbody>
-        <tr><th>Week</th>{#each series.points as point (point.day)}<td>{point.day.slice(5)}</td>{/each}</tr>
-        <tr><th>Growth</th>{#each series.points as point (point.day)}<td class={point.partial ? 'muted' : undefined}>{point.partial ? 'partial' : signed(point.growth)}</td>{/each}</tr>
+        {#each series.points as point (point.day)}
+          <tr class={point.partial ? 'muted' : undefined}><td>{point.day.slice(5)}</td><td>{point.value}</td><td>{point.partial ? 'partial' : signed(point.growth)}</td></tr>
+        {/each}
       </tbody>
     </table></div>
     <p class="note">Avg weekly growth is the compounded weekly rate, from the first week with traffic to the last full week. The average per week covers the same weeks. The week in progress is greyed out and left out.</p>
