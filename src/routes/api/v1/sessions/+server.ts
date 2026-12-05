@@ -12,6 +12,8 @@ import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } fro
 import { signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
 import { BINDING_MISMATCH, MISMATCH_MESSAGE, Binding, bindingOf, boundProject } from '$lib/server/projects/binding';
+import { liveRepoAccess } from '$lib/server/projects/repo-access-github';
+import { proven } from '$lib/server/projects/repo-proof';
 import { isProjectId } from '$lib/server/projects/validate';
 
 const PROJECT_NAME_MAX_CHARS = 200;
@@ -55,7 +57,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
 
   const project = teamProjectId && (await boundProject(supabase, orgId, teamProjectId));
-  const binding = project ? bindingOf(project, { userId: user.id, repo }) : Binding.Unbound;
+  const binding = project ? await proven(bindingOf(project, { userId: user.id, repo }), project, user.id, liveRepoAccess()) : Binding.Unbound;
   if (binding === Binding.Mismatch) {
     return json({ error: BINDING_MISMATCH, message: MISMATCH_MESSAGE }, { status: Http.Conflict });
   }
