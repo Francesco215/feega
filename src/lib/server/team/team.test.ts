@@ -45,8 +45,8 @@ beforeEach(() => {
 });
 
 describe('rename team', () => {
-  it.each([OrgRoleName.Owner, OrgRoleName.Admin])('lets %s rename and trims the name', async (role) => {
-    repo.memberRole.mockResolvedValue(role);
+  it('lets the owner rename and trims the name', async () => {
+    repo.memberRole.mockResolvedValue(OrgRoleName.Owner);
 
     const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: '  Acme Design  ' });
 
@@ -54,7 +54,7 @@ describe('rename team', () => {
     expect(repo.setOrgName).toHaveBeenCalledWith({ tag: 'writer' }, { orgId: 'o1', name: 'Acme Design' });
   });
 
-  it.each([OrgRoleName.Member, OrgRoleName.Viewer])('refuses %s', async (role) => {
+  it.each([OrgRoleName.Admin, OrgRoleName.Member, OrgRoleName.Viewer])('refuses %s', async (role) => {
     repo.memberRole.mockResolvedValue(role);
 
     const result = await runTeamOp(ctx, { op: TeamOp.Rename, name: 'Acme' });

@@ -8,15 +8,19 @@
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import PlusIcon from '@lucide/svelte/icons/plus';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
   import Face from './Face.svelte';
+  import NewTeamDialog from './NewTeamDialog.svelte';
   import '$lib/app/desktop-look.css';
   import '../../../../packages/desktop-ui/tokens.css';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { signOutForm } from '$lib/auth/sign-out-form';
   import { activeNav, NAV_ITEMS, NavItem } from '$lib/app/nav';
   import { chooseWorkspace } from '$lib/dashboard/api';
+  import { teamMenu, TeamMenuKind } from '$lib/app/team-menu';
   import { DASHBOARD_PATH, DASHBOARD_SETTINGS_HOME, TEAM_PATH } from '$lib/settings/paths';
   import { dashboardSettingsHref } from '$lib/components/settings/platforms';
   import { SettingsSection } from '$lib/settings/sections';
@@ -36,9 +40,11 @@
 
   let switching = $state(false);
   let menuHost = $state<HTMLElement | null>(null);
+  let newTeamOpen = $state(false);
 
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
+  const teamEntries = $derived(teamMenu(workspaces, org.id));
 
   async function switchTeam(orgId: string) {
     if (orgId === org.id) {
@@ -55,23 +61,30 @@
 <div class="shell fd">
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
-  {#if workspaces.length > 1}
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
-        <span class="team-face"><Face name={org.name} url={null} /></span>
-        <span class="team-name">{org.name}</span>
-        <ChevronsUpDownIcon size={14} />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
-        <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
-        {#each workspaces as workspace (workspace.id)}
-          <DropdownMenu.Item onSelect={() => switchTeam(workspace.id)}>{workspace.name}</DropdownMenu.Item>
-        {/each}
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
-  {:else}
-    <span class="team solo" data-testid="team-name"><span class="team-face"><Face name={org.name} url={null} /></span><span class="team-name">{org.name}</span></span>
-  {/if}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
+      <span class="team-face"><Face name={org.name} url={null} /></span>
+      <span class="team-name">{org.name}</span>
+      <ChevronsUpDownIcon size={14} />
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
+      <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
+      {#each teamEntries as entry, index (index)}
+        {#if entry.kind === TeamMenuKind.Team}
+          <DropdownMenu.Item class="team-entry" data-testid="team-option" onSelect={() => switchTeam(entry.id)}>
+            <span class="team-entry-name">{entry.name}</span>
+            {#if entry.current}<CheckIcon size={16} aria-label={$_('app.team.current')} />{/if}
+          </DropdownMenu.Item>
+        {:else if entry.kind === TeamMenuKind.Separator}
+          <DropdownMenu.Separator />
+        {:else if entry.kind === TeamMenuKind.New}
+          <DropdownMenu.Item data-testid="team-new" onSelect={() => (newTeamOpen = true)}><PlusIcon size={16} />{$_('app.team.menu.new')}</DropdownMenu.Item>
+        {:else}
+          <DropdownMenu.Item><a class="entry cased" href={entry.href}>{$_('app.team.menu.settings')}</a></DropdownMenu.Item>
+        {/if}
+      {/each}
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
 
   <nav class="nav" data-testid="app-nav" aria-label="Feega">
     {#each NAV_ITEMS as item (item.id)}
@@ -109,6 +122,8 @@
   </main>
 
   <div class="menu-host" bind:this={menuHost}></div>
+
+  <NewTeamDialog bind:open={newTeamOpen} host={menuHost} />
 </div>
 
 <style>
@@ -281,6 +296,14 @@
 
   .shell :global(.fd-menu [data-slot='dropdown-menu-item'][data-highlighted]) {
     background: var(--sx-pill);
+  }
+
+  .entry.cased {
+    text-transform: none;
+  }
+
+  .shell :global(.team-entry) {
+    justify-content: space-between;
   }
 
   .who,

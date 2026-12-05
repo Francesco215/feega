@@ -29,7 +29,7 @@ const PERMISSIONS: Record<OrgAction, readonly OrgRole[]> = {
   [OrgAction.ManageApiKeys]: [Owner, Admin, Member],
   [OrgAction.Invite]: [Owner, Admin],
   [OrgAction.ManageMembers]: [Owner, Admin],
-  [OrgAction.Rename]: [Owner, Admin],
+  [OrgAction.Rename]: [Owner],
   [OrgAction.Billing]: [Owner],
   [OrgAction.TransferOwnership]: [Owner],
   [OrgAction.Leave]: [Admin, Member, Viewer]

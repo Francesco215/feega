@@ -284,6 +284,25 @@
         "already": "You are already in {team} as {role}."
       },
       "switch": "Switch team",
+      "current": "Current team",
+      "menu": {
+        "new": "New team",
+        "settings": "Team settings"
+      },
+      "new": {
+        "title": "New team",
+        "hint": "A team has its own projects, members and plan.",
+        "label": "Team name",
+        "create": "Create team",
+        "cancel": "Cancel",
+        "upgrade": "Go to billing",
+        "error": {
+          "invalidName": "Give the team a name of up to 80 characters.",
+          "freeLimit": "You already have {limit} free teams. Upgrade one of them in billing to create another.",
+          "signedOut": "You are signed out. Sign in again to create a team.",
+          "failed": "Could not create the team. Try again in a moment."
+        }
+      },
       "name": {
         "title": "Team name",
         "hint": "Shown to everyone in the team and in invite emails.",

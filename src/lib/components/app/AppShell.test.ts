@@ -41,6 +41,13 @@ describe('app shell', () => {
     expect(body).toContain('Analytical');
   });
 
+  it('opens the team menu even with one team', () => {
+    const body = shell('/app', [WORKSPACES[0]]);
+
+    expect(body).toContain('data-testid="team-switcher"');
+    expect(body).not.toContain('data-testid="team-name"');
+  });
+
   it('shows the account', () => {
     expect(shell('/app')).toContain('data-testid="account-menu"');
   });
