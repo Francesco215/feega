@@ -25,7 +25,8 @@ type AppSlug = { slug: string };
 type Connection = { login: string; avatar: string; installationIds: number[] };
 
 export const GITHUB_SETTINGS_PATH = '/app/settings/github';
-export const GITHUB_CONNECT_PATH = `/api/cloud/github?next=${encodeURIComponent(GITHUB_SETTINGS_PATH)}`;
+export const GITHUB_CONNECT_ENDPOINT = '/api/cloud/github';
+export const GITHUB_CONNECT_PATH = `${GITHUB_CONNECT_ENDPOINT}?next=${encodeURIComponent(GITHUB_SETTINGS_PATH)}`;
 
 export const DISCONNECT_PATH = '/api/cloud/github/logout';
 
