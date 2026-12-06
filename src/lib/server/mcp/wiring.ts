@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ASK_TIMEOUT_MS } from '../../../../packages/share-protocol/src/ask';
+import { LONGEST_ASK_MS } from '../../../../packages/share-protocol/src/ask';
 import { env } from '$env/dynamic/private';
 import { cloudSecret, realtimeOf, roomJwtSecret } from '$lib/server/cloud-vm/config';
 import { roomGate } from '$lib/server/cloud-vm/room-gate';
@@ -42,7 +42,7 @@ export function mcpDeps(): McpDeps {
           [Surface.Cloud]: cloudAsker({
             join: (room) => realtimeJoin({ secret: cloudSecret(), realtime: realtimeOf(), mint: roomTokenMinter(roomJwtSecret()), gate: roomGate, now: Date.now })(room),
             newId: randomUUID,
-            timeoutMs: ASK_TIMEOUT_MS + ANSWER_MARGIN_MS
+            timeoutMs: LONGEST_ASK_MS + ANSWER_MARGIN_MS
           })
         }
       }),

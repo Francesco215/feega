@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { env } from '$env/dynamic/private';
+import { closeOnRelay } from '$lib/server/cloud/relay-close';
 import { sandboxStore } from './ledger-db';
 import { sandboxProvider } from './runtime';
 import type { Deps } from './service';
@@ -21,7 +22,7 @@ export function sandboxDeps(): Deps | null {
   return {
     provider,
     store: sandboxStore(db),
-    shares: sharesDb(db, secret),
+    shares: sharesDb(db, secret, closeOnRelay),
     env,
     nowMs: Date.now,
     host: { spec: env.SANDBOX_HOST_PACKAGE || DEFAULT_HOST_PACKAGE, ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
