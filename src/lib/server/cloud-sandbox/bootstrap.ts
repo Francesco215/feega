@@ -1,3 +1,4 @@
+import { Manager, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 
 export enum Stage {
@@ -68,6 +69,12 @@ export function hostScript(): string {
   ].join('\n');
 }
 
+export function bunInstall(): string {
+  const lockfiles = lockfilesOf(Manager.Bun).map((file) => `[ -f ${file} ]`).join(' || ');
+
+  return `if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
+}
+
 export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
@@ -92,6 +99,7 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
     'corepack enable',
+    bunInstall(),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(),
