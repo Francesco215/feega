@@ -55,3 +55,42 @@ describe('the boot status', () => {
     expect(status({ phase: 'crashed', crash: 'explain-final' })).not.toMatch(/try again/i);
   });
 });
+
+describe('the boot status for a problem fed by any runtime', () => {
+  const problem = (extra: Record<string, unknown> = {}) => ({ title: 'Cannot open', cause: 'Connect GitHub to open this project', action: null, ...extra });
+
+  it('shows the cause under the title with a way back', () => {
+    const body = status({ problem: problem() });
+
+    expect(body).toContain('data-testid="boot-problem"');
+    expect(body).toMatch(/<h1[^>]*>cannot open<\/h1>/);
+    expect(body).toContain('Connect GitHub to open this project');
+    expect(body).toContain('href="/app"');
+  });
+
+  it('shows the error id when the server gave one', () => {
+    expect(status({ problem: problem({ errorId: 'a1b2c3d4e5f60718' }) })).toContain('a1b2c3d4e5f60718');
+  });
+
+  it('offers a link action as the primary pill', () => {
+    const body = status({ problem: problem({ action: { kind: 'link', label: 'Connect GitHub', href: '/api/cloud/github?next=%2Fapp%2Fx' } }) });
+
+    expect(body).toContain('href="/api/cloud/github?next=%2Fapp%2Fx"');
+    expect(body).toContain('Connect GitHub');
+  });
+
+  it('offers a retry button, disabled while it waits', () => {
+    const body = status({ problem: problem({ action: { kind: 'retry', label: 'Retry in 2 s', disabled: true } }) });
+
+    expect(body).toContain('Retry in 2 s');
+    expect(body).toMatch(/<button[^>]*disabled/);
+  });
+
+  it('offers nothing to press when there is no action', () => {
+    expect(status({ problem: problem() })).not.toMatch(/<button/);
+  });
+
+  it('shows how long the current step has taken on the loader', () => {
+    expect(status()).toMatch(/data-testid="boot-elapsed"[^>]*>0 s</);
+  });
+});

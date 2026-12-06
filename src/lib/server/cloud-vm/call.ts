@@ -3,7 +3,7 @@ import { ensureProfile } from '$lib/server/repos/profiles';
 import type { Db } from '$lib/server/db/client';
 import { randomBytes } from 'node:crypto';
 import { redirect, text, type Cookies, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
-import { NEW_PROJECT_PATH, projectReturnOf } from '$lib/projects/paths';
+import { NEW_PROJECT_PATH, isSandboxPath, projectReturnOf } from '$lib/projects/paths';
 import { cloudApi, failed, type CloudCall } from './api';
 import { cloudSecret, githubApp, realtimeOf, roomJwtSecret, type GitHubApp } from './config';
 import { authorizeUrl, github, grantOf, installUrlOf, keeperOf } from './github';
@@ -41,7 +41,7 @@ type Handler = (call: CloudCall, url: URL, body: Record<string, unknown>) => Res
 const RETURN_PATHS = new Set([GITHUB_SETTINGS_PATH]);
 
 export function returnOf(next: string | null): string {
-  return next && RETURN_PATHS.has(next) ? next : projectReturnOf(next);
+  return next && (RETURN_PATHS.has(next) || isSandboxPath(next)) ? next : projectReturnOf(next);
 }
 
 function keepGrant(cookies: Cookies, held: HeldGrant, secret: string) {

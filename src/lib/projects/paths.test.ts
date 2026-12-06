@@ -68,4 +68,9 @@ describe('editor path', () => {
     expect(isEditorPath('/app')).toBe(false);
     expect(isEditorPath('/app/links')).toBe(false);
   });
+
+  it('is a sandbox page, so it renders without the app shell like a project page', () => {
+    expect(isEditorPath('/app/sandbox/0b7e2c1a-4d3f-4a8e-9c61-5f2d8a7b3e10')).toBe(true);
+    expect(isEditorPath('/app/sandbox/x')).toBe(false);
+  });
 });
