@@ -10,7 +10,7 @@ const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*'([^']*)'\s*$/;
 const CUSTOM = /^--/;
 const QUOTED = /^'(.*)'$/;
 const STYLE_ANY = /\sstyle=/;
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 const REMOVED = '';
 
 const camel = (name: string) => (CUSTOM.test(name) ? `'${name}'` : name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()));

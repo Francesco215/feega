@@ -86,6 +86,8 @@ const CSS_WRITERS: Record<string, CssWriter> = {
   vue: SCOPED,
   astro: SCOPED,
   jsx: MODULE,
+  js: MODULE,
+  mjs: MODULE,
   tsx: MODULE
 };
 
