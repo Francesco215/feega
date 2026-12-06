@@ -3,7 +3,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
-import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
+import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -24,6 +24,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const store = sandboxStore(db);
   const clock = { nowMs: NOW };
   const touched: string[] = [];
+  const closed: string[] = [];
   const started: unknown[] = [];
   const ended = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
@@ -41,11 +42,12 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
       session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
       start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
+      close: async (sid) => void closed.push(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, started, ended, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'wake', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -167,6 +169,17 @@ describe('opening a sandbox', () => {
     deps.store = { ...deps.store, byProject: async () => { throw new (await import('./ledger-db')).NotReady(); } };
 
     expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.NotReady });
+  });
+});
+
+describe('stopping a sandbox', () => {
+  it('closes its share, so the host token dies with the sandbox', async () => {
+    const { deps, store, closed } = setup();
+    await openSandbox(deps, input());
+
+    await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(closed).toEqual(['sid1']);
   });
 });
 
