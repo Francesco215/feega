@@ -152,6 +152,10 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 
   try {
+    if (row) {
+      await deps.provider.remove(name).catch(() => undefined);
+    }
+
     const share = await sharedFor(deps, claimed, input);
     const view = await deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }) });
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
