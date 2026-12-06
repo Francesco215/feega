@@ -1673,3 +1673,7 @@ Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows
 ## The editor ready line is a contract
 
 **Signal:** every `npx/test/*.e2e.mjs` fails with `the editor did not start`, and the desktop app or the MCP server never finds the editor. **Move:** the CLI must print `editor ready on <url>`. The desktop app (`cli-process.ts`), the MCP server (`mcp/editors.ts`) and the e2e tests parse it. It is built by `readyLine` in `npx/src/ready-line.ts`, pinned by `ready-line.test.ts`; change the friendly lines around it, never that one.
+
+## A framework fixture that only uses the happy styling path hides the refusal
+
+**Signal:** a user on a plain Vite + React app gets "className is not a CSS module class, not written" while the `react-css` matrix is green. **Cause:** the fixture styled every element through a CSS module, so the global-class path never ran, and the writer refused a class with no rule or a stylesheet imported only by the entry. **Move:** every styling path a docs page promises has an element in the fixture and a test on the real writer (`css-module.test.ts`).
