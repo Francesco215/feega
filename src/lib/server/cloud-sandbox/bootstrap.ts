@@ -30,6 +30,7 @@ export const BROWSERS_DIR = '/vercel/browsers';
 const BROWSERS_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const PLAYWRIGHT = 'playwright-core@1.65.2';
 const BROWSER_PACKAGES = ['libglib2.0-0t64', 'libnspr4', 'libnss3', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libdbus-1-3', 'libx11-6', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libgbm1', 'libxcb1', 'libxkbcommon0', 'libasound2t64', 'libatspi2.0-0t64', 'fontconfig', 'fonts-liberation', 'fonts-noto-color-emoji'];
+const NATIVE_BUILD_PACKAGES = ['python3', 'make', 'g++'];
 const EDITOR_PORT = 4701;
 const READY_WAIT_SECONDS = 300;
 
@@ -80,7 +81,7 @@ export function browserInstall(): string {
     `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS_DIR} npx --yes ${PLAYWRIGHT} install chromium-headless-shell`,
     `rm -rf ${BROWSERS_DIR}/ffmpeg-*`,
     'sudo -n apt-get update -qq',
-    `sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ${BROWSER_PACKAGES.join(' ')}`,
+    `sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ${[...BROWSER_PACKAGES, ...NATIVE_BUILD_PACKAGES].join(' ')}`,
     'sudo -n apt-get clean',
     'sudo -n rm -rf /var/lib/apt/lists/*'
   ].join('\n');

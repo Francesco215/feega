@@ -315,6 +315,14 @@ describe('the base image setup', () => {
     expect(script).toContain('fontconfig');
   });
 
+  it('installs what node-gyp needs, since a native dependency such as node-pty cannot install without it', () => {
+    const script = baseSetupScript('feega@0.5.9');
+
+    for (const tool of ['python3', 'make', 'g++']) {
+      expect(script).toMatch(new RegExp(`apt-get install[^\\n]* ${tool.replace('+', '\\+')}( |$)`, 'm'));
+    }
+  });
+
   it('leaves no package lists behind, to keep the image small', () => {
     expect(baseSetupScript('feega@0.5.9')).toContain('rm -rf /var/lib/apt/lists/*');
   });
