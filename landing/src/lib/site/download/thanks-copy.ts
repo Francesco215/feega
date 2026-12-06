@@ -1,26 +1,22 @@
-import { DISCORD_URL, DOCS_URL, GITHUB_URL, SOCIAL_LINKS } from '../links';
+import { DISCORD_URL, GITHUB_URL, DOCS_URL, SOCIAL_LINKS } from '../links';
+import { DISCORD_ICON, GITHUB_ICON, X_ICON } from '../social-icons';
 
 export const QUICK_START_URL = `${DOCS_URL}/getting-started/quick-start/`;
 
 export const THANKS_PAGE = {
   title: 'thanks for downloading feega',
-  started: 'your download should start,',
-  retry: "click here if it didn't.",
-  mirror: 'or get it from the github release page',
+  before: 'click',
+  retry: 'here',
+  after: "if your download hasn't started",
+  mirrorBefore: 'or try the',
+  mirror: 'github release',
   pickTitle: 'pick your system',
   pickLead: 'choose the file for your computer and the download starts.',
   phone: 'send this link to your computer. feega runs on macOS, Windows and Linux.',
-  phoneLink: 'feega.app/download',
-  stepsLabel: 'next steps',
-  steps: [
-    { title: 'open the app', text: 'open the dmg and drag feega to applications. on windows run the installer.' },
-    { title: 'open your project folder', text: 'pick the folder of your web app. feega starts its dev server.' },
-    { title: 'connect your agent', text: 'claude code, cursor, codex and the rest read the same files.' }
-  ],
-  stepsLink: 'read the quick start'
+  phoneLink: 'feega.app/download'
 } as const;
 
-export enum LinkKind {
+export enum CardKind {
   Discord = 'discord',
   Github = 'github',
   X = 'x',
@@ -29,9 +25,9 @@ export enum LinkKind {
 
 const X_URL = SOCIAL_LINKS.find((link) => link.label === 'X')?.href ?? '';
 
-export const THANKS_LINKS = [
-  { kind: LinkKind.Discord, label: 'discord', href: DISCORD_URL },
-  { kind: LinkKind.Github, label: 'star on github', href: GITHUB_URL },
-  { kind: LinkKind.X, label: 'x', href: X_URL },
-  { kind: LinkKind.Docs, label: 'docs', href: DOCS_URL }
+export const THANKS_CARDS = [
+  { kind: CardKind.Discord, title: 'discord', text: 'chat with the community, get help and share what you build.', action: 'join discord', href: DISCORD_URL, icon: DISCORD_ICON },
+  { kind: CardKind.Github, title: 'github', text: 'star the repo, report issues and contribute.', action: 'star on github', href: GITHUB_URL, icon: GITHUB_ICON },
+  { kind: CardKind.X, title: 'x', text: 'updates, announcements and tips.', action: 'follow on x', href: X_URL, icon: X_ICON },
+  { kind: CardKind.Docs, title: 'quick start', text: 'open the app, open your project folder, connect your agent.', action: 'read the quick start', href: QUICK_START_URL, icon: '' }
 ] as const;

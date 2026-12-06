@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Mark from '$lib/site/Mark.svelte';
   import ThanksPicker from '$lib/site/download/ThanksPicker.svelte';
   import { eventAttrs } from '$lib/site/analytics/attrs';
   import { MIRROR_URL, Mode, thanksFor, type Thanks } from '$lib/site/download/thanks';
-  import { LinkKind, QUICK_START_URL, THANKS_LINKS, THANKS_PAGE } from '$lib/site/download/thanks-copy';
+  import { CardKind, THANKS_CARDS, THANKS_PAGE } from '$lib/site/download/thanks-copy';
   import { THANKS_META } from '$lib/site/seo';
 
   let thanks = $state<Thanks | null>(null);
@@ -14,12 +15,12 @@
     frame = thanks.mode === Mode.Auto && thanks.file ? thanks.file.href : '';
   });
 
-  const linkEvents = (kind: LinkKind) => {
-    if (kind === LinkKind.Github) {
+  const cardEvents = (kind: CardKind) => {
+    if (kind === CardKind.Github) {
       return eventAttrs('github_click', { place: 'thanks' });
     }
 
-    if (kind === LinkKind.Docs) {
+    if (kind === CardKind.Docs) {
       return eventAttrs('docs_click', { place: 'thanks' });
     }
 
@@ -32,81 +33,75 @@
   <meta name="description" content={THANKS_META.description} />
 </svelte:head>
 
-<div class="raised">
-  <main class="page site-wide">
-    <h1>{THANKS_PAGE.title}</h1>
+<main class="page">
+  <Mark size={44} />
+  <h1>{THANKS_PAGE.title}</h1>
 
-    {#if thanks?.file && thanks.mode !== Mode.Phone}
-      <p class="lead">{THANKS_PAGE.started} <a href={thanks.file.href}>{THANKS_PAGE.retry}</a></p>
-      <p class="note"><a href={MIRROR_URL}>{THANKS_PAGE.mirror}</a></p>
-    {/if}
+  {#if thanks?.file && thanks.mode !== Mode.Phone}
+    <p class="lead">{THANKS_PAGE.before} <a href={thanks.file.href}>{THANKS_PAGE.retry}</a> {THANKS_PAGE.after}</p>
+    <p class="note">{THANKS_PAGE.mirrorBefore} <a href={MIRROR_URL}>{THANKS_PAGE.mirror}</a></p>
+  {/if}
 
-    {#if thanks?.mode === Mode.Phone}
-      <p class="lead">{THANKS_PAGE.phone} <a href="/download">{THANKS_PAGE.phoneLink}</a></p>
-    {/if}
+  {#if thanks?.mode === Mode.Phone}
+    <p class="lead">{THANKS_PAGE.phone} <a href="/download">{THANKS_PAGE.phoneLink}</a></p>
+  {/if}
 
-    {#if thanks?.mode === Mode.Pick}
-      <ThanksPicker />
-    {/if}
+  {#if thanks?.mode === Mode.Pick}
+    <ThanksPicker />
+  {/if}
 
-    {#if frame}
-      <iframe class="hidden" title="download" src={frame} width="0" height="0" tabindex="-1" aria-hidden="true"></iframe>
-    {/if}
+  {#if frame}
+    <iframe class="hidden" title="download" src={frame} width="0" height="0" tabindex="-1" aria-hidden="true"></iframe>
+  {/if}
 
-    <h2>{THANKS_PAGE.stepsLabel}</h2>
-    <ul class="reqs">
-      {#each THANKS_PAGE.steps as step (step.title)}
-        <li><strong>{step.title}</strong>. {step.text}</li>
-      {/each}
-    </ul>
-    <p class="note"><a href={QUICK_START_URL} {...eventAttrs('docs_click', { place: 'thanks_steps' })}>{THANKS_PAGE.stepsLink}</a></p>
-
-    <p class="links">
-      {#each THANKS_LINKS as link (link.kind)}
-        <a href={link.href} {...linkEvents(link.kind)}>{link.label}</a>
-      {/each}
-    </p>
-  </main>
-</div>
+  <ul class="cards">
+    {#each THANKS_CARDS as card (card.kind)}
+      <li class="card">
+        <span class="logo">{#if card.icon}{@html card.icon}{:else}<Mark size={24} />{/if}</span>
+        <h2>{card.title}</h2>
+        <p>{card.text}</p>
+        <a class="action" href={card.href} {...cardEvents(card.kind)}>{card.action} →</a>
+      </li>
+    {/each}
+  </ul>
+</main>
 
 <style>
-  .raised {
-    background: var(--site-raised);
-  }
-
   .page {
-    padding: 140px 12px var(--site-section);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 120px var(--site-gutter) var(--site-section);
     color: var(--site-ink);
     font-size: 16px;
     line-height: 1.45;
+    text-align: center;
   }
 
   h1 {
-    margin: 0;
-    font-size: 64px;
-    line-height: 0.95;
+    margin: 24px 0 0;
+    font-size: 38px;
+    line-height: 1;
     letter-spacing: -0.05em;
-  }
-
-  h2 {
-    margin: 56px 0 16px;
-    font-size: 28px;
-    letter-spacing: -0.04em;
+    font-variation-settings: 'wght' 600;
   }
 
   .lead {
-    margin: 20px 0 8px;
-    font-size: 20px;
-    opacity: 0.7;
+    margin: 20px 0 0;
+    font-size: 18px;
+    opacity: 0.75;
   }
 
   .note {
-    margin: 12px 0 0;
-    opacity: 0.7;
+    margin: 8px 0 0;
+    font-size: 15px;
+    opacity: 0.6;
   }
 
   a {
     color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .hidden {
@@ -117,43 +112,78 @@
     visibility: hidden;
   }
 
-  .reqs {
+  .cards {
     display: grid;
-    gap: 12px;
-    margin: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+    gap: 16px;
+    width: 100%;
+    max-width: 820px;
+    margin: 56px 0 0;
     padding: 0;
     list-style: none;
+    text-align: left;
   }
 
-  .reqs li::before {
-    content: '';
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 10px;
-    border-radius: var(--ui-radius-xs, 2px);
-    background: #ff5100;
-  }
-
-  .links {
+  .card {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    margin: 56px 0 0;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 24px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-lg);
+    background: #0b0b0b;
+  }
+
+  .logo :global(svg) {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+
+  h2 {
+    margin: 28px 0 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .card p {
+    margin: 8px 0 20px;
+    font-size: 15px;
+    opacity: 0.7;
+  }
+
+  .action {
+    margin-top: auto;
+    padding: 7px 14px;
+    border: 1px solid var(--sx-line-strong);
+    border-radius: var(--sx-radius-sm);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .action:hover {
+    border-color: #ff5100;
+    color: #ff5100;
   }
 
   @media (min-width: 810px) {
     .page {
-      padding: 160px 0 var(--site-section);
-      font-size: 18px;
+      padding-top: 150px;
     }
 
     h1 {
-      font-size: 120px;
+      font-size: 60px;
     }
 
     .lead {
-      font-size: 26px;
+      font-size: 20px;
+    }
+
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>
