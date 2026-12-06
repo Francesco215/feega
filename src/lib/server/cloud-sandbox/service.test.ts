@@ -96,6 +96,7 @@ describe('opening a sandbox', () => {
     expect(spec.timeoutMs).toBe(SANDBOX_TIMEOUT_MS);
     expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual(['*', 'api.github.com', 'codeload.github.com']);
     expect(JSON.stringify(spec.networkPolicy)).toContain('Bearer ghs_1');
+    expect(JSON.stringify(spec.networkPolicy)).toContain('/repos/acme/shop/tarball/abc123');
   });
 
   it('starts the host detached with the host token of the share session, never the user token', async () => {
@@ -196,14 +197,14 @@ describe('waking a stopped sandbox', () => {
     return world;
   }
 
-  it('resumes explicitly, refreshes the network policy token, and restarts the host on a fresh share', async () => {
+  it('resumes explicitly, replaces the network policy with one that brokers no token, and restarts the host on a fresh share', async () => {
     const { deps, provider } = await asleep();
 
     const woke = await openSandbox(deps, input({ githubToken: 'ghs_2' }));
 
     expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid2', state: SandboxState.Starting });
     expect(provider.calls.map((call) => call.op).filter((op) => ['wake', 'retarget', 'run'].includes(op))).toEqual(['wake', 'retarget', 'run', 'run']);
-    expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).toContain('Bearer ghs_2');
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).not.toContain('ghs_');
     expect((provider.calls.filter((call) => call.op === 'run').at(-1)!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid2');
   });
 
