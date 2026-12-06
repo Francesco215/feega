@@ -6,6 +6,7 @@ import { RunState } from './provider';
 import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
+import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -15,7 +16,7 @@ const MINUTE = 60_000;
 
 const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj' };
 
-const input = (over: Partial<OpenInput> = {}): OpenInput => ({ userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: 'ghs_1', ...over });
+const input = (over: Partial<OpenInput> = {}): OpenInput => ({ userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: 'ghs_1', account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE, ...over });
 
 function setup(env: Record<string, string | undefined> = READY_ENV) {
   const provider = fakeProvider(NOW);
