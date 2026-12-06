@@ -1,22 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { AskKind, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { Access, guardedPath } from '../../../../packages/share-protocol/src/file-path';
+import { READS_FEEGA, READS_GITHUB, WRITES_GITHUB, json, mustEdit, pathOf, projectField, projectOf, text, type Outcome, type Tool } from './tool-kit';
 import { Surface, ToolRefusal, type Caller, type CloudLink, type CloudPort, type Landed, type McpPorts, type Place, type ProjectInfo, type RepoTarget } from './ports';
-
-type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
-
-type Outcome = Part[];
-
-type Tool = {
-  name: string;
-  title: string;
-  description: string;
-  hints: ToolAnnotations;
-  input: z.ZodRawShape;
-  run: (ports: McpPorts, caller: Caller, input: any) => Promise<Outcome>;
-};
 
 const COMMIT_PREFIX = 'Edit via Feega MCP: ';
 const NO_SESSION = 'Nothing is open to ask. Open the project in Feega locally and start a Live link, or open it in the browser editor at oh.feega.app, then ask again.';
@@ -32,31 +19,6 @@ const LANDED_ON: Record<Surface, string> = {
 };
 
 type FileInput = { path: string; content?: string; old_text?: string; new_text?: string };
-
-const READS_FEEGA: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
-const READS_GITHUB: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
-const WRITES_GITHUB: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
-
-const projectField = z.string().describe('Project name or id');
-
-const text = (value: string): Outcome => [{ type: 'text', text: value }];
-
-const json = (value: unknown): Outcome => text(JSON.stringify(value, null, 2));
-
-function mustEdit({ editOrgIds }: Caller, { orgId }: ProjectInfo): void {
-  if (!editOrgIds.includes(orgId)) {
-    throw new ToolRefusal('You do not have permission to edit this project. Ask a team owner or admin for the member role.');
-  }
-}
-
-async function projectOf({ projects }: McpPorts, { orgIds }: Caller, ref: string): Promise<ProjectInfo> {
-  const found = orgIds.length ? await projects.find(orgIds, ref) : null;
-  if (!found || !orgIds.includes(found.orgId)) {
-    throw new ToolRefusal(`Project "${ref}" not found in your teams.`);
-  }
-
-  return found;
-}
 
 function targetOf({ repo, branch }: ProjectInfo, { userId }: Caller): RepoTarget {
   if (!repo) {
@@ -76,15 +38,6 @@ function replaced(source: string, oldText: string, newText: string): string {
   }
 
   return source.slice(0, first) + newText + source.slice(first + oldText.length);
-}
-
-function pathOf(path: string, access: Access): string {
-  const guarded = guardedPath(path, access);
-  if (!guarded.ok) {
-    throw new ToolRefusal(guarded.reason);
-  }
-
-  return guarded.path;
 }
 
 function snippetOf({ old_text, new_text }: FileInput): { oldText: string; newText: string } {
