@@ -10,4 +10,4 @@ export type Repo = { name: string; private: boolean; branch: string; updated?: s
 
 export type Access = { repos: Repo[]; needsInstall: boolean; installUrl: string };
 
-export type Refusal = { error: string; installUrl: string };
+export type Refusal = { error: string; installUrl?: string; connectUrl?: string };

@@ -63,6 +63,14 @@ describe('usageSession', () => {
     expect(Object.keys(t.sent[0][0]).sort()).toEqual(['arch', 'device', 'editor', 'event', 'ext_version', 'install_id', 'os', 'session_id']);
   });
 
+  it('carries the real host app when the identity has one', async () => {
+    const t = setup(() => true, { identity: () => ({ ...identity, host: 'kiro' }) });
+    t.session.begin();
+    await t.session.end();
+
+    expect(t.sent[0].every((e) => e.host === 'kiro')).toBe(true);
+  });
+
   it('the interval flushes what is queued and the end sends only the rest', async () => {
     const t = setup();
     t.session.begin();

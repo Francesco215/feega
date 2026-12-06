@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { Subject, keyOf, type Use } from './anomaly';
 import { SandboxState, isLive } from './states';
 
 export class NotReady extends Error {
@@ -35,6 +36,8 @@ export type NewSandbox = { orgId: string; projectId: string; providerName: strin
 
 export type Patch = Partial<Pick<SandboxRow, 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'shareSessionId'>>;
 
+export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
+
 export type Extension = { readMs: number; nextMs: number; by: string; atMs: number };
 
 export type SessionRecord = {
@@ -67,6 +70,14 @@ export interface SandboxStore {
   sessionsSince(orgId: string, sinceMs: number): Promise<SessionRecord[]>;
   allSessionsSince(sinceMs: number): Promise<SessionRecord[]>;
   snapshotBytesOf(orgId: string): Promise<number>;
+  userSessionsSince(userId: string, sinceMs: number): Promise<SessionRecord[]>;
+  usageSince(sinceMs: number): Promise<Use[]>;
+  recent(limit: number): Promise<SandboxRow[]>;
+  pausedBy(userId: string, orgId: string): Promise<boolean>;
+  flag(subject: Subject, subjectId: string, reason: string, nowMs: number): Promise<boolean>;
+  flags(): Promise<FlagRow[]>;
+  resolve(id: string, by: string, nowMs: number): Promise<void>;
+  resolvedSince(sinceMs: number): Promise<Record<string, number>>;
 }
 
 type Raw = Record<string, unknown>;
@@ -157,9 +168,21 @@ function check(error: Failure | null): void {
   throw new Error(`cloud sandboxes: ${error.message}`);
 }
 
+async function tolerant<T>(read: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof NotReady) {
+      return fallback;
+    }
+    throw error;
+  }
+}
+
 export function sandboxStore(db: SupabaseClient): SandboxStore {
   const sandboxes = () => db.from('cloud_sandboxes');
   const sessions = () => db.from('cloud_sandbox_sessions');
+  const flags = () => db.from('cloud_sandbox_flags');
 
   const one = async (query: PromiseLike<{ data: unknown; error: Failure | null }>): Promise<SandboxRow | null> => {
     const { data, error } = await query;
@@ -273,6 +296,64 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
       const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId));
 
       return rows.reduce((sum, row) => sum + (count(row.snapshot_bytes) ?? 0), 0);
+    },
+
+    async userSessionsSince(userId, sinceMs) {
+      const owned = await many(sandboxes().select('id').eq('created_by', userId));
+      if (!owned.length) {
+        return [];
+      }
+
+      const rows = await many(sessions().select('*').in('sandbox_id', owned.map((row) => row.id)).gte('started_at', iso(sinceMs) as string));
+
+      return rows.map(sessionOf);
+    },
+
+    async usageSince(sinceMs) {
+      const rows = (await many(sessions().select('*').gte('started_at', iso(sinceMs) as string))).map(sessionOf);
+      const owners = await many(sandboxes().select('id, created_by').in('id', [...new Set(rows.map((row) => row.sandboxId))]));
+      const ownerOf = new Map(owners.map((row) => [row.id as string, row.created_by as string]));
+
+      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, costMicros: row.costMicros }));
+    },
+
+    async recent(limit) {
+      const rows = await many(sandboxes().select('*').order('created_at', { ascending: false }).limit(limit));
+
+      return rows.map(rowOf);
+    },
+
+    async pausedBy(userId, orgId) {
+      const rows = await tolerant(() => many(flags().select('id').in('subject_id', [userId, orgId]).is('resolved_at', null)), []);
+
+      return rows.length > 0;
+    },
+
+    async flag(subject, subjectId, reason, nowMs) {
+      const { error } = await flags().insert({ subject_kind: subject, subject_id: subjectId, reason, created_at: iso(nowMs), resolved_at: null });
+      if (error?.code === UNIQUE_VIOLATION) {
+        return false;
+      }
+      check(error);
+
+      return true;
+    },
+
+    async flags() {
+      const rows = await tolerant(() => many(flags().select('*').is('resolved_at', null).order('created_at', { ascending: false })), []);
+
+      return rows.map((row) => ({ id: row.id as string, subject: row.subject_kind as Subject, subjectId: row.subject_id as string, reason: row.reason as string, createdAtMs: ms(row.created_at) ?? 0 }));
+    },
+
+    async resolve(id, by, nowMs) {
+      const { error } = await flags().update({ resolved_at: iso(nowMs), resolved_by: by }).eq('id', id).is('resolved_at', null);
+      check(error);
+    },
+
+    async resolvedSince(sinceMs) {
+      const rows = await tolerant(() => many(flags().select('subject_kind, subject_id, resolved_at').gte('resolved_at', iso(sinceMs) as string)), []);
+
+      return Object.fromEntries(rows.map((row) => [keyOf(row.subject_kind as Subject, row.subject_id as string), ms(row.resolved_at) ?? 0]));
     }
   };
 }

@@ -13,6 +13,7 @@ describe('skipOf', () => {
     ['CI', { env: { CI: 'true' } }, Skip.Ci],
     ['a pinned package', { env: { npm_config_package: 'feega@0.5.9' } }, Skip.Pinned],
     ['another package pinned', { env: { npm_config_package: 'left-pad@1.0.0' } }, null],
+    ['a sandbox host', { env: { FEEGA_SHARE_SID: 's', FEEGA_SHARE_HOST_TOKEN: 't', FEEGA_SHARE_URL: 'https://relay.feega.link/s' } }, Skip.Sandbox],
     ['a local checkout', { script: '/repo/npx/dist/cli.cjs' }, Skip.Checkout],
     ['help', { argv: ['--help'] }, Skip.Info],
     ['version', { argv: ['-v'] }, Skip.Info]

@@ -1,6 +1,7 @@
 import { constants } from 'node:os';
 import { newer } from '../../inspect/src/host/whats-new';
 import { INFO_FLAGS } from './args';
+import { HostMode, hostModeOf } from './vm';
 
 export const RELAUNCHED_ENV = 'FEEGA_RELAUNCHED';
 export const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
@@ -16,6 +17,7 @@ export enum Skip {
   OptOut = 'opt-out',
   Ci = 'ci',
   Pinned = 'pinned',
+  Sandbox = 'sandbox',
   Checkout = 'checkout',
   Info = 'info',
   UpToDate = 'up-to-date',
@@ -49,6 +51,7 @@ const SKIPS: [Skip, (context: Context) => boolean][] = [
   [Skip.OptOut, ({ env }) => Boolean(env[NO_UPDATE_ENV])],
   [Skip.Ci, ({ env }) => Boolean(env.CI)],
   [Skip.Pinned, ({ env }) => PINNED_SPEC.test(env.npm_config_package ?? '')],
+  [Skip.Sandbox, ({ env }) => hostModeOf(env).mode === HostMode.Sandbox],
   [Skip.Checkout, ({ script }) => !INSTALLED_PATH.test(script)],
   [Skip.Info, ({ argv }) => argv.some((arg) => INFO_FLAGS.includes(arg))]
 ];

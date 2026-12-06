@@ -7,6 +7,7 @@ import { RunState } from './provider';
 import { Outcome, nameOf, openSandbox, statusOf, type Deps } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
+import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -40,7 +41,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
 }
 
 async function running(world: ReturnType<typeof setup>, project = PROJECT) {
-  await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: project, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null });
+  await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: project, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
   world.provider.setStage(nameOf(ORG, project), 'ready');
   await statusOf(world.deps, { projectId: project });
 
@@ -165,7 +166,7 @@ describe('the reaper', () => {
 
   it('fails a sandbox stuck installing for too long', async () => {
     const world = setup();
-    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null });
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
     world.provider.boxes.get(nameOf(ORG, PROJECT))!.deadlineMs = NOW + 3 * 3_600_000;
     world.clock.nowMs = NOW + 20 * MINUTE;
 

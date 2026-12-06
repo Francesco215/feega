@@ -10,11 +10,13 @@ export type UsageRowSource = {
   around: (eventId: string) => Promise<Surrounding | null>;
 };
 
-type Exclusion = (row: UsageRow) => boolean;
+type Countable = { install_id: string; ci: boolean | null };
+
+type Exclusion = (row: Countable) => boolean;
 
 const EXCLUSIONS: readonly Exclusion[] = [(row) => row.ci === true];
 
-export async function included(source: UsageRowSource, rows: UsageRow[], params: URLSearchParams) {
+export async function included<Row extends Countable>(source: Pick<UsageRowSource, 'excludedInstalls'>, rows: Row[], params: URLSearchParams) {
   const internal = excludesInternal(parseInternal(params)) ? new Set(await source.excludedInstalls()) : new Set<string>();
 
   return rows.filter((row) => !internal.has(row.install_id) && !EXCLUSIONS.some((excluded) => excluded(row)));

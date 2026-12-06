@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountState } from '../messages';
-import { AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, isGuestAccount, isViewOnly, roleOfAccount } from './visitor-account';
+import { AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isGuestAccount, isViewOnly, roleOfAccount } from './visitor-account';
 
 const HOST_ACCOUNT = { state: AccountState.SignedIn, email: 'me@x.com' };
 const MEMBER = { state: AccountState.SignedIn, email: 'Ada', visitor: { role: 'editor' as const, kind: 'member' as never, url: 'https://web.test/app/settings/profile' } };
@@ -26,6 +26,12 @@ describe('the account of a visitor', () => {
     expect(isViewOnly(GUEST)).toBe(true);
     expect(isViewOnly(MEMBER)).toBe(false);
     expect(isViewOnly(HOST_ACCOUNT)).toBe(false);
+  });
+
+  it('a viewer has no Share button, an editor and the host do', () => {
+    expect(canShare(GUEST)).toBe(false);
+    expect(canShare(MEMBER)).toBe(true);
+    expect(canShare(HOST_ACCOUNT)).toBe(true);
   });
 
   it('knows a guest', () => {

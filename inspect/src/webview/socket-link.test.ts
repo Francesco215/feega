@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CloseCode } from '../../../packages/share-protocol/src/close';
 import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type SocketLike } from './socket-link';
 
 class FakeSocket implements SocketLike {
@@ -6,23 +7,23 @@ class FakeSocket implements SocketLike {
   static readonly OPEN = 1;
   readyState = 0;
   sent: string[] = [];
-  handlers: Record<string, ((event: { data?: string }) => void)[]> = {};
-  addEventListener(type: string, handler: (event: { data?: string }) => void) {
+  handlers: Record<string, ((event: { data?: string; code?: number }) => void)[]> = {};
+  addEventListener(type: string, handler: (event: { data?: string; code?: number }) => void) {
     (this.handlers[type] ??= []).push(handler);
   }
   send(text: string) {
     this.sent.push(text);
   }
-  fire(type: string, data?: string) {
-    this.handlers[type]?.forEach((handler) => handler({ data }));
+  fire(type: string, data?: string, code?: number) {
+    this.handlers[type]?.forEach((handler) => handler({ data, code }));
   }
   open() {
     this.readyState = FakeSocket.OPEN;
     this.fire('open');
   }
-  drop() {
+  drop(code?: number) {
     this.readyState = 3;
-    this.fire('close');
+    this.fire('close', undefined, code);
   }
 }
 
@@ -109,6 +110,16 @@ describe('the editor socket link', () => {
     sockets[1].open();
 
     expect(states).toEqual(['open', 'closed', 'open']);
+  });
+
+  it('stops reconnecting and reports the end when the relay closed the session', () => {
+    const { sockets, timers, states } = setup();
+    sockets[0].open();
+
+    sockets[0].drop(CloseCode.Closed);
+
+    expect(timers).toEqual([]);
+    expect(states).toEqual(['open', 'ended']);
   });
 
   it('keeps listening across sockets', () => {

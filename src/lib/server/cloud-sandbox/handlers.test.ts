@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown }));
+const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
+
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'solo_free' }));
 
 vi.mock('$lib/server/cli-auth', () => ({
-  openOrg: async () => ({ call: { supabase: mocks.db, user: { id: 'ada' }, orgId: 'org-1' } })
+  openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
+}));
+
+vi.mock('$lib/server/cloud/plan', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/cloud/plan')>()),
+  planOf: async () => ({ state: mocks.plan, editors: 1, seats: 0 })
 }));
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
@@ -47,6 +54,8 @@ function world(role = 'member', env: Record<string, string | undefined> = READY_
 
 beforeEach(() => {
   mocks.deps = null;
+  mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
+  mocks.plan = 'solo_free';
 });
 
 describe('the open handler', () => {
@@ -97,6 +106,33 @@ describe('the open handler', () => {
     expect(await (await openHandler(call, { project: PROJECT })).json()).toEqual({ outcome: 'refused', why: 'not_allowed' });
   });
 
+  it('refuses an account whose email is not confirmed, with no provider call', async () => {
+    const { provider } = world();
+    mocks.user = { id: 'ada', email_confirmed_at: null, created_at: CREATED_LONG_AGO };
+
+    expect(await (await openHandler(call, { project: PROJECT })).json()).toEqual({ outcome: 'refused', why: 'email_unconfirmed', retryAtMs: null });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('refuses a free account created an hour ago, and opens a paid one', async () => {
+    world();
+    mocks.user = { id: 'ada', email_confirmed_at: new Date(NOW - 3_600_000).toISOString(), created_at: new Date(NOW - 3_600_000).toISOString() };
+
+    expect(await (await openHandler(call, { project: PROJECT })).json()).toMatchObject({ outcome: 'refused', why: 'account_too_new', retryAtMs: NOW + 23 * 3_600_000 });
+
+    mocks.plan = 'team_paid';
+
+    expect(await (await openHandler(call, { project: PROJECT })).json()).toMatchObject({ outcome: 'started' });
+  });
+
+  it('treats a caller with no creation date as a new account', async () => {
+    const { provider } = world();
+    mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO };
+
+    expect(await (await openHandler(call, { project: PROJECT })).json()).toMatchObject({ outcome: 'refused', why: 'account_too_new' });
+    expect(provider.calls).toEqual([]);
+  });
+
   it('needs GitHub connected to read the repo', async () => {
     world();
 
@@ -117,6 +153,15 @@ describe('the status, activity, stay and stop handlers', () => {
     await open();
 
     expect(await (await statusHandler(call, { project: PROJECT })).json()).toMatchObject({ state: 'running', sid: 'sid1' });
+  });
+
+  it('tells the page why the boot failed', async () => {
+    const w = world();
+    await openHandler(call, { project: PROJECT });
+    w.provider.setStage(nameOf(ORG, PROJECT), 'failed:share:feega: share failed: The app does not answer.');
+    await statusHandler(call, { project: PROJECT });
+
+    expect(await (await statusHandler(call, { project: PROJECT })).json()).toMatchObject({ state: 'failed', failedStage: 'share', failedReason: 'feega: share failed: The app does not answer.' });
   });
 
   it('extends the lease for a member who is active', async () => {

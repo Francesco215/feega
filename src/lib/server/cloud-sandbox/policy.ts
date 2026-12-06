@@ -1,26 +1,29 @@
 import type { NetworkPolicy } from '@vercel/sandbox';
 
-export enum Host {
-  Npm = 'registry.npmjs.org',
-  GitHubApi = 'api.github.com',
-  GitHubCode = 'codeload.github.com',
-  Relay = 'relay.feega.link'
-}
+const ANY_HOST = '*';
 
-export const ALLOWED_HOSTS: readonly Host[] = [Host.Npm, Host.GitHubApi, Host.GitHubCode, Host.Relay];
+const BROKERED_HOSTS: readonly string[] = ['api.github.com', 'codeload.github.com'];
 
-const BROKERED: ReadonlySet<Host> = new Set([Host.GitHubApi, Host.GitHubCode]);
+export const DENIED_RANGES: readonly string[] = [
+  '169.254.0.0/16',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '127.0.0.0/8'
+];
 
-function rulesOf(host: Host, githubToken: string | null): unknown[] {
-  if (!githubToken || !BROKERED.has(host)) {
-    return [];
+function brokered(githubToken: string | null): Record<string, unknown[]> {
+  if (!githubToken) {
+    return {};
   }
 
-  return [{ transform: [{ headers: { Authorization: `Bearer ${githubToken}` } }] }];
+  const rules = [{ transform: [{ headers: { Authorization: `Bearer ${githubToken}` } }] }];
+
+  return Object.fromEntries(BROKERED_HOSTS.map((host) => [host, rules]));
 }
 
 export function networkPolicyOf({ githubToken }: { githubToken: string | null }): NetworkPolicy {
-  const allow = Object.fromEntries(ALLOWED_HOSTS.map((host) => [host, rulesOf(host, githubToken)]));
+  const allow = { [ANY_HOST]: [], ...brokered(githubToken) };
 
-  return { allow } as NetworkPolicy;
+  return { allow, subnets: { deny: [...DENIED_RANGES] } } as NetworkPolicy;
 }

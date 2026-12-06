@@ -49,8 +49,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['cli_device_codes']
   },
   {
-    path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
-    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; non legge nulla.",
+    path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry e initialize di /mcp)',
+    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; l'initialize di /mcp, dopo il token, inserisce una sola riga mcp_session con il nome normalizzato del client, id casuali e nessun dato dell'utente; non legge nulla.",
     tables: ['usage_events']
   },
   {
@@ -74,7 +74,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {
-    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel and /errors)',
+    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel, /errors and /sources)',
     why: 'The funnel and the error log read the events of every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout and the timeline route check the signed-in email against ADMIN_EMAILS before any call. Read-only: it selects a fixed list of non-identifying columns (event, error class, install and session ids, editor, os, framework, country, version, timestamps) with a date lower bound, an optional error-event filter and a lookup of one row by id with its neighbours on the same install. The page only receives counts, a short install prefix and event names, never a full install id.',
     tables: ['usage_events']
   },
@@ -160,8 +160,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/cloud-sandbox/service-db.ts — sandboxDb (routes /api/cloud/sandbox/open, status, activity, stay and stop, the crons /api/v1/cloud/sandbox/reap and stop-all, and the cost line of the admin Billing page)',
-    why: "The admin Billing page reads the sandbox sessions of every org, after the layout checked the signed-in email against ADMIN_EMAILS; it shows sums, never a row. cloud_sandboxes and cloud_sandbox_sessions grant the authenticated role select only: a sandbox row is written by the server after the route checked the user is signed in, belongs to the project's org and may edit, and the org is read from the team_projects row, never from the request. The reaper and stop-all are crons with no user. It also writes share_sessions.last_seen_at for the session of a sandbox the server runs, since nothing in the sandbox has a JWT to heartbeat with, and inserts the share_sessions row (and its cloud_projects row) for the member who opened the sandbox, host and org taken from that user and the project row.",
-    tables: ['cloud_sandboxes', 'cloud_sandbox_sessions', 'share_sessions', 'cloud_projects']
+    why: "The admin Billing page reads the sandbox sessions of every org, after the layout checked the signed-in email against ADMIN_EMAILS; it shows sums, never a row. cloud_sandboxes and cloud_sandbox_sessions grant the authenticated role select only: a sandbox row is written by the server after the route checked the user is signed in, belongs to the project's org and may edit, and the org is read from the team_projects row, never from the request. The reaper and stop-all are crons with no user. It also writes share_sessions.last_seen_at for the session of a sandbox the server runs, since nothing in the sandbox has a JWT to heartbeat with, and inserts the share_sessions row (and its cloud_projects row) for the member who opened the sandbox, host and org taken from that user and the project row. The abuse rules live here too: before an open the server reads the live sandboxes and the last day's sessions of the signed-in user and whether a pause flag covers that user or org; the reap cron writes a cloud_sandbox_flags row for a user or org past the daily thresholds; the admin Sandboxes page, after the layout checked ADMIN_EMAILS, lists the flags and the last 50 sandboxes with shortened ids, resolves one flag per Unpause click, and reads one profile email only when the admin opens that row.",
+    tables: ['cloud_sandboxes', 'cloud_sandbox_sessions', 'cloud_sandbox_flags', 'share_sessions', 'cloud_projects', 'profiles']
   },
   {
     path: 'src/lib/server/admin/collab-db.ts — collabDb (page /app/admin/stats/collaboration)',

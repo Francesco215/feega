@@ -1,33 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_HOSTS, networkPolicyOf } from './policy';
+import { DENIED_RANGES, networkPolicyOf } from './policy';
 
 const TOKEN = 'ghs_secret';
 
-type Allow = Record<string, { transform?: { headers: Record<string, string> }[] }[]>;
+type Rule = { transform?: { headers: Record<string, string> }[] };
+type Policy = { allow: Record<string, Rule[]>; subnets: { deny: string[] } };
 
-const allowOf = (githubToken: string | null) => (networkPolicyOf({ githubToken }) as { allow: Allow }).allow;
+const policyOf = (githubToken: string | null) => networkPolicyOf({ githubToken }) as Policy;
 
 describe('the sandbox network policy', () => {
-  it('allows the npm registry, GitHub and the relay, and nothing else', () => {
-    expect(Object.keys(allowOf(TOKEN)).sort()).toEqual([...ALLOWED_HOSTS].sort());
-    expect(ALLOWED_HOSTS).toEqual(['registry.npmjs.org', 'api.github.com', 'codeload.github.com', 'relay.feega.link']);
-  });
-
-  it('never allows everything: no wildcard host, never allow-all', () => {
-    expect(networkPolicyOf({ githubToken: null })).not.toBe('allow-all');
-    expect(Object.keys(allowOf(null)).some((host) => host.includes('*'))).toBe(false);
+  it('allows an arbitrary host, like a developer machine', () => {
+    expect(policyOf(null).allow['*']).toEqual([]);
+    expect(policyOf(TOKEN).allow['*']).toEqual([]);
   });
 
   it('brokers the GitHub token onto the GitHub hosts only', () => {
-    const allow = allowOf(TOKEN);
+    const { allow } = policyOf(TOKEN);
 
     expect(allow['api.github.com'][0].transform?.[0].headers.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(allow['codeload.github.com'][0].transform?.[0].headers.Authorization).toBe(`Bearer ${TOKEN}`);
-    expect(JSON.stringify(allow['registry.npmjs.org'])).not.toContain(TOKEN);
-    expect(JSON.stringify(allow['relay.feega.link'])).not.toContain(TOKEN);
+
+    const others = Object.entries(allow).filter(([host]) => host !== 'api.github.com' && host !== 'codeload.github.com');
+    expect(others.length).toBeGreaterThan(0);
+    for (const [, rules] of others) {
+      expect(JSON.stringify(rules)).not.toContain(TOKEN);
+    }
   });
 
   it('carries no token for a public repo', () => {
-    expect(JSON.stringify(allowOf(null))).not.toContain('Bearer');
+    expect(JSON.stringify(policyOf(null))).not.toContain('Bearer');
+  });
+
+  it('denies private, link-local, metadata and loopback ranges', () => {
+    expect(policyOf(null).subnets.deny).toEqual(DENIED_RANGES);
+    expect([...DENIED_RANGES].sort()).toEqual(
+      ['169.254.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8'].sort()
+    );
   });
 });

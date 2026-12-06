@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Availability, availabilityOf, credentialsOf, capsOf } from './config';
+import { Runtime } from '$lib/cloud/client/runtime';
+import { Availability, availabilityOf, credentialsOf, capsOf, defaultRuntimeOf } from './config';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -55,5 +56,14 @@ describe('the org spend caps', () => {
 
   it('fall back to the default for a value that is not a positive number', () => {
     expect(capsOf({ SANDBOX_DAILY_CAP_USD: 'abc', SANDBOX_MONTHLY_CAP_USD: '-3' })).toEqual({ dailyMicros: 2_000_000, monthlyMicros: 20_000_000 });
+  });
+});
+
+describe('which runtime is the default', () => {
+  it('is the sandbox unless CLOUD_DEFAULT_RUNTIME says browser', () => {
+    expect(defaultRuntimeOf({})).toBe(Runtime.Sandbox);
+    expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'sandbox' })).toBe(Runtime.Sandbox);
+    expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'browser' })).toBe(Runtime.BrowserVm);
+    expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'nonsense' })).toBe(Runtime.Sandbox);
   });
 });

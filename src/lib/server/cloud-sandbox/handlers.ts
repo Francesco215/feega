@@ -1,17 +1,20 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
 import { can, OrgAction } from '$lib/org-roles';
-import { openOrg } from '$lib/server/cli-auth';
+import { openOrg, type Signed } from '$lib/server/cli-auth';
 import { Http, orgRoleOf, reject } from '$lib/server/cloud/access';
+import { planOf, SANDBOX_ALLOWANCE } from '$lib/server/cloud/plan';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import { asBearer } from '$lib/server/projects/handlers';
 import { isProjectId } from '$lib/server/projects/validate';
+import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { activity, openSandbox, statusOf, stopSandbox, type Deps } from './service';
 import { SandboxState } from './states';
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
 
-type Known = { deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null }; userId: string };
+type Known = { deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
 
 const DEFAULT_REF = 'HEAD';
 
@@ -43,8 +46,10 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
     return reject('sandbox_not_configured', Http.Unavailable);
   }
 
-  return { deps, userId: user.id, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
+  return { deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
 }
+
+const accountOf = (user: Signed): Account => ({ emailConfirmed: Boolean(user.email_confirmed_at), createdAtMs: Date.parse(user.created_at ?? '') || Date.now() });
 
 const shaOf = (call: Call, repo: string) => call.hub?.headOf(repo, DEFAULT_REF).catch(() => null) ?? null;
 
@@ -57,12 +62,21 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     return reject('github_not_connected', Http.Unauthorized);
   }
 
-  const { deps, project, userId } = found;
+  const { deps, project, userId, user, supabase } = found;
   if (!project.repo) {
     return reject('project_has_no_repo', Http.BadRequest);
   }
 
-  const opened = await openSandbox(deps, { userId, orgId: project.orgId, project: { id: project.id, name: project.name, repo: project.repo }, sha: await shaOf(call, project.repo), githubToken: await call.hub.token() });
+  const { state } = await planOf(supabase, project.orgId);
+  const opened = await openSandbox(deps, {
+    userId,
+    orgId: project.orgId,
+    project: { id: project.id, name: project.name, repo: project.repo },
+    sha: await shaOf(call, project.repo),
+    githubToken: await call.hub.token(),
+    account: accountOf(user),
+    allowance: SANDBOX_ALLOWANCE[state]
+  });
 
   return json(opened);
 }

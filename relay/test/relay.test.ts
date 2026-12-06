@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { CloseCode } from '../../packages/share-protocol/src/close';
 import { FrameType, bytesFrame, emptyFrame, jsonFrame, jsonOf, textFrame, textOf } from '../../packages/share-protocol/src/frame';
 import { decodeVisitor, GUEST_PREFIX, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 import { GUEST_ADMITS_PER_MINUTE, IDLE_MS, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MAX_VISITORS } from '../src/limits';
@@ -458,9 +459,10 @@ describe('a closed session', () => {
     host.socket.close(CLOSE_NORMAL, 'stopped');
 
     await expect.poll(() => visitor.closes.length).toBe(1);
+    expect(visitor.closes[0].code).toBe(CloseCode.Closed);
     await expect.poll(async () => (await visit(sid, '/deep?x=1')).headers.get('location')).toBe(snapshotPage(sid));
     expect((await visit(sid, '/deep?x=1')).status).toBe(302);
-    await expect(connectVisitor(sid)).rejects.toThrow(/302/);
+    await expect(connectVisitor(sid)).rejects.toThrow(/410/);
   });
 
   it('stays closed when the host connects again', async () => {
@@ -809,6 +811,17 @@ describe('closing from the dashboard', () => {
     expect((await closeWith(sid, await tokenFor(sid, { role: 'viewer' }))).status).toBe(403);
     expect((await closeWith(sid, await tokenFor(sid, { role: 'host' }), 'GET')).status).toBe(405);
     await expect(connectVisitor(sid)).resolves.toBeDefined();
+  });
+
+  it('tells a visitor the session ended when its time ran out', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+    const visitor = await connectVisitor(sid);
+    await runInDurableObject(sessionStub(sid), async (_instance, state) => state.storage.put('expMs', Date.now() - 1));
+
+    await runDurableObjectAlarm(sessionStub(sid));
+
+    await expect.poll(() => visitor.closes.map((close) => close.code)).toEqual([CloseCode.Closed]);
   });
 
   it('keeps the session closed once its time ran out', async () => {
