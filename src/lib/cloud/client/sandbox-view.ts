@@ -1,5 +1,6 @@
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { sandboxPathOf } from '$lib/projects/paths';
+import { ProblemKind, type Problem } from './boot-view';
 
 export enum Phase {
   Opening = 'opening',
@@ -27,7 +28,6 @@ export type View = { phase: Phase; message: string; action: Action; href?: strin
 export type Reply = { status: number; body: Record<string, unknown> };
 
 const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
 const HOST_OFFLINE = 'Host offline. Read only.';
 const SERVER_ERROR_FROM = 500;
 const CLIENT_ERROR_FROM = 400;
@@ -38,11 +38,11 @@ const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 30_000;
 
 const STAGE_MESSAGE: Record<string, string> = {
-  creating: 'Creating the sandbox',
-  installing: 'Installing dependencies',
-  starting: 'Starting the editor'
+  creating: 'creating the sandbox',
+  installing: 'installing dependencies',
+  starting: 'starting Feega'
 };
-const OPENING_MESSAGE = 'Creating the sandbox';
+const OPENING_MESSAGE = 'creating the sandbox';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 type Entry = { message: string; action: Action };
@@ -133,11 +133,45 @@ export function problemOf(reply: Reply | null, projectId: string): View | null {
   return null;
 }
 
-export function elapsedOf(ms: number): string {
-  const seconds = Math.floor(ms / MS_PER_SECOND);
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+export const backoffMs = (failures: number): number => Math.min(BACKOFF_BASE_MS * 2 ** failures, BACKOFF_MAX_MS);
 
-  return minutes > 0 ? `${minutes} min ${seconds % SECONDS_PER_MINUTE} s` : `${seconds} s`;
+export type Boot = { phase: string; problem: Problem | null };
+
+const FAILED_PHASE = 'failed';
+const GITHUB_LABEL = 'Connect GitHub';
+
+const TITLE_OF: Partial<Record<Phase, string>> = {
+  [Phase.Failed]: 'Could not start',
+  [Phase.Blocked]: 'Cannot open',
+  [Phase.Asleep]: 'Paused'
+};
+
+const RETRY_LABEL: Partial<Record<Action, string>> = { [Action.Retry]: 'Retry', [Action.Wake]: 'Wake' };
+
+function actionOf(view: View, waitMs: number): Problem['action'] {
+  if (view.action === Action.ConnectGithub && view.href) {
+    return { kind: ProblemKind.Link, label: GITHUB_LABEL, href: view.href };
+  }
+
+  const label = RETRY_LABEL[view.action];
+  if (!label) {
+    return null;
+  }
+
+  const waiting = view.action === Action.Retry && waitMs > 0;
+
+  return { kind: ProblemKind.Retry, label: waiting ? `Retry in ${Math.ceil(waitMs / MS_PER_SECOND)} s` : label, disabled: waiting };
 }
 
-export const backoffMs = (failures: number): number => Math.min(BACKOFF_BASE_MS * 2 ** failures, BACKOFF_MAX_MS);
+export function bootOf(view: View, waitMs: number): Boot | null {
+  if (view.phase === Phase.Opening) {
+    return { phase: view.message, problem: null };
+  }
+
+  const title = TITLE_OF[view.phase];
+  if (!title) {
+    return null;
+  }
+
+  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs) } };
+}

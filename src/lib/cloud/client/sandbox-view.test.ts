@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, backoffMs, elapsedOf, problemOf, viewOf, type Reply } from './sandbox-view';
+import { Action, Phase, backoffMs, bootOf, problemOf, viewOf, type Reply } from './sandbox-view';
 
 const member = true;
 const reply = (status: number, body: Record<string, unknown> = {}): Reply => ({ status, body });
@@ -100,10 +100,56 @@ describe('what the page shows while opening', () => {
     expect(viewOf({ state: 'stopped', warnInMs: null, member, opening: true })).toMatchObject({ phase: Phase.Opening });
   });
 
-  it('writes the elapsed time', () => {
-    expect(elapsedOf(0)).toBe('0 s');
-    expect(elapsedOf(7_400)).toBe('7 s');
-    expect(elapsedOf(65_000)).toBe('1 min 5 s');
+  it('uses the same step words as the browser runtime', () => {
+    const phase = (state: string) => bootOf(viewOf({ state, warnInMs: null, member }), 0)!.phase;
+
+    expect(phase('installing')).toBe('installing dependencies');
+    expect(phase('starting')).toBe('starting Feega');
+    expect(phase('creating')).toBe('creating the sandbox');
+  });
+});
+
+describe('what the shared boot screen is fed', () => {
+  const boot = (view: ReturnType<typeof viewOf>, waitMs = 0) => bootOf(view, waitMs)!;
+
+  it('feeds a blocked github with a link and no problem phase text', () => {
+    const view = problemOf(reply(401, { error: 'github_not_connected' }), PROJECT)!;
+
+    expect(boot(view)).toMatchObject({ phase: 'failed', problem: { title: 'Cannot open', cause: view.message, action: { kind: 'link', label: 'Connect GitHub', href: view.href } } });
+  });
+
+  it('feeds a 5xx with its error id and a retry button', () => {
+    const view = problemOf(reply(500, { errorId: ERROR_ID }), PROJECT)!;
+
+    expect(boot(view)).toMatchObject({ phase: 'failed', problem: { title: 'Could not start', errorId: ERROR_ID, action: { kind: 'retry', label: 'Retry', disabled: false } } });
+  });
+
+  it('disables the retry and counts down while it waits', () => {
+    const view = problemOf(reply(500), PROJECT)!;
+
+    expect(boot(view, 1_200).problem?.action).toMatchObject({ kind: 'retry', label: 'Retry in 2 s', disabled: true });
+  });
+
+  it('leaves the way back to the shared screen for a dashboard action', () => {
+    expect(boot(problemOf(reply(403, { error: 'view_only' }), PROJECT)!).problem?.action).toBeNull();
+  });
+
+  it('feeds a refusal with its reason and nothing to press', () => {
+    expect(boot(problemOf(reply(200, { outcome: 'refused', why: 'cap_daily' }), PROJECT)!).problem?.action).toBeNull();
+  });
+
+  it('feeds a paused sandbox a Wake button, and a guest nothing', () => {
+    expect(boot(viewOf({ state: 'stopped', warnInMs: null, member })).problem).toMatchObject({ title: 'Paused', action: { kind: 'retry', label: 'Wake' } });
+    expect(boot(viewOf({ state: 'stopped', warnInMs: null, member: false })).problem?.action).toBeNull();
+  });
+
+  it('feeds a failed sandbox a retry', () => {
+    expect(boot(viewOf({ state: 'failed', warnInMs: null, member })).problem).toMatchObject({ title: 'Could not start', action: { kind: 'retry', label: 'Retry' } });
+  });
+
+  it('feeds nothing to the boot screen once the sandbox runs', () => {
+    expect(bootOf(viewOf({ state: 'running', warnInMs: null, member }), 0)).toBeNull();
+    expect(bootOf(viewOf({ state: 'running', warnInMs: 30_000, member }), 0)).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Action, Phase, backoffMs, elapsedOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
+  import { Action, backoffMs, bootOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
@@ -8,7 +9,6 @@
 
   const POLL_MS = 4000;
   const TICK_MS = 1000;
-  const MS_PER_SECOND = 1000;
   const post = (path: string) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: data.project }) });
 
   async function replyOf(response: Response): Promise<Reply> {
@@ -23,20 +23,10 @@
   let failures = $state(0);
   let retryAt = $state(0);
   let now = $state(Date.now());
-  let openingSince = $state<number | null>(null);
 
   const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening }));
   const waitMs = $derived(Math.max(0, retryAt - now));
-  const elapsed = $derived(openingSince === null ? null : elapsedOf(now - openingSince));
-
-  $effect(() => {
-    if (view.phase === Phase.Opening && openingSince === null) {
-      openingSince = Date.now();
-    }
-    if (view.phase !== Phase.Opening && openingSince !== null) {
-      openingSince = null;
-    }
-  });
+  const boot = $derived(bootOf(view, waitMs));
 
   async function poll() {
     const response = await fetch(`/api/cloud/sandbox/status?project=${data.project}`).catch(() => null);
@@ -102,46 +92,29 @@
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
 
-<main class="sandbox" data-testid="sandbox-page" data-phase={view.phase}>
-  <h1>{data.name}</h1>
-  <p class="message" data-testid="sandbox-message" role={view.phase === Phase.Opening ? 'status' : 'alert'}>{view.message}</p>
+{#if boot}
+  <BootStatus repo={data.name} phase={boot.phase} failure="" exit={null} refused={null} crash={null} problem={boot.problem} onretry={() => act(view.action)} log={() => ''} />
+{:else}
+  <main class="sandbox" data-testid="sandbox-page" data-phase={view.phase}>
+    <h1>{data.name}</h1>
+    <p class="message" data-testid="sandbox-message">{view.message}</p>
 
-  {#if view.phase === Phase.Opening}
-    <div class="progress" aria-hidden="true"><span></span></div>
-    {#if elapsed}
-      <p class="meta" data-testid="sandbox-elapsed">{elapsed}</p>
+    {#if view.action === Action.OpenEditor && status.sid}
+      <a class="fd-pill primary" href="/s/{status.sid}" data-testid="sandbox-open">Open editor</a>
+    {:else if view.action === Action.Stay}
+      <button class="fd-pill primary" type="button" disabled={opening} onclick={() => act(Action.Stay)} data-testid="sandbox-stay">Stay</button>
     {/if}
-  {/if}
-
-  {#if view.errorId}
-    <p class="meta" data-testid="sandbox-error-id">Error ID {view.errorId}</p>
-  {/if}
-
-  {#if view.action === Action.OpenEditor && status.sid}
-    <a class="primary" href="/s/{status.sid}" data-testid="sandbox-open">Open editor</a>
-  {:else if view.action === Action.ConnectGithub && view.href}
-    <a class="primary" href={view.href} data-testid="sandbox-connect-github">Connect GitHub</a>
-  {:else if view.action === Action.Dashboard && view.href}
-    <a class="primary" href={view.href} data-testid="sandbox-dashboard">Back to dashboard</a>
-  {:else if view.action === Action.Stay}
-    <button class="primary" disabled={opening} onclick={() => act(Action.Stay)} data-testid="sandbox-stay">Stay</button>
-  {:else if view.action === Action.Wake || view.action === Action.Retry}
-    <button class="primary" disabled={opening || waitMs > 0} onclick={() => act(view.action)} data-testid="sandbox-wake">
-      {#if waitMs > 0}Retry in {Math.ceil(waitMs / MS_PER_SECOND)} s{:else}{view.action === Action.Wake ? 'Wake' : 'Retry'}{/if}
-    </button>
-  {/if}
-</main>
+  </main>
+{/if}
 
 <style>
   .sandbox {
-    --accent: #ff5100;
-    --blue: #2f6bff;
     max-width: 480px;
     margin: 0 auto;
     padding: 64px 16px;
     display: grid;
     gap: 16px;
-    color: #f4f4f5;
+    justify-items: start;
   }
   h1 {
     font-size: 24px;
@@ -149,58 +122,10 @@
   }
   .message {
     margin: 0;
-    opacity: 0.85;
-  }
-  .meta {
-    margin: 0;
-    font-size: 13px;
-    opacity: 0.6;
-    font-variant-numeric: tabular-nums;
-  }
-  .primary {
-    justify-self: start;
-    padding: 12px 18px;
-    min-height: 44px;
-    border-radius: 8px;
-    border: 0;
-    background: var(--accent);
-    color: #fff;
-    font: inherit;
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .primary:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .progress {
-    height: 4px;
-    border-radius: 2px;
-    background: rgb(255 255 255 / 0.12);
-    overflow: hidden;
-  }
-  .progress span {
-    display: block;
-    width: 40%;
-    height: 100%;
-    background: var(--blue);
-    animation: slide 1.4s ease-in-out infinite;
-  }
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(250%);
-    }
+    opacity: 0.8;
   }
   .sandbox[data-phase='warning'] .message {
-    color: var(--accent);
-    opacity: 1;
-  }
-  .sandbox[data-phase='failed'] .message,
-  .sandbox[data-phase='blocked'] .message {
+    color: #ff5100;
     opacity: 1;
   }
 </style>
