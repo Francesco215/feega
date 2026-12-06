@@ -54,6 +54,21 @@ export function safeVisitorPath(value: string | null): string {
   return value;
 }
 
+async function endedOf(db: SupabaseClient, session: SessionRow, input: { comments: Comment[]; mayDecide: boolean; hostOffline: boolean; now: Date }): Promise<Ended> {
+  const revisions = await listRevisions(db, session.id);
+
+  return {
+    projectName: session.project_name,
+    endedAt: session.closed_at ?? (input.hostOffline ? input.now.toISOString() : session.expires_at),
+    snapshot: Boolean(session.snapshot_path),
+    comments: input.comments,
+    revisions,
+    status: revisions.at(-1)?.status ?? ReviewStatus.Open,
+    mayDecide: input.mayDecide,
+    hostOffline: input.hostOffline
+  };
+}
+
 export async function visit(
   db: SupabaseClient,
   input: { sid: string; userId: string; next: string | null; secret: RelayKey; now: Date; hostOffline?: boolean; tickets?: boolean }
@@ -75,23 +90,10 @@ export async function visit(
   const hostOffline = !isEnded(session, input.now) && input.hostOffline === true;
 
   if (isEnded(session, input.now) || hostOffline) {
-    const revisions = await listRevisions(db, session.id);
     const team = role === 'host' || (await isOrgMember(db, session.org_id, input.userId));
     const comments = (await listComments(db, session.id, false)).filter((comment) => team || comment.authorId === input.userId);
 
-    return {
-      kind: VisitKind.Ended,
-      ended: {
-        projectName: session.project_name,
-        endedAt: session.closed_at ?? (hostOffline ? input.now.toISOString() : session.expires_at),
-        snapshot: Boolean(session.snapshot_path),
-        comments,
-        revisions,
-        status: revisions.at(-1)?.status ?? ReviewStatus.Open,
-        mayDecide: input.userId !== session.host_user_id,
-        hostOffline
-      }
-    };
+    return { kind: VisitKind.Ended, ended: await endedOf(db, session, { comments, mayDecide: input.userId !== session.host_user_id, hostOffline, now: input.now }) };
   }
 
   if (role !== 'host') {
@@ -113,8 +115,11 @@ export async function visitAsGuest(db: SupabaseClient, input: { sid: string; nex
   if (!session) {
     return { kind: VisitKind.NotFound };
   }
-  if (session.visibility !== Visibility.Link || isEnded(session, input.now)) {
+  if (session.visibility !== Visibility.Link) {
     return { kind: VisitKind.SignInRequired };
+  }
+  if (isEnded(session, input.now)) {
+    return { kind: VisitKind.Ended, ended: await endedOf(db, session, { comments: [], mayDecide: false, hostOffline: false, now: input.now }) };
   }
 
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
