@@ -53,6 +53,15 @@ export class RepoRefused extends Error {
   }
 }
 
+export class GitHubStatus extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
 export class AccessError extends Error {
   installUrl: string;
 
@@ -161,7 +170,7 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
       return response;
     }
 
-    throw (await refusal(response, installUrl)) ?? new Error(`GitHub ${method} ${path.split('?')[0]}: ${response.status}`);
+    throw (await refusal(response, installUrl)) ?? new GitHubStatus(response.status, `GitHub ${method} ${path.split('?')[0]}: ${response.status}`);
   }
 
   const read = async (path: string): Promise<Payload> => (await call('GET', path)).json();

@@ -86,7 +86,8 @@ describe('/s/[id] load', () => {
   it('tells a signed-out visitor of a link that does not exist, instead of showing the login', async () => {
     const error = await thrown(run(null, '', fakeDb()));
 
-    expect(isHttpError(error, 404, LINK_GONE_MESSAGE)).toBe(true);
+    expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
     expect(mocks.stash).not.toHaveBeenCalled();
   });
 
@@ -138,7 +139,8 @@ describe('/s/[id] load', () => {
   it('is a 404 that says the link does not exist or has ended, when the session is not visible to the user', async () => {
     const error = await thrown(run(fakeDb()));
 
-    expect(isHttpError(error, 404, LINK_GONE_MESSAGE)).toBe(true);
+    expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
   });
 
   it('is a 403 for a member the host removed', async () => {
