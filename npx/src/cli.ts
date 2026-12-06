@@ -18,6 +18,8 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
+import { sandboxChooser, startAppOf } from './sandbox-apps';
+import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
 import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
@@ -32,7 +34,7 @@ import { cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
-import { StartCause, stopSpawned } from '../../inspect/src/host/dev-server';
+import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
 import { settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
@@ -266,9 +268,11 @@ async function main(): Promise<number> {
 
   async function edit(root: string): Promise<boolean> {
     const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
-    const platform = { ...host, chooseApp: (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app }))), chooseScript: askScript };
+    const sandboxed = hostMode.mode === HostMode.Sandbox;
+    const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
+    const platform = { ...host, chooseApp, chooseScript: askScript };
     await killOrphans(memoOf(platform));
-    const editing = inspectSession(platform, root);
+    const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;
 
     say(`feega: editing ${root}`);

@@ -1,4 +1,5 @@
-import { Manager, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
+import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
+import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 
 export enum Stage {
@@ -22,6 +23,9 @@ const BOOT_LOG = '/vercel/boot.log';
 const REPO_ARCHIVE = '/vercel/repo.tgz';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
+const APP_ENV = 'FEEGA_APP';
+const APP_FILE = '/vercel/.feega-app';
+const STOP_WAIT_HALF_SECONDS = 20;
 export const BROWSERS_DIR = '/vercel/browsers';
 const BROWSERS_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const PLAYWRIGHT = 'playwright-core@1.65.2';
@@ -42,7 +46,7 @@ enum Step {
   Share = 'share'
 }
 
-const NOT_A_REASON = ['feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of'];
+const NOT_A_REASON = ['feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
@@ -52,11 +56,11 @@ const PINNED_HOST = /^feega@[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 
 const STAGES: readonly string[] = Object.values(Stage);
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string };
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null };
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down'; reason: string | null };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[] };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string };
 
@@ -89,14 +93,41 @@ export function baseSetupScript(hostPackage: string): string {
   return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable', browserInstall()].join('\n');
 }
 
-export function hostScript(): string {
+function appExport(appDir: string | null): string[] {
+  if (appDir === null) {
+    return [`if [ -s ${APP_FILE} ]; then export ${APP_ENV}="$(cat ${APP_FILE})"; fi`];
+  }
+  const folder = appFolderOf(appDir);
+  if (!folder || folder !== appDir) {
+    throw new Error(`bootstrap: app folder is not plain: ${appDir}`);
+  }
+
+  return [`echo ${folder} > ${APP_FILE}`, `export ${APP_ENV}=${folder}`];
+}
+
+export function hostScript(appDir: string | null = null): string {
   return [
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
     `cd ${APP_DIR}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
+    ...appExport(appDir),
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
+  ].join('\n');
+}
+
+export function hostRestart(appDir: string | null): string {
+  return [
+    `rm -f ${HOST_LOG}`,
+    `if [ -f ${HOST_PID} ]; then`,
+    `  kill "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 0.5; done`,
+    `  kill -9 "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    '  true',
+    'fi',
+    `rm -f ${HOST_PID}`,
+    hostScript(appDir)
   ].join('\n');
 }
 
@@ -106,7 +137,7 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
@@ -135,7 +166,7 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     bunInstall(),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
-    hostScript(),
+    hostScript(appDir),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
     `${readyStage()} > ${STAGE_FILE}`
@@ -144,6 +175,8 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
 
 const APP_PROBE = 'app_state';
 const DOWN_PREFIX = 'down:';
+const APPS_PREFIX = 'apps:';
+const STARTING = 'starting';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
 const NOT_ANSWERING = 'The app is not answering';
@@ -153,6 +186,7 @@ export function appProbe(): string {
 
   return [
     `${APP_PROBE}() {`,
+    `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
@@ -162,7 +196,9 @@ export function appProbe(): string {
     '    echo up; return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
+    `  local apps=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
     `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
+    `  if [ -n "$apps" ]; then echo "${APPS_PREFIX}$apps"; fi`,
     '}',
     APP_PROBE
   ].join('\n');
@@ -173,12 +209,15 @@ function readyStage(): string {
 }
 
 export function appOf(output: string): AppStatus | null {
-  const text = output.trim();
-  if (text === 'up') {
-    return { state: 'up', reason: null };
+  const [first, second = ''] = output.trim().split('\n');
+  if (first === 'up' || first === STARTING) {
+    return { state: first, reason: null, apps: [] };
+  }
+  if (!first.startsWith(DOWN_PREFIX)) {
+    return null;
   }
 
-  return text.startsWith(DOWN_PREFIX) ? { state: 'down', reason: text.slice(DOWN_PREFIX.length) || null } : null;
+  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: second.startsWith(APPS_PREFIX) ? appsOfLine(`${APPS_LINE} ${second.slice(APPS_PREFIX.length)}`) : [] };
 }
 
 export function wakeProbe(): string {

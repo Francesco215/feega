@@ -296,4 +296,10 @@ export function knownFramework(manifestText: string): boolean {
   }
 }
 
-export const appsIn =(facts: RepoFacts): string[] => appsOf(facts, manifestsOf(facts));
+export const appsIn = (facts: RepoFacts): string[] => appsOf(facts, manifestsOf(facts));
+
+export function appChoicesIn(facts: RepoFacts): { dir: string; framework: Framework }[] {
+  const manifests = manifestsOf(facts);
+
+  return appsOf(facts, manifests).map((dir) => ({ dir, framework: frameworkOf(manifests.get(dir)!, namesIn(facts.files, dir)) }));
+}

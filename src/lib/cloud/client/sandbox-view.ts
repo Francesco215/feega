@@ -1,5 +1,6 @@
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { sandboxPathOf } from '$lib/projects/paths';
+import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { ProblemKind, type Problem } from './boot-view';
 import { appNotice, failureText, type AppReport, type Failure } from './sandbox-failure';
 
@@ -28,7 +29,7 @@ export type ViewInput = { state: string | null; warnInMs: number | null; member:
 
 export type Swap = { projectId: string; label: string };
 
-export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[] };
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
@@ -53,6 +54,7 @@ const STAGE_MESSAGE: Record<string, string> = {
 };
 
 export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
+const STARTING_APP = 'starting the app';
 const EDITOR_PHASE = 'opening the editor';
 const OPENING_MESSAGE = 'creating the sandbox';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
@@ -102,8 +104,13 @@ export function viewOf({ state, warnInMs, member, opening, failure, app = null, 
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
+  if (state !== null && SERVING.has(state) && app?.state === 'starting') {
+    return { phase: Phase.Opening, message: STARTING_APP, action: Action.None };
+  }
   if (state !== null && SERVING.has(state) && app?.state === 'down') {
-    return { phase: Phase.NoApp, message: appNotice(app) ?? '', action: Action.OpenEditor, ...(sid && { href: `/s/${sid}` }) };
+    const apps = member ? (app.apps ?? []) : [];
+
+    return { phase: Phase.NoApp, message: apps.length ? `This repository holds ${apps.length} apps. Pick the one to open.` : (appNotice(app) ?? ''), action: Action.OpenEditor, ...(sid && { href: `/s/${sid}` }), ...(apps.length && { apps }) };
   }
   if (state !== null && SERVING.has(state)) {
     return { phase: Phase.Ready, message: LIVE, action: Action.OpenEditor };
@@ -181,6 +188,7 @@ export type Boot = { phase: string; problem: Problem | null };
 
 const FAILED_PHASE = 'failed';
 const GITHUB_LABEL = 'Connect GitHub';
+const CHOOSE_TITLE = 'Choose an app';
 const EDITOR_LABEL = 'Open the editor anyway';
 
 const TITLE_OF: Partial<Record<Phase, string>> = {
@@ -223,12 +231,12 @@ export function bootOf(view: View, waitMs: number): Boot | null {
     return { phase: view.message, problem: null };
   }
 
-  const title = TITLE_OF[view.phase];
+  const title = view.apps?.length ? CHOOSE_TITLE : TITLE_OF[view.phase];
   if (!title) {
     return null;
   }
 
-  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs) } };
+  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs), ...(view.apps?.length && { choices: view.apps }) } };
 }
 
 export type EnterInput = { view: View; sid: string | null; replace: (href: string) => void };
