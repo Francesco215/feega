@@ -14,6 +14,7 @@ import Devices from './devices/+page.svelte';
 import Projects from './projects/+page.svelte';
 import Billing from './billing/+page.svelte';
 import Traffic from './traffic/+page.svelte';
+import Sources from './sources/+page.svelte';
 
 const RANGE = { preset: '7d', from: '2026-11-29', to: '2026-12-05' };
 const days = ['2026-12-03', '2026-12-04', '2026-12-05'];
@@ -47,7 +48,7 @@ const BILLING = {
   refunded: { count: 1, cents: 400 }
 };
 
-const page = (component: typeof Overview | typeof Devices, data: object) => render(component, { props: { data } as never }).body;
+const page = (component: typeof Overview | typeof Devices | typeof Sources, data: object) => render(component, { props: { data } as never }).body;
 
 describe('overview', () => {
   const data = {
@@ -470,5 +471,27 @@ describe('collaboration', () => {
 
   it('shows a muted empty state when the data could not be read', () => {
     expect(page(Collaboration, { collab: null })).toContain("Couldn't load the collaboration metrics.");
+  });
+});
+
+describe('sources', () => {
+  const line = { id: 'kiro', label: 'Kiro', installs: 4, active: 6, activated: 2, share: 67, rate: 50 };
+  const data = { range: RANGE, sources: { hosts: [line], launchers: [{ ...line, id: 'orca', label: 'Orca' }], clients: [{ id: 'claude_ai', label: 'Claude.ai', sessions: 9, share: 100 }], installs: 8, sessions: 9 }, internal: { scope: 'exclude', ready: true } };
+
+  it('shows every source with its share and activation', () => {
+    const html = page(Sources, data);
+
+    expect(html).toContain('Kiro');
+    expect(html).toContain('Orca');
+    expect(html).toContain('Claude.ai');
+    expect(html).toContain('67%');
+    expect(html).toContain('50%');
+  });
+
+  it('says so when a view has nothing in the range', () => {
+    const html = page(Sources, { ...data, sources: { hosts: [], launchers: [], clients: [], installs: 0, sessions: 0 } });
+
+    expect(html).toContain('No editor installs in this range.');
+    expect(html).toContain('No MCP sessions in this range.');
   });
 });

@@ -14,7 +14,8 @@ export enum AdminPage {
   Traffic = 'traffic',
   Funnel = 'funnel',
   Errors = 'errors',
-  Devices = 'devices'
+  Devices = 'devices',
+  Sources = 'sources'
 }
 
 export enum AdminExtra {
@@ -77,6 +78,7 @@ export const ADMIN_PAGES: readonly AdminPageEntry[] = [
   { id: AdminPage.Traffic, href: `${ADMIN_HOME}/traffic`, label: 'Traffic', stats: [], extras: [AdminExtra.Traffic], ranged: true, internal: false },
   { id: AdminPage.Funnel, href: `${ADMIN_HOME}/funnel`, label: 'Funnel', stats: [], extras: [], ranged: true, internal: true },
   { id: AdminPage.Errors, href: `${ADMIN_HOME}/errors`, label: 'Errors', stats: [], extras: [], ranged: true, internal: true },
+  { id: AdminPage.Sources, href: `${ADMIN_HOME}/sources`, label: 'Sources', stats: [], extras: [], ranged: true, internal: true },
   { id: AdminPage.Devices, href: `${ADMIN_HOME}/devices`, label: 'Internal devices', stats: [], extras: [], ranged: false, internal: false }
 ];
 
