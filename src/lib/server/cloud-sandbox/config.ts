@@ -1,3 +1,4 @@
+import { Runtime } from '$lib/cloud/client/runtime';
 import type { Credentials } from './vercel-provider';
 
 export type Env = Record<string, string | undefined>;
@@ -14,6 +15,7 @@ export type Caps = { dailyMicros: number; monthlyMicros: number };
 const SEPARATOR = ',';
 const EVERY_ORG = '*';
 const KILL_ON = '1';
+const BROWSER_DEFAULT = 'browser';
 const MICROS_PER_DOLLAR = 1_000_000;
 const DEFAULT_DAILY_USD = 2;
 const DEFAULT_MONTHLY_USD = 20;
@@ -51,3 +53,5 @@ export function capsOf(env: Env): Caps {
     monthlyMicros: microsOf(env.SANDBOX_MONTHLY_CAP_USD, DEFAULT_MONTHLY_USD)
   };
 }
+
+export const defaultRuntimeOf = (env: Env): Runtime.Sandbox | Runtime.BrowserVm => (env.CLOUD_DEFAULT_RUNTIME === BROWSER_DEFAULT ? Runtime.BrowserVm : Runtime.Sandbox);

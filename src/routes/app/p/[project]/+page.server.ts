@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import type { PageServerLoad } from './$types';
 import { cloudEntry } from '$lib/server/cloud/entry';
+import { Requested } from '$lib/cloud/client/runtime';
 import { sandboxEntryPath } from '$lib/server/cloud-sandbox/entry';
 import { listMemberships } from '$lib/server/repos/orgs';
 import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
@@ -10,12 +11,10 @@ import { NEW_PROJECT, repoOfSlug } from '$lib/projects/paths';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
 
 const SEE_OTHER = 303;
-const MOBILE_HINT = '?1';
-const MOBILE_AGENT = /Mobile|iPhone|Android/i;
 const FORCE_PARAM = 'runtime';
-const FORCE_SANDBOX = 'sandbox';
+const REQUESTED: Record<string, Requested> = { sandbox: Requested.Sandbox, browser: Requested.Browser };
 
-export const load: PageServerLoad = async ({ params, url, cookies, request, locals: { safeGetSession, db } }) => {
+export const load: PageServerLoad = async ({ params, url, cookies, locals: { safeGetSession, db } }) => {
   const { user } = await safeGetSession();
   const client = user ? await db() : null;
   if (!user || !client) {
@@ -29,10 +28,8 @@ export const load: PageServerLoad = async ({ params, url, cookies, request, loca
 
   const chosen = cookies.get(ORG_COOKIE) ?? null;
   const org = repo ? chooseOrg(await listMemberships(client, user.id), chosen) : null;
-  const headers = request?.headers;
-  const phone = headers?.get('sec-ch-ua-mobile') === MOBILE_HINT || MOBILE_AGENT.test(headers?.get('user-agent') ?? '');
   const target =
-    org && repo ? await sandboxEntryPath({ db: client as never, orgId: org.org.id, repo, phone, forced: url.searchParams.get(FORCE_PARAM) === FORCE_SANDBOX, env, nowMs: Date.now() }).catch(() => null) : null;
+    org && repo ? await sandboxEntryPath({ db: client as never, orgId: org.org.id, repo, requested: REQUESTED[url.searchParams.get(FORCE_PARAM) ?? ''] ?? Requested.None, env, nowMs: Date.now() }).catch(() => null) : null;
   if (target) {
     throw redirect(SEE_OTHER, target);
   }
