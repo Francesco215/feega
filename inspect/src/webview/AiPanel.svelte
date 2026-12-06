@@ -20,24 +20,30 @@
   import Square from '@lucide/svelte/icons/square';
   import Type from '@lucide/svelte/icons/type';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Bot from '@lucide/svelte/icons/bot';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
   import { AiState, ToHost, type HostMessage } from '../messages';
   import { ai, aiAnswered, aiSaid } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { attach, cameraShown } from './ai-shots';
-  import { SUGGESTIONS, agoOf, isDanger, isThinking, markOf, pickerLabel, pickerOf, placeholderOf, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind } from '../host/ai/transcript';
   import { lineDiff } from './ai-diff';
   import { markdown } from './ai-markdown';
-  import { ConfigCategory, ToolStatus, type ConfigView } from '../host/ai/agent-session';
+  import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 
   type Props = { context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
+  const INSTALL_HINTS = 2;
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
+
+  const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
+  const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
   let { context, tohost, capture }: Props = $props();
 
@@ -47,8 +53,12 @@
   let shooting = $state(false);
   let menu = $state(false);
   let input = $state<HTMLTextAreaElement>();
-  let permissions = $state(false);
-  let configOpen = $state<string | null>(null);
+  let attempted = $state(false);
+  let autoPicked = false;
+  let plus = $state(false);
+  let plusSheet = $state(Sheet.Root);
+  let chipOpen = $state(false);
+  let chipSheet = $state(Sheet.Models);
   let chatsOpen = $state(false);
   let renaming = $state<string | null>(null);
   let draft = $state('');
@@ -62,13 +72,29 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const missing = $derived(ai.agents.filter((a) => !a.installed));
   const status = $derived(statusOf(ai.state));
+  const block = $derived(attempted ? sendBlock({ agent: ai.agent, detected: available.length, state: ai.state }) : null);
+  const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const thinking = $derived(isThinking(busy, ai.items));
-  const danger = $derived(isDanger(ai.policy));
-  const configPickers = $derived([ConfigCategory.Model, ConfigCategory.Effort].flatMap((category) => pickerOf(ai.configs, category) ?? []));
+  const model = $derived(pickerOf(ai.configs, ConfigCategory.Model));
+  const effort = $derived(pickerOf(ai.configs, ConfigCategory.Effort));
+  const chipParts = $derived(modelChip(ai.configs));
+  const rows = $derived(menuRows({ modes: ai.modes, mode: ai.mode, policy: ai.policy, agent: current?.label ?? null }));
+  const selectionOff = $derived(context !== null && chip === null);
 
   $effect(() => {
     tohost({ kind: ToHost.AiList });
+  });
+
+  $effect(() => {
+    if (autoPicked || !ai.listed || ai.agent !== null) {
+      return;
+    }
+    const id = defaultAgent(ai.agents, ai.chats);
+    if (id) {
+      autoPicked = true;
+      tohost({ kind: ToHost.AiStart, agent: id as never });
+    }
   });
 
   $effect(() => {
@@ -117,13 +143,18 @@
 
   function send() {
     const question = text.trim();
-    if (!question || !ready || busy) {
+    if (!question || busy) {
+      return;
+    }
+    attempted = true;
+    if (sendBlock({ agent: ai.agent, detected: available.length, state: ai.state })) {
       return;
     }
     aiSaid(question, chip ? context : null);
     tohost({ kind: ToHost.AiSend, text: question, context: chip ? context : null, images: shots });
     text = '';
     shots = [];
+    attempted = false;
   }
 
   async function shoot() {
@@ -139,17 +170,17 @@
 
   function setPolicy(policy: Policy) {
     tohost({ kind: ToHost.AiPolicy, policy });
-    permissions = false;
+    plus = false;
   }
 
   function setMode(id: string) {
     tohost({ kind: ToHost.AiMode, id });
-    permissions = false;
+    plus = false;
   }
 
   function setConfig(id: string, value: string) {
     tohost({ kind: ToHost.AiConfig, id, value });
-    configOpen = null;
+    chipOpen = false;
   }
 
   function onkey(e: KeyboardEvent) {
@@ -262,7 +293,7 @@
     {:else if !ai.items.length}
       <div class="empty" data-testid="ai-empty">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>{current ? `Ask ${current.label} to change what you selected.` : 'Pick an agent to start.'}</p>
+        <p>{current ? `Ask ${current.label} to change what you selected.` : 'Ask an agent to change what you selected.'}</p>
         {#if ready}
           <div class="suggestions">{#each SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
         {/if}
@@ -326,74 +357,149 @@
         {/each}
       </div>
     {/if}
-    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" disabled={!ready} bind:this={input} bind:value={text} onkeydown={onkey}></textarea>
-    <div class="send">
-      <div class="pickers">
-      <Popover.Root bind:open={permissions}>
-        <Popover.Trigger class="perm-trigger {danger ? 'danger' : ''}" data-testid="ai-permissions" aria-label="Permissions">
-          {#if danger}<TriangleAlert size={12} />{:else}<ShieldCheck size={12} />{/if}
-          <span>{pickerLabel(ai.modes, ai.mode, ai.policy)}</span>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content class="agent-menu" align="start" side="top" sideOffset={4} data-testid="ai-permissions-menu">
-            {#if ai.modes.length}
-              <p class="menu-label">{current?.label ?? 'Agent'} mode</p>
-              {#each ai.modes as mode (mode.id)}
-                <button type="button" class="agent-option stacked" data-testid="ai-mode-option" data-mode={mode.id} onclick={() => setMode(mode.id)}>
-                  <span class="check">{#if mode.id === ai.mode}<Check size={12} />{/if}</span>
-                  <span class="stack"><span>{mode.name}</span>{#if mode.description}<span class="hint">{mode.description}</span>{/if}</span>
-                </button>
-              {/each}
-            {/if}
-            <p class="menu-label">Feega approvals</p>
-            {#each POLICY_ROWS as row (row.id)}
-              <button type="button" class="agent-option stacked" class:danger={row.danger} data-testid="ai-policy-option" data-policy={row.id} onclick={() => setPolicy(row.id)}>
-                <span class="check">{#if row.id === ai.policy}<Check size={12} />{/if}</span>
-                <span class="stack"><span>{row.name}</span><span class="hint">{row.hint}</span></span>
-              </button>
-            {/each}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
-      {#each configPickers as option (option.id)}
-        {@render configPicker(option)}
-      {/each}
+    {#if block}
+      <div class="block" role="status" data-testid="ai-block" data-block={block}>
+        <p>{BLOCK_MESSAGES[block]}</p>
+        {#if block === SendBlock.NoAgent}
+          {#each installHints as agent (agent.id)}
+            <p class="install-row"><span>{agent.label}</span><code class="install" title={agent.install} data-testid="ai-install">{agent.install}</code></p>
+          {/each}
+        {/if}
       </div>
-      <div class="actions">
-      {#if camera}
-        <button type="button" class="round" aria-label="Attach a screenshot of the tab" title="Attach a screenshot of the tab" data-testid="ai-camera" disabled={shooting} onclick={shoot}>{#if shooting}<LoaderCircle size={13} />{:else}<Camera size={13} />{/if}</button>
-      {/if}
+    {/if}
+    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} onfocus={() => (attempted = true)}></textarea>
+    <div class="send">
+      <div class="tools">
+        <Popover.Root open={plus} onOpenChange={(open) => ((plus = open), (plusSheet = Sheet.Root))}>
+          <Popover.Trigger class="round" data-testid="ai-plus" aria-label="Add context"><Plus size={14} /></Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content class="agent-menu sheet" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-plus-menu">
+              {#if plusSheet === Sheet.Root}
+                <p class="sheet-title">Add context</p>
+                {#if camera || selectionOff}
+                  <div class="group">
+                    {#if camera}
+                      <button type="button" class="row" data-testid="ai-camera" disabled={shooting} onclick={() => ((plus = false), void shoot())}><Camera size={14} /><span class="grow">Screenshot of the page</span></button>
+                    {/if}
+                    {#if selectionOff}
+                      <button type="button" class="row" data-testid="ai-add-selection" onclick={() => ((dropped = null), (plus = false))}><MousePointerClick size={14} /><span class="grow">Add selection</span></button>
+                    {/if}
+                  </div>
+                {/if}
+                <div class="group">
+                  {#each rows as row (row.id)}
+                    {@const Icon = ROW_ICONS[row.id]}
+                    <button type="button" class="row" data-testid="ai-row" data-row={row.id} onclick={() => (plusSheet = ROW_SHEETS[row.id])}>
+                      <Icon size={14} /><span class="grow">{row.label}</span><span class="value">{row.value}</span><ChevronRight size={12} />
+                    </button>
+                  {/each}
+                </div>
+              {:else if plusSheet === Sheet.Approvals}
+                {@render back('Approvals', () => (plusSheet = Sheet.Root))}
+                <div class="group">
+                  {#each POLICY_ROWS as row (row.id)}
+                    <button type="button" class="row stacked" class:danger={row.danger} data-testid="ai-policy-option" data-policy={row.id} onclick={() => setPolicy(row.id)}>
+                      <span class="check">{#if row.id === ai.policy}<Check size={12} />{/if}</span>
+                      <span class="stack"><span>{row.name}</span><span class="hint">{row.hint}</span></span>
+                    </button>
+                  {/each}
+                </div>
+              {:else if plusSheet === Sheet.Mode}
+                {@render back(`${current?.label ?? 'Agent'} mode`, () => (plusSheet = Sheet.Root))}
+                <div class="group">
+                  {#each ai.modes as mode (mode.id)}
+                    <button type="button" class="row stacked" data-testid="ai-mode-option" data-mode={mode.id} onclick={() => setMode(mode.id)}>
+                      <span class="check">{#if mode.id === ai.mode}<Check size={12} />{/if}</span>
+                      <span class="stack"><span>{mode.name}</span>{#if mode.description}<span class="hint">{mode.description}</span>{/if}</span>
+                    </button>
+                  {/each}
+                </div>
+              {:else}
+                {@render back('Agent', () => (plusSheet = Sheet.Root))}
+                <div class="group">
+                  {#each available as agent (agent.id)}
+                    <button type="button" class="row" data-testid="ai-agent-row" data-agent={agent.id} onclick={() => ((plus = false), pick(agent.id))}>
+                      <span class="check">{#if agent.id === ai.agent}<Check size={12} />{/if}</span><span class="grow">{agent.label}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        {#if chipParts.length}
+          <Popover.Root open={chipOpen} onOpenChange={(open) => ((chipOpen = open), (chipSheet = model ? Sheet.Models : Sheet.Effort))}>
+            <Popover.Trigger class="model-chip" data-testid="ai-model-chip" aria-label="Model and reasoning">
+              {#each chipParts as part (part.text)}<span class:muted={part.muted}>{part.text}</span>{/each}
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content class="agent-menu sheet" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-model-menu">
+                {#if chipSheet === Sheet.Models && model}
+                  <p class="sheet-title">Select a model</p>
+                  <div class="group">
+                    {#each model.values as value (value.id)}
+                      <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
+                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                        <span class="grow"></span>
+                        {#if value.id === model.current}<Check size={14} />{/if}
+                      </button>
+                    {/each}
+                  </div>
+                  {#if effort}
+                    <div class="group">
+                      <button type="button" class="row" data-testid="ai-effort-row" onclick={() => (chipSheet = Sheet.Effort)}>
+                        <span class="grow">{effort.name}</span><span class="value">{valueName(effort)}</span><ChevronRight size={12} />
+                      </button>
+                    </div>
+                  {/if}
+                {:else if effort}
+                  {@render back(effort.name, model ? () => (chipSheet = Sheet.Models) : null)}
+                  <div class="group">
+                    {#each effort.values as value (value.id)}
+                      <button type="button" class="row stacked" data-testid="ai-config-option" data-category={effort.category} data-value={value.id} onclick={() => setConfig(effort.id, value.id)}>
+                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                        <span class="grow"></span>
+                        {#if value.id === effort.current}<Check size={14} />{/if}
+                      </button>
+                    {/each}
+                  </div>
+                {/if}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        {/if}
+      </div>
       {#if busy}
         <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
       {:else}
-        <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!ready || !text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
       {/if}
-      </div>
     </div>
   </div>
 </div>
 
-{#snippet configPicker(option: ConfigView)}
-  <Popover.Root open={configOpen === option.id} onOpenChange={(open) => (configOpen = open ? option.id : null)}>
-    <Popover.Trigger class="perm-trigger" data-testid="ai-config" data-category={option.category} aria-label={option.name}>
-      <span>{valueName(option)}</span>
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Content class="agent-menu" align="end" side="top" sideOffset={4} data-testid="ai-config-menu" data-category={option.category}>
-        <p class="menu-label">{option.name}</p>
-        {#each option.values as value (value.id)}
-          <button type="button" class="agent-option stacked" data-testid="ai-config-option" data-value={value.id} onclick={() => setConfig(option.id, value.id)}>
-            <span class="check">{#if value.id === option.current}<Check size={12} />{/if}</span>
-            <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
-          </button>
-        {/each}
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>
+{#snippet back(title: string, onback: (() => void) | null)}
+  <div class="sheet-head">
+    {#if onback}<button type="button" class="back" aria-label="Back" data-testid="ai-back" onclick={onback}><ChevronLeft size={14} /></button>{/if}
+    <p class="sheet-title">{title}</p>
+  </div>
 {/snippet}
 
 <style>
+  :global(.tabs:has([data-testid='ai-panel'])) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  :global([role='tabpanel']:has(> [data-testid='ai-panel'])) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
   .ai {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -670,6 +776,7 @@
   }
 
   .thread {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -1033,6 +1140,7 @@
   .composer {
     position: sticky;
     bottom: 8px;
+    --landing-orange: #ff5100;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1040,6 +1148,33 @@
     border: 1px solid var(--ui-field-border);
     border-radius: var(--ui-radius-md);
     background: var(--ui-input);
+  }
+
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-orange) 14%, transparent);
+    color: var(--ui-orange);
+    font-size: var(--ui-text-xs);
+  }
+
+  .block p {
+    margin: 0;
+  }
+
+  .install-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--ui-text-2);
+  }
+
+  .install-row code {
+    user-select: all;
+    overflow-wrap: anywhere;
   }
 
   .composer:focus-within {
@@ -1056,6 +1191,7 @@
     color: var(--ui-text);
     font: inherit;
     line-height: 1.5;
+    min-height: 1.5em;
     resize: none;
   }
 
@@ -1067,44 +1203,117 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
   }
 
-  .actions {
+  .tools {
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .pickers {
-    display: flex;
-    align-items: center;
-    gap: 2px;
     min-width: 0;
   }
 
-  :global(.perm-trigger) {
+  :global(.model-chip) {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    height: 20px;
-    padding: 0 6px;
+    gap: 5px;
+    height: var(--ui-hit);
+    padding: 0 10px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-xs);
+    white-space: nowrap;
     cursor: pointer;
   }
 
-  :global(.perm-trigger:hover),
-  :global(.perm-trigger[data-state='open']) {
-    background: var(--ui-input-hover);
-    color: var(--ui-text);
+  :global(.model-chip .muted) {
+    color: var(--ui-text-3);
   }
 
-  :global(.perm-trigger.danger) {
-    background: color-mix(in srgb, #ff9f0a 18%, transparent);
+  :global(.agent-menu.sheet) {
+    gap: 8px;
+    width: 280px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .sheet-title {
+    margin: 0;
+    padding: 2px 4px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    text-align: center;
+  }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sheet-head .sheet-title {
+    flex: 1;
+    padding-right: 24px;
+  }
+
+  .sheet-head .back {
+    display: grid;
+    place-items: center;
+    width: var(--ui-hit);
+    height: var(--ui-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-input);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 0;
+    border-top: 1px solid var(--ui-divider);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .row:first-child {
+    border-top: 0;
+  }
+
+  .row:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .row .grow {
+    flex: 1;
+  }
+
+  .row .value {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .row.danger .stack > span:first-child {
     color: #ff9f0a;
   }
 
@@ -1138,7 +1347,7 @@
     color: #ff9f0a;
   }
 
-  .round {
+  :global(.round) {
     display: grid;
     place-items: center;
     width: var(--ui-hit);
@@ -1151,12 +1360,12 @@
     cursor: pointer;
   }
 
-  .round.primary {
-    background: var(--ui-accent);
+  :global(.round.primary) {
+    background: var(--landing-orange);
     color: var(--ui-accent-ink);
   }
 
-  .round:disabled {
+  :global(.round:disabled) {
     opacity: 0.4;
     cursor: default;
   }

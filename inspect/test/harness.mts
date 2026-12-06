@@ -103,6 +103,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     ? aiChat({
         ...aiOverride,
         root: () => appRoot,
+        mcp: () => [],
         confirm: async () => true,
         where: () => `project: ${appRoot}`,
         adapters: { ready: (id) => installedAdapters.has(id), install: async (id) => void installedAdapters.add(id), launch: () => ({ command: process.execPath, args: [] }) },
