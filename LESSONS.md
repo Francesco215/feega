@@ -1673,3 +1673,7 @@ Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows
 ## The editor ready line is a contract
 
 **Signal:** every `npx/test/*.e2e.mjs` fails with `the editor did not start`, and the desktop app or the MCP server never finds the editor. **Move:** the CLI must print `editor ready on <url>`. The desktop app (`cli-process.ts`), the MCP server (`mcp/editors.ts`) and the e2e tests parse it. It is built by `readyLine` in `npx/src/ready-line.ts`, pinned by `ready-line.test.ts`; change the friendly lines around it, never that one.
+
+## A launcher outlives a feega that got SIGKILL
+
+**Signal:** `ps` shows `node .../node_modules/.feega-inspect/launch.mjs <port> 127.0.0.1` with parent pid 1 after an agent killed `npx feega` hard (SIGTERM, then SIGKILL two seconds later); the port stays held and several pile up per session. **Move:** a SIGKILLed parent runs no handler, so `stopSpawned` and `stopGroup` never fire, and the child is `detached` into its own group. The child must watch its parent: `dieWithParent` in `inspect/launcher/die-with-parent.mjs` kills its own group when stdin (the pipe feega keeps open) ends or `process.ppid` changes. Test in `orphan-launcher.test.ts`: a fake parent spawns the watcher plus a worker, the test SIGKILLs the parent and asserts both pids are gone and the port refuses. Next and `--command` servers do not call it yet.
