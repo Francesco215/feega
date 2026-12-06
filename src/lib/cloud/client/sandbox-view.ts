@@ -6,6 +6,7 @@ import { appNotice, failureText, type AppReport, type Failure } from './sandbox-
 export enum Phase {
   Opening = 'opening',
   Ready = 'ready',
+  NoApp = 'ready-no-app',
   Warning = 'warning',
   Asleep = 'asleep',
   Failed = 'failed',
@@ -23,7 +24,7 @@ export enum Action {
   Dashboard = 'dashboard'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport; sid?: string | null };
 
 export type Swap = { projectId: string; label: string };
 
@@ -88,7 +89,7 @@ const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-export function viewOf({ state, warnInMs, member, opening, failure, app = null }: ViewInput): View {
+export function viewOf({ state, warnInMs, member, opening, failure, app = null, sid = null }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -101,8 +102,11 @@ export function viewOf({ state, warnInMs, member, opening, failure, app = null }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
+  if (state !== null && SERVING.has(state) && app?.state === 'down') {
+    return { phase: Phase.NoApp, message: appNotice(app) ?? '', action: Action.OpenEditor, ...(sid && { href: `/s/${sid}` }) };
+  }
   if (state !== null && SERVING.has(state)) {
-    return { phase: Phase.Ready, message: [LIVE, appNotice(app)].filter(Boolean).join(' '), action: Action.OpenEditor };
+    return { phase: Phase.Ready, message: LIVE, action: Action.OpenEditor };
   }
 
   return asleep(member);
@@ -177,8 +181,10 @@ export type Boot = { phase: string; problem: Problem | null };
 
 const FAILED_PHASE = 'failed';
 const GITHUB_LABEL = 'Connect GitHub';
+const EDITOR_LABEL = 'Open the editor anyway';
 
 const TITLE_OF: Partial<Record<Phase, string>> = {
+  [Phase.NoApp]: 'The app is not running',
   [Phase.Failed]: 'Could not start',
   [Phase.Blocked]: 'Cannot open',
   [Phase.Asleep]: 'Paused'
@@ -187,6 +193,10 @@ const TITLE_OF: Partial<Record<Phase, string>> = {
 const RETRY_LABEL: Partial<Record<Action, string>> = { [Action.Retry]: 'Retry', [Action.Wake]: 'Wake' };
 
 function actionOf(view: View, waitMs: number): Problem['action'] {
+  if (view.action === Action.OpenEditor && view.href) {
+    return { kind: ProblemKind.Link, label: EDITOR_LABEL, href: view.href };
+  }
+
   if (view.action === Action.ConnectGithub && view.href) {
     return { kind: ProblemKind.Link, label: GITHUB_LABEL, href: view.href };
   }

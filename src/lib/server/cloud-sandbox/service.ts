@@ -59,7 +59,12 @@ export enum Refusal {
 
 export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null };
+export enum Readiness {
+  Live = 'live',
+  NoApp = 'ready-no-app'
+}
+
+export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -81,6 +86,8 @@ const REFUSAL_OF: Record<Availability, Refusal | null> = {
 };
 
 const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily, [CapHit.Monthly]: Refusal.CapMonthly };
+
+const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
 const PROBE_OF: Partial<Record<SandboxState, string>> = {
   [SandboxState.Creating]: `cat ${STAGE_FILE}`,
@@ -405,6 +412,8 @@ async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
   }
 }
 
+const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down' ? Readiness.NoApp : Readiness.Live);
+
 const overdue = (deps: Deps, row: SandboxRow): boolean => deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) > STUCK_MS;
 
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
@@ -416,12 +425,12 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
-  if (stage !== Stage.Ready && overdue(deps, row)) {
+  if (!READY_STAGES.has(stage) && overdue(deps, row)) {
     await fail(deps, row, storeFailure({ stage: FAILED_STAGE_TIMEOUT, reason: `Did not start within ${STUCK_MS / MINUTE_MS} minutes` }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
-  if (stage !== Stage.Ready) {
+  if (!READY_STAGES.has(stage)) {
     return row;
   }
 
@@ -433,7 +442,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -445,7 +454,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

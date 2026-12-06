@@ -5,7 +5,7 @@ import { UPDATE_HOST } from './relay-ask';
 export const POLL_MS = 1500;
 export const WAKE_CAP_MS = 90_000;
 
-export type Woke = { ready: boolean; waitedMs: number; paused: string | null };
+export type Woke = { ready: boolean; waitedMs: number; paused: string | null; appDown: string | null };
 
 type Deps = { sandbox: SandboxPort; live: LivePort; clock: Clock };
 
@@ -36,7 +36,7 @@ export async function wake({ sandbox, live, clock }: Deps, project: ProjectInfo,
       throw new ToolRefusal(FAILED(view.failure));
     }
     if (view.phase === Phase.Awake && (await hostAnswers(live, project, caller))) {
-      return { ready: true, waitedMs, paused };
+      return { ready: true, waitedMs, paused, appDown: view.appDown ?? null };
     }
     if (view.phase === Phase.Asleep && !opened) {
       const opening = await sandbox.open(project, caller);
@@ -47,7 +47,7 @@ export async function wake({ sandbox, live, clock }: Deps, project: ProjectInfo,
       paused = opening.paused;
     }
     if (waitedMs >= WAKE_CAP_MS) {
-      return { ready: false, waitedMs, paused };
+      return { ready: false, waitedMs, paused, appDown: null };
     }
 
     await clock.sleep(POLL_MS);

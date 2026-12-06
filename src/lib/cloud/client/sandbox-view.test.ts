@@ -244,10 +244,23 @@ describe('what the sandbox page shows', () => {
     expect(viewOf({ state: 'failed', warnInMs: null, member, failure }).message).toBe('The project did not start. feega: This looks like an API (express).');
   });
 
-  it('says the project is live but its app is down, with the reason', () => {
+  it('never shows ready while the app is down: it says so, with the reason the host gave', () => {
     const app = { state: 'down' as const, reason: 'feega: No dev script in package.json (scripts: build).' };
 
-    expect(viewOf({ state: 'running', warnInMs: null, member, app })).toMatchObject({ phase: Phase.Ready, action: Action.OpenEditor, message: 'Your project is live. The app is not running. feega: No dev script in package.json (scripts: build).' });
+    expect(viewOf({ state: 'running', warnInMs: null, member, app, sid: 'abc' })).toMatchObject({ phase: Phase.NoApp, action: Action.OpenEditor, href: '/s/abc', message: 'The app is not running. feega: No dev script in package.json (scripts: build).' });
+  });
+
+  it('keeps ready while the app answers', () => {
+    expect(viewOf({ state: 'running', warnInMs: null, member, app: { state: 'up', reason: null }, sid: 'abc' })).toMatchObject({ phase: Phase.Ready });
+  });
+
+  it('puts the reason on the boot screen with a link to the editor, and does not enter the editor by itself', () => {
+    const view = viewOf({ state: 'running', warnInMs: null, member, app: { state: 'down', reason: 'feega: this repository holds 9 apps: choose one' }, sid: 'abc' });
+    const calls: string[] = [];
+
+    expect(bootOf(view, 0)).toEqual({ phase: 'failed', problem: { title: 'The app is not running', cause: 'The app is not running. feega: this repository holds 9 apps: choose one', errorId: undefined, action: { kind: 'link', label: 'Open the editor anyway', href: '/s/abc' } } });
+    expect(enterEditor({ view, sid: 'abc', replace: (href) => calls.push(href) })).toBe(false);
+    expect(calls).toEqual([]);
   });
 });
 

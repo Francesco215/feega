@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
@@ -32,12 +33,31 @@ describe('readiness', () => {
       return execFileSync('bash', ['-c', inTmp(wakeProbe(), dir)]).toString().trim();
     };
 
-    it('says ready once the share is live', () => {
-      expect(probeOn('feega: editor ready\nfeega: share live\n')).toBe('ready');
+    let listener: Server;
+    let appUp = '';
+
+    beforeAll(async () => {
+      listener = createServer();
+      await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
+      appUp = `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(listener.address() as { port: number }).port}/\n`;
+    });
+
+    afterAll(() => listener.close());
+
+    it('says ready once the share is live and the app answers', () => {
+      expect(probeOn(`${appUp}feega: editor ready\nfeega: share live\n`)).toBe('ready');
+    });
+
+    it('says ready-no-app when the share is live and the host started no app, never ready', () => {
+      expect(probeOn('feega: this repository holds 9 apps: choose one\nfeega: editor ready\nfeega: share live\n')).toBe('ready-no-app');
+    });
+
+    it('says ready-no-app when the app was started but nothing listens on its port', () => {
+      expect(probeOn('feega: started the dev server (npm run dev); app on http://127.0.0.1:1/\nfeega: share live\n')).toBe('ready-no-app');
     });
 
     it('says starting while the log still holds the share line of a host that died with the last session', () => {
-      expect(probeOn('feega: editor ready\nfeega: share live\n', DEAD_PID)).toBe('starting');
+      expect(probeOn(`${appUp}feega: editor ready\nfeega: share live\n`, DEAD_PID)).toBe('starting');
     });
 
     it('says starting while neither line is there', () => {
@@ -92,6 +112,11 @@ describe('the bootstrap script', () => {
     expect(script).toContain("grep -h 'feega:'");
     expect(script.indexOf('failed:$WHY:')).toBeGreaterThan(script.indexOf(`grep -q '${SHARE_LIVE}'`));
     expect(script.indexOf('failed:$WHY:')).toBeLessThan(script.indexOf(`echo ${Stage.Ready}`));
+  });
+
+  it('ends on ready-no-app when the share is live and the app is not', () => {
+    expect(script).toContain(`echo ${Stage.ReadyNoApp}`);
+    expect(script.indexOf('app_state')).toBeGreaterThan(script.indexOf(`grep -q '${SHARE_LIVE}'`));
   });
 
   it('logs every step to the boot log, so a failure leaves its output behind', () => {
@@ -167,6 +192,11 @@ describe('the stage file', () => {
     expect(stageOf(' installing ')).toBe(Stage.Installing);
     expect(stageOf('')).toBeNull();
     expect(stageOf('weird')).toBeNull();
+  });
+
+  it('reads ready-no-app as its own stage', () => {
+    expect(stageOf('ready-no-app\n')).toBe(Stage.ReadyNoApp);
+    expect(failureOf('ready-no-app')).toBeNull();
   });
 });
 

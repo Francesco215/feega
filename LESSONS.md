@@ -1645,6 +1645,9 @@ Signal: the GitHub path refused `package.json` and the live-session path did not
 
 ## Sandbox
 
+### «ready» non diceva se l'app girava, e la sonda della porta non scattava mai
+Segnale: 18 repo su 33 «ready» con anteprima vuota. `share live` esce anche senza dev server, e `appProbe` leggeva la porta con `[0-9]*$` mentre l'URL del log finisce con `/`: la porta restava vuota e l'app risultava sempre su. Mossa: lo stage finale è `ready-no-app` se la sonda non dice `up`, e il test apre una porta vera per il caso su e una chiusa per il caso giù.
+
 ### Il bootstrap in `sh -c` muore in silenzio sull'immagine Vercel Sandbox
 Segnale: la sandbox resta `installing`, `/vercel/app` non esiste, nessun errore. `/bin/sh` è dash e rifiuta `trap … ERR`; con `set -e` lo script esce alla prima riga e il comando detached non lascia traccia. Mossa: lanciare ogni script con `bash -c`, e provarlo in una sandbox vera prima di fidarsi dei test con il provider finto.
 

@@ -3,7 +3,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
-import { Outcome, Refusal, StopResult, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
+import { Outcome, Readiness, Refusal, StopResult, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -535,6 +535,33 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'up', reason: null } });
   });
 
+  it('is ready-no-app, not live, when the stage says the share is live but the app is not', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready-no-app');
+    provider.setApp(nameOf(ORG, PROJECT), 'down:feega: this repository holds 9 apps: choose one');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, readiness: Readiness.NoApp });
+  });
+
+  it('is live only while the app answers', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'up');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ readiness: Readiness.Live });
+  });
+
+  it('turns ready-no-app when the app dies after the sandbox went live', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'down:The app is not answering');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ readiness: Readiness.NoApp });
+  });
+
   it('asks nothing of the sandbox about the app until it runs', async () => {
     const { deps, provider } = setup();
     await openSandbox(deps, input());
@@ -546,7 +573,7 @@ describe('the status', () => {
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null });
   });
 });
 

@@ -105,8 +105,10 @@ const waitedText = (waitedMs: number) => (waitedMs < MS_PER_S ? 'it was already 
 
 const pausedText = (paused: string | null) => (paused ? ` To make room Feega paused ${paused}, and told the user.` : '');
 
-const READY_TEXT = (name: string, woke: { waitedMs: number; paused: string | null }) =>
-  `${name} is ready (${waitedText(woke.waitedMs)}).${pausedText(woke.paused)} Next: call feega_context to see which page and element the user is on, tell the user what you are about to do with feega_say (kind note), then use feega_search or feega_list_files to find the code.`;
+const appDownText = (appDown: string | null) => (appDown ? ` The app is NOT running, so there is no preview: ${appDown} Tell the user why; the files can still be read and edited.` : '');
+
+const READY_TEXT = (name: string, woke: { waitedMs: number; paused: string | null; appDown: string | null }) =>
+  `${name} is ready (${waitedText(woke.waitedMs)}).${pausedText(woke.paused)}${appDownText(woke.appDown)} Next: call feega_context to see which page and element the user is on, tell the user what you are about to do with feega_say (kind note), then use feega_search or feega_list_files to find the code.`;
 
 const STILL_WAKING = (name: string) => `${name} is still waking. Call feega_open again to keep waiting.`;
 
