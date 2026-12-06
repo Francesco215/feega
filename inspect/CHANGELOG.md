@@ -2,7 +2,7 @@
 
 ## 0.6.2
 
-Feega Cloud on phones: remote sandboxes reach the CDNs, font and package hosts real apps fetch while starting, the live link opens even when the app answers with an error so you see that error in the editor, and a failed start says why. Feega ships plugins for Cursor, Codex, Antigravity, Copilot, Kiro, OpenCode, Amp, Grok Build and Orca, and a Sources view tracks where it is used.
+Feega Cloud now opens projects in a remote sandbox on every device, with the same install, framework detection and error messages as npx feega on your computer, including bun, broken lockfiles and apps that call their own APIs. The editor opens as soon as it is ready, failures say why, and sandboxes have per-account limits. Live share guests see when the host ends a session, ended sessions keep their styles, and shares started from an agent load for guests. Agent chat crashes report their real cause. Feega ships plugins for Cursor, Codex, Antigravity, Copilot, Kiro, OpenCode, Amp, Grok Build and Orca.
 
 ## 0.6.1
 
