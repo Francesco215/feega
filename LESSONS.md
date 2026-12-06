@@ -1691,3 +1691,6 @@ Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows
 ## npm publishes through trusted publishing, not a token
 
 **Signal:** a release's `npm` job fails with 403 "Two-factor authentication or granular access token with bypass 2fa enabled is required", or an OIDC error. **Move:** `feega` and `feega-source-map` trust GitHub Actions on npmjs.com (repo andreabuttarelli/feega, workflows `vscode-release.yml` and `source-map-release.yml`). The publishing job needs `id-token: write` and npm 11.5 or later, and no `NODE_AUTH_TOKEN`. Renaming either workflow file breaks publishing until the trusted publisher on npmjs.com is updated.
+
+### Sandbox: "nav_wiki is not a function" è una rete chiusa, non un bug dell'app
+Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; la policy di rete deny-by-default li blocca e i messaggi compilano vuoti. Segnale: `X is not a function` su messaggi i18n in un sandbox, e `share failed` nel log. Mossa: leggi `/vercel/feega.log`, poi aggiungi l'host a `Host` in `cloud-sandbox/policy.ts`. Il boot ora scrive `failed:share:<ultima riga feega:>` in `.feega-stage` e lo stato lo espone come `failedStage`/`failedReason`.

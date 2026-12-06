@@ -119,6 +119,15 @@ describe('the status, activity, stay and stop handlers', () => {
     expect(await (await statusHandler(call, { project: PROJECT })).json()).toMatchObject({ state: 'running', sid: 'sid1' });
   });
 
+  it('tells the page why the boot failed', async () => {
+    const w = world();
+    await openHandler(call, { project: PROJECT });
+    w.provider.setStage(nameOf(ORG, PROJECT), 'failed:share:feega: share failed: The app does not answer.');
+    await statusHandler(call, { project: PROJECT });
+
+    expect(await (await statusHandler(call, { project: PROJECT })).json()).toMatchObject({ state: 'failed', failedStage: 'share', failedReason: 'feega: share failed: The app does not answer.' });
+  });
+
   it('extends the lease for a member who is active', async () => {
     const { provider } = await open();
     await statusHandler(call, { project: PROJECT });
