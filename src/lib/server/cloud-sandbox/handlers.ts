@@ -10,7 +10,8 @@ import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
-import { StopResult, activity, openSandbox, statusOf, stopSandbox, type Deps, type Opened } from './service';
+import { appOf } from '../../../../packages/dev-run/src/run-plan';
+import { StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
 const STOP_UNVERIFIED = 'stop_unverified';
@@ -98,6 +99,23 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
   });
 
   return json(await withNames(supabase, opened));
+}
+
+export async function appHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const appDir = typeof body.app === 'string' ? appOf(body.app) : null;
+  if (!appDir) {
+    return reject('invalid_app', Http.BadRequest);
+  }
+
+  const { deps, project, userId } = found;
+  const switched = await switchApp(deps, { projectId: project.id, orgId: project.orgId, userId, appDir });
+
+  return switched === Switched.Restarted ? json({ outcome: switched }) : reject('not_running', Http.Conflict);
 }
 
 export async function statusHandler(call: Call, body: Record<string, unknown>): Promise<Response> {

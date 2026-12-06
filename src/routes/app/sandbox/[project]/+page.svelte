@@ -9,7 +9,7 @@
   type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
 
   const TICK_MS = 1000;
-  const post = (path: string, project: string = data.project) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) });
+  const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
 
   async function replyOf(response: Response): Promise<Reply> {
     const body = await response.json().catch(() => ({}));
@@ -72,6 +72,14 @@
     await poll();
   }
 
+  async function choose(app: string) {
+    const response = await post('app', data.project, { app }).catch(() => null);
+    if (response?.ok) {
+      status = { ...status, app: { state: 'starting', reason: null } };
+    }
+    await poll();
+  }
+
   async function act(action: Action) {
     if (action === Action.Swap && view.swap) {
       await post('stop', view.swap.projectId);
@@ -106,7 +114,7 @@
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
 
-<BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} log={() => ''} />
+<BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
 
 {#if notice}
   <aside class="toast" role="status" data-testid="sandbox-swap-notice">

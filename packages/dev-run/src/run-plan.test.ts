@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appOf, Framework, Manager, NodeLine, planFile, PlanRefusal, PortPolicy, runPlan, textsWanted, type RepoFacts } from './run-plan';
+import { appChoicesIn, appOf, Framework, Manager, NodeLine, planFile, PlanRefusal, PortPolicy, runPlan, textsWanted, type RepoFacts } from './run-plan';
 
 const SANDBOX = { host: '0.0.0.0', port: 4174 };
 const LOOPBACK = { host: '127.0.0.1', port: 51234 };
@@ -377,5 +377,18 @@ describe('the files a plan reads', () => {
 
   it('reads the manifests and version files only', () => {
     expect(textsWanted(['package.json', 'pnpm-lock.yaml', 'apps/web/package.json', '.nvmrc', 'next.config.ts'])).toEqual(['package.json', 'apps/web/package.json', '.nvmrc']);
+  });
+});
+
+describe('appChoicesIn', () => {
+  it('lists each app folder with its framework, the way the host plans them', () => {
+    expect(appChoicesIn(TWO_APPS)).toEqual([
+      { dir: 'apps/docs', framework: Framework.Astro },
+      { dir: 'apps/web', framework: Framework.Next }
+    ]);
+  });
+
+  it('is empty when no folder holds an app', () => {
+    expect(appChoicesIn(repo({ 'package.json': { scripts: { prepare: 'x' } } }))).toEqual([]);
   });
 });
