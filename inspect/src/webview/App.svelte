@@ -75,7 +75,7 @@
   import { controlsOf, variantsOf, type PropControl, type PropValue } from './prop-controls';
   import { FocusMode } from './page-bridge';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, snapshotNoticeOf, stepZoom, themeOfScheme, wheelFactor, type Focus } from './focus';
-  import { hasSourceInfo } from './source-info';
+  import { guessedOnly, hasSourceInfo } from './source-info';
   import ChangesList from './ChangesList.svelte';
   import DeviceBar from './DeviceBar.svelte';
   import DeviceChrome from './DeviceChrome.svelte';
@@ -141,7 +141,7 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
-  import { clickMiss, startupHint } from '../source-missing';
+  import { clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -520,7 +520,10 @@
   }
 
   const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver }));
-  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers));
+  const guessed = $derived(guessedOnly(layers));
+  const attachedGuess = $derived(guessed && Boolean(serverInfo?.attached));
+  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers) && (attachedGuess || !guessed));
+  $effect(() => toHost({ kind: ToHost.Tags, guessed }));
   let noSourceReported = false;
   $effect(() => {
     if (noSource && !noSourceReported) {
@@ -1125,6 +1128,8 @@
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((tab = Tab.Ai), (barClosed = false)),
     [ToView.AiChat]: aiHeard,
+    [ToView.AiImagePicked]: aiHeard,
+    [ToView.AiImageData]: aiHeard,
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
@@ -2200,7 +2205,7 @@
         <div class="layer" class:behind={depth > 0} class:hidden={!layer.visible} style:--y="{layer.y}px" style:--scale={layer.scale} style:z-index={arrived.length - depth} style:--front-h="{frontNoticeHeight}px" bind:clientHeight={null, (h) => (noticeHeights[id] = h)}>
         {#if id === CanvasNotice.NoSource}
           <div class="notice nosource" data-testid="no-source">
-            <span>{startupHint(serverInfo?.framework ?? null)}</span>
+            <span>{noticeOf(serverInfo?.framework ?? null, attachedGuess)}</span>
             <CloseButton onclose={() => (noSourceDismissed = true)} />
             <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
             <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>

@@ -3,6 +3,7 @@ import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, type Structured } from './move-into';
 import { hiddenOut, parentOf, repeated } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum AddKind {
   Text = 'text',
@@ -39,7 +40,7 @@ const RECIPES: Record<AddKind, Recipe> = {
 };
 
 export const CONTAINER_TAGS = new Set(['div', 'section', 'main', 'header', 'footer', 'nav', 'article', 'aside', 'ul', 'ol', 'form']);
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 
 export const classAttribute = (file: string, value: string) => ` ${JSX_FILE.test(file) ? 'className' : 'class'}="${value}"`;
 
@@ -70,7 +71,7 @@ export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requ
   const text = hiddenOut(source);
   const selected = elementRange(text, offsetOf(text, at));
   if (!selected) {
-    return { ok: false, reason: `${at.file}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   const why = repeated(text, parentOf(text, selected.start), selected.start);

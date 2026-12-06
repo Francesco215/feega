@@ -10,7 +10,7 @@ import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
-import type { AgentEvent, ConfigView, ModeView } from './host/ai/agent-session';
+import type { AgentEvent, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
 import type { Alert } from './host/ai/agent-alert';
 import type { Item } from './host/ai/transcript';
 import type { Policy } from './host/ai/permission-policy';
@@ -312,11 +312,14 @@ export enum ToHost {
   PluginInstall = 'plugin-install',
   PreviewReady = 'preview-ready',
   NoSource = 'no-source',
+  Tags = 'tags',
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
   AiStart = 'ai-start',
   AiSend = 'ai-send',
+  AiPickImage = 'ai-pick-image',
+  AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
   AiAnswer = 'ai-answer',
   AiMode = 'ai-mode',
@@ -490,6 +493,8 @@ export enum ToView {
   AiPolicy = 'ai-policy',
   AiChats = 'ai-chats',
   AiChat = 'ai-chat',
+  AiImagePicked = 'ai-image-picked',
+  AiImageData = 'ai-image-data',
   Alert = 'alert',
   AlertClear = 'alert-clear',
   ShowChat = 'show-chat',
@@ -636,11 +641,14 @@ export type HostMessage =
   | { kind: ToHost.PluginInstall; source: string }
   | { kind: ToHost.PreviewReady }
   | { kind: ToHost.NoSource }
+  | { kind: ToHost.Tags; guessed: boolean }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
   | { kind: ToHost.AiStart; agent: AcpId }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: string[] }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[] }
+  | { kind: ToHost.AiPickImage }
+  | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel }
   | { kind: ToHost.Usage; event: WebviewUsage; dims?: WebviewUsageDims }
   | { kind: ToHost.AiAnswer; id: string; optionId: string | null }
@@ -719,6 +727,8 @@ export type ViewMessage =
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
+  | { kind: ToView.AiImagePicked; name: string; data: string }
+  | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
@@ -751,7 +761,7 @@ export const PALETTE_RESULT = 'feega:palette:result';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
 
-export type LayerNode = { name: string; tag: string; display: string; direction: string; position: string; source: Source | null; component: boolean; count: number; instance: number; children: LayerNode[] };
+export type LayerNode = { name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
 export const REVEAL = 'feega:reveal';

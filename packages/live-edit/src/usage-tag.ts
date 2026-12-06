@@ -1,6 +1,7 @@
 import { offsetOf, type LiveAt } from './class-patch';
 import type { ReadFile } from './files';
 import { hiddenOut, spanOf } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Which = { index: number; count: number };
 
@@ -50,7 +51,7 @@ export async function locateUsage(read: ReadFile, component: string, usage: Live
   const hidden = hiddenOut(page);
   const parent = spanOf(hidden, offsetOf(hidden, usage));
   if (!parent) {
-    return refuse('the element is not where the page says');
+    return refuse(UNTRACKED_ELEMENT);
   }
 
   const tags = new RegExp(`<(?:${escaped(binding.local)}|${escaped(kebab(binding.local))})(?=[\\s/>])`, 'g');

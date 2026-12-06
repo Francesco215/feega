@@ -8,6 +8,7 @@ export const OS_FULL = [OS_UBUNTU, 'windows-latest', 'macos-latest'];
 export const FIXTURES = [
 	'react-css',
 	'next-css',
+	'next-js',
 	'vue-css',
 	'sveltekit-css',
 	'vite-vanilla',
@@ -21,7 +22,7 @@ export const MODE_FULL = 'full';
 export const MODE_SMOKE = 'smoke';
 
 const REPRESENTATIVE = ['react-css'];
-const EDITOR_FIXTURES = ['react-css', 'next-css', 'vue-css', 'sveltekit-css'];
+const EDITOR_FIXTURES = ['react-css', 'next-css', 'next-js', 'vue-css', 'sveltekit-css'];
 const FRAMEWORK_FIXTURES = ['vite-vanilla', 'astro-css', 'nuxt-css', 'react-router-css'];
 const ZERO_SHA = /^0+$/;
 
@@ -45,7 +46,7 @@ const RULES = [
 	[/^packages\/dev-run\//, OS_SENSITIVE],
 	[/^inspect\/launcher\/astro\.mjs$/, only(['astro-css'])],
 	[/^inspect\/launcher\/nuxt-layer\//, only(['nuxt-css'])],
-	[/^(inspect\/launcher\/next-preload\.cjs|packages\/source-map\/src\/next[^/]*)$/, only(['next-css'])],
+	[/^(inspect\/launcher\/next-preload\.cjs|packages\/source-map\/src\/next[^/]*)$/, only(['next-css', 'next-js'])],
 	[/^inspect\/test\/fixtures\/([^/]+)\//, (m) => only(FIXTURES.filter((f) => f === m[1]), false)],
 	[/^inspect\/test\/fixtures\/[^/]+$/, NOTHING],
 	[/^npx\/test\/(editor|editing)\.e2e\.mjs$/, only(EDITOR_FIXTURES)],

@@ -27,6 +27,7 @@ import { Device, terminalEditor, fileFirstEdit, fileInstallStore, installOf, nod
 
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
+const CHAT_IMAGES_DIR = 'chat-images';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
 const CACHE_DIR = 'feega';
@@ -212,6 +213,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     skillHint: nodeSkillHint(HintSurface.Terminal),
     localBridge: publishLocal,
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
+    chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     agents: () => machineAgents(),
     usage: {
       identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),

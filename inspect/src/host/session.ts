@@ -7,6 +7,7 @@ import { appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { contained } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
@@ -56,7 +57,7 @@ import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
-import { editKindOf } from './edit-kind';
+import { editKindOf, editsElement } from './edit-kind';
 import { selectionSync } from './selection-sync';
 import { wiringOf } from './wiring';
 import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
@@ -75,6 +76,7 @@ import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord } from './ai/ai-chat';
+import { imageStore } from './ai/image-store';
 import { alerts } from './ai/agent-alert';
 import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
@@ -92,6 +94,8 @@ import { teamsHost } from './teams-host';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
+const CHAT_IMAGES_DIR = 'feega-chat-images';
+const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SHARE_ATTEMPTS = 4;
@@ -181,6 +185,7 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
 
 export function inspectSession(platform: Platform, workspace: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
   let running: Running | null = null;
+  let tagsGuessed = false;
   let app = startApp;
   let root = app === null ? workspace : join(workspace, app);
   let starts = 0;
@@ -223,6 +228,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
+    images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
@@ -378,6 +384,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     const image = await platform.pickImage?.();
     if (image) {
       await imageSaved(image.name, image.bytes);
+    }
+  }
+
+  async function aiImagePicked() {
+    const image = await platform.pickImage?.();
+    if (image) {
+      await post({ kind: ToView.AiImagePicked, name: image.name, data: Buffer.from(image.bytes).toString('base64') });
     }
   }
 
@@ -1164,11 +1177,14 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
     [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),
+    [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: ai.list,
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
+    [ToHost.AiPickImage]: aiImagePicked,
+    [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
@@ -1212,6 +1228,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   platform.receive((message: Authored) => {
+    if (running?.attached && tagsGuessed && editsElement(message)) {
+      return post({ kind: ToView.Edited, ok: false, reason: UNTRACKED_ELEMENT });
+    }
     const kind = editKindOf(message);
     if (kind === EditKind.Other && !message.by) {
       return (handlers[message.kind] as (m: HostMessage) => unknown)(message);

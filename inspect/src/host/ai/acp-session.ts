@@ -5,11 +5,11 @@ import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermission
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
 import { autoAnswer } from './permission-policy';
 import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { promptBlocks } from './prompt-blocks';
 
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
-const SCREENSHOT_MIME = 'image/png';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -222,8 +222,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     images: takesImages,
     send: async (prompt, images = []) => {
       try {
-        const shots = takesImages ? images.map((data) => ({ type: 'image' as const, data, mimeType: SCREENSHOT_MIME })) : [];
-        const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [...shots, { type: 'text', text: prompt }] });
+        const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
         deps.emit({ kind: AgentEventKind.Done, reason: done.stopReason });
       } catch (error) {
         deps.emit({ kind: AgentEventKind.Failed, reason: messageOf(error) });

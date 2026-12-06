@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+React apps with a plain stylesheet can be styled: Feega writes to the rule that defines the class, or adds one. Next.js apps written in .js and .jsx can be selected and edited. Text inside components such as a shadcn CardTitle is edited where it is used, and a dev server Feega did not start says so instead of editing the wrong line. Dev servers stop when Feega is killed. The Agent tab opens with a detected agent picked and the prompt at the bottom, with context, approvals and mode under +, and model and effort in one chip. Images can be attached by +, paste or drop, and stay in past messages. Feega Cloud opens projects on phones in a remote sandbox.
+
 ## 0.6.0
 
 npx feega now always runs the latest version, installs missing dependencies on its own and finds your app in subfolders and monorepos. Run it where there is no project and it opens a Feega dashboard with your recent projects, Open project and New project; with a project found it asks whether to open it or the dashboard. The dashboard also opens in VS Code, Cursor and Windsurf from the activity bar, the folder menu and Feega: Open dashboard. Clear messages replace silent failures: an invalid package.json, an API without pages, a Python or static site, a missing dev script, a busy port, a crashed app. Selecting an element opens Style, and Design is now Tokens. Astro 7 apps can be selected and edited again. Esc keeps your text edit, rounded-full reads full, invalid colours are refused, shortcuts no longer fire while typing, and notices stack above the bottom bar. Live share is part of Feega Cloud, and the relay is hardened.

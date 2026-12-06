@@ -83,6 +83,7 @@ export type Platform = Transport & {
   skillHint?: SkillHintHost;
   agents?: () => AgentId[];
   adapterDir?: string;
+  chatImagesDir?: string;
   alerts?: AlertPort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters };
 };

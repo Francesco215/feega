@@ -3,6 +3,8 @@ import { GITHUB_SETTINGS_PATH } from '$lib/github-account/status';
 import { TEAM_PATH } from '$lib/settings/paths';
 import { ADMIN_PAGES } from '$lib/admin/pages';
 
+const SANDBOX_PAGE = /^\/app\/sandbox\/[^/]+$/;
+
 export const DASHBOARD_PATH = '/app';
 export const NEW_PROJECT_FLOW_PATH = '/app/new';
 
@@ -10,5 +12,5 @@ const REACHABLE_PATHS: readonly string[] = [DASHBOARD_PATH, NEW_PROJECT_FLOW_PAT
 
 export function isReachable(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return REACHABLE_PATHS.includes(path) || isProjectPath(path);
+  return REACHABLE_PATHS.includes(path) || isProjectPath(path) || SANDBOX_PAGE.test(path);
 }
