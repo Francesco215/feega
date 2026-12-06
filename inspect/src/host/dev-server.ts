@@ -11,6 +11,8 @@ import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
 import { InstallPolicy } from './install-policy';
+import { corepackAvailable, viaCorepack } from './corepack-bin';
+import { generationFor } from './prisma-generate';
 import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
@@ -199,8 +201,9 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
 }
 
 function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
-  const [bin, ...args] = argv;
-  const child = spawn(bin, args, { cwd: dir, env: childEnvOf(process.env), detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  const run = viaCorepack(argv, corepackAvailable());
+  const [bin, ...args] = run.argv;
+  const child = spawn(bin, args, { cwd: dir, env: { ...childEnvOf(process.env), ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
@@ -234,8 +237,9 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
   const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
-  const [bin, ...args] = stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev;
-  return spawn(bin, args, { cwd: appRoot, env: { ...env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
+  const run = viaCorepack(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, corepackAvailable());
+  const [bin, ...args] = run.argv;
+  return spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
 }
 
 export type InstallPlan = { dir: string; argv: string[]; app: string };
@@ -259,6 +263,27 @@ const FAILURE_CAUSES: Record<Failure, StartCause> = {
 };
 
 const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework, scripts: planned.scripts, run: planned.run });
+
+async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
+  const argv = await generationFor(appRoot, workspace, exec, installedNow);
+  if (argv === null) {
+    return;
+  }
+
+  hooks.log('feega: generating the Prisma client\n');
+  const run = viaCorepack(argv, corepackAvailable());
+  const [bin, ...args] = run.argv;
+  const child = spawn(bin, args, { cwd: appRoot, env: { ...childEnvOf(process.env), ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
+  child.stdout?.on('data', (d) => hooks.log(String(d)));
+  child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
+  const cancel = () => stopGroup(child);
+  hooks.signal.addEventListener('abort', cancel, { once: true });
+  await new Promise<void>((done) => {
+    child.once('error', () => done());
+    child.once('exit', () => done());
+  });
+  hooks.signal.removeEventListener('abort', cancel);
+}
 
 const spawnedPids = new Set<number>();
 
@@ -400,6 +425,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     if (deps === DepsOutcome.Failed) {
       return { refused: installed.failed?.line ?? 'the install failed', failed: installed.failed ?? undefined, cause: StartCause.InstallFailed, framework: planned.framework };
     }
+    await generatePrisma(appRoot, root, planned.exec, deps === DepsOutcome.Installed, hooks);
   }
   time.mark('deps');
   if (row.copiesLauncher) {
