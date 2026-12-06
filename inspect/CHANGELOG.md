@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+Feega Cloud now opens projects in a remote sandbox on every device, with the same install, framework detection and error messages as npx feega on your computer, including bun, broken lockfiles and apps that call their own APIs. The editor opens as soon as it is ready, failures say why, and sandboxes have per-account limits. Live share guests see when the host ends a session, ended sessions keep their styles, and shares started from an agent load for guests. Agent chat crashes report their real cause. Feega ships plugins for Cursor, Codex, Antigravity, Copilot, Kiro, OpenCode, Amp, Grok Build and Orca.
+
 ## 0.6.1
 
 React apps with a plain stylesheet can be styled: Feega writes to the rule that defines the class, or adds one. Next.js apps written in .js and .jsx can be selected and edited. Text inside components such as a shadcn CardTitle is edited where it is used, and a dev server Feega did not start says so instead of editing the wrong line. Dev servers stop when Feega is killed. The Agent tab opens with a detected agent picked and the prompt at the bottom, with context, approvals and mode under +, and model and effort in one chip. Images can be attached by +, paste or drop, and stay in past messages. Feega Cloud opens projects on phones in a remote sandbox.
