@@ -7,6 +7,7 @@ import { appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { contained } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
@@ -56,7 +57,7 @@ import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
 import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
-import { editKindOf } from './edit-kind';
+import { editKindOf, editsElement } from './edit-kind';
 import { selectionSync } from './selection-sync';
 import { wiringOf } from './wiring';
 import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
@@ -181,6 +182,7 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
 
 export function inspectSession(platform: Platform, workspace: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
   let running: Running | null = null;
+  let tagsGuessed = false;
   let app = startApp;
   let root = app === null ? workspace : join(workspace, app);
   let starts = 0;
@@ -1164,6 +1166,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
     [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),
+    [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: ai.list,
@@ -1212,6 +1215,9 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   platform.receive((message: Authored) => {
+    if (running?.attached && tagsGuessed && editsElement(message)) {
+      return post({ kind: ToView.Edited, ok: false, reason: UNTRACKED_ELEMENT });
+    }
     const kind = editKindOf(message);
     if (kind === EditKind.Other && !message.by) {
       return (handlers[message.kind] as (m: HostMessage) => unknown)(message);

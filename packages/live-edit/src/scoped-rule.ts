@@ -3,6 +3,7 @@ import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
 import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 const CLASS_LITERAL = /\sclass="([^"{}]*)"/;
 const CLASS_ANY = /\sclass=/;
@@ -233,7 +234,7 @@ export async function scopedRule(read: ReadFile, at: LiveAt, css: Css, viewport?
   const start = text === null ? -1 : offsetOf(text, at);
   const end = start < 0 || text![start] !== '<' ? -1 : openTagEnd(text!, start);
   if (end < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const source = text!;

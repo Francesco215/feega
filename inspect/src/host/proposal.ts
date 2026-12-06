@@ -10,6 +10,7 @@ import { inside, liveAtOf } from '@feega/live-edit/live-ask';
 import { setAttributes } from '@feega/live-edit/set-attributes';
 import type { Css } from '@feega/live-edit/style-attr';
 import { OpKind, Place, type ComponentFile, type Op, type SheetRule, type SupportFile } from '@feega/plugin-api/protocol';
+import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 
 export type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -124,7 +125,7 @@ async function recontented(deps: ProposalDeps, at: LiveAt, markup: string): Prom
   const before = await deps.read(at.file);
   const range = before === null ? null : elementRange(before, offsetOf(before, at));
   if (before === null || !range) {
-    return refused(`${at.file}: the element is not where the page says`);
+    return refused(`${at.file}: ${UNTRACKED_ELEMENT}`);
   }
   if (range.end === range.openEnd + 1) {
     return refused(`<${range.tag}> cannot hold content`);
