@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PresenceKind, type Presence } from './card';
+import { PresenceKind, SandboxPhase, type Presence } from './card';
 import { presenceText } from './presence-text';
 
 const NOW = new Date('2026-12-03T12:00:00Z');
@@ -15,8 +15,12 @@ describe('presenceText', () => {
     expect(presenceText({ kind: PresenceKind.Cloud, who: 'Marco', avatar: null }, NOW)).toBe('Marco · editing in Cloud');
   });
 
-  it('counts the viewers of a Live link', () => {
-    expect(presenceText({ kind: PresenceKind.Live, viewers: 2 }, NOW)).toBe('Live link · 2 viewing');
+  it.each([
+    [SandboxPhase.Running, 'Running · 2 viewing'],
+    [SandboxPhase.Starting, 'Starting…'],
+    [SandboxPhase.Paused, 'Paused']
+  ])('says what the sandbox is doing: %s', (phase, text) => {
+    expect(presenceText({ kind: PresenceKind.Sandbox, phase, viewers: 2 }, NOW)).toBe(text);
   });
 
   it.each([

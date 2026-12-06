@@ -62,8 +62,14 @@ describe('the share sessions of a project', () => {
   it('describes a session by id with its visitor url and expiry', async () => {
     const { shares } = setup([session()]);
 
-    expect(await shares.session('sid1')).toEqual({ sid: 'sid1', url: expect.stringContaining('sid1'), expiresAtMs: NOW + 3_600_000 });
+    expect(await shares.session('sid1')).toEqual({ sid: 'sid1', url: expect.stringContaining('sid1'), expiresAtMs: NOW + 3_600_000, ended: false });
     expect(await shares.session('nope')).toBeNull();
+  });
+
+  it('says a closed session has ended', async () => {
+    const { shares } = setup([session({ status: 'closed' })]);
+
+    expect(await shares.session('sid1')).toMatchObject({ ended: true });
   });
 
   it('starts one for the org with editor visitors, so members join as editors', async () => {

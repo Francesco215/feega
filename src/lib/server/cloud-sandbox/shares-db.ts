@@ -20,13 +20,13 @@ export function sharesDb(db: SupabaseClient, secret: string): SharePort {
     async session(sid) {
       const row = await sessionById(db, sid);
 
-      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at) } : null;
+      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE } : null;
     },
 
     async start({ orgId, hostId, projectName, projectId }, nowMs) {
       const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: Visibility.Org, teamProjectId: projectId, now: new Date(nowMs) });
 
-      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at) };
+      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false };
     },
 
     async touch(sid, nowMs) {

@@ -1,5 +1,5 @@
 import { Manager, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
-import { SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
+import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 
 export enum Stage {
   Installing = 'installing',
@@ -159,7 +159,21 @@ export function appOf(output: string): AppStatus | null {
   return text.startsWith(DOWN_PREFIX) ? { state: 'down', reason: text.slice(DOWN_PREFIX.length) || null } : null;
 }
 
-export const wakeProbe = (): string => `grep -q '${SHARE_LIVE}' ${HOST_LOG} && echo ${Stage.Ready} || echo ${Stage.Starting}`;
+export function wakeProbe(): string {
+  const failed = `${FAILED_PREFIX}${Step.Share}:`;
+
+  return [
+    `if grep -q '${SHARE_LIVE}' ${HOST_LOG}; then echo ${Stage.Ready}`,
+    `elif grep -q '${SHARE_FAILED}' ${HOST_LOG}; then echo "${failed}$(grep -h '${SHARE_FAILED}' ${HOST_LOG} | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})"`,
+    `else echo ${Stage.Starting}; fi`
+  ].join('\n');
+}
+
+export function hostUpgradeScript(hostPackage: string): string {
+  const pack = plain(PINNED_HOST, hostPackage, 'host package');
+
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+}
 
 export function hostEnv({ sid, hostToken, url, expiresAt }: HostShare): Record<string, string> {
   return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt };
