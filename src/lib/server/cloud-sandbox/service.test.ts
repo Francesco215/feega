@@ -70,7 +70,15 @@ describe('opening a sandbox', () => {
     expect(provider.calls).toEqual([]);
   });
 
-  it('creates 1 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
+  it('creates from the base snapshot the deployment names, so the host and the tools are already installed', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox({ ...deps, baseSnapshotId: 'snap_base' }, input());
+
+    expect(provider.calls.find((call) => call.op === 'create')!.args).toEqual(expect.objectContaining({ baseSnapshotId: 'snap_base' }));
+  });
+
+  it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
     const { deps, provider } = setup();
 
     const opened = await openSandbox(deps, input());

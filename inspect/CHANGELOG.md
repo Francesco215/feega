@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+Feega Cloud sandboxes start faster on 2 vCPUs with Feega preinstalled, and a page that is still compiling shows a loader that retries on its own instead of an error. Opening a project again after a failed start replaces the leftover sandbox.
+
 ## 0.6.2
 
 Feega Cloud now opens projects in a remote sandbox on every device, with the same install, framework detection and error messages as npx feega on your computer, including bun, broken lockfiles and apps that call their own APIs. The editor opens as soon as it is ready, failures say why, and sandboxes have per-account limits. Live share guests see when the host ends a session, ended sessions keep their styles, and shares started from an agent load for guests. Agent chat crashes report their real cause. Feega ships plugins for Cursor, Codex, Antigravity, Copilot, Kiro, OpenCode, Amp, Grok Build and Orca.

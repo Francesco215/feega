@@ -13,6 +13,7 @@ export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
 const APP_DIR = '/vercel/app';
 const HOST_DIR = '/vercel/feegahost';
+const HOST_MARK = `${HOST_DIR}/.package`;
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
 const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
@@ -41,6 +42,8 @@ const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
 const HOST_PACKAGE = /^(feega@[0-9A-Za-z.-]+|\/vercel\/[A-Za-z0-9._-]+\.tgz)$/;
 
+const PINNED_HOST = /^feega@[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
+
 const STAGES: readonly string[] = Object.values(Stage);
 
 export type Bootstrap = { repo: string; sha: string; hostPackage: string };
@@ -59,6 +62,16 @@ function plain(pattern: RegExp, value: string, what: string): string {
   return value;
 }
 
+export function hostInstall(pack: string): string {
+  return `if [ "$(cat ${HOST_MARK} 2>/dev/null)" != "${pack}" ]; then npm install --prefix ${HOST_DIR} --no-audit --no-fund --loglevel=error ${pack} && echo "${pack}" > ${HOST_MARK}; fi`;
+}
+
+export function baseSetupScript(hostPackage: string): string {
+  const pack = plain(PINNED_HOST, hostPackage, 'host package');
+
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable'].join('\n');
+}
+
 export function hostScript(): string {
   return [
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
@@ -72,7 +85,7 @@ export function hostScript(): string {
 export function bunInstall(): string {
   const lockfiles = lockfilesOf(Manager.Bun).map((file) => `[ -f ${file} ]`).join(' || ');
 
-  return `if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
+  return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
 export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
@@ -88,9 +101,9 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     'step() { STEP=$1; echo "boot: $1"; }',
     `trap 'echo "${FAILED_PREFIX}$STEP:$(last_error)" > ${STAGE_FILE}' ERR`,
     `echo ${Stage.Installing} > ${STAGE_FILE}`,
-    `step ${Step.Host}`,
     `mkdir -p ${APP_DIR} ${HOST_DIR}`,
-    `npm install --prefix ${HOST_DIR} --no-audit --no-fund --loglevel=error ${pack}`,
+    `( ${hostInstall(pack)} ) &`,
+    'HOST_JOB=$!',
     `step ${Step.Tarball}`,
     `cd ${APP_DIR}`,
     `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${name}/tarball/${commit}`,
@@ -98,6 +111,8 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     `rm -f ${REPO_ARCHIVE}`,
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
+    `step ${Step.Host}`,
+    'wait $HOST_JOB',
     'corepack enable',
     bunInstall(),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,

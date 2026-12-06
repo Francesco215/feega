@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyText, Preview, previewOf } from './preview-load';
+import { PAGE_LOADING } from '../../../packages/share-protocol/src/loading';
+import { emptyText, loadedPage, Preview, previewOf } from './preview-load';
 
 describe('previewOf', () => {
   it('is loading while the page has not finished loading', () => {
@@ -27,5 +28,13 @@ describe('emptyText', () => {
 
   it('tells the user to click anything once the page is ready', () => {
     expect(emptyText(Preview.Ready)).toBe('Click anything in the page to edit it');
+  });
+});
+
+describe('loadedPage', () => {
+  it('does not count the relay loader as the page: the canvas keeps its loader while the app compiles', () => {
+    expect(loadedPage(PAGE_LOADING)).toBe(false);
+    expect(loadedPage(undefined)).toBe(true);
+    expect(loadedPage({ kind: 'other' })).toBe(true);
   });
 });

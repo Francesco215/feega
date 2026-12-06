@@ -1718,3 +1718,6 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A build's version came from a file the release never stamped
 **Signal:** `ext_version` 0.3.0 from `editor=desktop` and Cloud 0.0.0. The desktop release stamped `desktop/package.json` after the bundled CLI was built from `inspect/package.json`. **Move:** `versionToBuild` in `npx/release-version.mjs` takes `--version=` and refuses a tagged build whose version is not the tag.
+
+### A sandbox that opens "slowly" was waiting out a page compile
+**Signal:** `share live` 40 s or more after `editor ready`, or `share failed: The app does not answer`, on a heavy Vite or Next app; adding vCPUs changes nothing. The host asked the app for its first page twice (`replyOf` in `dev-server.ts`, `appStateOf` in `page-answers.ts`) with a 5 s wait each. **Move:** both wait 1.5 s and a listening app shares as `Warming`. Measure with a host built from the branch (`node npx/build.mjs`, `npm pack ./npx/dist`): the npm `latest` predates the fix. A page prewarm gains nothing, the host already requests the page.

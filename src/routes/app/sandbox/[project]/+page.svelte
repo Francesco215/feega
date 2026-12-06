@@ -1,13 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
-  import { Action, Phase, backoffMs, bootOf, enterEditor, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, enterEditor, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
   type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null };
 
-  const POLL_MS = 4000;
   const TICK_MS = 1000;
   const post = (path: string) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: data.project }) });
 
@@ -86,13 +85,15 @@
         await open();
       }
     });
-    const timer = setInterval(poll, POLL_MS);
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
 
-    return () => {
-      clearInterval(timer);
-      clearInterval(ticker);
-    };
+    return () => clearInterval(ticker);
+  });
+
+  $effect(() => {
+    const timer = setInterval(poll, pollMsOf(status.state));
+
+    return () => clearInterval(timer);
   });
 </script>
 
