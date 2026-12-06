@@ -55,7 +55,7 @@ describe('the phase of a sandbox', () => {
   });
 
   it('carries that the app is down, with the host reason', async () => {
-    const app = { state: 'down' as const, reason: 'feega: No dev script', apps: [] };
+    const app = { state: 'down' as const, reason: 'feega: No dev script', apps: [], env: [] };
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Running, { app }) });
 
     expect(await port.status(PROJECT)).toMatchObject({ phase: Phase.Awake, appDown: 'feega: No dev script' });
