@@ -4,6 +4,7 @@ import { json } from '@sveltejs/kit';
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   call: null as unknown,
+  db: null as unknown,
   pushed: [] as string[],
   seatCount: vi.fn(async (_customerId: string, _priceIds: string[]) => 0),
   access: vi.fn(async (_userId: string, _repo: string) => 'push')
@@ -18,7 +19,7 @@ vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: unauthorized() }),
   authenticate: async () => (mocks.call ? { supabase: (mocks.call as { supabase: unknown }).supabase, user: (mocks.call as { user: unknown }).user } : { error: unauthorized() })
 }));
-vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => (mocks.call as { supabase: unknown }).supabase }));
+vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => mocks.db ?? (mocks.call as { supabase: unknown }).supabase }));
 vi.mock('$lib/server/cloud/notify-db', () => ({
   dbNotifyStore: {
     memberIds: async () => ['host-1', 'ada'],
@@ -30,7 +31,7 @@ vi.mock('$lib/server/cloud/notify-db', () => ({
   }
 }));
 
-import { TokenCheck, verifyToken } from '$lib/server/cloud/token';
+import { signToken, TokenCheck, verifyToken } from '$lib/server/cloud/token';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET, POST } from './+server';
 import { POST as CLOSE } from './[id]/close/+server';
@@ -511,6 +512,54 @@ describe('session comments', () => {
 
     expect(created.status).toBe(201);
     expect(listed.comments).toEqual([expect.objectContaining({ authorId: 'zed', authorName: 'Zed', sessionId: SID })]);
+  });
+
+  describe('with the host token of a sandbox, which holds no Feega login', () => {
+    const FAR_FUTURE_S = Math.floor(Date.now() / 1000) + 3600;
+    const hostToken = (sid = SID, role: 'host' | 'viewer' = 'host') => signToken({ sid, role, sub: 'host-1', org: ORG, exp: FAR_FUTURE_S }, SECRET);
+    const withToken = async (method: string, token: string, body?: unknown) => new Request('https://oh.feega.app/x', { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
+
+    beforeEach(() => {
+      mocks.call = null;
+      mocks.db = seedDb();
+    });
+
+    afterEach(() => {
+      mocks.db = null;
+    });
+
+    it('lists the comments of its own session', async () => {
+      const request = await withToken('GET', await hostToken());
+
+      const response = await LIST_COMMENTS({ request, params: { id: SID }, url: new URL('https://oh.feega.app/x') } as never);
+
+      expect(response.status).toBe(200);
+    });
+
+    it('posts the comment of a visitor named by the host', async () => {
+      const request = await withToken('POST', await hostToken(), { ...COMMENT, as: 'ada' });
+
+      const response = await ADD_COMMENT({ request, params: { id: SID } } as never);
+
+      expect(response.status).toBe(201);
+      expect(await response.json()).toMatchObject({ authorId: 'ada', authorName: 'Ada' });
+    });
+
+    it('refuses the token of another session', async () => {
+      const request = await withToken('GET', await hostToken('zzzzzzzzzz'));
+
+      const response = await LIST_COMMENTS({ request, params: { id: SID }, url: new URL('https://oh.feega.app/x') } as never);
+
+      expect(response.status).toBe(401);
+    });
+
+    it('refuses a visitor token', async () => {
+      const request = await withToken('GET', await hostToken(SID, 'viewer'));
+
+      const response = await LIST_COMMENTS({ request, params: { id: SID }, url: new URL('https://oh.feega.app/x') } as never);
+
+      expect(response.status).toBe(401);
+    });
   });
 
   it('answers 404 for a session id that does not exist, whatever the org', async () => {
