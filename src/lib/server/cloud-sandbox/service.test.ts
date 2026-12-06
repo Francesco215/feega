@@ -182,15 +182,24 @@ describe('waking a stopped sandbox', () => {
     return world;
   }
 
-  it('resumes explicitly, refreshes the network policy token, and restarts the host on the same session id', async () => {
+  it('resumes explicitly, refreshes the network policy token, and restarts the host on a fresh share', async () => {
     const { deps, provider } = await asleep();
 
     const woke = await openSandbox(deps, input({ githubToken: 'ghs_2' }));
 
-    expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid1', state: SandboxState.Starting });
+    expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid2', state: SandboxState.Starting });
     expect(provider.calls.map((call) => call.op).filter((op) => ['wake', 'retarget', 'run'].includes(op))).toEqual(['wake', 'retarget', 'run', 'run']);
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).toContain('Bearer ghs_2');
-    expect((provider.calls.filter((call) => call.op === 'run').at(-1)!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid1');
+    expect((provider.calls.filter((call) => call.op === 'run').at(-1)!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid2');
+  });
+
+  it('never reuses the old share on wake: the relay ended it when the host stopped, even if the database still says live', async () => {
+    const { deps, store } = await asleep();
+
+    const woke = await openSandbox(deps, input());
+
+    expect(woke).toMatchObject({ sid: 'sid2' });
+    expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
   });
 
   it('starts a fresh share when the old session has ended', async () => {

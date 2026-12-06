@@ -107,12 +107,7 @@ async function gateFor(deps: Deps, input: OpenInput) {
   return gateOf({ account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs });
 }
 
-async function sharedFor(deps: Deps, row: SandboxRow | null, input: OpenInput): Promise<SharedSession> {
-  const kept = row?.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
-  if (kept && !kept.ended && kept.expiresAtMs > deps.nowMs()) {
-    return kept;
-  }
-
+async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
   return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id }, deps.nowMs());
 }
 
@@ -168,7 +163,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     }
 
     const [share, view] = await Promise.all([
-      sharedFor(deps, claimed, input),
+      sharedFor(deps, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
@@ -190,7 +185,7 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Open
 
   try {
     const nowMs = deps.nowMs();
-    const [share, view] = await Promise.all([sharedFor(deps, claimed, input), deps.provider.wake(row.providerName)]);
+    const [share, view] = await Promise.all([sharedFor(deps, input), deps.provider.wake(row.providerName)]);
     if (view.state !== RunState.Running) {
       throw new NotRunning(row.providerName, view.state);
     }
