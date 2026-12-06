@@ -49,6 +49,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
     async create(spec: CreateSpec) {
       log('create', spec.name, spec);
+      if (boxes.has(spec.name)) {
+        throw new Error(`A sandbox with the name '${spec.name}' already exists`);
+      }
       const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null, app: null };
       boxes.set(spec.name, box);
 
