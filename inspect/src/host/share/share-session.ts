@@ -7,6 +7,7 @@ import type { ShareVisibility } from '../share-port';
 import { Stored, type Platform } from '../platform';
 import { Ended } from './client';
 import type { HostAnswers } from './host-answers';
+import { SHARES_WHEN, type AppState } from './page-answers';
 
 type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -16,7 +17,7 @@ export type ShareSessionDeps = {
   appUrl: () => string | null;
   projectId?: () => string | null;
   repo?: () => Promise<string | null>;
-  answers: (url: string) => Promise<boolean>;
+  appState: (url: string) => Promise<AppState>;
   upgradeShown?: () => void;
   hostAnswers?: HostAnswers;
   post: (message: ViewMessage) => unknown;
@@ -62,7 +63,7 @@ const reasonOf = (failure: unknown): string => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, repo, answers, upgradeShown, hostAnswers, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, repo, appState, upgradeShown, hostAnswers, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -148,7 +149,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, ans
         throw new Error(NO_EDITOR);
       }
       const app = appUrl();
-      if (app && !(await answers(app))) {
+      if (app && !SHARES_WHEN[await appState(app)]) {
         throw new Error(NO_APP);
       }
       const repoName = projectId?.() ? await repo?.() : null;
