@@ -1,11 +1,10 @@
 import { DISCORD_URL, DOCS_URL, GITHUB_URL, SOCIAL_LINKS } from '../links';
-import { DISCORD_ICON, GITHUB_ICON, X_ICON } from '../social-icons';
 
 export const QUICK_START_URL = `${DOCS_URL}/getting-started/quick-start/`;
 
 export const THANKS_PAGE = {
   title: 'thanks for downloading feega',
-  started: 'your download should start.',
+  started: 'your download should start,',
   retry: "click here if it didn't.",
   mirror: 'or get it from the github release page',
   pickTitle: 'pick your system',
@@ -18,11 +17,10 @@ export const THANKS_PAGE = {
     { title: 'open your project folder', text: 'pick the folder of your web app. feega starts its dev server.' },
     { title: 'connect your agent', text: 'claude code, cursor, codex and the rest read the same files.' }
   ],
-  stepsLink: 'read the quick start',
-  cardsLabel: 'stay close'
+  stepsLink: 'read the quick start'
 } as const;
 
-export enum CardKind {
+export enum LinkKind {
   Discord = 'discord',
   Github = 'github',
   X = 'x',
@@ -31,9 +29,9 @@ export enum CardKind {
 
 const X_URL = SOCIAL_LINKS.find((link) => link.label === 'X')?.href ?? '';
 
-export const THANKS_CARDS = [
-  { kind: CardKind.Discord, title: 'discord', text: 'ask a question, share what you made.', href: DISCORD_URL, icon: DISCORD_ICON },
-  { kind: CardKind.Github, title: 'github', text: 'star the repo. it helps more than you think.', href: GITHUB_URL, icon: GITHUB_ICON },
-  { kind: CardKind.X, title: 'x', text: 'follow along as it gets built.', href: X_URL, icon: X_ICON },
-  { kind: CardKind.Docs, title: 'docs', text: 'every mode, shortcut and setting.', href: DOCS_URL, icon: '' }
+export const THANKS_LINKS = [
+  { kind: LinkKind.Discord, label: 'discord', href: DISCORD_URL },
+  { kind: LinkKind.Github, label: 'star on github', href: GITHUB_URL },
+  { kind: LinkKind.X, label: 'x', href: X_URL },
+  { kind: LinkKind.Docs, label: 'docs', href: DOCS_URL }
 ] as const;
