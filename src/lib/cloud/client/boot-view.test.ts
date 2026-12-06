@@ -27,6 +27,8 @@ describe('elapsedOf', () => {
     expect(elapsedOf(0)).toBe('0 s');
     expect(elapsedOf(7_400)).toBe('7 s');
     expect(elapsedOf(65_000)).toBe('1 min 5 s');
+  });
+});
 
 describe('refusalOf', () => {
   const CONNECT = '/api/cloud/github?next=%2Fapp%2Fp%2Fada%2Fsite';
