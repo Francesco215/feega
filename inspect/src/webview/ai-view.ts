@@ -2,7 +2,7 @@ import { AgentId, AiState, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-import type { ConfigCategory, ConfigView, ModeView } from '../host/ai/agent-session';
+import { ConfigCategory, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
 
 export enum Dot {
@@ -76,13 +76,6 @@ export const isThinking = (busy: boolean, items: Item[]): boolean => {
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
 };
 
-export const approvalsLabel = (policy: Policy): string => `Approvals: ${POLICY_ROWS.find((row) => row.id === policy)?.name}`;
-
-export const pickerLabel = (modes: ModeView[], mode: string | null, policy: Policy): string => {
-  const agentMode = modes.find((m) => m.id === mode)?.name;
-  return [agentMode, approvalsLabel(policy)].filter(Boolean).join(' · ');
-};
-
 export const isDanger = (policy: Policy): boolean => POLICY_ROWS.find((row) => row.id === policy)?.danger ?? false;
 
 const AGO_UNITS: [number, string][] = [
@@ -101,3 +94,47 @@ export const agoOf = (now: number, then: number): string => {
 export const pickerOf = (configs: ConfigView[], category: ConfigCategory): ConfigView | undefined => configs.find((c) => c.category === category);
 
 export const valueName = (option: ConfigView): string => option.values.find((v) => v.id === option.current)?.name ?? option.current;
+
+export enum MenuRowId {
+  Approvals = 'approvals',
+  Mode = 'mode',
+  Agent = 'agent'
+}
+
+export type MenuRow = { id: MenuRowId; label: string; value: string };
+
+type MenuContext = { modes: ModeView[]; mode: string | null; policy: Policy; agent: string | null };
+
+const MENU_ROWS: { id: MenuRowId; label: string; value: (context: MenuContext) => string | null }[] = [
+  { id: MenuRowId.Approvals, label: 'Approvals', value: ({ policy }) => POLICY_ROWS.find((row) => row.id === policy)?.name ?? policy },
+  { id: MenuRowId.Mode, label: 'Mode', value: ({ modes, mode }) => (modes.length ? (modes.find((m) => m.id === mode) ?? modes[0]).name : null) },
+  { id: MenuRowId.Agent, label: 'Agent', value: ({ agent }) => agent }
+];
+
+export const menuRows = (context: MenuContext): MenuRow[] =>
+  MENU_ROWS.flatMap(({ id, label, value }) => {
+    const shown = value(context);
+    return shown === null ? [] : [{ id, label, value: shown }];
+  });
+
+export type ChipPart = { text: string; muted: boolean };
+
+const CHIP_PARTS: { category: ConfigCategory; muted: boolean }[] = [
+  { category: ConfigCategory.Model, muted: false },
+  { category: ConfigCategory.Effort, muted: true }
+];
+
+export const modelChip = (configs: ConfigView[]): ChipPart[] =>
+  CHIP_PARTS.flatMap(({ category, muted }) => {
+    const option = pickerOf(configs, category);
+    return option ? [{ text: valueName(option), muted }] : [];
+  });
+
+export enum Sheet {
+  Root,
+  Approvals,
+  Mode,
+  Agent,
+  Models,
+  Effort
+}

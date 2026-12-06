@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { Dot, SendBlock, agoOf, defaultAgent, isDanger, isThinking, markOf, pickerLabel, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES } from './ai-view';
+import { Dot, SendBlock, agoOf, defaultAgent, isDanger, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind } from '../host/ai/transcript';
 
 describe('the agent status', () => {
@@ -53,20 +53,47 @@ describe('the thinking indicator', () => {
   });
 });
 
-describe('the permission picker', () => {
-  const modes = [{ id: 'plan', name: 'Plan', description: '' }];
-
-  it('shows the agent mode and the Feega policy', () => {
-    expect(pickerLabel(modes, 'plan', Policy.Edits)).toBe('Plan · Approvals: Allow edits, ask for commands');
-  });
-
-  it('shows only the policy when the agent has no modes', () => {
-    expect(pickerLabel([], null, Policy.Ask)).toBe('Approvals: Ask every time');
-  });
-
+describe('the permission danger', () => {
   it('warns only for Allow all', () => {
     expect(isDanger(Policy.All)).toBe(true);
     expect(isDanger(Policy.Edits)).toBe(false);
+  });
+});
+
+describe('the add context menu rows', () => {
+  const modes = [{ id: 'plan', name: 'Plan', description: '' }];
+
+  it('lists approvals, mode and agent with their current values', () => {
+    expect(menuRows({ modes, mode: 'plan', policy: Policy.Edits, agent: 'Claude Code' })).toEqual([
+      { id: MenuRowId.Approvals, label: 'Approvals', value: 'Allow edits, ask for commands' },
+      { id: MenuRowId.Mode, label: 'Mode', value: 'Plan' },
+      { id: MenuRowId.Agent, label: 'Agent', value: 'Claude Code' }
+    ]);
+  });
+
+  it('has no mode row when the agent has no modes', () => {
+    expect(menuRows({ modes: [], mode: null, policy: Policy.Ask, agent: 'Codex' }).map((row) => row.id)).toEqual([MenuRowId.Approvals, MenuRowId.Agent]);
+  });
+
+  it('has only approvals when no agent is selected', () => {
+    expect(menuRows({ modes: [], mode: null, policy: Policy.Ask, agent: null })).toEqual([{ id: MenuRowId.Approvals, label: 'Approvals', value: 'Ask every time' }]);
+  });
+});
+
+describe('the model chip', () => {
+  const model = { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'opus', values: [{ id: 'opus', name: 'Opus 5.5', description: '' }] };
+  const effort = { id: 'effort', name: 'Reasoning', category: ConfigCategory.Effort, current: 'low', values: [{ id: 'low', name: 'Low', description: '' }] };
+
+  it('reads the model normal and the effort muted', () => {
+    expect(modelChip([effort, model])).toEqual([
+      { text: 'Opus 5.5', muted: false },
+      { text: 'Low', muted: true }
+    ]);
+  });
+
+  it('shows only the part the agent has', () => {
+    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true }]);
+    expect(modelChip([])).toEqual([]);
   });
 });
 
