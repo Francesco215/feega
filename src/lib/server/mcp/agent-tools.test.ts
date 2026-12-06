@@ -3,14 +3,17 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AskKind, Level, SayKind, Viewport } from '../../../../packages/share-protocol/src/ask';
 import { buildServer } from './tools';
-import { AuditResult, Phase, Surface, type AuditEntry, type Caller, type Landed, type LivePort, type Place, type ProjectInfo, type SandboxView } from './ports';
+import { AuditResult, Phase, ProjectSandbox, Surface, type AuditEntry, type Caller, type Landed, type LivePort, type Place, type ProjectInfo, type ProjectListing, type SandboxView } from './ports';
 
 const MINE = 'org-mine';
 const THEIRS = 'org-theirs';
 
 const project = (over: Partial<ProjectInfo>): ProjectInfo => ({ id: 'p1', orgId: MINE, name: 'traidue', repo: 'acme/traidue', branch: 'main', lastEditedAt: '2026-12-03T10:00:00.000Z', lastEditedBy: 'Andrea', ...over });
 
+const listing = (over: Partial<ProjectListing>): ProjectListing => ({ ...project({}), sandbox: ProjectSandbox.NeverOpened, attached: false, viewers: 0, ...over });
+
 const TRAIDUE = project({});
+const TRAIDUE_LISTING = listing({});
 const SECRET = project({ id: 'p9', orgId: THEIRS, name: 'Secret' });
 const PLACE: Place = { surface: Surface.Relay, seenAt: '2026-12-06T10:00:00.000Z', session: 'abcdefghij' };
 const landed = (over: Partial<Landed> = {}): Landed => ({ text: null, png: null, place: PLACE, ...over });
@@ -20,10 +23,11 @@ let sandbox: { status: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> 
 let audit: AuditEntry[];
 let auditFails: boolean;
 let clockMs: number;
+let listed: ProjectListing[];
 
 const connect = async (caller: Partial<Caller> = {}) => {
   const ports = {
-    projects: { list: vi.fn(async (orgIds: string[]) => [TRAIDUE, SECRET].filter((p) => orgIds.includes(p.orgId))), find: vi.fn(async (orgIds: string[], ref: string) => [TRAIDUE, SECRET].find((p) => orgIds.includes(p.orgId) && p.name.toLowerCase() === ref.toLowerCase()) ?? null), presence: vi.fn(async () => []) },
+    projects: { list: vi.fn(async (orgIds: string[]) => listed.filter((p) => orgIds.includes(p.orgId))), find: vi.fn(async (orgIds: string[], ref: string) => [TRAIDUE, SECRET].find((p) => orgIds.includes(p.orgId) && p.name.toLowerCase() === ref.toLowerCase()) ?? null), presence: vi.fn(async () => []) },
     repo: { read: vi.fn(), edit: vi.fn() },
     live: live as unknown as LivePort,
     cloud: { link: vi.fn(), liveLink: () => '' },
@@ -53,6 +57,7 @@ beforeEach(() => {
   audit = [];
   auditFails = false;
   clockMs = 0;
+  listed = [TRAIDUE_LISTING, listing({ id: 'p9', orgId: THEIRS, name: 'Secret' })];
 });
 
 const askedWith = (kind: AskKind) => live.ask.mock.calls.filter((args) => args[2] === kind).map((args) => args[3]);
@@ -110,6 +115,51 @@ describe('feega_projects', () => {
     const { text } = await call(await connect(), 'feega_projects');
 
     expect(JSON.parse(text).map((p: { name: string }) => p.name)).toEqual(['traidue']);
+  });
+
+  it('says per project the sandbox state, the attached editor and the viewers', async () => {
+    const running = listing({ id: 'p2', name: 'fixture', sandbox: ProjectSandbox.Running, attached: true, viewers: 2 });
+    listed = [TRAIDUE_LISTING, running];
+
+    const { text } = await call(await connect(), 'feega_projects');
+
+    expect(JSON.parse(text)).toEqual([
+      expect.objectContaining({ name: 'fixture', sandbox: 'running', attached: true, viewers: 2, lastEditedAt: TRAIDUE_LISTING.lastEditedAt }),
+      expect.objectContaining({ name: 'traidue', sandbox: 'never opened', attached: false, viewers: 0 })
+    ]);
+  });
+
+  it('puts the active projects first', async () => {
+    const all = [
+      listing({ id: 'a', name: 'idle', sandbox: ProjectSandbox.Paused, lastEditedAt: '2026-12-05T10:00:00.000Z' }),
+      listing({ id: 'b', name: 'starting', sandbox: ProjectSandbox.Starting }),
+      listing({ id: 'c', name: 'watched', sandbox: ProjectSandbox.Paused, attached: true }),
+      listing({ id: 'd', name: 'running', sandbox: ProjectSandbox.Running })
+    ];
+
+    listed = all;
+
+    const { text } = await call(await connect(), 'feega_projects');
+
+    expect(JSON.parse(text).map((p: { name: string }) => p.name)).toEqual(['running', 'starting', 'watched', 'idle']);
+  });
+
+  it('answers without waking or asking anything', async () => {
+    await call(await connect(), 'feega_projects');
+
+    expect(live.ask).not.toHaveBeenCalled();
+    expect(live.places).not.toHaveBeenCalled();
+    expect(sandbox.open).not.toHaveBeenCalled();
+    expect(sandbox.status).not.toHaveBeenCalled();
+  });
+
+  it('tells Claude to call it first and that it wakes nothing', async () => {
+    const tools = (await (await connect()).listTools()).tools;
+    const description = (name: string) => tools.find((tool) => tool.name === name)?.description ?? '';
+
+    expect(description('feega_projects')).toContain('Call this first when the user asks what is open, connected or available. It answers without waking anything.');
+    expect(description('feega_screenshot')).toContain('Only for a project you already opened with `feega_open`. Never use it to discover which projects are open.');
+    expect(description('feega_context')).toMatch(/which page is open/i);
   });
 });
 
@@ -256,6 +306,17 @@ describe('reading', () => {
 
     expect(text).toMatch(/traidue is not open/);
     expect(text).toMatch(/feega_open/);
+  });
+
+  it('answers at once when the project is not running, without asking the relay', async () => {
+    sandbox.status.mockResolvedValue({ phase: Phase.Asleep, failure: null });
+
+    const { error, text } = await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(error).toBe(true);
+    expect(text).toBe('traidue is not running; call `feega_open` first');
+    expect(live.ask).not.toHaveBeenCalled();
+    expect(live.places).not.toHaveBeenCalled();
   });
 
   it('sends Claude to feega_open when no session is up', async () => {

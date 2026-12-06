@@ -1,5 +1,12 @@
 import type { Answered, AskArgs, AskKind, Level } from '../../../../packages/share-protocol/src/ask';
 
+export enum ProjectSandbox {
+  Running = 'running',
+  Starting = 'starting',
+  Paused = 'paused',
+  NeverOpened = 'never opened'
+}
+
 export type ProjectInfo = {
   id: string;
   orgId: string;
@@ -10,10 +17,14 @@ export type ProjectInfo = {
   lastEditedBy: string | null;
 };
 
+export type ProjectStatus = { sandbox: ProjectSandbox; attached: boolean; viewers: number };
+
+export type ProjectListing = ProjectInfo & ProjectStatus;
+
 export type Presence = { name: string; surface: 'local' | 'cloud'; device: string | null; since: string };
 
 export type ProjectsPort = {
-  list: (orgIds: string[]) => Promise<ProjectInfo[]>;
+  list: (orgIds: string[]) => Promise<ProjectListing[]>;
   find: (orgIds: string[], ref: string) => Promise<ProjectInfo | null>;
   presence: (project: ProjectInfo) => Promise<Presence[]>;
 };

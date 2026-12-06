@@ -2,7 +2,7 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { AskKind, HOME_ROUTE, Level, ROOT_PATH, SUMMARY_MAX_CHARS, SayKind, Viewport, levelAllows, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { Access } from '../../../../packages/share-protocol/src/file-path';
-import { AuditResult, Surface, ToolRefusal, type Caller, type Landed, type McpPorts, type ProjectInfo } from './ports';
+import { AuditResult, Phase, ProjectSandbox, Surface, ToolRefusal, type Caller, type Landed, type McpPorts, type ProjectInfo, type ProjectListing } from './ports';
 import { MAX_READ_CHARS, READS_FEEGA, WRITES_FEEGA, json, mustEdit, pathOf, projectField, projectOf, replaced, text, type Outcome, type Tool } from './tool-kit';
 import { wake } from './wake';
 
@@ -23,6 +23,7 @@ const UNKNOWN_CLIENT = 'unknown';
 const MS_PER_S = 1000;
 const SAID_PREVIEW_CHARS = 200;
 const notOpen = (name: string) => `${name} is not open. Call feega_open with project ${name}, then try again. Use the same project name in every call.`;
+const notRunning = (name: string) => `${name} is not running; call \`feega_open\` first`;
 const NO_SHOT = 'No screenshot came back. The app may not be running: call feega_open, then try again.';
 const NEEDS_SNIPPET = 'Pass either content (the whole new file) or old_text and new_text (one exact snippet to replace).';
 
@@ -109,16 +110,27 @@ const READY_TEXT = (name: string, woke: { waitedMs: number; paused: string | nul
 
 const STILL_WAKING = (name: string) => `${name} is still waking. Call feega_open again to keep waiting.`;
 
+const ACTIVITY: Record<ProjectSandbox, number> = {
+  [ProjectSandbox.Running]: 3,
+  [ProjectSandbox.Starting]: 2,
+  [ProjectSandbox.Paused]: 1,
+  [ProjectSandbox.NeverOpened]: 0
+};
+
+const activeFirst = (a: ProjectListing, b: ProjectListing): number =>
+  ACTIVITY[b.sandbox] - ACTIVITY[a.sandbox] || Number(b.attached) - Number(a.attached) || (b.lastEditedAt ?? '').localeCompare(a.lastEditedAt ?? '');
+
 const PROJECTS: Tool = {
   name: 'feega_projects',
   title: 'List Feega projects',
   hints: READS_FEEGA,
-  description: "Lists the user's Feega projects with their repo and last edit. Call it when the user names a project loosely or you do not know its exact name, then call feega_open with the name.",
+  description:
+    "Lists the user's Feega projects with their repo, sandbox state (running, starting, paused or never opened), whether an editor or live share is attached, how many people are viewing, and the last edit. Active projects come first. Call this first when the user asks what is open, connected or available. It answers without waking anything. Then call feega_open with the name of the project to work on.",
   input: {},
   run: async ({ projects }, { orgIds }) => {
     const all = orgIds.length ? await projects.list(orgIds) : [];
 
-    return json(all.map(({ id, name, repo, branch, lastEditedAt, lastEditedBy }) => ({ id, name, repo, branch, lastEditedAt, lastEditedBy })));
+    return json([...all].sort(activeFirst).map(({ id, name, repo, branch, sandbox, attached, viewers, lastEditedAt, lastEditedBy }) => ({ id, name, repo, branch, sandbox, attached, viewers, lastEditedAt, lastEditedBy })));
   }
 };
 
@@ -227,12 +239,16 @@ const SCREENSHOT: ProjectTool = {
   hints: READS_FEEGA,
   level: Level.Read,
   description:
-    "A screenshot of the app, rendered in the project's sandbox with a headless browser: it works with no editor open. Pass route to see a page, e.g. /about or /wiki/en/guides/start (feega_routes lists them with example slugs), and viewport mobile or desktop. Leave both out to see the preview the user has open in the browser editor, or the home page when none is open. Use it after an edit to check the result. Call feega_open first so the project is awake.",
+    "A screenshot of the app, rendered in the project's sandbox with a headless browser: it works with no editor open. Pass route to see a page, e.g. /about or /wiki/en/guides/start (feega_routes lists them with example slugs), and viewport mobile or desktop. Leave both out to see the preview the user has open in the browser editor, or the home page when none is open. Use it after an edit to check the result. Only for a project you already opened with `feega_open`. Never use it to discover which projects are open.",
   input: {
     route: z.string().optional().describe('A path of the app, starting with /, e.g. /pricing'),
     viewport: z.nativeEnum(Viewport).optional().describe('desktop (default) or mobile')
   },
   act: async (context, { route, viewport }) => {
+    if ((await context.ports.sandbox.status(context.project)).phase !== Phase.Awake) {
+      throw new ToolRefusal(notRunning(context.project.name));
+    }
+
     const seen = route === undefined && viewport === undefined ? await editorShot(context) : null;
     const png = seen ?? (await ask(context, AskKind.Render, { path: ROOT_PATH, route: route ?? HOME_ROUTE, viewport: viewport ?? Viewport.Desktop })).png;
     if (!png) {
@@ -249,7 +265,7 @@ const CONTEXT: ProjectTool = {
   hints: READS_FEEGA,
   level: Level.Read,
   description:
-    'Tells you what the user is looking at: for each open editor, the page route, the preview width and the selected element (source file and line, component, props), plus the routes of the app. Call it right after feega_open, and again when the user says "this" or "here". Call feega_open first so the project is awake.',
+    'Tells you what the user is looking at: for each open editor, the page route, the preview width and the selected element (source file and line, component, props), plus the routes of the app. Answers which page is open in a project. Call it right after feega_open, and again when the user says "this" or "here". Call feega_open first so the project is awake.',
   input: {},
   act: async (context) => text((await ask(context, AskKind.Context)).text ?? '')
 };
