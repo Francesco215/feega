@@ -73,6 +73,7 @@ export enum UsageKind {
   ShareAction = 'share_action',
   CloudAction = 'cloud_action',
   McpToolCall = 'mcp_tool_call',
+  McpSession = 'mcp_session',
   ErrorHost = 'error_host',
   ErrorWebview = 'error_webview'
 }
@@ -158,7 +159,7 @@ export enum Device {
   Cli = 'cli'
 }
 
-export type Identity = { installId: string; deviceId?: string; version: string; editor: Editor; os: string; arch: string; device: Device; firstRun?: boolean };
+export type Identity = { installId: string; deviceId?: string; version: string; editor: Editor; host?: string; os: string; arch: string; device: Device; firstRun?: boolean };
 
 export type UsageEvent = UsageDims & {
   event: UsageKind;
@@ -166,6 +167,7 @@ export type UsageEvent = UsageDims & {
   session_id: string;
   ext_version: string;
   editor: Editor;
+  host?: string;
   os: string;
   arch: string;
   device: Device;
@@ -331,6 +333,7 @@ export function usageSession({ identity: identityOf, enabled, send = httpSend, n
       session_id: sessionId,
       ext_version: identity.version,
       editor: identity.editor,
+      ...(identity.host ? { host: identity.host } : {}),
       os: identity.os,
       arch: identity.arch,
       device: identity.device,

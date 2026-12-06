@@ -21,6 +21,7 @@ import { HintSurface, nodeHintFs } from './skill-hint';
 import { changelogFile, globalStateNoticeStore, subscribeAt } from './whats-new';
 import { deviceDimsOf, nodeMachine } from './device-dims';
 import { nodeDeviceId } from './device-id';
+import { hostOf } from '../sources';
 import { automated, Device, editorOf, globalStateFirstEdit, globalStateInstallStore, installOf, optedOut, type UsageHost } from './usage';
 
 const BEFORE_SCHEME = 'feega-before';
@@ -60,6 +61,7 @@ export const vsCodeUsage = (context: vscode.ExtensionContext): UsageHost => ({
     ...installOf(globalStateInstallStore(context.globalState)),
     version: String(context.extension.packageJSON.version),
     editor: editorOf(vscode.env.appName),
+    host: hostOf({ appName: vscode.env.appName, uriScheme: vscode.env.uriScheme, appHost: vscode.env.appHost }),
     os: process.platform,
     arch: process.arch,
     device: vscode.env.uiKind === vscode.UIKind.Web ? Device.Web : Device.Desktop,
