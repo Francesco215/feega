@@ -70,9 +70,9 @@ export const LISTING_URLS = [
   'https://www.npmjs.com/package/feega-source-map',
   'https://www.npmjs.com/package/opencode-feega',
   'https://github.com/andreabuttarelli/feega-orca',
-  'https://github.com/andreabuttarelli/grok-feega',
-  'https://github.com/andreabuttarelli/opencode-feega',
-  'https://github.com/andreabuttarelli/amp-feega'
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/grok',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/opencode',
+  'https://github.com/andreabuttarelli/feega/tree/main/plugins/amp'
 ];
 
 export const PERSONAL_LINKS = ['https://x.com/andreabttrll', 'https://www.instagram.com/andrea_buttarelli'];
