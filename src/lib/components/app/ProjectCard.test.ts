@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import '$lib/i18n';
 import ProjectCardView from './ProjectCard.svelte';
-import { PresenceKind, type ProjectCard } from '$lib/projects/card';
+import { PresenceKind, SandboxPhase, type ProjectCard } from '$lib/projects/card';
 
 const CARD: ProjectCard = {
   id: 'p1',
@@ -37,12 +37,12 @@ describe('project card', () => {
     const body = draw({
       presence: [
         { kind: PresenceKind.Local, who: 'Andrea', avatar: null, device: 'MacBook' },
-        { kind: PresenceKind.Live, viewers: 2 }
+        { kind: PresenceKind.Sandbox, phase: SandboxPhase.Running, viewers: 2 }
       ]
     });
 
     expect(body).toContain('Andrea · running on MacBook');
-    expect(body).toContain('Live link · 2 viewing');
+    expect(body).toContain('Running · 2 viewing');
   });
 
   it('opens a project with a repo in the browser', () => {

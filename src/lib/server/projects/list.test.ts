@@ -70,6 +70,15 @@ describe('projectsOf', () => {
     expect(entry.presence).toContainEqual({ userId: 'ada', name: 'Ada', avatar: null, surface: 'cloud', device: null, since: ago(60_000) });
   });
 
+  it('reports the sandbox state of each project, none when it has no row', async () => {
+    const db = fakeDb({ team_projects: [project('shop'), project('other')], cloud_sandboxes: [{ project_id: 'shop', org_id: ORG, state: 'stopped' }] });
+
+    const list = await projectsOf(ORG, db, NOW);
+
+    expect(list.find((entry) => entry.id === 'shop')?.sandbox).toBe('stopped');
+    expect(list.find((entry) => entry.id === 'other')?.sandbox).toBeNull();
+  });
+
   it('counts live links and their joined viewers per project', async () => {
     const future = new Date(NOW.getTime() + HOUR).toISOString();
     const db = fakeDb({

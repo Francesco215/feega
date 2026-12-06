@@ -21,6 +21,29 @@ describe('readiness', () => {
     expect(wakeProbe()).toContain(`grep -q '${SHARE_LIVE}'`);
     expect(wakeProbe()).toContain('echo ready');
   });
+
+  describe('the wake probe against a real host log', () => {
+    const probeOn = (log: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'wake-'));
+      writeFileSync(join(dir, 'feega.log'), log);
+
+      return execFileSync('bash', ['-c', inTmp(wakeProbe(), dir)]).toString().trim();
+    };
+
+    it('says ready once the share is live', () => {
+      expect(probeOn('feega: editor ready\nfeega: share live\n')).toBe('ready');
+    });
+
+    it('says starting while neither line is there', () => {
+      expect(probeOn('feega: starting its dev server\n')).toBe('starting');
+    });
+
+    it('reports the share failure as a failed stage with the line', () => {
+      const out = probeOn('feega: editor ready\nfeega: share failed: the relay refused the connection (410)\n');
+
+      expect(failureOf(out)).toEqual({ stage: 'share', reason: 'feega: share failed: the relay refused the connection (410)' });
+    });
+  });
 });
 
 describe('the bootstrap script', () => {

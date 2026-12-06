@@ -11,7 +11,7 @@ vi.mock('$lib/server/projects/list', () => ({
   projectsOf: async (orgId: string, db: unknown) => {
     mocks.asked.push(orgId);
     mocks.dbs.push(db);
-    return [{ id: `p-of-${orgId}`, name: 'n', framework: null, repo: null, branch: null, lastEditedAt: null, lastEditedBy: null, presence: [], links: { live: 0, viewers: 0 }, liveLinkId: null }];
+    return [{ id: `p-of-${orgId}`, name: 'n', framework: null, repo: null, branch: null, lastEditedAt: null, lastEditedBy: null, presence: [], links: { live: 0, viewers: 0 }, liveLinkId: null, sandbox: null }];
   }
 }));
 

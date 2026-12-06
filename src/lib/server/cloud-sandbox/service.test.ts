@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
 import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
@@ -25,6 +25,8 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const clock = { nowMs: NOW };
   const touched: string[] = [];
   const started: unknown[] = [];
+  const ended = new Set<string>();
+  const expiry = { ms: NOW + 12 * 3_600_000 };
   let fresh: string | null = null;
   const deps: Deps = {
     provider,
@@ -35,14 +37,14 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     region: 'fra1',
     shares: {
       fresh: async () => fresh,
-      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000 } : null),
-      start: async (request) => (started.push(request), { sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000 }),
+      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
+      start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, started, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, started, ended, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'wake', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -186,9 +188,42 @@ describe('waking a stopped sandbox', () => {
     const woke = await openSandbox(deps, input({ githubToken: 'ghs_2' }));
 
     expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid1', state: SandboxState.Starting });
-    expect(provider.calls.map((call) => call.op).filter((op) => ['wake', 'retarget', 'run'].includes(op))).toEqual(['wake', 'retarget', 'run']);
+    expect(provider.calls.map((call) => call.op).filter((op) => ['wake', 'retarget', 'run'].includes(op))).toEqual(['wake', 'retarget', 'run', 'run']);
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).toContain('Bearer ghs_2');
-    expect((provider.calls.find((call) => call.op === 'run')!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid1');
+    expect((provider.calls.filter((call) => call.op === 'run').at(-1)!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid1');
+  });
+
+  it('starts a fresh share when the old session has ended', async () => {
+    const { deps, store, ended } = await asleep();
+    ended.add('sid1');
+
+    const woke = await openSandbox(deps, input());
+
+    expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid2', state: SandboxState.Starting });
+    expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
+  });
+
+  it('starts a fresh share when the old session has expired', async () => {
+    const { deps, expiry } = await asleep();
+    expiry.ms = NOW - 1;
+
+    expect(await openSandbox(deps, input())).toMatchObject({ sid: 'sid2' });
+  });
+
+  it('installs the pinned host before starting it, and records the version', async () => {
+    const { deps, provider, store } = await asleep();
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Stopped], SandboxState.Stopped, { hostVersion: 'feega@0.5.0' });
+    await store.move(row.id, [SandboxState.Stopped], SandboxState.Stopped);
+    provider.calls.length = 0;
+
+    await openSandbox(deps, input());
+
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => (call.args as { args: string[] }).args.join(' '));
+    expect(scripts[0]).toContain('npm install');
+    expect(scripts[0]).toContain('feega@0.5.9');
+    expect(scripts[1]).toContain('nohup node');
+    expect((await store.byProject(PROJECT))!.hostVersion).toBe('feega@0.5.9');
   });
 
   it('wakes once when two members click at the same time', async () => {
@@ -294,6 +329,37 @@ describe('the status', () => {
     await statusOf(deps, { projectId: PROJECT });
 
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: The app does not answer.' });
+  });
+
+  it('fails a woken sandbox whose host could not share, with the reason', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const name = nameOf(ORG, PROJECT);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.move(row.id, [SandboxState.Installing], SandboxState.Starting);
+    world.provider.setStage(name, 'failed:share:feega: share failed: the relay refused the connection (410)');
+
+    expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: the relay refused the connection (410)' });
+  });
+
+  it.each([SandboxState.Installing, SandboxState.Starting])('fails a sandbox that stays %s past the ceiling', async (state) => {
+    const { deps, provider, store, clock } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Installing], state);
+    provider.setStage(nameOf(ORG, PROJECT), 'starting');
+    clock.nowMs = NOW + STUCK_MS + 1;
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'timeout', failedReason: expect.stringContaining('15 minutes') });
+  });
+
+  it('keeps waiting before the ceiling', async () => {
+    const { deps, provider, clock } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'installing');
+    clock.nowMs = NOW + STUCK_MS - 1;
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Installing });
   });
 
   it('says the app is down, and why, while the sandbox itself is live', async () => {
