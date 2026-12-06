@@ -89,7 +89,7 @@ describe('the Vercel provider', () => {
     expect((await port.view(NAME)).state).toBe(RunState.Missing);
   });
 
-  it('creates with one snapshot kept and evictions deleted, 1 vCPU, persistent, the Node 24 image', async () => {
+  it('creates with one snapshot kept and evictions deleted, 2 vCPU, persistent, the Node 24 image', async () => {
     const { calls, port } = provider('running');
 
     await port.create({ name: NAME, tags: { org: 'o', project: 'p' }, timeoutMs: 300_000, networkPolicy: 'deny-all' });
@@ -99,7 +99,7 @@ describe('the Vercel provider', () => {
         name: NAME,
         persistent: true,
         image: 'vercel/sandbox/node:24',
-        resources: { vcpus: 1 },
+        resources: { vcpus: 2 },
         timeout: 300_000,
         region: 'fra1',
         tags: { org: 'o', project: 'p' },
@@ -108,6 +108,33 @@ describe('the Vercel provider', () => {
         ...CREDENTIALS
       })
     );
+  });
+
+  it('creates from the base snapshot when one is given: no image, the snapshot as the source', async () => {
+    const { calls, port } = provider('running');
+
+    await port.create({ name: NAME, tags: {}, timeoutMs: 300_000, networkPolicy: 'deny-all', baseSnapshotId: 'snap_base' });
+
+    expect(calls[0].args).toEqual(expect.objectContaining({ name: NAME, persistent: true, source: { type: 'snapshot', snapshotId: 'snap_base' } }));
+    expect(calls[0].args).not.toHaveProperty('image');
+  });
+
+  it('falls back to the image when the base snapshot is gone, so a deleted base never blocks an open', async () => {
+    const calls: Calls = [];
+    const sdk = fakeSdk(calls, 'running');
+    const create = sdk.create;
+    sdk.create = async (params) => {
+      if (params.source) {
+        calls.push({ op: 'create', args: params });
+        throw Object.assign(new Error('snapshot not found'), { response: { status: 404 } });
+      }
+
+      return create(params);
+    };
+
+    await vercelProvider({ sdk, credentials: CREDENTIALS, region: 'fra1' }).create({ name: NAME, tags: {}, timeoutMs: 300_000, networkPolicy: 'deny-all', baseSnapshotId: 'snap_base' });
+
+    expect(calls.filter((call) => call.op === 'create').map((call) => (call.args as { image?: string }).image)).toEqual([undefined, 'vercel/sandbox/node:24']);
   });
 
   it('wakes explicitly with resume on', async () => {

@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SHARE_LIVE, Stage, appOf, appProbe, bootstrapScript, bunInstall, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+
+const BARE_PATH = { PATH: '/usr/bin:/bin' };
+const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -39,7 +42,7 @@ describe('the bootstrap script', () => {
       Object.entries(files).forEach(([name, text]) => writeFileSync(join(dir, name), text));
       const probe = `cd ${dir}\n${bunInstall()}`.replace('npm i -g bun', 'echo INSTALL_BUN');
 
-      return execFileSync('bash', ['-c', probe]).toString().includes('INSTALL_BUN');
+      return execFileSync('bash', ['-c', probe], { env: BARE_PATH }).toString().includes('INSTALL_BUN');
     };
 
     expect(installs({ 'bun.lock': '' })).toBe(true);
@@ -155,3 +158,66 @@ describe('the app probe', () => {
     expect(appOf('weird')).toBeNull();
   });
 });
+
+
+describe('the host install', () => {
+  const install = (marker: string | null) => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-'));
+    mkdirSync(`${dir}/feegahost`);
+    if (marker !== null) {
+      writeFileSync(`${dir}/feegahost/.package`, marker);
+    }
+    const text = inTmp(hostInstall('feega@0.5.9'), dir);
+    const out = execFileSync('bash', ['-c', `npm() { echo NPM_RAN; }\n${text}\ncat ${dir}/feegahost/.package`]).toString();
+
+    return { ran: out.includes('NPM_RAN'), marker: out.trim().split('\n').pop() };
+  };
+
+  it('is skipped when the image already holds the pinned host', () => {
+    expect(install('feega@0.5.9').ran).toBe(false);
+  });
+
+  it('runs when the host is missing or another version, and records the pin', () => {
+    expect(install(null)).toEqual({ ran: true, marker: 'feega@0.5.9' });
+    expect(install('feega@0.4.0')).toEqual({ ran: true, marker: 'feega@0.5.9' });
+  });
+
+  it('runs in the background while the repo downloads, and is awaited before the dev server starts', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+    const job = script.indexOf('HOST_JOB=$!');
+
+    expect(job).toBeGreaterThan(-1);
+    expect(job).toBeLessThan(script.indexOf('curl -fsSL'));
+    expect(script.indexOf('wait $HOST_JOB')).toBeGreaterThan(script.indexOf('tar xzf'));
+    expect(script.indexOf('wait $HOST_JOB')).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
+  });
+});
+
+describe('the base image setup', () => {
+  it('installs what a boot would: corepack, bun and the pinned host with its marker', () => {
+    const script = baseSetupScript('feega@0.5.9');
+
+    expect(script).toContain('corepack enable');
+    expect(script).toContain('npm i -g bun');
+    expect(script).toContain(hostInstall('feega@0.5.9'));
+    expect(() => execFileSync('bash', ['-n', '-c', script])).not.toThrow();
+  });
+
+  it('refuses a host that is not an exact version, since the snapshot would freeze whatever latest was that day', () => {
+    expect(() => baseSetupScript('feega@latest')).toThrow();
+    expect(() => baseSetupScript('/vercel/feega-host.tgz')).toThrow();
+    expect(() => baseSetupScript('feega@0.5')).toThrow();
+  });
+});
+
+describe('bun in the image', () => {
+  it('is not installed again when it is already there', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bun-'));
+    writeFileSync(join(dir, 'bun.lock'), '');
+    const probe = (bin: string) => `cd ${dir}\n${bin}\n${bunInstall()}`.replace('npm i -g bun', 'echo INSTALL_BUN');
+
+    expect(execFileSync('bash', ['-c', probe('bun() { :; }')], { env: BARE_PATH }).toString()).not.toContain('INSTALL_BUN');
+    expect(execFileSync('bash', ['-c', probe('')], { env: BARE_PATH }).toString()).toContain('INSTALL_BUN');
+  });
+});
+

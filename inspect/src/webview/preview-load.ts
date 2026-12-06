@@ -1,3 +1,5 @@
+import { PAGE_LOADING } from '../../../packages/share-protocol/src/loading';
+
 export enum Preview {
   Loading = 'loading',
   Ready = 'ready',
@@ -22,3 +24,5 @@ const EMPTY_TEXT: Record<Preview, string> = {
 };
 
 export const emptyText = (preview: Preview): string => EMPTY_TEXT[preview];
+
+export const loadedPage = (notice: unknown): boolean => notice !== PAGE_LOADING;

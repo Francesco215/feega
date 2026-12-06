@@ -11,7 +11,7 @@ export enum RunState {
 
 export type ProviderView = { name: string; state: RunState; sessionId: string | null; deadlineMs: number | null };
 
-export type CreateSpec = { name: string; tags: Record<string, string>; timeoutMs: number; networkPolicy: NetworkPolicy };
+export type CreateSpec = { name: string; tags: Record<string, string>; timeoutMs: number; networkPolicy: NetworkPolicy; baseSnapshotId?: string | null };
 
 export type Command = { cmd: string; args?: string[]; env?: Record<string, string>; cwd?: string; detached?: boolean };
 

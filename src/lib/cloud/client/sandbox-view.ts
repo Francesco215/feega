@@ -39,11 +39,16 @@ const DASHBOARD_PATH = '/app';
 const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 30_000;
 
+const BOOT_POLL_MS = 1500;
+const STEADY_POLL_MS = 4000;
+
 const STAGE_MESSAGE: Record<string, string> = {
   creating: 'creating the sandbox',
-  installing: 'installing dependencies',
-  starting: 'starting Feega'
+  installing: 'fetching the repository',
+  starting: 'installing and starting'
 };
+
+export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
 const EDITOR_PHASE = 'opening the editor';
 const OPENING_MESSAGE = 'creating the sandbox';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);

@@ -101,10 +101,9 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
     },
 
     async create(spec: CreateSpec) {
-      const box = await sdk.create({
+      const params = {
         name: spec.name,
         persistent: true,
-        image: SANDBOX_IMAGE,
         resources: { vcpus: VCPUS },
         timeout: spec.timeoutMs,
         region,
@@ -112,9 +111,21 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
         networkPolicy: spec.networkPolicy,
         keepLastSnapshots: { count: SNAPSHOTS_KEPT, deleteEvicted: true },
         ...credentials
-      });
+      };
+      const fromImage = () => sdk.create({ ...params, image: SANDBOX_IMAGE });
+      if (!spec.baseSnapshotId) {
+        return viewOf(await fromImage());
+      }
 
-      return viewOf(box);
+      try {
+        return viewOf(await sdk.create({ ...params, source: { type: 'snapshot', snapshotId: spec.baseSnapshotId } }));
+      } catch (error) {
+        if (!isMissing(error)) {
+          throw error;
+        }
+
+        return viewOf(await fromImage());
+      }
     },
 
     async wake(name) {

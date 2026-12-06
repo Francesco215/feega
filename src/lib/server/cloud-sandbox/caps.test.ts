@@ -18,7 +18,7 @@ describe('spend in a rolling window', () => {
   it('counts a running session at worst case up to now', () => {
     const sessions = [{ startedAtMs: NOW - HOUR, stoppedAtMs: null, costMicros: 0 }];
 
-    expect(spentIn(sessions, DAY, NOW)).toBe(170_400);
+    expect(spentIn(sessions, DAY, NOW)).toBe(340_800);
   });
 });
 

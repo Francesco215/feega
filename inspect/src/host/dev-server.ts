@@ -18,6 +18,7 @@ import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { Verdict, verdictOf } from './candidate';
+import { firstReply } from './first-reply';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
 import { scriptOfCommand } from './first-run';
@@ -68,7 +69,7 @@ const MAX_DEPTH = 4;
 const INSTALL_BEAT_MS = 10_000;
 const RECENT_OUTPUT_CHARS = 6000;
 const POLL_MS = 500;
-const READY_STATUS_MS = 5000;
+const READY_STATUS_MS = 1500;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {
@@ -261,13 +262,7 @@ export const stopSpawned = () => spawnedPids.forEach((pid) => killTree(pid, 'SIG
 
 const loopbackUrl = (port: number) => `http://localhost:${port}/`;
 
-type Reply = { status: number; type: string };
-
-async function replyOf(url: string): Promise<Reply | null> {
-  const reply = await fetch(url, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(READY_STATUS_MS) }).catch(() => null);
-
-  return reply ? { status: reply.status, type: reply.headers.get('content-type') ?? '' } : null;
-}
+const replyOf = (url: string) => firstReply(url, READY_STATUS_MS);
 
 async function pageOf(url: string): Promise<string | null> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(POLL_MS * 4) }).catch(() => null);
