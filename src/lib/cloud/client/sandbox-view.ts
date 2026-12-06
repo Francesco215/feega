@@ -1,9 +1,13 @@
+import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
+import { sandboxPathOf } from '$lib/projects/paths';
+
 export enum Phase {
   Opening = 'opening',
   Ready = 'ready',
   Warning = 'warning',
   Asleep = 'asleep',
-  Failed = 'failed'
+  Failed = 'failed',
+  Blocked = 'blocked'
 }
 
 export enum Action {
@@ -11,24 +15,69 @@ export enum Action {
   OpenEditor = 'open_editor',
   Stay = 'stay',
   Wake = 'wake',
-  Retry = 'retry'
+  Retry = 'retry',
+  ConnectGithub = 'connect_github',
+  Dashboard = 'dashboard'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean };
 
-export type View = { phase: Phase; message: string; action: Action };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string };
+
+export type Reply = { status: number; body: Record<string, unknown> };
 
 const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
 const HOST_OFFLINE = 'Host offline. Read only.';
+const SERVER_ERROR_FROM = 500;
+const CLIENT_ERROR_FROM = 400;
+const REFUSED = 'refused';
+const ERROR_ID = /^[0-9a-f]{16}$/;
+const DASHBOARD_PATH = '/app';
+const BACKOFF_BASE_MS = 2000;
+const BACKOFF_MAX_MS = 30_000;
 
-const BUILDING: ReadonlySet<string> = new Set(['creating', 'installing', 'starting']);
+const STAGE_MESSAGE: Record<string, string> = {
+  creating: 'Creating the sandbox',
+  installing: 'Installing dependencies',
+  starting: 'Starting the editor'
+};
+const OPENING_MESSAGE = 'Creating the sandbox';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
+
+type Entry = { message: string; action: Action };
+
+const blocked = (message: string, action: Action = Action.None): Entry => ({ message, action });
+
+const BY_ERROR: Record<string, Entry> = {
+  github_not_connected: blocked('Connect GitHub to open this project', Action.ConnectGithub),
+  view_only: blocked('You are not a member of this project. Ask its team for edit access.', Action.Dashboard),
+  project_not_found: blocked('This project does not exist or you cannot see it.', Action.Dashboard),
+  invalid_project: blocked('This project link is not valid.', Action.Dashboard),
+  project_has_no_repo: blocked('This project has no repository to open.', Action.Dashboard),
+  sandbox_not_configured: blocked('Feega Cloud sandboxes are not set up yet.')
+};
+
+const BY_REFUSAL: Record<string, Entry> = {
+  not_allowed: blocked('Feega Cloud is not enabled for your team.'),
+  killed: blocked('Sandboxes are switched off by Feega right now.'),
+  unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
+  cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
+  cap_monthly: blocked('Your team reached its monthly sandbox limit.')
+};
+
+const unknownRefusal = (why: string): Entry => blocked(`Not available right now (${why.replace('_', ' ')}).`);
+const UNKNOWN_CLIENT_ERROR = blocked('This request was refused.', Action.Dashboard);
+const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry };
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-export function viewOf({ state, warnInMs, member }: ViewInput): View {
-  if (state !== null && BUILDING.has(state)) {
-    return { phase: Phase.Opening, message: 'Starting your project', action: Action.None };
+export function viewOf({ state, warnInMs, member, opening }: ViewInput): View {
+  if (state !== null && state in STAGE_MESSAGE) {
+    return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
+  }
+  if (opening) {
+    return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
   if (state === 'failed') {
     return { phase: Phase.Failed, message: 'The sandbox could not start.', action: member ? Action.Retry : Action.None };
@@ -42,3 +91,53 @@ export function viewOf({ state, warnInMs, member }: ViewInput): View {
 
   return asleep(member);
 }
+
+function blockedView(entry: Entry, projectId: string): View {
+  const hrefOf: Partial<Record<Action, string>> = {
+    [Action.ConnectGithub]: `${GITHUB_CONNECT_ENDPOINT}?next=${encodeURIComponent(sandboxPathOf(projectId))}`,
+    [Action.Dashboard]: DASHBOARD_PATH
+  };
+
+  return { phase: Phase.Blocked, message: entry.message, action: entry.action, href: hrefOf[entry.action] };
+}
+
+function errorIdOf(body: Record<string, unknown>): string | undefined {
+  const candidate = body.errorId;
+
+  return typeof candidate === 'string' && ERROR_ID.test(candidate) ? candidate : undefined;
+}
+
+export function problemOf(reply: Reply | null, projectId: string): View | null {
+  if (reply === null) {
+    return { phase: Phase.Failed, ...TRANSIENT };
+  }
+
+  const { status, body } = reply;
+  if (body.outcome === REFUSED) {
+    const why = String(body.why);
+
+    return blockedView(BY_REFUSAL[why] ?? unknownRefusal(why), projectId);
+  }
+
+  const known = typeof body.error === 'string' ? BY_ERROR[body.error] : undefined;
+  if (known) {
+    return blockedView(known, projectId);
+  }
+  if (status >= SERVER_ERROR_FROM) {
+    return { phase: Phase.Failed, ...TRANSIENT, errorId: errorIdOf(body) };
+  }
+  if (status >= CLIENT_ERROR_FROM) {
+    return blockedView(UNKNOWN_CLIENT_ERROR, projectId);
+  }
+
+  return null;
+}
+
+export function elapsedOf(ms: number): string {
+  const seconds = Math.floor(ms / MS_PER_SECOND);
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+
+  return minutes > 0 ? `${minutes} min ${seconds % SECONDS_PER_MINUTE} s` : `${seconds} s`;
+}
+
+export const backoffMs = (failures: number): number => Math.min(BACKOFF_BASE_MS * 2 ** failures, BACKOFF_MAX_MS);
