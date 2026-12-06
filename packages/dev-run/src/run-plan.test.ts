@@ -77,7 +77,7 @@ const PLANS: { name: string; facts: RepoFacts; app?: string; want: object }[] = 
   {
     name: 'Create React App: only start, yarn classic, port and host through the environment',
     facts: repo({ 'package.json': { scripts: { start: 'react-scripts start', build: 'react-scripts build' }, dependencies: { 'react-scripts': '5' } } }, ['yarn.lock']),
-    want: { framework: Framework.Cra, manager: Manager.Yarn, install: ['npx', '-y', 'yarn@1', 'install', '--non-interactive', '--silent'], dev: ['npx', '-y', 'yarn@1', 'run', 'start'], env: expect.objectContaining({ PORT: '4174', HOST: '0.0.0.0', BROWSER: 'none' }) }
+    want: { framework: Framework.Cra, manager: Manager.Yarn, install: ['npx', '-y', 'yarn@1', 'install', '--non-interactive', '--silent', '--ignore-engines'], dev: ['npx', '-y', 'yarn@1', 'run', 'start'], env: expect.objectContaining({ PORT: '4174', HOST: '0.0.0.0', BROWSER: 'none' }) }
   },
   {
     name: 'Astro',
