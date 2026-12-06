@@ -9,7 +9,7 @@ import { guestAdmittable } from './guest-rate';
 import { refusalOf } from './guards';
 import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, deadlineOf } from './limits';
 import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';
-import { failure, pendingResponse, type Pending } from './streams';
+import { Wanted, failure, pendingResponse, type Pending } from './streams';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -255,7 +255,7 @@ export class Session extends DurableObject<Env> {
     }
     const streamId = this.next++;
     const url = new URL(request.url);
-    const { response, pending } = pendingResponse();
+    const { response, pending } = pendingResponse(request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html') ? Wanted.Page : Wanted.Other);
     this.pending.set(streamId, pending);
     const forget = () => void this.pending.delete(streamId);
     const timer = setTimeout(() => (pending.timeout(), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'timeout' }))), HEAD_TIMEOUT_MS);

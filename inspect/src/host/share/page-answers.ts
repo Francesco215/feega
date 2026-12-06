@@ -1,4 +1,5 @@
 import { listening } from '../dev-server';
+import { firstReply } from '../first-reply';
 
 const TIMEOUT_MS = 1500;
 const HTTP_ERROR_MIN = 400;
@@ -21,8 +22,7 @@ export const SHARES_WHEN: Record<AppState, boolean> = {
 };
 
 export async function appStateOf(url: string, timeoutMs = TIMEOUT_MS): Promise<AppState> {
-  const reply = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
-  reply?.body?.cancel();
+  const reply = await firstReply(url, timeoutMs);
   if (!reply) {
     return (await listening(Number(new URL(url).port))) ? AppState.Warming : AppState.Silent;
   }
