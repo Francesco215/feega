@@ -1703,3 +1703,9 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A sandbox host allowlist breaks apps that call their own APIs
 **Signal:** `fetch failed` / 500 in a sandbox for an app that works locally (`sveltejs/realworld`): the dev server calls an external API the allowlist never listed. **Move:** the sandbox policy is `allow: { '*': [] }` with the token transform only on `api.github.com` and `codeload.github.com` and `subnets.deny` for private ranges; exceptions live in the tables of `policy.ts`, never a per-project host list.
+
+### A dead agent was reported as a protocol error and a crash
+**Signal:** `ai_session_error` pairs of `agent_protocol` then `agent_crashed` with no hint, mostly `gemini` on Windows. The request rejected with "ACP connection closed" (matches `ACP`) before the exit event, and stderr was ignored. **Move:** `openAcpAgent` keeps the stderr tail, waits for the close to name the exit (`the agent exited (1): <first line>`), and drops non-JSON stdout lines instead of answering them with a parse error. The `Crashed` row sits before `Protocol` in `agent-error.ts`.
+
+### A build's version came from a file the release never stamped
+**Signal:** `ext_version` 0.3.0 from `editor=desktop` and Cloud 0.0.0. The desktop release stamped `desktop/package.json` after the bundled CLI was built from `inspect/package.json`. **Move:** `versionToBuild` in `npx/release-version.mjs` takes `--version=` and refuses a tagged build whose version is not the tag.
