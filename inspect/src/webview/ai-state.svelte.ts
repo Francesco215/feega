@@ -1,10 +1,10 @@
 import { AiState, ToView, type ChatRow, type ViewMessage } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
-import { AgentEventKind, type ConfigView, type ModeView } from '../host/ai/agent-session';
+import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
 
-export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false });
+export const ai = $state<{ agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[] }>({ agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, chats: [], chat: null, images: false, listed: false, picked: [] });
 
 const mine = (chat: string | undefined): boolean => chat === undefined || chat === ai.chat;
 
@@ -27,6 +27,8 @@ export function aiHeard(message: ViewMessage) {
     ai.state = message.state;
     ai.agent = message.agent ?? null;
     ai.images = message.images ?? ai.images;
+  } else if (message.kind === ToView.AiImagePicked) {
+    ai.picked = [...ai.picked, { name: message.name, data: message.data }];
   } else if (message.kind === ToView.AiPolicy) {
     ai.policy = message.policy;
   } else if (message.kind === ToView.AiEvent && mine(message.chat) && message.event.kind === AgentEventKind.Modes) {
@@ -39,6 +41,6 @@ export function aiHeard(message: ViewMessage) {
   }
 }
 
-export const aiSaid = (text: string, context: string | null) => (ai.items = said(ai.items, text, context));
+export const aiSaid = (text: string, context: string | null, images: Picture[]) => (ai.items = said(ai.items, text, context, images));
 
 export const aiAnswered = (id: string, answer: string) => (ai.items = answered(ai.items, id, answer));

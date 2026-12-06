@@ -315,16 +315,16 @@ describe('the ACP session', () => {
       const { events, session } = await open(Policy.Ask, ['images']);
       sessions.push(session);
 
-      await session.send('seen', ['iVBORw0K', 'AAAA']);
+      await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }, { mimeType: 'image/jpeg', data: 'AAAA' }]);
 
-      expect(said(events)).toBe('image/png:iVBORw0K,image/png:AAAA');
+      expect(said(events)).toBe('image/png:iVBORw0K,image/jpeg:AAAA');
     });
 
     it('drops the screenshots for an agent that cannot take them', async () => {
       const { events, session } = await open();
       sessions.push(session);
 
-      await session.send('seen', ['iVBORw0K']);
+      await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }]);
 
       expect(said(events)).toBe('');
     });

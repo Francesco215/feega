@@ -383,6 +383,13 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     }
   }
 
+  async function aiImagePicked() {
+    const image = await platform.pickImage?.();
+    if (image) {
+      await post({ kind: ToView.AiImagePicked, name: image.name, data: Buffer.from(image.bytes).toString('base64') });
+    }
+  }
+
   async function imageAdded(at: string, place?: AddPlace) {
     const image = await platform.pickImage?.();
     if (!image) {
@@ -1172,6 +1179,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiList]: ai.list,
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
+    [ToHost.AiPickImage]: aiImagePicked,
     [ToHost.AgentAnswer]: viewAsks.answer,
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);

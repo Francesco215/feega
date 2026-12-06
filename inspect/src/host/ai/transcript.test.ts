@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentEventKind, ToolStatus, type ToolView } from './agent-session';
-import { ItemKind, answered, heard, said, type Item } from './transcript';
+import { ItemKind, answered, heard, said, withoutImages, type Item } from './transcript';
 
 const tool = (status: ToolStatus, title = 'Edit a.ts'): ToolView => ({ id: 't1', title, kind: 'edit', status, diffs: [] });
 
@@ -57,6 +57,18 @@ describe('the chat transcript', () => {
   });
 
   it('adds what the user said with the context it carried', () => {
-    expect(said([], 'fix it', 'src/a.ts:1:1')).toEqual([{ kind: ItemKind.User, text: 'fix it', context: 'src/a.ts:1:1' }]);
+    expect(said([], 'fix it', 'src/a.ts:1:1')).toEqual([{ kind: ItemKind.User, text: 'fix it', context: 'src/a.ts:1:1', images: [] }]);
+  });
+
+  it('keeps the images the user attached to a message', () => {
+    const images = [{ mimeType: 'image/png', data: 'iVBORw0K' }];
+
+    expect(said([], 'see', null, images)).toEqual([{ kind: ItemKind.User, text: 'see', context: null, images }]);
+  });
+
+  it('leaves the images out of what is saved to disk', () => {
+    const items = said([{ kind: ItemKind.Agent, text: 'hi' }], 'see', null, [{ mimeType: 'image/png', data: 'iVBORw0K' }]);
+
+    expect(withoutImages(items)).toEqual([{ kind: ItemKind.Agent, text: 'hi' }, { kind: ItemKind.User, text: 'see', context: null, images: [] }]);
   });
 });

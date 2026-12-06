@@ -8,9 +8,9 @@ import type { Adapters } from './adapters';
 import { alertOf, type AlertSink } from './agent-alert';
 import { agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
-import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent } from './agent-session';
+import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type Picture } from './agent-session';
 import { turnWatch, type TurnWatch } from './turn-changes';
-import { answered, heard as transcribed, said, ItemKind, type Item } from './transcript';
+import { answered, heard as transcribed, said, withoutImages, ItemKind, type Item } from './transcript';
 
 const OUTSIDE = 'is outside the workspace';
 const NOT_STARTED = 'start an agent first';
@@ -90,7 +90,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
-  const persist = () => deps.store.save([...chats.values()].map((c) => c.record).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, KEPT_CHATS));
+  const persist = () => deps.store.save([...chats.values()].map((c) => ({ ...c.record, items: withoutImages(c.record.items) })).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, KEPT_CHATS));
 
   const state = (chat: Chat, next: AiState = stateOf(chat)) => {
     post({ kind: ToView.AiState, state: next, agent: chat.record.agent, chat: chat.record.id, images: chat.live?.images ?? false });
@@ -278,7 +278,7 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
-  async function send(text: string, context: string | null, images: string[] = []) {
+  async function send(text: string, context: string | null, images: Picture[] = []) {
     const chat = current();
     if (!chat) {
       failed(NOT_STARTED);
@@ -290,7 +290,7 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return;
     }
-    record.items = said(record.items, text, context);
+    record.items = said(record.items, text, context, images);
     record.title ||= titleOf(text);
     record.updatedAt = deps.now();
     chat.busy = true;

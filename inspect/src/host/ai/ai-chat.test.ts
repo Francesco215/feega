@@ -137,10 +137,10 @@ describe('what the agent can see', () => {
     const t = setup({ flags: ['images'] });
 
     await t.chat.start(AcpId.OpenCode);
-    await t.chat.send('seen', null, ['iVBORw0K']);
+    await t.chat.send('seen', null, [{ mimeType: 'image/png', data: 'iVBORw0K' }, { mimeType: 'image/webp', data: 'UklGRg' }]);
     await done(t, 1);
 
-    expect(said(t)).toBe('image/png:iVBORw0K');
+    expect(said(t)).toBe('image/png:iVBORw0K,image/webp:UklGRg');
     t.chat.close();
   });
 
@@ -162,10 +162,11 @@ describe('what the agent can see', () => {
     const t = setup({ flags: ['images'] });
 
     await t.chat.start(AcpId.OpenCode);
-    await t.chat.send('hello', null, ['iVBORw0K']);
+    await t.chat.send('hello', null, [{ mimeType: 'image/png', data: 'iVBORw0K' }]);
     await done(t, 1);
 
-    expect(JSON.stringify(t.saved())).not.toContain('iVBORw0K');
+    expect(t.saved()[0]!.items.find((i) => i.kind === ItemKind.User)).toMatchObject({ text: 'hello', images: [] });
+    expect(JSON.stringify(t.saved().map((r) => r.items.filter((i) => i.kind === ItemKind.User)))).not.toContain('iVBORw0K');
     t.chat.close();
   });
 });

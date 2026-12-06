@@ -36,7 +36,7 @@ import { randomUUID } from 'node:crypto';
 import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
-import type { OpenAgent } from '../src/host/ai/agent-session.ts';
+import type { OpenAgent, Picture } from '../src/host/ai/agent-session.ts';
 
 const catalog = buildCatalog(fileURLToPath(new URL('../../packages/library/items', import.meta.url)), fileURLToPath(new URL('../../packages/library/tokens.css', import.meta.url)));
 const PANEL_PORT = Number(process.env.PANEL_PORT ?? 5999);
@@ -104,6 +104,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         ...aiOverride,
         root: () => appRoot,
         mcp: () => [],
+        alerts: { raise: async () => undefined, clear: () => undefined },
         confirm: async () => true,
         where: () => `project: ${appRoot}`,
         adapters: { ready: (id) => installedAdapters.has(id), install: async (id) => void installedAdapters.add(id), launch: () => ({ command: process.execPath, args: [] }) },
@@ -136,7 +137,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await ai?.start((m as unknown as { agent: AcpId }).agent);
     }
     if (m.kind === ToHost.AiSend) {
-      void ai?.send(m.text!, (m as unknown as { context: string | null }).context);
+      const sending = m as unknown as { context: string | null; images: Picture[] };
+      void ai?.send(m.text!, sending.context, sending.images);
     }
     if (m.kind === ToHost.AiAnswer) {
       ai?.answer(m.id as string, (m as unknown as { optionId: string | null }).optionId);
