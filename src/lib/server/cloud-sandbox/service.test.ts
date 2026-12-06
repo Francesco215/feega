@@ -3,7 +3,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
-import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
+import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -24,6 +24,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const store = sandboxStore(db);
   const clock = { nowMs: NOW };
   const touched: string[] = [];
+  const closed: string[] = [];
   const started: unknown[] = [];
   const ended = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
@@ -37,14 +38,16 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     region: 'fra1',
     shares: {
       fresh: async () => fresh,
+      visitors: async () => 0,
       session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
       start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
+      close: async (sid) => void closed.push(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, started, ended, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'wake', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -93,6 +96,7 @@ describe('opening a sandbox', () => {
     expect(spec.timeoutMs).toBe(SANDBOX_TIMEOUT_MS);
     expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual(['*', 'api.github.com', 'codeload.github.com']);
     expect(JSON.stringify(spec.networkPolicy)).toContain('Bearer ghs_1');
+    expect(JSON.stringify(spec.networkPolicy)).toContain('/repos/acme/shop/tarball/abc123');
   });
 
   it('starts the host detached with the host token of the share session, never the user token', async () => {
@@ -169,6 +173,17 @@ describe('opening a sandbox', () => {
   });
 });
 
+describe('stopping a sandbox', () => {
+  it('closes its share, so the host token dies with the sandbox', async () => {
+    const { deps, store, closed } = setup();
+    await openSandbox(deps, input());
+
+    await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(closed).toEqual(['sid1']);
+  });
+});
+
 describe('waking a stopped sandbox', () => {
   async function asleep() {
     const world = setup();
@@ -182,14 +197,14 @@ describe('waking a stopped sandbox', () => {
     return world;
   }
 
-  it('resumes explicitly, refreshes the network policy token, and restarts the host on a fresh share', async () => {
+  it('resumes explicitly, replaces the network policy with one that brokers no token, and restarts the host on a fresh share', async () => {
     const { deps, provider } = await asleep();
 
     const woke = await openSandbox(deps, input({ githubToken: 'ghs_2' }));
 
     expect(woke).toEqual({ outcome: Outcome.Waking, sid: 'sid2', state: SandboxState.Starting });
     expect(provider.calls.map((call) => call.op).filter((op) => ['wake', 'retarget', 'run'].includes(op))).toEqual(['wake', 'retarget', 'run', 'run']);
-    expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).toContain('Bearer ghs_2');
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'retarget')!.args)).not.toContain('ghs_');
     expect((provider.calls.filter((call) => call.op === 'run').at(-1)!.args as { env: Record<string, string> }).env.FEEGA_SHARE_SID).toBe('sid2');
   });
 

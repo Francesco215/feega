@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { AppStatus } from './bootstrap';
 import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
-import { Denial, gateOf, type Account, type Allowance } from './abuse';
+import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
 import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { networkPolicyOf } from './policy';
+import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
@@ -17,8 +17,10 @@ export type SharedSession = { sid: string; url: string; expiresAtMs: number; end
 export type SharePort = {
   fresh: (projectId: string, nowMs: number) => Promise<string | null>;
   session: (sid: string) => Promise<SharedSession | null>;
+  visitors: (sid: string, exceptUserId: string) => Promise<number>;
   start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
   touch: (sid: string, nowMs: number) => Promise<void>;
+  close: (sid: string, nowMs: number) => Promise<void>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -54,7 +56,7 @@ export enum Refusal {
   NoCommit = 'no_commit'
 }
 
-export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
+export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
 
 export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null };
 
@@ -83,9 +85,11 @@ const PROBE_OF: Partial<Record<SandboxState, string>> = {
 
 export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
 
-const refused = (why: Refusal | Denial, retryAtMs?: number | null): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }) });
+type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
-const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Opened => ({ outcome, sid, state: row?.state ?? null });
+const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }) });
+
+const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Started => ({ outcome, sid, state: row?.state ?? null });
 
 export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null> {
   const nowMs = deps.nowMs();
@@ -96,15 +100,20 @@ export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null
   return hit;
 }
 
-async function gateFor(deps: Deps, input: OpenInput) {
+async function factsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promise<Facts> {
   const nowMs = deps.nowMs();
-  const [live, sessions, paused] = await Promise.all([
-    deps.store.live(),
+  const [sessions, paused] = await Promise.all([
     deps.store.userSessionsSince(input.userId, nowMs - DAY_WINDOW_MS - MAX_SESSION_MS),
     deps.store.pausedBy(input.userId, input.orgId)
   ]);
 
-  return gateOf({ account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs });
+  return { account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs };
+}
+
+async function rivalsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promise<Rival[]> {
+  const own = live.filter((row) => row.createdBy === input.userId);
+
+  return Promise.all(own.map(async (row) => ({ id: row.id, projectId: row.projectId, startedAtMs: row.startedAtMs ?? row.createdAtMs, visitors: row.shareSessionId ? await deps.shares.visitors(row.shareSessionId, input.userId) : 0 })));
 }
 
 async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
@@ -130,6 +139,8 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
+const brokeringOf = ({ githubToken, sha, project }: OpenInput): Brokering | null => (githubToken && sha ? { token: githubToken, repo: project.repo, sha } : null);
+
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   const env = await envOf(deps, share, input);
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
@@ -147,7 +158,7 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
 
-async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Opened> {
+async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
@@ -164,7 +175,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }), baseSnapshotId: deps.baseSnapshotId })
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(input) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
@@ -177,7 +188,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 }
 
-async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Opened> {
+async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Started> {
   const claimed = await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Starting, { stoppedAtMs: null });
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -190,7 +201,7 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Open
       throw new NotRunning(row.providerName, view.state);
     }
 
-    await deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken }));
+    await deps.provider.retarget(row.providerName, networkPolicyOf({ github: null }));
     await upgradeHost(deps, row.providerName);
     await startHost(deps, row.providerName, share, input);
     const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
@@ -227,6 +238,33 @@ export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened>
   }
 }
 
+type Pass = { rival: SandboxRow | null } | { refusal: Opened };
+
+async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
+  const live = await deps.store.live();
+  const facts = await factsOf(deps, input, live);
+  const gate = gateOf(facts);
+  if (gate.open) {
+    return { rival: null };
+  }
+
+  const swap = gate.why === Denial.LimitConcurrent ? swapOf(facts, await rivalsOf(deps, input, live)) : { takeover: Takeover.Refuse as const };
+  if (swap.takeover === Takeover.Refuse) {
+    return { refusal: refused(gate.why, gate.retryAtMs) };
+  }
+  if (swap.takeover === Takeover.Ask) {
+    return { refusal: refused(gate.why, gate.retryAtMs, swap.rival.projectId) };
+  }
+
+  return { rival: live.find((row) => row.id === swap.rival.id) ?? null };
+}
+
+async function pause(deps: Deps, row: SandboxRow): Promise<string> {
+  await stopSandbox(deps, row);
+
+  return row.projectId;
+}
+
 async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   const live = await deps.shares.fresh(input.project.id, deps.nowMs());
   if (live) {
@@ -241,9 +279,9 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return opened(Outcome.Busy, row);
   }
 
-  const gate = await gateFor(deps, input);
-  if (!gate.open) {
-    return refused(gate.why, gate.retryAtMs);
+  const pass = await passOf(deps, input);
+  if ('refusal' in pass) {
+    return pass.refusal;
   }
 
   const hit = await headroom(deps, input.orgId);
@@ -254,7 +292,10 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return refused(Refusal.NoCommit);
   }
 
-  return row?.state === SandboxState.Stopped ? wake(deps, input, row) : create(deps, input, row);
+  const paused = pass.rival ? await pause(deps, pass.rival) : null;
+  const started = await (row?.state === SandboxState.Stopped ? wake(deps, input, row) : create(deps, input, row));
+
+  return paused ? { ...started, paused } : started;
 }
 
 export async function bookSessions(deps: Deps, row: SandboxRow): Promise<ProviderSession[]> {
@@ -277,6 +318,10 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
   const snapshotBytes = await deps.provider.snapshotBytes(row.providerName).catch(() => null);
 
   await deps.store.move(row.id, statesFrom(SandboxState.Stopped), SandboxState.Stopped, { stoppedAtMs: deps.nowMs(), ...(snapshotBytes !== null && { snapshotBytes }) });
+
+  if (row.shareSessionId) {
+    await deps.shares.close(row.shareSessionId, deps.nowMs());
+  }
 }
 
 export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<void> {

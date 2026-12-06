@@ -1,3 +1,4 @@
+import { childEnvOf } from './child-env';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { timeline, timelineModeOf } from './timeline';
 import { access, readFile, readdir } from 'node:fs/promises';
@@ -199,7 +200,7 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
 
 function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
   const [bin, ...args] = argv;
-  const child = spawn(bin, args, { cwd: dir, env: process.env, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  const child = spawn(bin, args, { cwd: dir, env: childEnvOf(process.env), detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   const seen = watchOutput(child);
   let last = '';
   let output = '';
@@ -224,9 +225,9 @@ function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ 
 const GROUPED = process.platform !== 'win32';
 
 function started(plan: RunPlan, appRoot: string, launch: Launch, command: string): ChildProcess {
-  const env = { ...process.env, ...plan.env };
+  const env = { ...childEnvOf(process.env), ...plan.env };
   if (launch === Launch.Command) {
-    return spawn(command, { cwd: appRoot, env: process.env, shell: true, detached: GROUPED });
+    return spawn(command, { cwd: appRoot, env: childEnvOf(process.env), shell: true, detached: GROUPED });
   }
   if (launch === Launch.Vite) {
     const base = previewBaseOf(plan.framework, plan.port, process.env.FEEGA_VM_PREVIEW);

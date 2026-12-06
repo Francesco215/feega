@@ -62,7 +62,8 @@ export type TokenRole = Role | 'agent';
 export type VisitorInfo = { userId: string; name: string; role: VisitorRole; avatar?: string; guest?: true };
 export type Point = { x: number; y: number };
 export type Present = VisitorInfo & { selection?: string; cursor?: Point; view?: ViewState };
-export type Presence = { visitors: Present[] };
+export type AgentPresent = { userId: string; name: string };
+export type Presence = { visitors: Present[]; agents?: AgentPresent[] };
 export type Kick = { userId: string };
 export type Roled = { userId: string; role: VisitorRole };
 

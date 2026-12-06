@@ -604,6 +604,59 @@ describe('asking the host', () => {
     expect((await exports.default.fetch(ASK_URL('selection'), { method: 'GET' })).status).toBe(405);
   });
 
+  it('refuses a token granted a lower level than the question needs', async () => {
+    const sid = freshSid();
+    await connectHost(sid);
+
+    expect((await asking(sid, 'write_file', { lvl: 'read' }, { path: 'a.ts', content: 'x' })).status).toBe(403);
+    expect((await asking(sid, 'read_file', { lvl: 'bogus' }, { path: 'a.ts' })).status).toBe(401);
+  });
+
+  it('lets a token granted the level of the question through', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const pending = asking(sid, 'write_file', { lvl: 'write' }, { path: 'a.ts', content: 'x' });
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(ask.streamId, FrameType.Answer, { text: 'written', png: null });
+
+    expect((await pending).status).toBe(200);
+  });
+
+  it('gives each question the time its rule allows', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const screenshot = asking(sid, 'screenshot');
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    host.sendJson(ask.streamId, FrameType.Answer, { text: null, png: 'iVBOR' });
+
+    expect((await screenshot).status).toBe(200);
+    expect((await asking(sid, 'selection')).status).toBe(504);
+  });
+
+  it('tells the host an agent is connected while it keeps asking, then that it left', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const agents = async () => jsonOf<{ agents?: { userId: string; name: string }[] }>(await host.next((f) => f.type === FrameType.Presence))!.agents ?? [];
+
+    const pending = asking(sid, 'selection', { name: undefined });
+    const ask = await host.next((f) => f.type === FrameType.Ask);
+    host.sendJson(ask.streamId, FrameType.Answer, { text: null, png: null });
+    await pending;
+
+    let present = await agents();
+    while (present.length === 0) {
+      present = await agents();
+    }
+    expect(present).toEqual([{ userId: 'user-1', name: 'Claude' }]);
+    while (present.length > 0) {
+      present = await agents();
+    }
+    expect(present).toEqual([]);
+  });
+
   it('says 503 when the host is not connected', async () => {
     expect((await asking(freshSid(), 'changes')).status).toBe(503);
   });

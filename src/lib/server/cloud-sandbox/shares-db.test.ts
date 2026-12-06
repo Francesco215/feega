@@ -27,10 +27,10 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over
 });
 
-const setup = (rows: Record<string, unknown>[] = []) => {
-  const db = fakeDb({ share_sessions: rows, cloud_projects: [] }, { unique: { cloud_projects: ['org_id', 'name'] } });
+const setup = (rows: Record<string, unknown>[] = [], members: Record<string, unknown>[] = []) => {
+  const db = fakeDb({ share_sessions: rows, share_members: members, cloud_projects: [] }, { unique: { cloud_projects: ['org_id', 'name'] } });
 
-  return { db, shares: sharesDb(db, SECRET) };
+  return { db, shares: sharesDb(db, SECRET, async () => undefined) };
 };
 
 describe('the share sessions of a project', () => {
@@ -88,5 +88,45 @@ describe('the share sessions of a project', () => {
     const verdict = await verifyToken(token, SECRET, NOW);
     expect(verdict.check).toBe(TokenCheck.Valid);
     expect(verdict).toMatchObject({ claims: { sid: 'sid1', role: 'host', sub: 'ada', org: ORG, exp: Math.floor((NOW + 3_600_000) / 1000) } });
+  });
+
+  it('counts the people in a session other than the user asking', async () => {
+    const member = (user_id: string, over: Record<string, unknown> = {}) => ({ session_id: 'sid1', user_id, role: 'editor', removed_at: null, ...over });
+    const { shares } = setup([session()], [member('ada'), member('bob'), member('eve', { removed_at: new Date(NOW).toISOString() }), member('zed', { session_id: 'other' })]);
+
+    expect(await shares.visitors('sid1', 'ada')).toBe(1);
+    expect(await shares.visitors('nope', 'ada')).toBe(0);
+  });
+});
+
+describe('the host token audience and the end of a share', () => {
+  it('signs the host token for the host audience, which the relay requires after the legacy cutoff', async () => {
+    const { shares } = setup();
+
+    const token = await shares.hostToken({ sid: 'sid1', orgId: ORG, hostId: 'ada', expMs: NOW + 3_600_000 });
+
+    expect(await verifyToken(token, SECRET, NOW)).toMatchObject({ claims: { aud: 'host' } });
+  });
+
+  it('closes the share and the relay session when told', async () => {
+    const closed: string[] = [];
+    const db = fakeDb({ share_sessions: [session()] });
+    const shares = sharesDb(db, SECRET, async (row) => void closed.push(row.id));
+
+    await shares.close('sid1', NOW);
+
+    expect(db.tables.share_sessions[0]).toMatchObject({ status: 'closed', closed_at: new Date(NOW).toISOString() });
+    expect(closed).toEqual(['sid1']);
+  });
+
+  it('still ends the share when the relay is unreachable', async () => {
+    const db = fakeDb({ share_sessions: [session()] });
+    const shares = sharesDb(db, SECRET, async () => {
+      throw new Error('relay down');
+    });
+
+    await shares.close('sid1', NOW);
+
+    expect(db.tables.share_sessions[0]).toMatchObject({ status: 'closed' });
   });
 });

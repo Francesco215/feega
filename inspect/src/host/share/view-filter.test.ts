@@ -102,6 +102,13 @@ describe('what a visitor may see, kind by kind', () => {
   const sample = (kind: string) => asText({ kind, peers: [], info: {}, url: 'http://127.0.0.1:1/', stop: { headline: 'h', detail: 'host-secret', output: 'host-secret', action: null } });
   const seenBy = (kind: string, visitor: typeof ADA) => viewForVisitor(sample(kind), ORIGIN, visitor, WEB).text;
 
+  it('shows every visitor which agents are connected', () => {
+    const agents = [{ userId: 'u1', name: 'Claude' }];
+
+    expect(JSON.parse(seenBy(ToView.AgentPresence, VIEWER)!)).toMatchObject({ kind: ToView.AgentPresence });
+    expect(viewForVisitor(asText({ kind: ToView.AgentPresence, agents }), ORIGIN, VIEWER, WEB).text).toBe(asText({ kind: ToView.AgentPresence, agents }));
+  });
+
   it('classifies every view kind in one table, and nothing else', () => {
     expect(Object.keys(VIEW_RULES).sort()).toEqual(Object.values(ToView).sort());
   });
