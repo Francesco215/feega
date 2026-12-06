@@ -1,3 +1,4 @@
+import { Manager, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 
 export enum Stage {
@@ -15,15 +16,26 @@ const HOST_DIR = '/vercel/feegahost';
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
 const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
+const BOOT_LOG = '/vercel/boot.log';
+const REPO_ARCHIVE = '/vercel/repo.tgz';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const EDITOR_PORT = 4701;
-const READY_WAIT_SECONDS = 120;
+const READY_WAIT_SECONDS = 300;
 
 const FAILED_PREFIX = `${Stage.Failed}:`;
 const STAGE_BOOTSTRAP = 'bootstrap';
-const STAGE_SHARE = 'share';
 const LAST_LINE_CHARS = 300;
+const NO_COLOR = "sed 's/\\x1b\\[[0-9;]*m//g'";
+
+enum Step {
+  Host = 'host',
+  Tarball = 'tarball',
+  Start = 'start',
+  Share = 'share'
+}
+
+const NOT_A_REASON = ['feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of'];
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
@@ -34,6 +46,8 @@ const STAGES: readonly string[] = Object.values(Stage);
 export type Bootstrap = { repo: string; sha: string; hostPackage: string };
 
 export type Failure = { stage: string; reason: string };
+
+export type AppStatus = { state: 'up' | 'down'; reason: string | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string };
 
@@ -55,6 +69,12 @@ export function hostScript(): string {
   ].join('\n');
 }
 
+export function bunInstall(): string {
+  const lockfiles = lockfilesOf(Manager.Bun).map((file) => `[ -f ${file} ]`).join(' || ');
+
+  return `if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
+}
+
 export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
@@ -62,22 +82,66 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
 
   return [
     'set -e',
-    `trap 'echo ${Stage.Failed} > ${STAGE_FILE}' ERR`,
+    `exec >> ${BOOT_LOG} 2>&1`,
+    `last_error() { grep -v '^[[:space:]]*$' ${BOOT_LOG} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
+    `host_line() { { grep -h 'feega:' ${HOST_LOG} || tail -n 3 ${HOST_LOG}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
+    'step() { STEP=$1; echo "boot: $1"; }',
+    `trap 'echo "${FAILED_PREFIX}$STEP:$(last_error)" > ${STAGE_FILE}' ERR`,
     `echo ${Stage.Installing} > ${STAGE_FILE}`,
+    `step ${Step.Host}`,
     `mkdir -p ${APP_DIR} ${HOST_DIR}`,
     `npm install --prefix ${HOST_DIR} --no-audit --no-fund --loglevel=error ${pack}`,
+    `step ${Step.Tarball}`,
     `cd ${APP_DIR}`,
-    `curl -fsSL https://api.github.com/repos/${name}/tarball/${commit} | tar xz --strip-components=1`,
+    `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${name}/tarball/${commit}`,
+    `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
+    `rm -f ${REPO_ARCHIVE}`,
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
     'corepack enable',
-    'if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; elif [ -f yarn.lock ]; then yarn install --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi',
+    bunInstall(),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
+    `step ${Step.Start}`,
     hostScript(),
-    `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; sleep 1; done`,
-    `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then echo "${FAILED_PREFIX}${STAGE_SHARE}:$(grep 'feega:' ${HOST_LOG} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})" > ${STAGE_FILE}; exit 1; fi`,
+    `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
+    `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
     `echo ${Stage.Ready} > ${STAGE_FILE}`
   ].join('\n');
+}
+
+const APP_PROBE = 'app_state';
+const DOWN_PREFIX = 'down:';
+const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
+const NO_APP_REASON = 'The app did not start';
+const NOT_ANSWERING = 'The app is not answering';
+
+export function appProbe(): string {
+  const skipped = NOT_A_REASON.map((line) => `-e '${line}'`).join(' ');
+
+  return [
+    `${APP_PROBE}() {`,
+    `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
+    '  if [ -n "$line" ]; then',
+    "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -o '[0-9]*$' | head -n 1)",
+    '    if [ -n "$port" ] && ! (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then',
+    `      echo "${DOWN_PREFIX}${NOT_ANSWERING}"; return`,
+    '    fi',
+    '    echo up; return',
+    '  fi',
+    `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
+    `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
+    '}',
+    APP_PROBE
+  ].join('\n');
+}
+
+export function appOf(output: string): AppStatus | null {
+  const text = output.trim();
+  if (text === 'up') {
+    return { state: 'up', reason: null };
+  }
+
+  return text.startsWith(DOWN_PREFIX) ? { state: 'down', reason: text.slice(DOWN_PREFIX.length) || null } : null;
 }
 
 export const wakeProbe = (): string => `grep -q '${SHARE_LIVE}' ${HOST_LOG} && echo ${Stage.Ready} || echo ${Stage.Starting}`;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { ALLOWED_HOSTS } from './policy';
 import { RunState } from './provider';
 import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
@@ -70,7 +69,7 @@ describe('opening a sandbox', () => {
     expect(provider.calls).toEqual([]);
   });
 
-  it('creates 1 vCPU, deny-by-default with the GitHub token brokered, tagged with org and project', async () => {
+  it('creates 1 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
     const { deps, provider } = setup();
 
     const opened = await openSandbox(deps, input());
@@ -81,7 +80,7 @@ describe('opening a sandbox', () => {
     expect(spec.name).toBe(nameOf(ORG, PROJECT));
     expect(spec.tags).toEqual({ app: 'feega-sandbox', org: ORG, project: PROJECT });
     expect(spec.timeoutMs).toBe(SANDBOX_TIMEOUT_MS);
-    expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual([...ALLOWED_HOSTS].sort());
+    expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual(['*', 'api.github.com', 'codeload.github.com']);
     expect(JSON.stringify(spec.networkPolicy)).toContain('Bearer ghs_1');
   });
 
@@ -276,10 +275,36 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: The app does not answer.' });
   });
 
+  it('says the app is down, and why, while the sandbox itself is live', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'down:feega: No dev script in package.json (scripts: build).');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'down', reason: 'feega: No dev script in package.json (scripts: build).' } });
+  });
+
+  it('says the app is up when the host reports it answers', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'up');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'up', reason: null } });
+  });
+
+  it('asks nothing of the sandbox about the app until it runs', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'installing');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ app: null });
+  });
+
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null });
   });
 });
 

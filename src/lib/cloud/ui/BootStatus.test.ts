@@ -72,10 +72,6 @@ describe('the boot status for a problem fed by any runtime', () => {
     expect(status({ problem: problem({ errorId: 'a1b2c3d4e5f60718' }) })).toContain('a1b2c3d4e5f60718');
   });
 
-  it('shows the reason a runtime gave for the failure', () => {
-    expect(status({ problem: problem({ reason: 'npm install exited with 1' }) })).toContain('npm install exited with 1');
-  });
-
   it('offers a link action as the primary pill', () => {
     const body = status({ problem: problem({ action: { kind: 'link', label: 'Connect GitHub', href: '/api/cloud/github?next=%2Fapp%2Fx' } }) });
 

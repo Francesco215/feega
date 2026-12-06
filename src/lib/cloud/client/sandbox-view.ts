@@ -1,6 +1,7 @@
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { sandboxPathOf } from '$lib/projects/paths';
 import { ProblemKind, type Problem } from './boot-view';
+import { appNotice, failureText, type AppReport, type Failure } from './sandbox-failure';
 
 export enum Phase {
   Opening = 'opening',
@@ -21,13 +22,14 @@ export enum Action {
   Dashboard = 'dashboard'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failedReason?: string | null };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport };
 
-export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; reason?: string };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string };
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
 const MS_PER_SECOND = 1000;
+const LIVE = 'Your project is live.';
 const HOST_OFFLINE = 'Host offline. Read only.';
 const SERVER_ERROR_FROM = 500;
 const CLIENT_ERROR_FROM = 400;
@@ -73,7 +75,7 @@ const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-export function viewOf({ state, warnInMs, member, opening, failedReason }: ViewInput): View {
+export function viewOf({ state, warnInMs, member, opening, failure, app = null }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -81,13 +83,13 @@ export function viewOf({ state, warnInMs, member, opening, failedReason }: ViewI
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
   if (state === 'failed') {
-    return { phase: Phase.Failed, message: 'The sandbox could not start.', action: member ? Action.Retry : Action.None, reason: failedReason ?? undefined };
+    return { phase: Phase.Failed, message: failure ? failureText(failure) : 'The sandbox could not start.', action: member ? Action.Retry : Action.None };
   }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
   if (state !== null && SERVING.has(state)) {
-    return { phase: Phase.Ready, message: EDITOR_PHASE, action: Action.OpenEditor };
+    return { phase: Phase.Ready, message: [LIVE, appNotice(app)].filter(Boolean).join(' '), action: Action.OpenEditor };
   }
 
   return asleep(member);
@@ -165,7 +167,10 @@ function actionOf(view: View, waitMs: number): Problem['action'] {
 }
 
 export function bootOf(view: View, waitMs: number): Boot | null {
-  if (view.phase === Phase.Opening || view.phase === Phase.Ready) {
+  if (view.phase === Phase.Ready) {
+    return { phase: EDITOR_PHASE, problem: null };
+  }
+  if (view.phase === Phase.Opening) {
     return { phase: view.message, problem: null };
   }
 
@@ -174,7 +179,7 @@ export function bootOf(view: View, waitMs: number): Boot | null {
     return null;
   }
 
-  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, reason: view.reason, action: actionOf(view, waitMs) } };
+  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs) } };
 }
 
 export type EnterInput = { view: View; sid: string | null; replace: (href: string) => void };

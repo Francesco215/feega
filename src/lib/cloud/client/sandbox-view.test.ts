@@ -155,14 +155,10 @@ describe('what the shared boot screen is fed', () => {
     expect(bootOf(viewOf({ state: 'running', warnInMs: 30_000, member }), 0)).toBeNull();
   });
 
-  it('shows the reason a sandbox failed when the status has one', () => {
-    const view = viewOf({ state: 'failed', warnInMs: null, member, failedReason: 'npm install exited with 1' });
+  it('feeds the boot screen the stage and reason a sandbox failed with', () => {
+    const view = viewOf({ state: 'failed', warnInMs: null, member, failure: { stage: 'start', reason: 'npm install exited with 1' } });
 
-    expect(bootOf(view, 0)?.problem).toMatchObject({ title: 'Could not start', reason: 'npm install exited with 1' });
-  });
-
-  it('shows no reason when the status has none', () => {
-    expect(bootOf(viewOf({ state: 'failed', warnInMs: null, member, failedReason: null }), 0)?.problem?.reason).toBeUndefined();
+    expect(bootOf(view, 0)?.problem).toMatchObject({ title: 'Could not start', cause: 'The project did not start. npm install exited with 1' });
   });
 });
 
@@ -229,5 +225,17 @@ describe('what the sandbox page shows', () => {
   it('offers a retry when it failed, and a wake when nothing exists yet', () => {
     expect(viewOf({ state: 'failed', warnInMs: null, member })).toMatchObject({ phase: Phase.Failed, action: Action.Retry });
     expect(viewOf({ state: null, warnInMs: null, member })).toMatchObject({ phase: Phase.Asleep, action: Action.Wake });
+  });
+
+  it('tells a failed boot apart by its stage and reason', () => {
+    const failure = { stage: 'start', reason: 'feega: This looks like an API (express).' };
+
+    expect(viewOf({ state: 'failed', warnInMs: null, member, failure }).message).toBe('The project did not start. feega: This looks like an API (express).');
+  });
+
+  it('says the project is live but its app is down, with the reason', () => {
+    const app = { state: 'down' as const, reason: 'feega: No dev script in package.json (scripts: build).' };
+
+    expect(viewOf({ state: 'running', warnInMs: null, member, app })).toMatchObject({ phase: Phase.Ready, action: Action.OpenEditor, message: 'Your project is live. The app is not running. feega: No dev script in package.json (scripts: build).' });
   });
 });

@@ -5,7 +5,7 @@
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedReason?: string | null };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null };
 
   const POLL_MS = 4000;
   const TICK_MS = 1000;
@@ -24,7 +24,7 @@
   let retryAt = $state(0);
   let now = $state(Date.now());
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failedReason: status.failedReason }));
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null } }));
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
   const toast = $derived(view.phase === Phase.Warning ? view : null);

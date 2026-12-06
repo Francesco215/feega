@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import type { AppStatus } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
@@ -53,7 +54,7 @@ export enum Refusal {
 
 export type Opened = { outcome: Outcome.Refused; why: Refusal } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null };
+export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -277,6 +278,19 @@ async function readStage(deps: Deps, row: SandboxRow): Promise<string | null> {
   }
 }
 
+async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', appProbe()] });
+
+    return appOf(stdout);
+  } catch (error) {
+    if (error instanceof NotRunning) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -298,7 +312,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -308,8 +322,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   }
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
+  const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

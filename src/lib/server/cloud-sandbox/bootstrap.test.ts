@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SHARE_LIVE, Stage, bootstrapScript, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { SHARE_LIVE, Stage, appOf, appProbe, bootstrapScript, bunInstall, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -30,16 +33,58 @@ describe('the bootstrap script', () => {
     expect(script).toContain('corepack enable');
   });
 
+  it('installs bun only for a repo that uses it', () => {
+    const installs = (files: Record<string, string>) => {
+      const dir = mkdtempSync(join(tmpdir(), 'bun-'));
+      Object.entries(files).forEach(([name, text]) => writeFileSync(join(dir, name), text));
+      const probe = `cd ${dir}\n${bunInstall()}`.replace('npm i -g bun', 'echo INSTALL_BUN');
+
+      return execFileSync('bash', ['-c', probe]).toString().includes('INSTALL_BUN');
+    };
+
+    expect(installs({ 'bun.lock': '' })).toBe(true);
+    expect(installs({ 'bun.lockb': '' })).toBe(true);
+    expect(installs({ 'package.json': '{"packageManager":"bun@1.2.0"}' })).toBe(true);
+    expect(installs({ 'package.json': '{"name":"x"}', 'package-lock.json': '{}' })).toBe(false);
+    expect(installs({ 'package.json': '{"packageManager":"pnpm@9.0.0"}', 'pnpm-lock.yaml': '' })).toBe(false);
+    expect(script).toContain(bunInstall());
+    expect(script.indexOf(bunInstall())).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
+  });
+
   it('marks the stages in the stage file so the status poll can read them', () => {
     expect(script.indexOf(Stage.Installing)).toBeLessThan(script.indexOf(Stage.Starting));
     expect(script).toContain(Stage.Starting);
   });
 
   it('writes the failure and the last feega line to the stage file when the share never goes live', () => {
-    expect(script).toContain('failed:share:');
-    expect(script).toContain("grep 'feega:'");
-    expect(script.indexOf('failed:share:')).toBeGreaterThan(script.indexOf(`grep -q '${SHARE_LIVE}'`));
-    expect(script.indexOf('failed:share:')).toBeLessThan(script.indexOf(`echo ${Stage.Ready}`));
+    expect(script).toContain("grep -h 'feega:'");
+    expect(script.indexOf('failed:$WHY:')).toBeGreaterThan(script.indexOf(`grep -q '${SHARE_LIVE}'`));
+    expect(script.indexOf('failed:$WHY:')).toBeLessThan(script.indexOf(`echo ${Stage.Ready}`));
+  });
+
+  it('logs every step to the boot log, so a failure leaves its output behind', () => {
+    expect(script).toContain('exec >> /vercel/boot.log 2>&1');
+    expect(script.indexOf('exec >>')).toBeLessThan(script.indexOf('npm install --prefix'));
+  });
+
+  it('leaves the dependency install to the host, which installs the way local does and diagnoses first', () => {
+    expect(script).not.toMatch(/frozen-lockfile|npm ci|pnpm install|yarn install/);
+  });
+
+  it('names the step that failed and the last line of the log in the stage file', () => {
+    expect(script).toContain('trap \'echo "failed:$STEP:$(last_error)" > /vercel/.feega-stage\' ERR');
+    for (const step of ['host', 'tarball', 'start']) {
+      expect(script).toContain(`step ${step}`);
+    }
+  });
+
+  it('stops waiting for the share as soon as the host process is dead, and reports it as a failed start', () => {
+    const wait = script.slice(script.indexOf('for i in'), script.indexOf('echo ready'));
+
+    expect(wait).toContain('kill -0 "$(cat /vercel/feega.pid)"');
+    expect(wait).toContain('failed:$WHY:');
+    expect(wait).toContain('WHY=start');
+    expect(wait).toContain('WHY=share');
   });
 
   it('is valid bash, because the image runs sh as dash and an ERR trap kills the script there at once', () => {
@@ -89,5 +134,24 @@ describe('the stage file', () => {
     expect(stageOf(' installing ')).toBe(Stage.Installing);
     expect(stageOf('')).toBeNull();
     expect(stageOf('weird')).toBeNull();
+  });
+});
+
+describe('the app probe', () => {
+  it('is valid bash', () => {
+    expect(() => execFileSync('bash', ['-n', '-c', appProbe()])).not.toThrow();
+  });
+
+  it('reads the host log for the app it started, and skips the lines that say nothing about a failure', () => {
+    expect(appProbe()).toContain('started the dev server');
+    expect(appProbe()).toContain('/dev/tcp/127.0.0.1');
+    expect(appProbe()).toContain(`-e '${SHARE_LIVE}'`);
+  });
+
+  it('reads up, and down with the reason the host gave', () => {
+    expect(appOf('up\n')).toEqual({ state: 'up', reason: null });
+    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).' });
+    expect(appOf('')).toBeNull();
+    expect(appOf('weird')).toBeNull();
   });
 });

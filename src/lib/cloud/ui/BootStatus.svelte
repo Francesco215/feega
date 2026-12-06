@@ -40,9 +40,6 @@
   <AppHead title={problem.title} lead={repo} />
   <section class="fd-card" data-testid="boot-problem">
     <p class="cause">{problem.cause}</p>
-    {#if problem.reason}
-      <pre data-testid="boot-reason">{problem.reason}</pre>
-    {/if}
     {#if problem.errorId}
       <p class="error-id" data-testid="boot-error-id">Error ID {problem.errorId}</p>
     {/if}
