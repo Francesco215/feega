@@ -216,6 +216,17 @@ describe('the status, activity, stay and stop handlers', () => {
     expect((await stayHandler(call, { project: PROJECT })).status).toBe(200);
   });
 
+  it('answers 502, not ok, when the provider will not stop the sandbox', async () => {
+    const { provider } = await open();
+    await statusHandler(call, { project: PROJECT });
+    provider.stop = async () => undefined;
+
+    const response = await stopHandler(call, { project: PROJECT });
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ ok: false, error: 'stop_unverified' });
+  });
+
   it('stops a running sandbox on request', async () => {
     const { provider } = await open();
     await statusHandler(call, { project: PROJECT });

@@ -556,6 +556,37 @@ describe('asking the host', () => {
     expect(await (await pending).json()).toEqual({ text: 'written', png: null });
   });
 
+  it('hands the host the text of a message from the agent, and the step to undo', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    const say = asking(sid, 'say', { lvl: 'write' }, { text: 'Shortening the headline', say: 'note' });
+    const said = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(said)).toEqual({ kind: 'say', args: { path: '', text: 'Shortening the headline', say: 'note' } });
+    host.sendJson(said.streamId, FrameType.Answer, { text: 'shown', png: null });
+    await say;
+
+    const undo = asking(sid, 'undo', { lvl: 'write' }, { id: 4 });
+    const undone = await host.next((f) => f.type === FrameType.Ask && jsonOf(f).kind === 'undo');
+    expect(jsonOf(undone)).toEqual({ kind: 'undo', args: { path: '', id: 4 } });
+    host.sendJson(undone.streamId, FrameType.Answer, { text: 'undone', png: null });
+    await undo;
+  });
+
+  it('lets a token that only reads search and list, and refuses it a message or an undo', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+
+    expect((await asking(sid, 'say', { lvl: 'read' }, { text: 'hi', say: 'note' })).status).toBe(403);
+    expect((await asking(sid, 'undo', { lvl: 'read' }, { id: 1 })).status).toBe(403);
+
+    const search = asking(sid, 'search_files', { lvl: 'read' }, { query: 'hero' });
+    const asked = await host.next((f) => f.type === FrameType.Ask);
+    expect(jsonOf(asked)).toEqual({ kind: 'search_files', args: { path: '', query: 'hero' } });
+    host.sendJson(asked.streamId, FrameType.Answer, { text: 'No matches.', png: null });
+    expect((await search).status).toBe(200);
+  });
+
   it('carries the refusal of a host back to the agent', async () => {
     const sid = freshSid();
     const host = await connectHost(sid);

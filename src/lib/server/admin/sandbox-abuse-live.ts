@@ -10,6 +10,8 @@ export function liveAbuse(): AbusePort {
     flags: store.flags,
     recent: store.recent,
     resolve: store.resolve,
+    sessionsSince: store.allSessionsSince,
+    reconcilesSince: store.reconcilesSince,
     emailOf: async (userId) => {
       const { data } = await db.from('profiles').select('email').eq('id', userId).maybeSingle();
 

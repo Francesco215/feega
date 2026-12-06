@@ -163,7 +163,7 @@ export function wakeProbe(): string {
   const failed = `${FAILED_PREFIX}${Step.Share}:`;
 
   return [
-    `if grep -q '${SHARE_LIVE}' ${HOST_LOG}; then echo ${Stage.Ready}`,
+    `if grep -q '${SHARE_LIVE}' ${HOST_LOG} && kill -0 "$(cat ${HOST_PID} 2>/dev/null)" 2>/dev/null; then echo ${Stage.Ready}`,
     `elif grep -q '${SHARE_FAILED}' ${HOST_LOG}; then echo "${failed}$(grep -h '${SHARE_FAILED}' ${HOST_LOG} | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})"`,
     `else echo ${Stage.Starting}; fi`
   ].join('\n');

@@ -1,0 +1,55 @@
+import { AskKind } from '../../../../packages/share-protocol/src/ask';
+import { Phase, ToolRefusal, type Caller, type Clock, type LivePort, type ProjectInfo, type SandboxPort } from './ports';
+import { UPDATE_HOST } from './relay-ask';
+
+export const POLL_MS = 1500;
+export const WAKE_CAP_MS = 90_000;
+
+export type Woke = { ready: boolean; waitedMs: number; paused: string | null };
+
+type Deps = { sandbox: SandboxPort; live: LivePort; clock: Clock };
+
+const FAILED = (failure: string | null) => `The sandbox failed to start${failure ? `: ${failure}` : ''}. Open the project in Feega Cloud to see why.`;
+
+async function hostAnswers(live: LivePort, project: ProjectInfo, caller: Caller): Promise<boolean> {
+  try {
+    return (await live.ask(project, caller, AskKind.Status)) !== null;
+  } catch (failure) {
+    if (failure instanceof ToolRefusal && failure.message.includes(UPDATE_HOST)) {
+      throw failure;
+    }
+
+    return false;
+  }
+}
+
+export async function wake({ sandbox, live, clock }: Deps, project: ProjectInfo, caller: Caller): Promise<Woke> {
+  const startedAt = clock.now();
+  let paused: string | null = null;
+  let opened = false;
+
+  for (;;) {
+    const waitedMs = clock.now() - startedAt;
+    const view = await sandbox.status(project);
+
+    if (view.phase === Phase.Failed) {
+      throw new ToolRefusal(FAILED(view.failure));
+    }
+    if (view.phase === Phase.Awake && (await hostAnswers(live, project, caller))) {
+      return { ready: true, waitedMs, paused };
+    }
+    if (view.phase === Phase.Asleep && !opened) {
+      const opening = await sandbox.open(project, caller);
+      if (!opening.ok) {
+        throw new ToolRefusal(opening.reason);
+      }
+      opened = true;
+      paused = opening.paused;
+    }
+    if (waitedMs >= WAKE_CAP_MS) {
+      return { ready: false, waitedMs, paused };
+    }
+
+    await clock.sleep(POLL_MS);
+  }
+}

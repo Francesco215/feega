@@ -22,7 +22,10 @@ async function editThrough(teamProjectId: string | null) {
     projects: { list: async () => [SHOP], find: async () => SHOP, presence: async () => [] },
     repo,
     live: liveOf({ places: (project) => placesIn(db, project), askers: { [Surface.Relay]: relay, [Surface.Cloud]: vi.fn() as unknown as Asker } }),
-    cloud: { link: async () => ({ ok: false as const, reason: 'none' }), liveLink: (id: string) => `https://oh.feega.app/s/${id}` }
+    cloud: { link: async () => ({ ok: false as const, reason: 'none' }), liveLink: (id: string) => `https://oh.feega.app/s/${id}` },
+    sandbox: { status: vi.fn(), open: vi.fn() },
+    clock: { now: () => 0, sleep: async () => undefined },
+    audit: { record: async () => undefined }
   };
 
   const server = buildServer(ports, { userId: 'u1', orgIds: [ORG], editOrgIds: [ORG] });

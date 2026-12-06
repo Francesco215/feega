@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+Claude can work on your Feega Cloud projects through the Feega connector: it wakes the project, reads and edits files, and talks to you, while the editor shows each step live with undo. In Cloud, editors see the app's terminal, the Comments panel works without a separate sign-in, and the host keeps its credentials away from your app and its dependencies.
+
 ## 0.6.3
 
 Feega Cloud sandboxes start faster on 2 vCPUs with Feega preinstalled, and a page that is still compiling shows a loader that retries on its own instead of an error. Opening a project again after a failed start replaces the leftover sandbox.

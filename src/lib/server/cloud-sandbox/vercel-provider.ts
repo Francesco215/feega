@@ -21,6 +21,7 @@ type Config = { sdk: Sdk; credentials: Credentials; region: string };
 type Finished = { exitCode: number | null; stdout: () => Promise<string>; stderr: () => Promise<string> };
 
 const NOT_FOUND = 404;
+const STOPPABLE: ReadonlySet<RunState> = new Set([RunState.Running, RunState.Pending]);
 const SNAPSHOT_DELETED = 'deleted';
 
 const STATE_OF: Record<string, RunState> = {
@@ -136,7 +137,7 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
 
     async stop(name) {
       const box = await find(name, false);
-      if (!box || viewOf(box).state !== RunState.Running) {
+      if (!box || !STOPPABLE.has(viewOf(box).state)) {
         return;
       }
 

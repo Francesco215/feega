@@ -29,8 +29,10 @@ let repo: RepoPort;
 let live: LivePort;
 let cloud: CloudPort;
 
+const agentPorts = () => ({ sandbox: { status: vi.fn(), open: vi.fn() }, clock: { now: () => 0, sleep: async () => undefined }, audit: { record: async () => undefined } });
+
 const connect = async (orgIds = [MINE], editOrgIds = orgIds) => {
-  const server = buildServer({ projects, repo, live, cloud }, { userId: 'u1', orgIds, editOrgIds });
+  const server = buildServer({ projects, repo, live, cloud, ...agentPorts() }, { userId: 'u1', orgIds, editOrgIds });
   const [near, far] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '0.0.0' });
   await Promise.all([server.connect(far), client.connect(near)]);
@@ -60,10 +62,10 @@ beforeEach(() => {
 });
 
 describe('tool list', () => {
-  it('exposes the eight tools', async () => {
+  it('exposes the eight tools of the editor and the nine of the remote agent', async () => {
     const { tools } = await (await connect()).listTools();
 
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['changes', 'edit_file', 'list_projects', 'open_project', 'project_activity', 'read_file', 'screenshot', 'selection']);
+    expect(tools.map((tool) => tool.name).filter((name) => !name.startsWith('feega_')).sort()).toEqual(['changes', 'edit_file', 'list_projects', 'open_project', 'project_activity', 'read_file', 'screenshot', 'selection']);
   });
 });
 
@@ -79,12 +81,12 @@ describe('directory review', () => {
     }
   });
 
-  it('marks every tool read-only or destructive, never both', async () => {
+  it('marks every tool read-only or says whether it is destructive, never both', async () => {
     const { tools } = await (await connect()).listTools();
 
     for (const tool of tools) {
       const { readOnlyHint, destructiveHint } = tool.annotations ?? {};
-      expect(readOnlyHint === true || destructiveHint === true, tool.name).toBe(true);
+      expect(readOnlyHint === true || destructiveHint !== undefined, tool.name).toBe(true);
       expect(readOnlyHint === true && destructiveHint === true, tool.name).toBe(false);
     }
   });

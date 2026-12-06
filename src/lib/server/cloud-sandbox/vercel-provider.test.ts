@@ -137,6 +137,22 @@ describe('the Vercel provider', () => {
     expect(calls.filter((call) => call.op === 'create').map((call) => (call.args as { image?: string }).image)).toEqual([undefined, 'vercel/sandbox/node:24']);
   });
 
+  it('stops a sandbox that is still pending, so a boot in progress cannot outlive its stop', async () => {
+    const { calls, port } = provider('pending');
+
+    await port.stop(NAME);
+
+    expect(opsOf(calls)).toContain('stop');
+  });
+
+  it('does not stop a sandbox that is already stopped', async () => {
+    const { calls, port } = provider('stopped');
+
+    await port.stop(NAME);
+
+    expect(opsOf(calls)).not.toContain('stop');
+  });
+
   it('wakes explicitly with resume on', async () => {
     const { calls, port } = provider('stopped');
 

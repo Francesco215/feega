@@ -1,0 +1,344 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { AskKind, Level, SayKind } from '../../../../packages/share-protocol/src/ask';
+import { buildServer } from './tools';
+import { AuditResult, Phase, Surface, type AuditEntry, type Caller, type Landed, type LivePort, type Place, type ProjectInfo, type SandboxView } from './ports';
+
+const MINE = 'org-mine';
+const THEIRS = 'org-theirs';
+
+const project = (over: Partial<ProjectInfo>): ProjectInfo => ({ id: 'p1', orgId: MINE, name: 'traidue', repo: 'acme/traidue', branch: 'main', lastEditedAt: '2026-12-03T10:00:00.000Z', lastEditedBy: 'Andrea', ...over });
+
+const TRAIDUE = project({});
+const SECRET = project({ id: 'p9', orgId: THEIRS, name: 'Secret' });
+const PLACE: Place = { surface: Surface.Relay, seenAt: '2026-12-06T10:00:00.000Z', session: 'abcdefghij' };
+const landed = (over: Partial<Landed> = {}): Landed => ({ text: null, png: null, place: PLACE, ...over });
+
+let live: { ask: ReturnType<typeof vi.fn>; places: ReturnType<typeof vi.fn> };
+let sandbox: { status: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> };
+let audit: AuditEntry[];
+let auditFails: boolean;
+let clockMs: number;
+
+const connect = async (caller: Partial<Caller> = {}) => {
+  const ports = {
+    projects: { list: vi.fn(async (orgIds: string[]) => [TRAIDUE, SECRET].filter((p) => orgIds.includes(p.orgId))), find: vi.fn(async (orgIds: string[], ref: string) => [TRAIDUE, SECRET].find((p) => orgIds.includes(p.orgId) && p.name.toLowerCase() === ref.toLowerCase()) ?? null), presence: vi.fn(async () => []) },
+    repo: { read: vi.fn(), edit: vi.fn() },
+    live: live as unknown as LivePort,
+    cloud: { link: vi.fn(), liveLink: () => '' },
+    sandbox,
+    clock: { now: () => clockMs, sleep: async (ms: number) => void (clockMs += ms) },
+    audit: { record: async (entry: AuditEntry) => (auditFails ? Promise.reject(new Error('db down')) : void audit.push(entry)) }
+  };
+  const server = buildServer(ports as never, { userId: 'u1', orgIds: [MINE], editOrgIds: [MINE], client: 'Claude', ...caller });
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0.0.0' });
+  await Promise.all([server.connect(far), client.connect(near)]);
+
+  return client;
+};
+
+const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+  const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { type: string; text?: string; data?: string; mimeType?: string }[] };
+
+  return { error: Boolean(result.isError), text: result.content.map((part) => part.text ?? '').join(''), content: result.content };
+};
+
+const awake = (): SandboxView => ({ phase: Phase.Awake, failure: null });
+
+beforeEach(() => {
+  live = { ask: vi.fn(async () => landed({ text: 'ok' })), places: vi.fn(async () => [PLACE]) };
+  sandbox = { status: vi.fn(async () => awake()), open: vi.fn(async () => ({ ok: true, paused: null })) };
+  audit = [];
+  auditFails = false;
+  clockMs = 0;
+});
+
+const askedWith = (kind: AskKind) => live.ask.mock.calls.filter((args) => args[2] === kind).map((args) => args[3]);
+
+describe('the agent tool list', () => {
+  const NAMES = ['feega_projects', 'feega_open', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say'];
+
+  it('has the nine tools of the remote agent', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    expect(tools.map((tool) => tool.name).filter((name) => name.startsWith('feega_')).sort()).toEqual([...NAMES].sort());
+  });
+
+  it('tells Claude to open the project first, in every tool that needs it', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    for (const name of ['feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say']) {
+      expect(tools.find((tool) => tool.name === name)?.description, name).toMatch(/feega_open/);
+    }
+    expect(tools.find((tool) => tool.name === 'feega_open')?.description).toMatch(/first/i);
+  });
+
+  it('tells Claude when to speak to the user', async () => {
+    const { tools } = await (await connect()).listTools();
+    const description = tools.find((tool) => tool.name === 'feega_say')?.description ?? '';
+
+    expect(description).toMatch(/start/i);
+    expect(description).toMatch(/question/i);
+    expect(description).toMatch(/end/i);
+  });
+
+  it('marks what only reads, and what changes the project', async () => {
+    const { tools } = await (await connect()).listTools();
+    const hints = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
+
+    for (const name of ['feega_projects', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_screenshot']) {
+      expect(hints(name)?.readOnlyHint, name).toBe(true);
+    }
+    expect(hints('feega_edit_file')?.readOnlyHint).toBe(false);
+    expect(hints('feega_edit_file')?.title).toBeTruthy();
+  });
+});
+
+describe('feega_projects', () => {
+  it('lists only the projects of the teams of the user', async () => {
+    const { text } = await call(await connect(), 'feega_projects');
+
+    expect(JSON.parse(text).map((p: { name: string }) => p.name)).toEqual(['traidue']);
+  });
+});
+
+describe('feega_open', () => {
+  it('wakes the project and says it is ready', async () => {
+    sandbox.status.mockResolvedValueOnce({ phase: Phase.Asleep, failure: null }).mockResolvedValue(awake());
+
+    const { text, error } = await call(await connect(), 'feega_open', { project: 'traidue' });
+
+    expect(error).toBe(false);
+    expect(sandbox.open).toHaveBeenCalledTimes(1);
+    expect(text).toMatch(/ready/i);
+    expect(text).toMatch(/feega_say/);
+  });
+
+  it('says to call it again when the project is still waking after the cap', async () => {
+    sandbox.status.mockResolvedValue({ phase: Phase.Waking, failure: null });
+
+    const { text, error } = await call(await connect(), 'feega_open', { project: 'traidue' });
+
+    expect(error).toBe(false);
+    expect(text).toMatch(/still waking/i);
+    expect(text).toMatch(/feega_open again/);
+  });
+
+  it('tells which project it paused to make room', async () => {
+    sandbox.status.mockResolvedValueOnce({ phase: Phase.Asleep, failure: null }).mockResolvedValue(awake());
+    sandbox.open.mockResolvedValue({ ok: true, paused: 'Northwind' });
+
+    expect((await call(await connect(), 'feega_open', { project: 'traidue' })).text).toMatch(/paused Northwind/);
+  });
+
+  it('is refused for someone who cannot edit the project', async () => {
+    const { error, text } = await call(await connect({ editOrgIds: [] }), 'feega_open', { project: 'traidue' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/permission to edit/);
+    expect(sandbox.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading', () => {
+  it('lists the files of a folder', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'src/a.ts\nsrc/b.ts' }));
+
+    const { text } = await call(await connect(), 'feega_list_files', { project: 'traidue', path: 'src' });
+
+    expect(text).toBe('src/a.ts\nsrc/b.ts');
+    expect(askedWith(AskKind.ListFiles)).toEqual([{ path: 'src' }]);
+  });
+
+  it('lists the root when no folder is given', async () => {
+    await call(await connect(), 'feega_list_files', { project: 'traidue' });
+
+    expect(askedWith(AskKind.ListFiles)).toEqual([{ path: '' }]);
+  });
+
+  it('searches for a text', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'src/Hero.svelte:4: <h1>Edit your app visually</h1>' }));
+
+    const { text } = await call(await connect(), 'feega_search', { project: 'traidue', query: 'visually' });
+
+    expect(text).toContain('src/Hero.svelte:4');
+    expect(askedWith(AskKind.SearchFiles)).toEqual([{ path: '', query: 'visually' }]);
+  });
+
+  it('reads a file, and never asks the host for a secret', async () => {
+    live.ask.mockResolvedValue(landed({ text: '<h1>Hi</h1>' }));
+    const client = await connect();
+
+    expect((await call(client, 'feega_read_file', { project: 'traidue', path: 'src/Hero.svelte' })).text).toBe('<h1>Hi</h1>');
+    expect((await call(client, 'feega_read_file', { project: 'traidue', path: '.env' })).error).toBe(true);
+    expect(askedWith(AskKind.ReadFile)).toEqual([{ path: 'src/Hero.svelte' }]);
+  });
+
+  it('takes a screenshot as an image', async () => {
+    live.ask.mockResolvedValue(landed({ png: 'iVBORw0K' }));
+
+    const { content } = await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(content[0]).toMatchObject({ type: 'image', data: 'iVBORw0K', mimeType: 'image/png' });
+  });
+
+  it('sends Claude to feega_open when no session is up', async () => {
+    live.ask.mockResolvedValue(null);
+
+    const { error, text } = await call(await connect(), 'feega_read_file', { project: 'traidue', path: 'a.ts' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/feega_open/);
+  });
+
+  it('carries the reason the host gave', async () => {
+    live.ask.mockResolvedValue(landed({ error: 'src/x.ts does not exist in the open session.' }));
+
+    const { error, text } = await call(await connect(), 'feega_read_file', { project: 'traidue', path: 'src/x.ts' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/does not exist/);
+  });
+
+  it('cannot reach a project of another team', async () => {
+    const { error, text } = await call(await connect(), 'feega_read_file', { project: 'Secret', path: 'a.ts' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/not found/);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('feega_edit_file', () => {
+  const HERO = '<h1>Edit your app visually, in the codebase you already have</h1>\n';
+
+  beforeEach(() => {
+    live.ask.mockImplementation(async (_project, _caller, kind: AskKind) => landed({ text: kind === AskKind.ReadFile ? HERO : 'written, step 3' }));
+  });
+
+  it('replaces one snippet through the host, with the summary, and returns the step to undo', async () => {
+    const { text, error } = await call(await connect(), 'feega_edit_file', { project: 'traidue', path: 'src/Hero.svelte', old_text: 'Edit your app visually, in the codebase you already have', new_text: 'Edit your app visually', summary: 'Shorten the hero headline' });
+
+    expect(error).toBe(false);
+    expect(askedWith(AskKind.WriteFile)).toEqual([{ path: 'src/Hero.svelte', content: '<h1>Edit your app visually</h1>\n', summary: 'Shorten the hero headline' }]);
+    expect(text).toMatch(/step 3/);
+    expect(text).toMatch(/feega_undo/);
+  });
+
+  it('writes a whole file without reading it first', async () => {
+    await call(await connect(), 'feega_edit_file', { project: 'traidue', path: 'src/New.svelte', content: '<p>x</p>', summary: 'Add a page' });
+
+    expect(askedWith(AskKind.ReadFile)).toEqual([]);
+    expect(askedWith(AskKind.WriteFile)).toEqual([{ path: 'src/New.svelte', content: '<p>x</p>', summary: 'Add a page' }]);
+  });
+
+  it('does not write when the snippet is not in the file, or appears twice', async () => {
+    const client = await connect();
+
+    expect((await call(client, 'feega_edit_file', { project: 'traidue', path: 'a', old_text: 'nope', new_text: 'x', summary: 's' })).error).toBe(true);
+    live.ask.mockImplementation(async (_p, _c, kind: AskKind) => landed({ text: kind === AskKind.ReadFile ? 'aa' : 'written' }));
+    expect((await call(client, 'feega_edit_file', { project: 'traidue', path: 'a', old_text: 'a', new_text: 'x', summary: 's' })).error).toBe(true);
+    expect(askedWith(AskKind.WriteFile)).toEqual([]);
+  });
+
+  it('refuses a path the host never writes, without asking', async () => {
+    const { error } = await call(await connect(), 'feega_edit_file', { project: 'traidue', path: 'package.json', content: '{}', summary: 's' });
+
+    expect(error).toBe(true);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it('is refused for someone who can only read the project', async () => {
+    const { error, text } = await call(await connect({ editOrgIds: [] }), 'feega_edit_file', { project: 'traidue', path: 'a.ts', content: 'x', summary: 's' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/permission to edit/);
+    expect(live.ask).not.toHaveBeenCalled();
+  });
+
+  it('asks for a summary', async () => {
+    const { tools } = await (await connect()).listTools();
+
+    expect(JSON.stringify(tools.find((tool) => tool.name === 'feega_edit_file')?.inputSchema)).toMatch(/"required":\[[^\]]*"summary"/);
+  });
+});
+
+describe('feega_undo and feega_say', () => {
+  it('undoes a step by its number', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'undone' }));
+
+    const { text } = await call(await connect(), 'feega_undo', { project: 'traidue', step: 3 });
+
+    expect(text).toMatch(/undone/);
+    expect(askedWith(AskKind.Undo)).toEqual([{ path: '', id: 3 }]);
+  });
+
+  it('says a message of a kind to the user', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'shown' }));
+
+    await call(await connect(), 'feega_say', { project: 'traidue', text: 'Shortening the headline', kind: 'note' });
+
+    expect(askedWith(AskKind.Say)).toEqual([{ path: '', text: 'Shortening the headline', say: SayKind.Note }]);
+  });
+
+  it('tells Claude to be briefer when the host says it spoke too much', async () => {
+    live.ask.mockResolvedValue(landed({ error: 'Too many messages. Be briefer.' }));
+
+    const { error, text } = await call(await connect(), 'feega_say', { project: 'traidue', text: 'x', kind: 'note' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/briefer/);
+  });
+});
+
+describe('what a connection may do', () => {
+  const READER = { grant: Level.Read };
+
+  it('lets a read-only connection read, and refuses everything that changes or speaks', async () => {
+    const client = await connect(READER);
+
+    expect((await call(client, 'feega_read_file', { project: 'traidue', path: 'a.ts' })).error).toBe(false);
+    for (const [name, args] of [['feega_open', {}], ['feega_edit_file', { path: 'a.ts', content: 'x', summary: 's' }], ['feega_undo', { step: 1 }], ['feega_say', { text: 'x', kind: 'note' }]] as const) {
+      const refused = await call(client, name, { project: 'traidue', ...args });
+      expect(refused.error, name).toBe(true);
+      expect(refused.text, name).toMatch(/not allowed/);
+    }
+    expect(askedWith(AskKind.WriteFile)).toEqual([]);
+    expect(sandbox.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('the audit of what the agent did', () => {
+  it('records one row per call, with the project, the tool and what came of it', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'x' }));
+    clockMs = 1000;
+
+    await call(await connect(), 'feega_read_file', { project: 'traidue', path: 'src/a.ts' });
+
+    expect(audit).toEqual([{ orgId: MINE, userId: 'u1', client: 'Claude', projectId: 'p1', tool: 'feega_read_file', args: { project: 'traidue', path: 'src/a.ts' }, result: AuditResult.Ok, detail: '', durationMs: 0 }]);
+  });
+
+  it('keeps the size of the content, not the content', async () => {
+    live.ask.mockResolvedValue(landed({ text: 'written, step 1' }));
+
+    await call(await connect(), 'feega_edit_file', { project: 'traidue', path: 'a.ts', content: 'secret text', summary: 'Add a page' });
+
+    expect(audit[0].args).toEqual({ project: 'traidue', path: 'a.ts', content: '11 characters', summary: 'Add a page' });
+  });
+
+  it('records a refusal with its reason', async () => {
+    live.ask.mockResolvedValue(null);
+
+    await call(await connect(), 'feega_read_file', { project: 'traidue', path: 'a.ts' });
+
+    expect(audit[0]).toMatchObject({ result: AuditResult.Refused, detail: expect.stringMatching(/feega_open/) });
+  });
+
+  it('does not fail the tool when the audit cannot be written', async () => {
+    auditFails = true;
+
+    expect((await call(await connect(), 'feega_read_file', { project: 'traidue', path: 'a.ts' })).error).toBe(false);
+  });
+});
