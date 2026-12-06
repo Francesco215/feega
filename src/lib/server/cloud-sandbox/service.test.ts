@@ -3,7 +3,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
-import { Outcome, Readiness, Refusal, StopResult, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
+import { Outcome, Readiness, Refusal, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -582,5 +582,54 @@ describe('the sandbox name', () => {
     expect(nameOf(ORG, PROJECT)).toBe(nameOf(ORG, PROJECT));
     expect(nameOf(ORG, PROJECT)).toMatch(/^fs-[0-9a-f]{24}$/);
     expect(nameOf(ORG, PROJECT)).not.toBe(nameOf(ORG, '44444444-4444-4444-8444-444444444444'));
+  });
+});
+
+describe('the app a sandbox opens', () => {
+  const runsOf = (calls: { op: string; args?: unknown }[]) => calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+
+  it('is named to the host the first time the sandbox boots', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input({ appDir: 'apps/web' }));
+
+    expect(runsOf(provider.calls).join('\n')).toContain('export FEEGA_APP=apps/web');
+  });
+
+  it('is named to the host again when a stopped sandbox wakes', async () => {
+    const { deps, provider, store } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Installing], SandboxState.Stopped);
+    provider.calls.length = 0;
+
+    await openSandbox(deps, input({ appDir: 'apps/docs' }));
+
+    expect(runsOf(provider.calls).join('\n')).toContain('export FEEGA_APP=apps/docs');
+  });
+
+  it('restarts the host of a running sandbox on the chosen app, on the same share', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(deps, { projectId: PROJECT });
+    provider.calls.length = 0;
+
+    expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.Restarted);
+
+    const text = runsOf(provider.calls).join('\n');
+    expect(text).toContain('export FEEGA_APP=apps/web');
+    expect(text).toContain('rm -f /vercel/feega.pid');
+    expect(text).toContain('FEEGA_SHARE_SID');
+    expect(text).toContain('host-sid1');
+  });
+
+  it('is not switched when the sandbox is not running', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.calls.length = 0;
+
+    expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
+    expect(mutating(provider.calls)).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ const PLACE: Place = { surface: Surface.Relay, seenAt: '2026-12-06T10:00:00.000Z
 const landed = (over: Partial<Landed> = {}): Landed => ({ text: null, png: null, place: PLACE, ...over });
 
 let live: { ask: ReturnType<typeof vi.fn>; places: ReturnType<typeof vi.fn> };
-let sandbox: { status: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> };
+let sandbox: { status: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn>; chooseApp: ReturnType<typeof vi.fn> };
 let audit: AuditEntry[];
 let auditFails: boolean;
 let clockMs: number;
@@ -53,7 +53,7 @@ const awake = (): SandboxView => ({ phase: Phase.Awake, failure: null });
 
 beforeEach(() => {
   live = { ask: vi.fn(async () => landed({ text: 'ok' })), places: vi.fn(async () => [PLACE]) };
-  sandbox = { status: vi.fn(async () => awake()), open: vi.fn(async () => ({ ok: true, paused: null })) };
+  sandbox = { status: vi.fn(async () => awake()), open: vi.fn(async () => ({ ok: true, paused: null })), chooseApp: vi.fn(async () => ({ ok: true, paused: null })) };
   audit = [];
   auditFails = false;
   clockMs = 0;
@@ -164,6 +164,14 @@ describe('feega_projects', () => {
 });
 
 describe('feega_open', () => {
+  it('opens the app the caller names', async () => {
+    sandbox.status.mockResolvedValueOnce({ phase: Phase.Asleep, failure: null }).mockResolvedValue(awake());
+
+    await call(await connect(), 'feega_open', { project: 'traidue', app: 'apps/web' });
+
+    expect(sandbox.open).toHaveBeenCalledWith(expect.objectContaining({ name: 'traidue' }), expect.anything(), 'apps/web');
+  });
+
   it('says the app is not running, with the reason, when the host is up without an app', async () => {
     sandbox.status.mockResolvedValue({ phase: Phase.Awake, failure: null, appDown: 'feega: this repository holds 9 apps: choose one' });
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
@@ -36,7 +36,7 @@ export type Deps = {
   baseSnapshotId?: string | null;
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -132,7 +132,9 @@ async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
   return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id }, deps.nowMs());
 }
 
-async function envOf(deps: Deps, share: SharedSession, input: OpenInput): Promise<Record<string, string>> {
+type Hosted = Pick<OpenInput, 'userId' | 'orgId'>;
+
+async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
   const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
 
@@ -140,7 +142,7 @@ async function envOf(deps: Deps, share: SharedSession, input: OpenInput): Promis
 }
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript()], env: await envOf(deps, share, input), detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null)], env: await envOf(deps, share, input), detached: true });
 }
 
 async function upgradeHost(deps: Deps, name: string): Promise<void> {
@@ -161,7 +163,30 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage, appDir: input.appDir ?? null })], env, detached: true });
+}
+
+export enum Switched {
+  Restarted = 'restarted',
+  NotRunning = 'not_running'
+}
+
+export type SwitchInput = { projectId: string; orgId: string; userId: string; appDir: string | null };
+
+export async function switchApp(deps: Deps, { projectId, orgId, userId, appDir }: SwitchInput): Promise<Switched> {
+  const row = await deps.store.byProject(projectId);
+  if (!row || ![SandboxState.Running, SandboxState.Warning].includes(row.state) || !row.shareSessionId) {
+    return Switched.NotRunning;
+  }
+
+  const share = await deps.shares.session(row.shareSessionId);
+  if (!share || share.ended) {
+    return Switched.NotRunning;
+  }
+
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', hostRestart(appDir)], env: await envOf(deps, share, { userId, orgId }), detached: true });
+
+  return Switched.Restarted;
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {

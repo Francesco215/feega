@@ -296,3 +296,27 @@ describe('opening past the per-user limit', () => {
     expect(noticeOf({ outcome: 'refused', why: 'limit_concurrent' }, 'traidue')).toBeNull();
   });
 });
+
+describe('choosing the app of a repository that holds several', () => {
+  const apps = [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }];
+  const app = { state: 'down' as const, reason: 'feega: this repository holds 2 apps: choose one', apps };
+  const view = () => viewOf({ state: 'running', warnInMs: null, member, app, sid: 'abc' });
+
+  it('lists the apps on the boot screen, and keeps the way into the editor', () => {
+    expect(bootOf(view(), 0)?.problem).toMatchObject({ title: 'Choose an app', choices: apps, action: { kind: 'link', href: '/s/abc' } });
+  });
+
+  it('shows no list to someone who cannot edit', () => {
+    const guest = viewOf({ state: 'running', warnInMs: null, member: false, app, sid: 'abc' });
+
+    expect(bootOf(guest, 0)?.problem?.choices).toBeUndefined();
+    expect(bootOf(guest, 0)?.problem?.title).toBe('The app is not running');
+  });
+
+  it('shows the app starting, not ready, while the host restarts on the chosen one', () => {
+    const starting = viewOf({ state: 'running', warnInMs: null, member, app: { state: 'starting', reason: null, apps: [] }, sid: 'abc' });
+
+    expect(starting).toMatchObject({ phase: Phase.Opening, message: 'starting the app' });
+    expect(bootOf(starting, 0)).toEqual({ phase: 'starting the app', problem: null });
+  });
+});

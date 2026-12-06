@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -171,6 +171,46 @@ describe('the host script', () => {
   });
 });
 
+describe('the app folder', () => {
+  it('is named to the host so it opens that app of the repository', () => {
+    expect(hostScript('apps/web')).toContain('export FEEGA_APP=apps/web');
+  });
+
+  it('is remembered in the sandbox, so a wake opens the same app without being told', () => {
+    expect(hostScript('apps/web')).toContain('echo apps/web > /vercel/.feega-app');
+    expect(hostScript()).toContain('export FEEGA_APP="$(cat /vercel/.feega-app)"');
+    expect(hostScript()).not.toContain('> /vercel/.feega-app');
+  });
+
+  it('is read back from the remembered file when none is named', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'app-file-'));
+    writeFileSync(join(dir, '.feega-app'), 'apps/docs\n');
+    const run = (script: string) => execFileSync('bash', ['-c', `${inTmp(script, dir).split('\n').filter((l) => l.includes('FEEGA_APP') || l.includes('feega-app')).join('\n')}\necho "[$FEEGA_APP]"`]).toString().trim();
+
+    expect(run(hostScript())).toBe('[apps/docs]');
+  });
+
+  it('is passed through the bootstrap to the host', () => {
+    expect(bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9', appDir: 'apps/web' })).toContain('export FEEGA_APP=apps/web');
+  });
+
+  it('is refused when it is not a plain folder, since it ends up in a shell', () => {
+    for (const bad of ['../etc', 'a; ls', '/abs', 'a b', '$(x)']) {
+      expect(() => hostScript(bad)).toThrow();
+    }
+  });
+
+  it('restarts the host: stops the running one, then starts it on the app', () => {
+    const text = hostRestart('apps/docs');
+
+    expect(text.indexOf('kill ')).toBeLessThan(text.indexOf('nohup node'));
+    expect(text).toContain('rm -f /vercel/feega.pid');
+    expect(text.indexOf('rm -f /vercel/feega.log')).toBeLessThan(text.indexOf('kill '));
+    expect(text).toContain('export FEEGA_APP=apps/docs');
+    expect(() => execFileSync('bash', ['-n', '-c', text])).not.toThrow();
+  });
+});
+
 describe('the host environment', () => {
   it('carries the share session, the host token and nothing of ours', () => {
     const env = hostEnv({ sid: 'abc123', hostToken: 'tok', url: 'https://oh.feega.app/s/abc123', expiresAt: '2026-12-05T10:00:00Z' });
@@ -212,8 +252,10 @@ describe('the app probe', () => {
   });
 
   it('reads up, and down with the reason the host gave', () => {
-    expect(appOf('up\n')).toEqual({ state: 'up', reason: null });
-    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).' });
+    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [] });
+    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [] });
+    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [] });
+    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }] });
     expect(appOf('')).toBeNull();
     expect(appOf('weird')).toBeNull();
   });
@@ -295,3 +337,22 @@ describe('bun in the image', () => {
   });
 });
 
+
+describe('the app probe against a real host log', () => {
+  const probeOn = (log: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'app-'));
+    writeFileSync(join(dir, 'feega.log'), log);
+
+    return execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString();
+  };
+
+  it('says the apps to choose from, and does not take that line for the reason', () => {
+    const out = probeOn('feega: this repository holds 2 apps: choose one\nfeega: apps: apps/web:next,apps/docs:astro\nfeega: share live\n');
+
+    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }] });
+  });
+
+  it('says starting while the host has not shared yet, as after a restart on another app', () => {
+    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [] });
+  });
+});
