@@ -29,7 +29,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     host: { spec: 'feega@0.5.9' },
     region: 'fra1',
     shares: {
-      fresh: async () => null,
+      fresh: async () => null, visitors: async () => 0,
       session: async (sid) => ({ sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
