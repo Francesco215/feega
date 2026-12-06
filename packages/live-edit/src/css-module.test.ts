@@ -101,6 +101,13 @@ describe('cssModuleRule', () => {
       expect(out.ok && out.changes[0].path).toBe('src/theme.css');
     });
 
+    it('keeps the nested rules of the class it edits', async () => {
+      const sheet = '.cta {\n  color: blue;\n  margin: 0;\n\n  &:hover {\n    color: red;\n  }\n  &:focus-visible {\n    outline: 2px solid red;\n  }\n}\n\n.other {\n  color: green;\n}\n';
+      const out = await cssModuleRule(files({ 'src/App.jsx': button("import './App.css';\n"), 'src/App.css': sheet }), cta, { background: 'red' });
+
+      expect(out.ok && out.changes[0].after).toBe(sheet.replace('  margin: 0;\n', '  margin: 0;\n  background: red;\n'));
+    });
+
     it('adds the rule to the stylesheet the component imports when the class has none', async () => {
       const out = await cssModuleRule(files({ 'src/App.jsx': button("import './App.css';\n"), 'src/App.css': 'body { margin: 0; }\n' }), cta, { background: 'red' });
 
