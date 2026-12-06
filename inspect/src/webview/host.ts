@@ -19,13 +19,18 @@ function postMessageLink(post: (message: HostMessage) => void): Link {
   };
 }
 
+const endedHandlers: (() => void)[] = [];
+
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
   return reconnectingLink<HostMessage, ViewMessage>({
     connect: () => new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`),
     after: (run, ms) => void setTimeout(run, ms),
-    onState: (state) => document.body.setAttribute('data-host', state)
+    onState: (state) => {
+      document.body.setAttribute('data-host', state);
+      state === 'ended' && endedHandlers.forEach((handle) => handle());
+    }
   });
 }
 
@@ -40,6 +45,8 @@ export const desktopShell = (window as unknown as { feegaDesktop?: Partial<Deskt
 export const inCloud = !inVscode && embedderOf(window) !== null;
 
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
+
+export const onSessionEnded = (handle: () => void) => void endedHandlers.push(handle);
 
 function linkOf(): Link {
   if (!inVscode) {

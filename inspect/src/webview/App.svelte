@@ -23,7 +23,8 @@
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { AccountState, type AgentId, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { desktopShell, fromHost, hostKind, inCloud, inVscode, toHost } from './host';
+  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, toHost } from './host';
+  import SessionEnded from './SessionEnded.svelte';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { pageBridge, sourceText } from './page-bridge';
@@ -61,7 +62,7 @@
   import OnboardingDialog from './Onboarding.svelte';
   import ServerPopover from './ServerPopover.svelte';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
-  import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, isViewOnly } from './visitor-account';
+  import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
@@ -325,6 +326,8 @@
   const pages = $derived(withErrorPage(listedPages, route));
   const pageBar = $derived(pageBarOf(listedPages, route));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
+  let sessionEnded = $state(false);
+  onSessionEnded(() => (sessionEnded = true));
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -2086,7 +2089,7 @@
     </div>
     <div class="tb-right">
     <PeerAvatars {peers} onjump={jumpToPeer} />
-    <SharePopover {...sharePopover} />
+    {#if canShare(account)}<SharePopover {...sharePopover} />{/if}
     <button type="button" class="icon" class:on={!barClosed} title="Sidebar (⌘\)" onclick={toggleBar} data-testid="bar-toggle"><PanelRight size={15} /></button>
     </div>
   </header>
@@ -2341,6 +2344,8 @@
     </Tabs.Root>
   </aside>
 </main>
+
+{#if sessionEnded}<SessionEnded />{/if}
 
 {#if phone}
   <nav class="phone-bar" aria-label="Views" data-testid="phone-bar">

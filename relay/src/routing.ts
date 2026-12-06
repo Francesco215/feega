@@ -85,4 +85,6 @@ export const snapshotUrl = (webOrigin: string, sid: string) => `${webOrigin}/s/$
 
 export const offlineUrl = (webOrigin: string, sid: string) => `${snapshotUrl(webOrigin, sid)}?offline=1`;
 
+export const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+
 export const isPageVisit = (headers: Headers) => (headers.get('accept') ?? '').includes('text/html');
