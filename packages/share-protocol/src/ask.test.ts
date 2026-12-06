@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_RULES, ASK_KINDS, AskKind, Level, MAX_FILE_CHARS, MAX_PNG_CHARS, answeredOf, argsOf, isAskKind, isLevel, levelAllows, questionOf } from './ask';
+import { AGENT_RULES, ASK_KINDS, AskKind, Level, MAX_FILE_CHARS, MAX_PNG_CHARS, SAY_MAX_CHARS, SayKind, answeredOf, argsOf, isAskKind, isLevel, levelAllows, questionOf } from './ask';
 import { Access } from './file-path';
 import { FRAME_PAYLOADS, FrameType, Payload } from './frame';
 import { signToken, verifyToken, TokenFault, type Claims } from './token';
@@ -10,7 +10,7 @@ const agent = (over: Partial<Claims> = {}): Claims => ({ sid: 'abcdefghij', role
 
 describe('ask kinds', () => {
   it('lists the questions the MCP can put to a host', () => {
-    expect([...ASK_KINDS].sort()).toEqual(['changes', 'read_file', 'screenshot', 'selection', 'write_file']);
+    expect([...ASK_KINDS].sort()).toEqual(['changes', 'list_files', 'read_file', 'say', 'screenshot', 'search_files', 'selection', 'status', 'undo', 'write_file']);
   });
 
   it('recognises only those', () => {
@@ -86,6 +86,38 @@ describe('questionOf', () => {
   });
 });
 
+describe('questionOf for the agent tools', () => {
+  it('lists the root when no path is given, and a folder when one is', () => {
+    expect(questionOf(AskKind.ListFiles, {})).toEqual({ ok: true, args: { path: '' } });
+    expect(questionOf(AskKind.ListFiles, { path: 'src' })).toEqual({ ok: true, args: { path: 'src' } });
+    expect(questionOf(AskKind.ListFiles, { path: '../etc' })).toEqual({ ok: false });
+  });
+
+  it('searches for a text, in the project or in a folder', () => {
+    expect(questionOf(AskKind.SearchFiles, { query: 'hero' })).toEqual({ ok: true, args: { path: '', query: 'hero' } });
+    expect(questionOf(AskKind.SearchFiles, { query: 'hero', path: 'src' })).toEqual({ ok: true, args: { path: 'src', query: 'hero' } });
+    expect(questionOf(AskKind.SearchFiles, { query: '' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.SearchFiles, {})).toEqual({ ok: false });
+  });
+
+  it('undoes a step by its number', () => {
+    expect(questionOf(AskKind.Undo, { id: 12 })).toEqual({ ok: true, args: { path: '', id: 12 } });
+    expect(questionOf(AskKind.Undo, { id: '12' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.Undo, {})).toEqual({ ok: false });
+  });
+
+  it('says a short text of a known kind', () => {
+    expect(questionOf(AskKind.Say, { text: 'Shortening the headline', say: SayKind.Note })).toEqual({ ok: true, args: { path: '', text: 'Shortening the headline', say: SayKind.Note } });
+    expect(questionOf(AskKind.Say, { text: 'x'.repeat(SAY_MAX_CHARS + 1), say: SayKind.Note })).toEqual({ ok: false });
+    expect(questionOf(AskKind.Say, { text: 'hi', say: 'shout' })).toEqual({ ok: false });
+    expect(questionOf(AskKind.Say, { text: '  ', say: SayKind.Done })).toEqual({ ok: false });
+  });
+
+  it('keeps the one line summary of a write', () => {
+    expect(questionOf(AskKind.WriteFile, { path: 'a.ts', content: 'x', summary: 'Shorten the headline' })).toEqual({ ok: true, args: { path: 'a.ts', content: 'x', summary: 'Shorten the headline' } });
+  });
+});
+
 describe('agent token', () => {
   it('carries the question it was signed for', async () => {
     const verified = await verifyToken(await signToken(agent(), SECRET), SECRET, NOW);
@@ -109,6 +141,11 @@ describe('agent rules', () => {
   it('let a write be undone and a read not', () => {
     expect(AGENT_RULES[AskKind.WriteFile]).toMatchObject({ level: Level.Write, journaled: true });
     expect(AGENT_RULES[AskKind.ReadFile]).toMatchObject({ level: Level.Read, journaled: false });
+  });
+
+  it('let an agent read and look at the project, and write and say only with the write level', () => {
+    [AskKind.Status, AskKind.ListFiles, AskKind.SearchFiles].forEach((kind) => expect(AGENT_RULES[kind].level).toBe(Level.Read));
+    [AskKind.Undo, AskKind.Say].forEach((kind) => expect(AGENT_RULES[kind].level).toBe(Level.Write));
   });
 
   it('give a screenshot longer than a selection', () => {

@@ -1,0 +1,102 @@
+import { Denial, type Account, type Allowance } from '$lib/server/cloud-sandbox/abuse';
+import { githubFactsOf, type Github } from '$lib/server/cloud-sandbox/github-facts';
+import { Outcome, Refusal, type Deps, type Opened, type OpenInput, type Status } from '$lib/server/cloud-sandbox/service';
+import { SandboxState } from '$lib/server/cloud-sandbox/states';
+import { Phase, type CloudPort, type Opening, type SandboxPort, type SandboxView } from './ports';
+
+export type SandboxPortDeps = {
+  engine: () => Deps | null;
+  cloud: CloudPort;
+  account: (userId: string) => Promise<Account>;
+  allowance: (orgId: string) => Promise<Allowance>;
+  nameOf: (projectId: string) => Promise<string>;
+  github: (userId: string) => Promise<Github | null>;
+  statusOf: (deps: Deps, input: { projectId: string }) => Promise<Status>;
+  openSandbox: (deps: Deps, input: OpenInput) => Promise<Opened>;
+};
+
+const PHASE_OF: Record<SandboxState, Phase> = {
+  [SandboxState.Creating]: Phase.Waking,
+  [SandboxState.Installing]: Phase.Waking,
+  [SandboxState.Starting]: Phase.Waking,
+  [SandboxState.Stopping]: Phase.Waking,
+  [SandboxState.Running]: Phase.Awake,
+  [SandboxState.Warning]: Phase.Awake,
+  [SandboxState.Stopped]: Phase.Asleep,
+  [SandboxState.Deleted]: Phase.Asleep,
+  [SandboxState.Failed]: Phase.Failed
+};
+
+const NOT_AVAILABLE = 'Feega Cloud sandboxes are not available on this server.';
+const NO_GITHUB = 'Connect GitHub in Feega (oh.feega.app/app/settings/github) so the sandbox can fetch the repo, then ask again.';
+const cannotRead = (repo: string) => `Feega cannot read ${repo} on GitHub with your connection. Check that your GitHub account has access to it in oh.feega.app/app/settings/github, then ask again.`;
+const NO_REPO = 'This project has no GitHub repo, so it cannot run in Feega Cloud. Push it to GitHub from Feega first.';
+
+const REFUSAL_TEXT: Record<Refusal | Denial, string> = {
+  [Refusal.NotAllowed]: 'Feega Cloud sandboxes are not open to this team yet.',
+  [Refusal.Killed]: 'Feega Cloud sandboxes are paused for everyone right now. Try again later.',
+  [Refusal.Unconfigured]: NOT_AVAILABLE,
+  [Refusal.NotReady]: 'Feega Cloud sandboxes are not ready on this server yet.',
+  [Refusal.CapDaily]: "This team used up today's Feega Cloud sandbox hours. They come back tomorrow.",
+  [Refusal.CapMonthly]: "This team used up this month's Feega Cloud sandbox hours.",
+  [Refusal.NoCommit]: 'There is nothing to wake yet: open the project once in Feega Cloud (oh.feega.app), then ask again.',
+  [Denial.EmailUnconfirmed]: 'Confirm your email in Feega first, then ask again.',
+  [Denial.AccountTooNew]: 'New Feega accounts can start Cloud sandboxes after their first day.',
+  [Denial.Paused]: 'Your Feega Cloud sandboxes are paused for review. Contact support@feega.app.',
+  [Denial.LimitConcurrent]: 'You already have a Feega Cloud sandbox running for another project. Pause it in Feega, then ask again.',
+  [Denial.LimitDaily]: "You used today's Feega Cloud sandbox hours. They come back within a day."
+};
+
+export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, github, statusOf, openSandbox }: SandboxPortDeps): SandboxPort {
+  return {
+    status: async (project): Promise<SandboxView> => {
+      const deps = engine();
+      if (!deps) {
+        return { phase: Phase.Asleep, failure: null };
+      }
+
+      const status = await statusOf(deps, { projectId: project.id });
+
+      return { phase: status.state === null ? Phase.Asleep : PHASE_OF[status.state], failure: status.failedReason ?? status.failedStage };
+    },
+
+    open: async (project, caller): Promise<Opening> => {
+      const deps = engine();
+      if (!deps) {
+        return { ok: false, reason: NOT_AVAILABLE };
+      }
+      if (!project.repo) {
+        return { ok: false, reason: NO_REPO };
+      }
+
+      const link = await cloud.link(project, caller);
+      if (!link.ok) {
+        return { ok: false, reason: link.reason };
+      }
+
+      const current = await statusOf(deps, { projectId: project.id });
+      const facts = current.state === SandboxState.Stopped ? null : await githubFactsOf(await github(caller.userId), project.repo);
+      if (current.state !== SandboxState.Stopped && !facts) {
+        return { ok: false, reason: NO_GITHUB };
+      }
+      if (current.state !== SandboxState.Stopped && !facts?.sha) {
+        return { ok: false, reason: cannotRead(project.repo) };
+      }
+
+      const opened = await openSandbox(deps, {
+        userId: caller.userId,
+        orgId: project.orgId,
+        project: { id: project.id, name: project.name, repo: project.repo },
+        sha: facts?.sha ?? null,
+        githubToken: facts?.githubToken ?? null,
+        account: await account(caller.userId),
+        allowance: await allowance(project.orgId)
+      });
+      if (opened.outcome === Outcome.Refused) {
+        return { ok: false, reason: REFUSAL_TEXT[opened.why] };
+      }
+
+      return { ok: true, paused: opened.paused ? await nameOf(opened.paused) : null };
+    }
+  };
+}

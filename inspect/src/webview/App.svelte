@@ -140,6 +140,9 @@
   import { agentContexts, commentContext, type AgentView } from './agent-context';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
+  import CloudAgentPanel from './CloudAgentPanel.svelte';
+  import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
+  import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, loadedPage, Preview, previewOf } from './preview-load';
   import { clickMiss, noticeOf } from '../source-missing';
@@ -343,6 +346,9 @@
   let pinned = new Set<string>();
   let peers = $state<Present[]>([]);
   let peerRects = $state<Record<string, Pick['rect'] | null>>({});
+  let agentFlash = $state<{ rect: Pick['rect']; id: string } | null>(null);
+  let flashedStep: string | null = null;
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
   let tracking = new Map<string, string>();
   let lastPointAt = 0;
   const COMMENTS_POLL_MS = 15_000;
@@ -484,6 +490,8 @@
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
   let teamsUrl = $state<string | null>(null);
+  const cloudAgentView = $derived(agentOf(cloudAgent.feed, project));
+  const agentPanel = $derived(inCloud || account.visitor !== undefined || cloudAgent.feed.present.length > 0 || cloudAgent.feed.steps.length > 0);
   const external = $derived(externalOf(surfaceOf({ inCloud, visitor: account.visitor }), { toHost, open: openTab, copy: copyToClipboard }));
   const openGithub = () => external.page(github?.settingsUrl, { kind: ToHost.ManageGithub });
   const manageTeam = () => external.page(teamsUrl, { kind: ToHost.ManageTeam });
@@ -567,6 +575,17 @@
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
 
+  $effect(() => {
+    const step = lastStepFlash(cloudAgentView);
+    if (!bridged || !step?.flash || step.id === flashedStep) {
+      return;
+    }
+    flashedStep = step.id;
+    bridge.track(AGENT_FLASH_SLOT, step.flash);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (bridge.track(AGENT_FLASH_SLOT, null), (agentFlash = null)), AGENT_FLASH_MS);
+  });
+
   const bridge = pageBridge(() => frame, {
     ready: (path, restored) => {
       if (restored) {
@@ -616,6 +635,10 @@
       }
     },
     tracked: (slot, rect) => {
+      if (slot === AGENT_FLASH_SLOT) {
+        agentFlash = rect && flashedStep ? { rect, id: flashedStep } : null;
+        return;
+      }
       const peer = peerIdOf(slot);
       if (peer) {
         peerRects[peer] = rect;
@@ -1127,6 +1150,9 @@
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.AiAgents]: aiHeard,
+    [ToView.AgentStep]: cloudAgentHeard,
+    [ToView.AgentPause]: cloudAgentHeard,
+    [ToView.AgentPresence]: cloudAgentHeard,
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
@@ -2141,6 +2167,7 @@
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
         {#if url}<iframe bind:this={frame} src={start} title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
+        {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
         {#if mode === Mode.Design && bridged && !editing}
           <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
@@ -2346,7 +2373,11 @@
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
+        {#if agentPanel}
+          <CloudAgentPanel agent={cloudAgentView} {phone} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onpause={(on) => toHost({ kind: ToHost.AgentPause, on })} ondisconnect={() => external.link(ACCOUNT_URL)} onlocal={() => external.link(LOCAL_AGENT_URL)} onreview={() => (tab = Tab.Changes)} onfix={() => external.link(ACCOUNT_URL)} />
+        {:else}
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
+        {/if}
       </Tabs.Content>
     </Tabs.Root>
   </aside>
@@ -2658,6 +2689,28 @@
   .outline {
     position: absolute;
     pointer-events: none;
+  }
+
+  .agent-flash {
+    border-radius: var(--ui-radius-sm);
+    box-shadow:
+      0 0 0 2px #ff5100,
+      0 0 0 6px rgb(255 81 0 / 0.22);
+    animation: agent-flash 1.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes agent-flash {
+    0% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+    18% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+    }
   }
 
   .pin {

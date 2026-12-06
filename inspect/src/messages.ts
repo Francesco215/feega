@@ -13,6 +13,7 @@ import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
 import type { Alert } from './host/ai/agent-alert';
 import type { Item } from './host/ai/transcript';
+import type { AgentEntry } from './agent-steps';
 import type { Policy } from './host/ai/permission-policy';
 import type { LiveEditAsk } from '@feega/live-edit/live-ask';
 import type { Place } from '@feega/live-edit/move-node';
@@ -227,6 +228,8 @@ export enum OpensIn {
 }
 
 export enum ToHost {
+  AgentPause = 'agent-pause',
+  AgentUndo = 'agent-undo',
   LogsClear = 'logs-clear',
   MotionScan = 'motion-scan',
   MotionEdit = 'motion-edit',
@@ -489,6 +492,8 @@ export enum ToView {
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
+  AgentStep = 'agent-step',
+  AgentPause = 'agent-pause',
   AiState = 'ai-state',
   AiEvent = 'ai-event',
   AiPolicy = 'ai-policy',
@@ -568,6 +573,8 @@ export type HostMessage =
   | ({ kind: ToHost.DesignApply } & DesignEdit)
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.AgentPause; on: boolean }
+  | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.Open; at: Source }
   | { kind: ToHost.Picked; id: number; pick: Pick | null }
   | { kind: ToHost.Restart }
@@ -726,6 +733,8 @@ export type ViewMessage =
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AgentStep; entry: AgentEntry }
+  | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
