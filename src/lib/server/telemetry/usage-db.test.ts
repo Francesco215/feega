@@ -45,6 +45,24 @@ describe('usage sink', () => {
     expect(retried[0]).not.toHaveProperty('error_hint');
   });
 
+  it('drops only the host, keeping every event, while the column is not there yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: '42703' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'opened', host: 'kiro' }), row({ event: 'element_selected', host: 'kiro' })]);
+
+    const retried = insert.mock.calls[1][0];
+    expect(retried.map((r: UsageRow) => r.event)).toEqual(['opened', 'element_selected']);
+    expect(retried.every((r: UsageRow) => !('host' in r))).toBe(true);
+  });
+
+  it('drops only the mcp session while the event kind is not accepted yet', async () => {
+    const insert = vi.fn().mockResolvedValueOnce({ error: { code: '23503' } }).mockResolvedValueOnce({ error: null });
+
+    await makeSink(insert)([row({ event: 'mcp_session', agent: 'claude_ai' }), row({ event: 'mcp_tool_call' })]);
+
+    expect(insert.mock.calls[1][0].map((r: UsageRow) => r.event)).toEqual(['mcp_tool_call']);
+  });
+
   it('retries without the funnel columns and new events when the table lacks them', async () => {
     const insert = vi.fn().mockResolvedValueOnce({ error: { code: 'PGRST204' } }).mockResolvedValueOnce({ error: null });
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { nodeDeviceId } from './device-id';
 
 vi.mock('vscode', () => ({
-  env: { machineId: 'vscode-own-machine-id', appName: 'Visual Studio Code', uiKind: 1, isTelemetryEnabled: true },
+  env: { machineId: 'vscode-own-machine-id', appName: 'Visual Studio Code', uriScheme: 'vscode', appHost: 'desktop', uiKind: 1, isTelemetryEnabled: true },
   UIKind: { Desktop: 1, Web: 2 },
   ViewColumn: { One: 1, Beside: -2 },
   ConfigurationTarget: { Global: 1 },

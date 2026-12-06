@@ -17,6 +17,8 @@ import type { McpDeps } from './http';
 import { githubVault } from '$lib/server/repos/github-connections';
 import { dbOAuthStore } from './oauth-db';
 import { cloudPortOf } from './cloud-port';
+import { mcpSessionRow } from '$lib/server/telemetry/mcp-session';
+import { dbSink } from '$lib/server/telemetry/usage-db';
 import { dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPlaces, dbProjects } from './ports-db';
 
 const APP_ORIGIN = 'https://oh.feega.app';
@@ -29,6 +31,7 @@ export function mcpDeps(): McpDeps {
     now: Date.now,
     orgIdsOf: dbOrgIds,
     editOrgIdsOf: dbEditOrgIds,
+    sessions: (source) => dbSink([mcpSessionRow(source)]),
     ports: {
       projects: dbProjects,
       cloud: cloudPortOf({ origin: APP_ORIGIN, factsOf: dbCloudFacts }),

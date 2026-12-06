@@ -5,12 +5,13 @@ import { Stored } from '../platform';
 import type { ShareControl } from './share-host';
 import type { ShareHooks, SharePort } from './share-port-factory';
 import { HOST_PEER } from '../../../../packages/share-protocol/src/frame';
+import { AppState } from './page-answers';
 import { shareSession } from './share-session';
 
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
 
-function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; answers?: boolean } = {}) {
+function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; appState?: AppState } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
   const stored = new Map<string, unknown>();
@@ -26,7 +27,7 @@ function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?:
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, repo: async () => over.repo ?? null, answers: async () => over.answers ?? true, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, repo: async () => over.repo ?? null, appState: async () => over.appState ?? AppState.Loads, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
   return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
@@ -123,8 +124,17 @@ describe('shareSession', () => {
     expect(last()).toMatchObject({ orgSharing: false });
   });
 
+  it('shares while the app crashes, so the visitor sees its error in the editor', async () => {
+    const { session, requests, last } = rig({ appState: AppState.Crashes });
+
+    await session.start('Landing');
+
+    expect(requests.length).toBeGreaterThan(0);
+    expect(last()).toMatchObject({ state: ShareState.Live });
+  });
+
   it('refuses to share while the app does not answer', async () => {
-    const { session, requests, last } = rig({ answers: false });
+    const { session, requests, last } = rig({ appState: AppState.Silent });
 
     await session.start('Landing');
 

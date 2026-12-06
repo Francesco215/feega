@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, hostEnv, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
@@ -53,14 +53,13 @@ export enum Refusal {
 
 export type Opened = { outcome: Outcome.Refused; why: Refusal } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null };
+export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
 const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
-const FAILED_STAGE_BOOTSTRAP = 'bootstrap';
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -260,7 +259,7 @@ export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<void> {
   await closeRow(deps, parked);
 }
 
-async function readStage(deps: Deps, row: SandboxRow): Promise<Stage | null> {
+async function readStage(deps: Deps, row: SandboxRow): Promise<string | null> {
   const probe = PROBE_OF[row.state];
   if (!probe) {
     return null;
@@ -269,7 +268,7 @@ async function readStage(deps: Deps, row: SandboxRow): Promise<Stage | null> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', probe] });
 
-    return stageOf(stdout);
+    return stdout;
   } catch (error) {
     if (error instanceof NotRunning) {
       return null;
@@ -279,9 +278,11 @@ async function readStage(deps: Deps, row: SandboxRow): Promise<Stage | null> {
 }
 
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
-  const stage = await readStage(deps, row);
-  if (stage === Stage.Failed) {
-    await fail(deps, row, FAILED_STAGE_BOOTSTRAP);
+  const output = await readStage(deps, row);
+  const stage = output === null ? null : stageOf(output);
+  const failure = output === null ? null : failureOf(output);
+  if (stage === Stage.Failed && failure) {
+    await fail(deps, row, storeFailure(failure));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
@@ -297,7 +298,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -306,7 +307,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
   }
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null };
+  const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
+
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

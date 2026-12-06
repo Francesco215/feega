@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { SHARE_LIVE, Stage, bootstrapScript, hostEnv, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { SHARE_LIVE, Stage, bootstrapScript, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -35,6 +35,13 @@ describe('the bootstrap script', () => {
     expect(script).toContain(Stage.Starting);
   });
 
+  it('writes the failure and the last feega line to the stage file when the share never goes live', () => {
+    expect(script).toContain('failed:share:');
+    expect(script).toContain("grep 'feega:'");
+    expect(script.indexOf('failed:share:')).toBeGreaterThan(script.indexOf(`grep -q '${SHARE_LIVE}'`));
+    expect(script.indexOf('failed:share:')).toBeLessThan(script.indexOf(`echo ${Stage.Ready}`));
+  });
+
   it('is valid bash, because the image runs sh as dash and an ERR trap kills the script there at once', () => {
     expect(() => execFileSync('bash', ['-n', '-c', script])).not.toThrow();
     expect(() => execFileSync('bash', ['-n', '-c', hostScript()])).not.toThrow();
@@ -55,6 +62,10 @@ describe('the host script', () => {
     expect(text).toContain('nohup node');
     expect(text).toContain('--no-open');
   });
+
+  it('keeps the pinned host: the host never updates itself in the sandbox', () => {
+    expect(hostScript()).toContain('FEEGA_NO_UPDATE=1');
+  });
 });
 
 describe('the host environment', () => {
@@ -66,6 +77,13 @@ describe('the host environment', () => {
 });
 
 describe('the stage file', () => {
+  it('reads a failure with its stage and the reason', () => {
+    expect(stageOf('failed:share:feega: share failed: nope\n')).toBe(Stage.Failed);
+    expect(failureOf('failed:share:feega: share failed: nope\n')).toEqual({ stage: 'share', reason: 'feega: share failed: nope' });
+    expect(failureOf('failed')).toEqual({ stage: 'bootstrap', reason: '' });
+    expect(failureOf('ready')).toBeNull();
+  });
+
   it('is read as a stage, and anything else is unknown', () => {
     expect(stageOf('ready\n')).toBe(Stage.Ready);
     expect(stageOf(' installing ')).toBe(Stage.Installing);

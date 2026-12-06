@@ -4,10 +4,23 @@ export enum Host {
   Npm = 'registry.npmjs.org',
   GitHubApi = 'api.github.com',
   GitHubCode = 'codeload.github.com',
-  Relay = 'relay.feega.link'
+  Relay = 'relay.feega.link',
+  Jsdelivr = 'cdn.jsdelivr.net',
+  Unpkg = 'unpkg.com',
+  Esm = 'esm.sh',
+  YarnRegistry = 'registry.yarnpkg.com',
+  YarnRepo = 'repo.yarnpkg.com',
+  NpmMirror = 'registry.npmmirror.com',
+  FontsApi = 'fonts.googleapis.com',
+  FontsStatic = 'fonts.gstatic.com',
+  GitHubObjects = 'objects.githubusercontent.com',
+  GitHubRaw = 'raw.githubusercontent.com',
+  GitHub = 'github.com',
+  Prisma = 'binaries.prisma.sh',
+  NodeDist = 'nodejs.org'
 }
 
-export const ALLOWED_HOSTS: readonly Host[] = [Host.Npm, Host.GitHubApi, Host.GitHubCode, Host.Relay];
+export const ALLOWED_HOSTS: readonly Host[] = Object.values(Host);
 
 const BROKERED: ReadonlySet<Host> = new Set([Host.GitHubApi, Host.GitHubCode]);
 

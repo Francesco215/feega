@@ -7,6 +7,7 @@ const USAGE_USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/s
 const MISSING_FUNNEL_CODES = ['PGRST204', '42703', '23514', '23503'];
 const LEGACY_EVENTS = ['session_start', 'edit', 'session_end'];
 const SUPPORT_EVENT = 'support_action';
+const SESSION_EVENT = 'mcp_session';
 
 type Insert = (rows: unknown[]) => PromiseLike<{ error: { code?: string } | null }>;
 type Reduce = (rows: UsageRow[]) => UsageRow[];
@@ -33,6 +34,22 @@ const withoutProject: Reduce = (rows) => {
   return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !PROJECT_COLUMNS.includes(key))) as UsageRow);
 };
 
+const withoutHost: Reduce = (rows) => {
+  if (!rows.some((row) => 'host' in row)) {
+    return rows;
+  }
+
+  return rows.map(({ host: _host, ...rest }) => rest as UsageRow);
+};
+
+const withoutSession: Reduce = (rows) => {
+  if (!rows.some((row) => row.event === SESSION_EVENT)) {
+    return rows;
+  }
+
+  return rows.filter((row) => row.event !== SESSION_EVENT);
+};
+
 const withoutSupport: Reduce = (rows) => {
   if (!rows.some((row) => row.event === SUPPORT_EVENT)) {
     return rows;
@@ -54,7 +71,7 @@ const withoutHint: Reduce = (rows) => {
   return rows.map(({ error_hint: _hint, ...rest }) => rest as UsageRow);
 };
 
-const FALLBACKS: Reduce[] = [withoutHint, withoutProject, withoutProduct, withoutSupport, withoutFunnel];
+const FALLBACKS: Reduce[] = [withoutHost, withoutSession, withoutHint, withoutProject, withoutProduct, withoutSupport, withoutFunnel];
 
 export const makeSink =
   (insert: Insert): UsageSink =>
