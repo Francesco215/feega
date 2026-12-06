@@ -31,7 +31,7 @@ It adds:
 Orca plugins cannot open a browser tab from a command. When the editor is ready, open the
 **Feega** panel and choose **Open the editor**.
 
-The plugin adds no telemetry. `npx feega` keeps its own, see [Telemetry](/integrations/telemetry/).
+The plugin starts `npx feega` with telemetry off (`FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`), see [Telemetry](/integrations/telemetry/).
 
 ## Connect the MCP server
 
