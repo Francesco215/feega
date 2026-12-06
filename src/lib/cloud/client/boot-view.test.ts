@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BootView, bootViewOf } from './boot-view';
+import { BootView, bootViewOf, elapsedOf } from './boot-view';
 
 describe('bootViewOf', () => {
   it('shows a start screen for every phase until the editor is ready', () => {
@@ -19,5 +19,13 @@ describe('bootViewOf', () => {
 
   it('shows the out of memory screen on its own', () => {
     expect(bootViewOf('crashed')).toBe(BootView.Crashed);
+  });
+});
+
+describe('elapsedOf', () => {
+  it('writes the time a step has taken', () => {
+    expect(elapsedOf(0)).toBe('0 s');
+    expect(elapsedOf(7_400)).toBe('7 s');
+    expect(elapsedOf(65_000)).toBe('1 min 5 s');
   });
 });
