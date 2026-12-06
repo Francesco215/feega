@@ -21,6 +21,8 @@ const NOT_STAMPED = new Set(['html', 'head', 'meta', 'link', 'title', 'base', 's
 
 const FINDERS: Record<string, Finder> = {
   '.jsx': (code) => jsxTags(code, ['jsx']),
+  '.js': (code) => jsxTags(code, ['jsx']),
+  '.mjs': (code) => jsxTags(code, ['jsx']),
   '.tsx': (code) => jsxTags(code, ['jsx', 'typescript']),
   '.svelte': svelteTags,
   '.vue': vueTags,
@@ -28,7 +30,9 @@ const FINDERS: Record<string, Finder> = {
   '.astro': astroTags
 };
 
-export const MAPPED_EXTENSIONS = Object.keys(FINDERS);
+const SCRIPT_EXTENSIONS = new Set(['.js', '.mjs']);
+
+export const MAPPED_EXTENSIONS = Object.keys(FINDERS).filter((ext) => !SCRIPT_EXTENSIONS.has(ext));
 
 export function injectSource(code: string, file: string): string | null {
   const finder = FINDERS[extensionOf(file)];

@@ -8,7 +8,7 @@ export type SvgWritten = { ok: true; changes: FileChange[] } | { ok: false; reas
 
 const HTML_EXPRESSION = /\{@html\s+([^}]+)\}/;
 const SVG_ELEMENT = /<svg[\s>]/;
-const JSX_FILE = /\.[jt]sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 const LITERAL_START = /^\s*=\s*(?::\s*[\w<>\[\]| ]+\s*=\s*)?(['"`])/;
 const ATTRIBUTE = /(\s)([a-z]+(?:[-:][a-z]+)+|class)=/g;
 

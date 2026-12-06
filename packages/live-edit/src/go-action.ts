@@ -25,7 +25,7 @@ enum Surface {
 
 type Facts = { svelte: number | null; kit: boolean; next: boolean; router: boolean };
 
-const SURFACE_FILES: Record<string, Surface> = { tsx: Surface.React, jsx: Surface.React, vue: Surface.Vue, svelte: Surface.Svelte5 };
+const SURFACE_FILES: Record<string, Surface> = { tsx: Surface.React, jsx: Surface.React, js: Surface.React, mjs: Surface.React, vue: Surface.Vue, svelte: Surface.Svelte5 };
 const FIRST_SVELTE_WITH_RUNES = 5;
 const CLICK = 'click';
 const USE_CLIENT = /^\s*(['"])use client\1/;
