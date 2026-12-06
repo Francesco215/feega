@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -142,6 +142,7 @@ describe('the host script', () => {
 
   it('keeps the pinned host: the host never updates itself in the sandbox', () => {
     expect(hostScript()).toContain('FEEGA_NO_UPDATE=1');
+    expect(hostScript()).toContain(`PLAYWRIGHT_BROWSERS_PATH=${BROWSERS_DIR}`);
   });
 });
 
@@ -230,6 +231,20 @@ describe('the base image setup', () => {
     expect(script).toContain('npm i -g bun');
     expect(script).toContain(hostInstall('feega@0.5.9'));
     expect(() => execFileSync('bash', ['-n', '-c', script])).not.toThrow();
+  });
+
+  it('installs the headless browser a screenshot renders with, pinned, in the folder the host looks in', () => {
+    const script = baseSetupScript('feega@0.5.9');
+
+    expect(script).toContain(`PLAYWRIGHT_BROWSERS_PATH=${BROWSERS_DIR}`);
+    expect(script).toMatch(/playwright-core@\d+\.\d+\.\d+ install chromium-headless-shell/);
+    expect(script).toContain('apt-get install');
+    expect(script).toContain('libnss3');
+    expect(script).toContain('fontconfig');
+  });
+
+  it('leaves no package lists behind, to keep the image small', () => {
+    expect(baseSetupScript('feega@0.5.9')).toContain('rm -rf /var/lib/apt/lists/*');
   });
 
   it('refuses a host that is not an exact version, since the snapshot would freeze whatever latest was that day', () => {
