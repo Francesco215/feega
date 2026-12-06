@@ -40,7 +40,7 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          emit app '^(src/|supabase/|static/|scripts/|cli/|packages/|tests/|package\.json|package-lock\.json|svelte\.config\.js|vite\.config\.ts|tsconfig\.json|\.github/workflows/ci\.yml)'
+          emit app '^(src/|supabase/|static/|scripts/|cli/|packages/|tests/|plugins/orca/|package\.json|package-lock\.json|svelte\.config\.js|vite\.config\.ts|tsconfig\.json|\.github/workflows/ci\.yml)'
           emit landing '^(landing/|packages/site-theme/|packages/library/|src/lib/content/changelog/|\.github/workflows/ci\.yml)'
           emit web-docs '^(web-docs/|packages/site-theme/|docs/|cli/|\.github/workflows/ci\.yml)'
           emit web-blog '^(web-blog/|packages/site-theme/|\.github/workflows/ci\.yml)'
@@ -86,6 +86,10 @@ jobs:
       - name: Unit tests
         if: needs.changes.outputs.app == 'true'
         run: npx vitest run
+
+      - name: Orca plugin tests
+        if: needs.changes.outputs.app == 'true'
+        run: node --test 'plugins/orca/test/*.test.mjs'
 
   web-docs:
     runs-on: ubuntu-24.04
