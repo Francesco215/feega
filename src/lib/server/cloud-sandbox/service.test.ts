@@ -116,6 +116,18 @@ describe('opening a sandbox', () => {
     expect(exp).toBeLessThanOrEqual(NOW + 4 * 3_600_000);
   });
 
+  it('starts again after a failed create, replacing the sandbox the failure left behind', async () => {
+    const { deps, provider, store } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create' });
+
+    const opened = await openSandbox(deps, input());
+
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect(provider.boxes.get(nameOf(ORG, PROJECT))?.state).toBe(RunState.Running);
+  });
+
   it('is idempotent: two opens at once create the sandbox once', async () => {
     const { deps, provider } = setup();
 

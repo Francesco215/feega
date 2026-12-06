@@ -153,6 +153,10 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 
   try {
+    if (row) {
+      await deps.provider.remove(name).catch(() => undefined);
+    }
+
     const [share, view] = await Promise.all([
       sharedFor(deps, claimed, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }), baseSnapshotId: deps.baseSnapshotId })
