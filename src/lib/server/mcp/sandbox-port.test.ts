@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Denial } from '$lib/server/cloud-sandbox/abuse';
-import { Outcome, Refusal, type Status } from '$lib/server/cloud-sandbox/service';
+import { Outcome, Refusal, Switched, type Status } from '$lib/server/cloud-sandbox/service';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 import { Phase, type Caller, type ProjectInfo } from './ports';
 import { sandboxPortOf, type SandboxPortDeps } from './sandbox-port';
@@ -23,6 +23,7 @@ function rig(over: Partial<SandboxPortDeps> = {}) {
     github: async () => ({ headOf: async () => 'sha1', token: async () => 'gho_token' }),
     statusOf: vi.fn(async () => statusOf(SandboxState.Stopped)),
     openSandbox: vi.fn(async () => ({ outcome: Outcome.Waking as const, sid: 's', state: SandboxState.Starting })),
+    switchApp: vi.fn(async () => Switched.Restarted),
     ...over
   };
 
@@ -50,11 +51,11 @@ describe('the phase of a sandbox', () => {
   it('carries why a start failed', async () => {
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Failed, { failedReason: 'npm install failed' }) });
 
-    expect(await port.status(PROJECT)).toEqual({ phase: Phase.Failed, failure: 'npm install failed', appDown: null });
+    expect(await port.status(PROJECT)).toEqual({ phase: Phase.Failed, failure: 'npm install failed', appDown: null, appStarting: false });
   });
 
   it('carries that the app is down, with the host reason', async () => {
-    const app = { state: 'down' as const, reason: 'feega: No dev script' };
+    const app = { state: 'down' as const, reason: 'feega: No dev script', apps: [] };
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Running, { app }) });
 
     expect(await port.status(PROJECT)).toMatchObject({ phase: Phase.Awake, appDown: 'feega: No dev script' });
@@ -100,6 +101,36 @@ describe('opening a sandbox', () => {
       expect(await port.open(PROJECT, CALLER)).toMatchObject({ ok: false, reason: expect.stringContaining('acme/traidue') });
       expect(deps.openSandbox).not.toHaveBeenCalled();
     });
+  });
+
+  it('opens on the app the caller names, and says nothing of one when none is named', async () => {
+    const { port, deps } = rig();
+
+    await port.open(PROJECT, CALLER, 'apps/web');
+
+    expect(deps.openSandbox).toHaveBeenCalledWith(ENGINE, expect.objectContaining({ appDir: 'apps/web' }));
+  });
+
+  it('refuses an app folder that is not plain, with no sandbox call', async () => {
+    const { port, deps } = rig();
+
+    expect(await port.open(PROJECT, CALLER, '../etc')).toMatchObject({ ok: false });
+    expect(await port.chooseApp(PROJECT, CALLER, 'a b')).toMatchObject({ ok: false });
+    expect(deps.openSandbox).not.toHaveBeenCalled();
+  });
+
+  it('switches the running sandbox to the app', async () => {
+    const switchApp = vi.fn(async () => Switched.Restarted);
+    const { port } = rig({ switchApp });
+
+    expect(await port.chooseApp(PROJECT, CALLER, 'apps/docs')).toEqual({ ok: true, paused: null });
+    expect(switchApp).toHaveBeenCalledWith(ENGINE, { projectId: 'p1', orgId: 'org', userId: 'u1', appDir: 'apps/docs' });
+  });
+
+  it('says the sandbox is not running when it cannot switch', async () => {
+    const { port } = rig({ switchApp: async () => Switched.NotRunning });
+
+    expect(await port.chooseApp(PROJECT, CALLER, 'apps/docs')).toMatchObject({ ok: false });
   });
 
   it('names the project it paused to make room', async () => {

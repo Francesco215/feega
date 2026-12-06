@@ -143,9 +143,9 @@ const OPEN: ProjectTool = {
   level: Level.Write,
   description:
     'Wakes the project\'s Cloud sandbox and waits until it is ready, up to 90 seconds. Call this FIRST for any task on a project, before every other feega_ tool: a sleeping project answers nothing. If it says the project is still waking, call it again. When it is ready, call feega_context to see where the user is, then tell the user your plan with feega_say.',
-  input: {},
-  act: async ({ ports, caller, project }) => {
-    const woke = await wake(ports, project, caller);
+  input: { app: z.string().optional().describe('The folder of one app, e.g. apps/web, when the repository holds several. Leave it out to keep the one already open.') },
+  act: async ({ ports, caller, project }, { app }: { app?: string }) => {
+    const woke = await wake(ports, project, caller, app);
 
     return text(woke.ready ? READY_TEXT(project.name, woke) : STILL_WAKING(project.name));
   }

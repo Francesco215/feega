@@ -1,6 +1,8 @@
+import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
+
 export type Failure = { stage: string | null; reason: string | null };
 
-export type AppReport = { state: 'up' | 'down'; reason: string | null } | null;
+export type AppReport = { state: 'up' | 'down' | 'starting'; reason: string | null; apps?: AppChoice[] } | null;
 
 const FALLBACK = 'The sandbox could not start.';
 

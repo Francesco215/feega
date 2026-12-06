@@ -67,13 +67,14 @@ export enum Phase {
   Failed = 'failed'
 }
 
-export type SandboxView = { phase: Phase; failure: string | null; appDown?: string | null };
+export type SandboxView = { phase: Phase; failure: string | null; appDown?: string | null; appStarting?: boolean };
 
 export type Opening = { ok: true; paused: string | null } | { ok: false; reason: string };
 
 export type SandboxPort = {
   status: (project: ProjectInfo) => Promise<SandboxView>;
-  open: (project: ProjectInfo, caller: Caller) => Promise<Opening>;
+  open: (project: ProjectInfo, caller: Caller, app?: string) => Promise<Opening>;
+  chooseApp: (project: ProjectInfo, caller: Caller, app: string) => Promise<Opening>;
 };
 
 export type Clock = { now: () => number; sleep: (ms: number) => Promise<void> };
