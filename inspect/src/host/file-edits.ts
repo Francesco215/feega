@@ -6,6 +6,7 @@ import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
+import { callSiteText } from '@feega/live-edit/call-site-text';
 import { literalText } from '@feega/live-edit/literal-text';
 import { moveNode, type Place } from '@feega/live-edit/move-node';
 import { detachComponent, type Which } from '@feega/live-edit/detach-component';
@@ -185,6 +186,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return { ok: true, path: changes[0]?.path ?? '', written: token, note, touched: moving };
   }
 
+  const callers = async () => (await scanProject(root, Infinity)).sources.map((full) => relative(root, full));
+
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = reader(root)): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? '') };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
@@ -215,7 +218,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${ask.at} is not a file:line:col inside the workspace` };
     }
     if (ask.prop === LiveProp.Text) {
-      const out = await literalText(view, at, ask.value ?? '', ask.was, ask.instance);
+      const out = (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
       }

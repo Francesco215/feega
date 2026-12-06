@@ -3,6 +3,7 @@ import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, type Structured } from './move-into';
 import { hiddenOut, parentOf, repeated } from './move-node';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum AddKind {
   Text = 'text',
@@ -70,7 +71,7 @@ export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requ
   const text = hiddenOut(source);
   const selected = elementRange(text, offsetOf(text, at));
   if (!selected) {
-    return { ok: false, reason: `${at.file}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}: ${UNTRACKED_ELEMENT}` };
   }
 
   const why = repeated(text, parentOf(text, selected.start), selected.start);
