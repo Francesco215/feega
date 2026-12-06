@@ -23,6 +23,7 @@ export enum Http {
   NotFound = 404,
   Conflict = 409,
   ServerError = 500,
+  BadGateway = 502,
   Unavailable = 503
 }
 

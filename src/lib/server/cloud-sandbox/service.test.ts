@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
-import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
+import { Outcome, Refusal, StopResult, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -182,6 +182,94 @@ describe('stopping a sandbox', () => {
 
     expect(closed).toEqual(['sid1']);
   });
+
+  async function running() {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    return { ...world, name: nameOf(ORG, PROJECT) };
+  }
+
+  it('confirms with the provider that the sandbox is not running before it calls it stopped', async () => {
+    const { deps, store, provider, name } = await running();
+
+    const result = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(result).toBe(StopResult.Stopped);
+    expect(provider.calls.filter((call) => call.op === 'view' && call.name === name).length).toBeGreaterThan(0);
+    expect((await store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it('tries again when the provider ignores the first stop', async () => {
+    const { deps, store, provider, name } = await running();
+    const stop = provider.stop;
+    let ignored = 1;
+    provider.stop = async (target) => (ignored-- > 0 ? void provider.calls.push({ op: 'stop', name: target }) : stop(target));
+
+    const result = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(result).toBe(StopResult.Stopped);
+    expect(provider.calls.filter((call) => call.op === 'stop')).toHaveLength(2);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('marks the row failed to stop, and records it, when the provider never stops', async () => {
+    const { deps, store, provider, name } = await running();
+    provider.stop = async (target) => void provider.calls.push({ op: 'stop', name: target });
+
+    const result = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(result).toBe(StopResult.Unverified);
+    expect(provider.calls.filter((call) => call.op === 'stop')).toHaveLength(STOP_ATTEMPTS);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+    expect(await store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, failedStage: 'stop_failed' });
+    expect(await store.reconcilesSince(0)).toContainEqual(expect.objectContaining({ action: 'stop_unverified', providerName: name }));
+  });
+
+  it('finishes a stop that was parked and never completed', async () => {
+    const { deps, store, provider, name } = await running();
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Running], SandboxState.Stopping);
+
+    const result = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(result).toBe(StopResult.Stopped);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    expect((await store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it('is idempotent: a second stop changes nothing and still answers stopped', async () => {
+    const { deps, store } = await running();
+    await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    const again = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(again).toBe(StopResult.Stopped);
+    expect((await store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it('stops a sandbox the row calls stopped but the provider still runs', async () => {
+    const { deps, store, provider, name } = await running();
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Running], SandboxState.Stopped);
+
+    const result = await stopSandbox(deps, (await store.byProject(PROJECT))!);
+
+    expect(result).toBe(StopResult.Stopped);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('does not join a live share whose host went down with the sandbox', async () => {
+    const { deps, store, setFresh } = await running();
+    await stopSandbox(deps, (await store.byProject(PROJECT))!);
+    setFresh('sid1');
+
+    const opened = await openSandbox(deps, input());
+
+    expect(opened).toMatchObject({ outcome: Outcome.Waking });
+  });
 });
 
 describe('waking a stopped sandbox', () => {
@@ -250,6 +338,24 @@ describe('waking a stopped sandbox', () => {
     expect((await store.byProject(PROJECT))!.hostVersion).toBe('feega@0.5.9');
   });
 
+  it('keeps the new share, the new session and the start time even when the status poll flips the row to running first', async () => {
+    const { deps, provider, store, clock } = await asleep();
+    const name = nameOf(ORG, PROJECT);
+    const wake = provider.wake;
+    provider.wake = async (target) => {
+      const view = await wake(target);
+      provider.setStage(name, 'ready');
+      await statusOf(deps, { projectId: PROJECT });
+
+      return view;
+    };
+    clock.nowMs = NOW + 3 * 3_600_000;
+
+    await openSandbox(deps, input());
+
+    expect(await store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Running, shareSessionId: 'sid2', startedAtMs: clock.nowMs });
+  });
+
   it('wakes once when two members click at the same time', async () => {
     const { deps, provider } = await asleep();
 
@@ -292,6 +398,15 @@ describe('the lease', () => {
     await activity(deps, { projectId: PROJECT, userId: 'ada' });
 
     expect(touched).toContain('sid1');
+  });
+
+  it('never extends a sandbox whose share has ended: nobody can reach it, so activity there is not real', async () => {
+    const { deps, provider, clock, ended } = await running();
+    clock.nowMs = NOW + 2 * MINUTE;
+    ended.add('sid1');
+
+    expect(await activity(deps, { projectId: PROJECT, userId: 'ada' })).toEqual({ extended: false });
+    expect(provider.calls.filter((call) => call.op === 'extend')).toEqual([]);
   });
 
   it('never extends a sandbox that is not running, and never calls the provider', async () => {
