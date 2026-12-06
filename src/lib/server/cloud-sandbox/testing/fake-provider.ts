@@ -1,6 +1,6 @@
 import { NotRunning, RunState, type Command, type CreateSpec, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from '../provider';
 
-type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null };
+type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null; app: string | null };
 
 export type FakeProvider = SandboxProvider & {
   boxes: Map<string, Box>;
@@ -8,6 +8,7 @@ export type FakeProvider = SandboxProvider & {
   sessionList: Map<string, ProviderSession[]>;
   clock: { nowMs: number };
   setStage: (name: string, stage: string) => void;
+  setApp: (name: string, output: string) => void;
   kill: (name: string) => void;
 };
 
@@ -36,6 +37,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     sessionList,
     clock,
     setStage: (name, stage) => void (boxes.get(name)!.stage = stage),
+    setApp: (name, output) => void (boxes.get(name)!.app = output),
     kill: (name) => void (boxes.get(name)!.state = RunState.Stopped),
 
     async view(name) {
@@ -47,7 +49,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
     async create(spec: CreateSpec) {
       log('create', spec.name, spec);
-      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null };
+      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null, app: null };
       boxes.set(spec.name, box);
 
       return view(spec.name, box);
@@ -95,9 +97,10 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     async run(name, command: Command): Promise<RunResult> {
       const box = running(name);
       log('run', name, command);
-      const reads = command.args?.join(' ').includes('.feega-stage');
+      const script = command.args?.join(' ') ?? '';
+      const stdout = script.includes('app_state') ? box.app : script.includes('.feega-stage') ? box.stage : null;
 
-      return { exitCode: 0, stdout: reads ? (box.stage ?? '') : '', stderr: '' };
+      return { exitCode: 0, stdout: stdout ?? '', stderr: '' };
     },
 
     async write(name, path, content) {

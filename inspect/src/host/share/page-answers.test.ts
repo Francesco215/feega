@@ -1,8 +1,10 @@
+import { createServer as listen, type Server as Listener } from 'node:net';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppState, SHARES_WHEN, appStateOf } from './page-answers';
 
 const servers: Server[] = [];
+const mutes: Listener[] = [];
 
 async function serve(status: number): Promise<string> {
   const server = createServer((_req, res) => res.writeHead(status).end());
@@ -11,7 +13,10 @@ async function serve(status: number): Promise<string> {
   return `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
 }
 
-afterEach(() => servers.splice(0).forEach((s) => s.close()));
+afterEach(() => {
+  servers.splice(0).forEach((s) => s.close());
+  mutes.splice(0).forEach((s) => s.close());
+});
 
 describe('appStateOf', () => {
   it('reads a page that loads', async () => {
@@ -29,12 +34,22 @@ describe('appStateOf', () => {
   it('reads a server that is gone', async () => {
     expect(await appStateOf('http://127.0.0.1:1/')).toBe(AppState.Silent);
   });
+
+  it('reads a server that listens but has not answered yet as warming up, not silent', async () => {
+    const mute = listen();
+    mutes.push(mute);
+    await new Promise<void>((r) => mute.listen(0, '127.0.0.1', r));
+    const { port } = mute.address() as { port: number };
+
+    expect(await appStateOf(`http://127.0.0.1:${port}/`, 100)).toBe(AppState.Warming);
+  });
 });
 
 describe('the share decision', () => {
   it.each([
     [AppState.Loads, true],
     [AppState.Crashes, true],
+    [AppState.Warming, true],
     [AppState.Rejects, false],
     [AppState.Silent, false]
   ])('for an app that %s, shares: %s', (state, shares) => {
