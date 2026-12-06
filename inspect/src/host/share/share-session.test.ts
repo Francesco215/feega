@@ -133,6 +133,15 @@ describe('shareSession', () => {
     expect(last()).toMatchObject({ state: ShareState.Live });
   });
 
+  it('shares while the app listens but is still warming up its first page', async () => {
+    const { session, requests, last } = rig({ appState: AppState.Warming });
+
+    await session.start('Landing');
+
+    expect(requests.length).toBeGreaterThan(0);
+    expect(last()).toMatchObject({ state: ShareState.Live });
+  });
+
   it('refuses to share while the app does not answer', async () => {
     const { session, requests, last } = rig({ appState: AppState.Silent });
 

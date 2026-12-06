@@ -1,0 +1,57 @@
+import type { Subject } from '$lib/server/cloud-sandbox/anomaly';
+import type { FlagRow, SandboxRow } from '$lib/server/cloud-sandbox/ledger-db';
+
+export const RECENT_LIMIT = 50;
+
+const SHORT_ID_LENGTH = 8;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type AbusePort = {
+  flags: () => Promise<FlagRow[]>;
+  recent: (limit: number) => Promise<SandboxRow[]>;
+  resolve: (id: string, by: string, nowMs: number) => Promise<void>;
+  emailOf: (userId: string) => Promise<string | null>;
+};
+
+export type FlagView = { id: string; subject: Subject; who: string; reason: string; atMs: number };
+
+export type RecentView = { id: string; userId: string; user: string; org: string; project: string; repo: string; state: string; atMs: number };
+
+export type AbuseView = { flags: FlagView[]; recent: RecentView[] };
+
+export type Outcome = { ok: true } | { ok: false; error: string };
+
+export type Revealed = { ok: true; userId: string; email: string | null } | { ok: false; error: string };
+
+const short = (id: string) => id.slice(0, SHORT_ID_LENGTH);
+
+export function abuseView(flags: FlagRow[], recent: SandboxRow[]): AbuseView {
+  return {
+    flags: flags.map((flag) => ({ id: flag.id, subject: flag.subject, who: short(flag.subjectId), reason: flag.reason, atMs: flag.createdAtMs })),
+    recent: recent.map((row) => ({ id: row.id, userId: row.createdBy, user: short(row.createdBy), org: short(row.orgId), project: short(row.projectId), repo: row.repo, state: row.state, atMs: row.createdAtMs }))
+  };
+}
+
+export async function loadAbuse(port: AbusePort): Promise<AbuseView> {
+  return abuseView(await port.flags(), await port.recent(RECENT_LIMIT));
+}
+
+export async function unpause(port: AbusePort, form: URLSearchParams, by: string, nowMs: number): Promise<Outcome> {
+  const id = form.get('flag_id') ?? '';
+  if (!UUID.test(id)) {
+    return { ok: false, error: 'Not a flag id.' };
+  }
+
+  await port.resolve(id, by, nowMs);
+
+  return { ok: true };
+}
+
+export async function revealEmail(port: AbusePort, form: URLSearchParams): Promise<Revealed> {
+  const userId = form.get('user_id') ?? '';
+  if (!UUID.test(userId)) {
+    return { ok: false, error: 'Not a user id.' };
+  }
+
+  return { ok: true, userId, email: await port.emailOf(userId) };
+}

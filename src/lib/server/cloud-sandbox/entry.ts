@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { Runtime, runtimeOf } from '$lib/cloud/client/runtime';
-import { Availability, availabilityOf, type Env } from './config';
+import { Requested, Runtime, runtimeOf } from '$lib/cloud/client/runtime';
+import { Availability, availabilityOf, defaultRuntimeOf, type Env } from './config';
 import { sharesDb } from './shares-db';
 
 export const SANDBOX_PAGE = '/app/sandbox';
 
-type Input = { db: SupabaseClient; orgId: string; repo: string; phone: boolean; forced: boolean; env: Env; nowMs: number };
+type Input = { db: SupabaseClient; orgId: string; repo: string; requested: Requested; env: Env; nowMs: number };
 
-export async function sandboxEntryPath({ db, orgId, repo, phone, forced, env, nowMs }: Input): Promise<string | null> {
+export async function sandboxEntryPath({ db, orgId, repo, requested, env, nowMs }: Input): Promise<string | null> {
   if (availabilityOf(orgId, env) !== Availability.Open) {
     return null;
   }
@@ -19,7 +19,7 @@ export async function sandboxEntryPath({ db, orgId, repo, phone, forced, env, no
   }
 
   const existingSid = await sharesDb(db, '').fresh(projectId, nowMs);
-  const chosen = runtimeOf({ existingSid, sandboxAllowed: true, phone, forced });
+  const chosen = runtimeOf({ existingSid, sandboxAllowed: true, requested, defaultRuntime: defaultRuntimeOf(env) });
   if (chosen.runtime === Runtime.Join) {
     return `/s/${chosen.sid}`;
   }

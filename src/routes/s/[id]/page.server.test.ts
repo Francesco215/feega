@@ -16,6 +16,7 @@ vi.mock('$lib/server/cloud/visitor-db', async (original) => ({ ...(await origina
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GUEST_MINTS_PER_MINUTE, resetGuestMints } from '$lib/server/cloud/guest-rate';
+import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { actions, load } from './+page.server';
 
 const SID = 'abcdefghij';
@@ -65,7 +66,7 @@ beforeEach(() => {
 
 describe('/s/[id] load', () => {
   it('sends a signed-out visitor to login and remembers where to come back to', async () => {
-    const error = (await thrown(run(null, '?next=/pricing'))) as { location: string };
+    const error = (await thrown(run(null, '?next=/pricing', fakeDb({ share_sessions: [sessionRow({ visibility: 'link' })] })))) as { location: string };
 
     expect(isRedirect(error)).toBe(true);
     expect(error.location).toBe('/login');
@@ -80,6 +81,22 @@ describe('/s/[id] load', () => {
     expect(error.status).toBe(303);
     expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
     expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('tells a signed-out visitor of a link that does not exist, instead of showing the login', async () => {
+    const error = await thrown(run(null, '', fakeDb()));
+
+    expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
+    expect(mocks.stash).not.toHaveBeenCalled();
+  });
+
+  it('shows a signed-out guest the ended link session read only, with a key to its snapshot', async () => {
+    const service = fakeDb({ share_sessions: [sessionRow({ visibility: 'link', status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })] });
+
+    const result = await run(null, '?guest=1', service);
+
+    expect(result).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], mayDecide: false, snapshotKey: expect.stringMatching(/^\d+-[0-9a-f]+$/) });
   });
 
   it('turns away a client that mints guest links in a flood, per link and address', async () => {
@@ -119,10 +136,11 @@ describe('/s/[id] load', () => {
     expect(error.location).toMatch(new RegExp(`^http://${SID}\\.localhost:8787/__feega/auth\\?token=[\\w.-]+&next=%2Fabout$`));
   });
 
-  it('is a 404 when the session is not visible to the user', async () => {
+  it('is a 404 that says the link does not exist or has ended, when the session is not visible to the user', async () => {
     const error = await thrown(run(fakeDb()));
 
     expect(isHttpError(error, 404)).toBe(true);
+    expect((error as { body: { message: string } }).body.message).toBe(LINK_GONE_MESSAGE);
   });
 
   it('is a 403 for a member the host removed', async () => {
@@ -134,7 +152,7 @@ describe('/s/[id] load', () => {
   it('returns the read-only page data for a closed session', async () => {
     const db = fakeDb({ share_sessions: [sessionRow({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })] });
 
-    expect(await run(db)).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], revisions: [], status: 'open', mayDecide: true });
+    expect(await run(db)).toMatchObject({ sid: SID, projectName: 'Landing', snapshot: true, comments: [], revisions: [], status: 'open', mayDecide: true, snapshotKey: expect.any(String) });
   });
 
   it('shows a live session as host offline, read only, when the relay sends the visitor here', async () => {

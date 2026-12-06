@@ -17,6 +17,8 @@ export const roleOfAccount = (account: AccountView): string | null => (account.v
 
 export const isViewOnly = (account: AccountView): boolean => account.visitor?.role === 'viewer';
 
+export const canShare = (account: AccountView): boolean => !isViewOnly(account);
+
 export const isGuestAccount = (account: AccountView): boolean => account.visitor?.kind === VisitorKind.Guest;
 
 export enum CommentsAccess {

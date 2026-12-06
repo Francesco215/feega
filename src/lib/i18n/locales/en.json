@@ -442,6 +442,7 @@
         "exitedTitle": "Dev server stopped",
         "exitCode": "exit {code}",
         "giveAccess": "Give access",
+        "connect": "Connect GitHub",
         "back": "Back to projects",
         "retry": "Retry",
         "restart": "Restart",

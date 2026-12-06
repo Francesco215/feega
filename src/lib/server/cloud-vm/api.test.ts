@@ -3,7 +3,7 @@ import { cloudApi, SignIn, type CloudCall, type ComputerSeat, type Hub, type Roo
 import { previewStoreOf } from './previews';
 import { memoryBucket } from './memory-bucket';
 import { roomOfCode, tokenExpiry } from './signed';
-import { Readability } from './github';
+import { GitHubStatus, Readability } from './github';
 
 const SECRET = 's';
 const HTTP_OK = 200;
@@ -159,6 +159,30 @@ describe('repo', () => {
 
     expect(response.headers.get('x-feega-commit')).toBe('abc123');
     expect(await response.text()).toBe('tar');
+  });
+
+  it('asks to connect GitHub when there is no grant and the repo is not public', async () => {
+    const hidden = callOf({ hub: null, send: async () => new Response('', { status: 404 }) });
+
+    const response = await cloudApi.repo(hidden, at('/api/cloud/repo?repo=ada/private'));
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('Connect GitHub to open this repo');
+  });
+
+  it('asks to connect GitHub when GitHub answers 404 for the repo through the grant', async () => {
+    const hub = { ...hubReading([]), tarball: async () => Promise.reject(new GitHubStatus(404, 'GitHub GET /repos/ada/private/tarball/HEAD: 404')) } as unknown as Hub;
+
+    const response = await cloudApi.repo(callOf({ hub }), at('/api/cloud/repo?repo=ada/private'));
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('Connect GitHub to open this repo');
+  });
+
+  it('still throws any other GitHub failure', async () => {
+    const down = callOf({ hub: null, send: async () => new Response('', { status: 500 }) });
+
+    await expect(cloudApi.repo(down, at('/api/cloud/repo?repo=ada/site'))).rejects.toThrow('GitHub answered 500');
   });
 
   it('refuses a name that is not owner/name', async () => {

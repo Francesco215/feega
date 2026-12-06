@@ -27,6 +27,12 @@ Vite, SvelteKit and Next.js apps run. Recent repos stay on the projects page.
 
 Until you save, the project exists only in the tab: it counts as unsaved changes, and **Download patch** gives every file as a patch. If GitHub refuses to create the repo, Feega says so and links to GitHub, where you can create an empty repo and push the patch.
 
+## Where it runs
+
+Feega Cloud opens a project in a remote sandbox on every device, a computer or a phone. Opening the project card goes straight to it. If a live session of the project already exists, you join it instead.
+
+When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
+
 ## Restart the app
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:

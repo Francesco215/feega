@@ -20,16 +20,17 @@ const showProject = () => {
 
 const renderRefusal = () => {
   shellRoot().querySelector('.update-notice')?.remove();
-  if (!refused || !inProject()) {
+  if (!refused?.installUrl || !inProject()) {
     return;
   }
 
   const notice = refused;
+  const installUrl = refused.installUrl;
   const later = () => {
     refused = null;
     renderRefusal();
   };
-  shellRoot().append(el('div', { class: 'update-notice', role: 'status' }, el('div', { class: 'copy' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'body', text: notice.error })), el('div', { class: 'actions' }, pill('give access', 'primary small', link(notice.installUrl)), pill('later', 'outline small', later))));
+  shellRoot().append(el('div', { class: 'update-notice', role: 'status' }, el('div', { class: 'copy' }, el('div', { class: 'title', text: GIVE_ACCESS }), el('div', { class: 'body', text: notice.error })), el('div', { class: 'actions' }, pill('give access', 'primary small', link(installUrl)), pill('later', 'outline small', later))));
 };
 
 window.addEventListener(OPENING_EVENT, () => {

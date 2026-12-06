@@ -3,10 +3,11 @@ import { byId } from './root';
 import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
 import { CloudAction, ToHost } from '../../../../inspect/src/messages';
 import { DASHBOARD_PATH } from '$lib/settings/paths';
+import { version } from '$app/environment';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
 import { editorBundle, forgetEditorBundle } from './editor-bundle';
-import { ACCESS_EVENT, PHASE_EVENT } from './boot-view';
+import { ACCESS_EVENT, PHASE_EVENT, refusalOf } from './boot-view';
 import { deepLinkOf } from './deeplink';
 import { projectPathOf } from '$lib/projects/paths';
 import { draftOfInput, type Draft } from '$lib/projects/draft';
@@ -195,22 +196,26 @@ function installable(bytes: Bytes): Bytes {
   return lock ? { ...rest, [NPM_LOCKFILE]: new TextEncoder().encode(lock) } : rest;
 }
 
-const HTTP_FORBIDDEN = 403;
 const HTTP_UNAVAILABLE = 503;
 
-async function refusal(response: Response) {
+async function refusal(response: Response, connectUrl: string) {
   const text = await response.text();
-  if (response.status === HTTP_FORBIDDEN) {
-    window.dispatchEvent(new CustomEvent(ACCESS_EVENT, { detail: JSON.parse(text) }));
-  }
+  const refused = refusalOf(response.status, text, connectUrl);
+  refused && window.dispatchEvent(new CustomEvent(ACCESS_EVENT, { detail: refused }));
 
   return text;
 }
 
+const connectUrlFor = (url: string) => {
+  const { searchParams } = new URL(url, location.origin);
+
+  return linkBack(searchParams.get('repo') ?? opened.repo, searchParams.get('ref') ?? opened.ref);
+};
+
 async function fetched(url: string) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Refusal(response.status, await refusal(response));
+    throw new Refusal(response.status, await refusal(response, connectUrlFor(url)));
   }
 
   return response;
@@ -609,7 +614,7 @@ async function download() {
 
 cloud.prefetch = prefetch;
 
-const usage = () => cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
+const usage = () => cloudUsage({ version, fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
 
 function showFailure(error: unknown) {
   const cause = causeOf(error);
@@ -617,7 +622,7 @@ function showFailure(error: unknown) {
   window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: error instanceof Refusal ? causeLine(cause) : line }));
   enter(Phase.Failed);
   log(`${causeLine(cause)}\n${cause.frames.join('\n')}\n`);
-  void usage().failed({ kind, step });
+  void usage().failed({ kind, step, message: cause.message });
 }
 
 async function repair() {
@@ -682,7 +687,7 @@ async function openPull() {
     body: JSON.stringify({ ...opened, files, patch: patchOf(original, now) })
   });
   if (!response.ok) {
-    return log(`\npull request failed: ${await refusal(response)}\n`);
+    return log(`\npull request failed: ${await refusal(response, linkBack(opened.repo, opened.ref))}\n`);
   }
 
   saved = now;

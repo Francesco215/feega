@@ -329,6 +329,10 @@
   }
 
   @media (max-width: 767px) {
+    :global(:root[data-shell='app']) {
+      --bottom-nav-clearance: calc(var(--sx-s4) + 64px + var(--sx-s2) + env(safe-area-inset-bottom));
+    }
+
     .shell {
       grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-rows: auto 1fr;

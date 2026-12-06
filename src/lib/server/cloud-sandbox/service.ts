@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { HOST_TARBALL, STAGE_FILE, Stage, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import type { AppStatus } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { Denial, gateOf, type Account, type Allowance } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { networkPolicyOf } from './policy';
 import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -30,7 +32,7 @@ export type Deps = {
   region: string;
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance };
 
 export enum Outcome {
   Refused = 'refused',
@@ -51,9 +53,9 @@ export enum Refusal {
   NoCommit = 'no_commit'
 }
 
-export type Opened = { outcome: Outcome.Refused; why: Refusal } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
+export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null };
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null };
+export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -78,7 +80,7 @@ const PROBE_OF: Partial<Record<SandboxState, string>> = {
 
 export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
 
-const refused = (why: Refusal): Opened => ({ outcome: Outcome.Refused, why });
+const refused = (why: Refusal | Denial, retryAtMs?: number | null): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }) });
 
 const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Opened => ({ outcome, sid, state: row?.state ?? null });
 
@@ -89,6 +91,17 @@ export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null
   const { hit } = headroomOf({ caps: capsOf(deps.env), sessions, snapshotBytes, nowMs });
 
   return hit;
+}
+
+async function gateFor(deps: Deps, input: OpenInput) {
+  const nowMs = deps.nowMs();
+  const [live, sessions, paused] = await Promise.all([
+    deps.store.live(),
+    deps.store.userSessionsSince(input.userId, nowMs - DAY_WINDOW_MS - MAX_SESSION_MS),
+    deps.store.pausedBy(input.userId, input.orgId)
+  ]);
+
+  return gateOf({ account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs });
 }
 
 async function sharedFor(deps: Deps, row: SandboxRow | null, input: OpenInput): Promise<SharedSession> {
@@ -216,6 +229,11 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return opened(Outcome.Busy, row);
   }
 
+  const gate = await gateFor(deps, input);
+  if (!gate.open) {
+    return refused(gate.why, gate.retryAtMs);
+  }
+
   const hit = await headroom(deps, input.orgId);
   if (hit) {
     return refused(CAP_REFUSAL[hit]);
@@ -277,6 +295,19 @@ async function readStage(deps: Deps, row: SandboxRow): Promise<string | null> {
   }
 }
 
+async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', appProbe()] });
+
+    return appOf(stdout);
+  } catch (error) {
+    if (error instanceof NotRunning) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -298,7 +329,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -308,8 +339,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   }
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
+  const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

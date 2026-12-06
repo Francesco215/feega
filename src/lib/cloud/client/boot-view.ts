@@ -1,3 +1,5 @@
+import type { Refusal } from './account';
+
 export enum BootView {
   Starting = 'starting',
   Ready = 'ready',
@@ -24,3 +26,32 @@ const VIEW_OF_PHASE: Record<string, BootView> = {
 };
 
 export const bootViewOf = (phase: string) => VIEW_OF_PHASE[phase] ?? BootView.Starting;
+
+export enum ProblemKind {
+  Link = 'link',
+  Retry = 'retry'
+}
+
+export type ProblemAction = { kind: ProblemKind.Link; label: string; href: string } | { kind: ProblemKind.Retry; label: string; disabled: boolean };
+
+export type Problem = { title: string; cause: string; errorId?: string; action: ProblemAction | null };
+
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+
+export function elapsedOf(ms: number): string {
+  const seconds = Math.floor(ms / MS_PER_SECOND);
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+
+  return minutes > 0 ? `${minutes} min ${seconds % SECONDS_PER_MINUTE} s` : `${seconds} s`;
+}
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+
+const REFUSAL_OF_STATUS: Record<number, (text: string, connectUrl: string) => Refusal> = {
+  [HTTP_UNAUTHORIZED]: (text, connectUrl) => ({ error: text, connectUrl }),
+  [HTTP_FORBIDDEN]: (text) => JSON.parse(text)
+};
+
+export const refusalOf = (status: number, text: string, connectUrl: string): Refusal | null => REFUSAL_OF_STATUS[status]?.(text, connectUrl) ?? null;
