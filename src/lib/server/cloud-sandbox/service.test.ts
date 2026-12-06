@@ -276,10 +276,36 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: The app does not answer.' });
   });
 
+  it('says the app is down, and why, while the sandbox itself is live', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'down:feega: No dev script in package.json (scripts: build).');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'down', reason: 'feega: No dev script in package.json (scripts: build).' } });
+  });
+
+  it('says the app is up when the host reports it answers', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    provider.setApp(nameOf(ORG, PROJECT), 'up');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'up', reason: null } });
+  });
+
+  it('asks nothing of the sandbox about the app until it runs', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'installing');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ app: null });
+  });
+
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null });
   });
 });
 

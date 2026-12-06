@@ -1,0 +1,21 @@
+export type Failure = { stage: string | null; reason: string | null };
+
+export type AppReport = { state: 'up' | 'down'; reason: string | null } | null;
+
+const FALLBACK = 'The sandbox could not start.';
+
+const HEADLINE: Record<string, string> = {
+  host: 'Could not install the Feega host.',
+  tarball: 'Could not download the repository.',
+  start: 'The project did not start.',
+  share: 'The project started but never went live.',
+  create: FALLBACK,
+  wake: 'The sandbox could not wake.',
+  bootstrap: FALLBACK
+};
+
+const sentence = (headline: string, reason: string | null): string => (reason ? `${headline} ${reason}` : headline);
+
+export const failureText = ({ stage, reason }: Failure): string => sentence((stage && HEADLINE[stage]) || FALLBACK, reason);
+
+export const appNotice = (app: AppReport): string | null => (app?.state === 'down' ? sentence('The app is not running.', app.reason) : null);
