@@ -33,13 +33,4 @@ export enum Intent {
   Close = 'close'
 }
 
-export enum CloseCode {
-  Normal = 1000,
-  GoingAway = 1001,
-  HostGone = 1012,
-  Idle = 4000,
-  Replaced = 4001,
-  Expired = 4002,
-  Kicked = 4003,
-  Closed = 4004
-}
+export { CloseCode } from '../../packages/share-protocol/src/close';

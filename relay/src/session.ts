@@ -8,7 +8,7 @@ import { takeToken, type Bucket } from './bucket';
 import { guestAdmittable } from './guest-rate';
 import { refusalOf } from './guards';
 import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, deadlineOf } from './limits';
-import { forwardHeaders, isPageVisit, offlineUrl, snapshotUrl } from './routing';
+import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';
 import { failure, pendingResponse, type Pending } from './streams';
 
 const HTTP_BAD_REQUEST = 400;
@@ -202,7 +202,7 @@ export class Session extends DurableObject<Env> {
       return failure(HTTP_BAD_REQUEST, 'visitor missing');
     }
     if (await this.isClosed()) {
-      return Response.redirect(snapshotUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND);
+      return isUpgrade(request) ? failure(HTTP_GONE, 'the session ended') : Response.redirect(snapshotUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND);
     }
     const visitor = await this.roleOf(decoded);
     if (await this.isKicked(visitor.userId)) {
@@ -228,7 +228,7 @@ export class Session extends DurableObject<Env> {
       return failure(HTTP_UNAVAILABLE, 'this session is full');
     }
     const headers = withVisitor(forwardHeaders(request.headers), visitor);
-    return request.headers.get('upgrade')?.toLowerCase() === 'websocket' ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
+    return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
   }
 
   private async openSocket(request: Request, visitor: VisitorInfo, headers: Record<string, string>): Promise<Response> {
@@ -434,7 +434,7 @@ export class Session extends DurableObject<Env> {
     deadline.why === Deadline.Expired && (await this.ctx.storage.put(Key.Closed, true));
     const hostCode = deadline.why === Deadline.Idle ? CloseCode.Idle : CloseCode.Expired;
     this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(hostCode, deadline.why));
-    this.visitorSockets().forEach((socket) => socket.close(CloseCode.GoingAway, deadline.why));
+    this.visitorSockets().forEach((socket) => socket.close(deadline.why === Deadline.Expired ? CloseCode.Closed : CloseCode.GoingAway, deadline.why));
     this.dropAsks();
     this.pending.forEach((pending) => pending.fail(deadline.why));
     this.pending.clear();

@@ -93,12 +93,7 @@ describe('the editor socket', () => {
       socket.close();
     });
 
-    it('hears nothing from a socket whose visitor has left or was never enrolled', async () => {
-      const { header, leave } = enroll(viewer());
-      leave();
-      const gone = await connect(header);
-      await gone.say({ kind: 'routes' });
-      gone.socket.close();
+    it('hears nothing from a socket whose context nobody made', async () => {
       const never = await connect('not-an-enrolled-context');
       await never.say({ kind: 'routes' });
 

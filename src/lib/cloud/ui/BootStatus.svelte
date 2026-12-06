@@ -60,7 +60,9 @@
       <pre data-testid="boot-failed-log">{tailOf(log())}</pre>
     {/if}
     <div class="actions">
-      {#if refused}
+      {#if refused?.connectUrl}
+        <a class="fd-pill primary" href={refused.connectUrl} data-sveltekit-reload data-testid="boot-connect">{$_('app.cloud.boot.connect')}</a>
+      {:else if refused}
         <a class="fd-pill primary" href={refused.installUrl} target="_blank" rel="noopener">{$_('app.cloud.boot.giveAccess')}</a>
       {:else}
         <a class="fd-pill primary" href={here} data-sveltekit-reload>{$_('app.cloud.boot.retry')}</a>

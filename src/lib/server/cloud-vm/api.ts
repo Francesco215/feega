@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
-import { AccessError, Readability, github, installUrlOf } from './github';
+import { AccessError, GitHubStatus, Readability, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
 import type { PreviewStore } from './previews';
 import { bootFailure } from './boot-failure';
@@ -16,6 +16,7 @@ enum Verdict {
   Allowed = 'allowed',
   SignIn = 'sign-in',
   NoAccess = 'no-access',
+  NotVisible = 'not-visible',
   Unavailable = 'unavailable'
 }
 
@@ -84,6 +85,7 @@ const NO_MINT = 'computers cannot join rooms here, set SUPABASE_JWT_SECRET';
 const REFUSALS: Record<Exclude<Verdict, Verdict.Allowed>, { status: Http; message: string }> = {
   [Verdict.SignIn]: { status: Http.Unauthorized, message: 'connect GitHub to join this session' },
   [Verdict.NoAccess]: { status: Http.Forbidden, message: 'your GitHub account cannot read this repo' },
+  [Verdict.NotVisible]: { status: Http.Unauthorized, message: 'Connect GitHub to open this repo' },
   [Verdict.Unavailable]: { status: Http.Unavailable, message: 'GitHub is not responding, retry' }
 };
 
@@ -170,7 +172,7 @@ async function branches(call: CloudCall, url: URL): Promise<Response> {
 async function publicTarball(call: CloudCall, repo: string, ref: string): Promise<ReadableStream<Uint8Array> | null> {
   const response = await call.send(`https://codeload.github.com/${repo}/tar.gz/${ref}`);
   if (!response.ok) {
-    throw new Error(`GitHub answered ${response.status} for ${repo}@${ref}`);
+    throw new GitHubStatus(response.status, `GitHub answered ${response.status} for ${repo}@${ref}`);
   }
 
   return response.body;
@@ -183,8 +185,16 @@ async function repo(call: CloudCall, url: URL): Promise<Response> {
   }
 
   const ref = refOf(url);
-  const [body, commit] = call.hub ? await Promise.all([call.hub.tarball(name, ref), call.hub.headOf(name, ref)]) : [await publicTarball(call, name, ref), ''];
-  return new Response(body, { headers: { 'content-type': TARBALL_TYPE, [COMMIT_HEADER]: commit } });
+  try {
+    const [body, commit] = call.hub ? await Promise.all([call.hub.tarball(name, ref), call.hub.headOf(name, ref)]) : [await publicTarball(call, name, ref), ''];
+    return new Response(body, { headers: { 'content-type': TARBALL_TYPE, [COMMIT_HEADER]: commit } });
+  } catch (error) {
+    if (error instanceof GitHubStatus && error.status === Http.NotFound) {
+      return refused(Verdict.NotVisible);
+    }
+
+    throw error;
+  }
 }
 
 async function pull(call: CloudCall, _url: URL, body: Record<string, unknown>): Promise<Response> {

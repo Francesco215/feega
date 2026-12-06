@@ -1,3 +1,5 @@
+import type { Refusal } from './account';
+
 export enum BootView {
   Starting = 'starting',
   Ready = 'ready',
@@ -43,3 +45,13 @@ export function elapsedOf(ms: number): string {
 
   return minutes > 0 ? `${minutes} min ${seconds % SECONDS_PER_MINUTE} s` : `${seconds} s`;
 }
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+
+const REFUSAL_OF_STATUS: Record<number, (text: string, connectUrl: string) => Refusal> = {
+  [HTTP_UNAUTHORIZED]: (text, connectUrl) => ({ error: text, connectUrl }),
+  [HTTP_FORBIDDEN]: (text) => JSON.parse(text)
+};
+
+export const refusalOf = (status: number, text: string, connectUrl: string): Refusal | null => REFUSAL_OF_STATUS[status]?.(text, connectUrl) ?? null;

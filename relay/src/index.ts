@@ -3,7 +3,7 @@ import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/sha
 import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ASK_HEADER, EXP_HEADER, INTENT_HEADER, Intent, SID_HEADER, keysOf, signingKeyOf, type Env } from './env';
-import { Route, fromOwnPage, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
+import { Route, fromOwnPage, isUpgrade, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
 export { Session } from './session';
 
@@ -19,8 +19,6 @@ const INTERNAL_PREFIX = 'x-feega-';
 const BEARER = /^Bearer /;
 
 const bearerOf = (request: Request) => (request.headers.get('authorization') ?? '').replace(BEARER, '');
-
-const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerCase() === 'websocket';
 
 const text = (status: number, body: string) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 

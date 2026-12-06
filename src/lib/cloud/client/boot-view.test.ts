@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BootView, bootViewOf, elapsedOf } from './boot-view';
+import { BootView, bootViewOf, elapsedOf, refusalOf } from './boot-view';
 
 describe('bootViewOf', () => {
   it('shows a start screen for every phase until the editor is ready', () => {
@@ -27,5 +27,23 @@ describe('elapsedOf', () => {
     expect(elapsedOf(0)).toBe('0 s');
     expect(elapsedOf(7_400)).toBe('7 s');
     expect(elapsedOf(65_000)).toBe('1 min 5 s');
+  });
+});
+
+describe('refusalOf', () => {
+  const CONNECT = '/api/cloud/github?next=%2Fapp%2Fp%2Fada%2Fsite';
+
+  it('offers to connect GitHub when the server asks for it', () => {
+    expect(refusalOf(401, 'Connect GitHub to open this repo', CONNECT)).toEqual({ error: 'Connect GitHub to open this repo', connectUrl: CONNECT });
+  });
+
+  it('offers to give access when the server says Feega cannot reach the repo', () => {
+    const body = JSON.stringify({ error: 'Feega cannot reach this repo', installUrl: 'https://github.com/apps/feega/installations/new' });
+
+    expect(refusalOf(403, body, CONNECT)).toEqual({ error: 'Feega cannot reach this repo', installUrl: 'https://github.com/apps/feega/installations/new' });
+  });
+
+  it('shows nothing special for any other status', () => {
+    expect(refusalOf(502, 'boom', CONNECT)).toBeNull();
   });
 });

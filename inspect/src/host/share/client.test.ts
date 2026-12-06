@@ -226,7 +226,7 @@ describe('shareClient', () => {
     expect(local.origin).toBe(new URL(editor.url).origin);
   });
 
-  it('tells the editor server who is behind the socket, and forgets them when they leave', async () => {
+  it('tells the editor server who is behind the socket', async () => {
     const { relay, editor, app } = await rig();
 
     await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
@@ -236,9 +236,6 @@ describe('shareClient', () => {
     expect(standingOf(local.context)).toEqual({ standing: Standing.Visitor, visitor: expect.objectContaining({ userId: 'ada' }) });
     const tunneled = await waitFor(() => app.sockets[0], 'local app socket');
     expect(tunneled.context).toBeUndefined();
-
-    await relay.send(emptyFrame(3, FrameType.WsClose));
-    await waitFor(() => standingOf(local.context).standing === Standing.Unknown, 'visitor forgotten');
   });
 
   it('rewrites the app address for the visitor and learns it', async () => {

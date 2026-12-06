@@ -1701,6 +1701,15 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 ### A bootstrap that installs on its own diverges from local
 **Signal:** `ERR_PNPM_BROKEN_LOCKFILE` in a sandbox for a repo that opens fine with `npx feega`. The bootstrap ran `--frozen-lockfile`; the host installs the way local does. **Move:** the bootstrap never installs the app; the host does, and diagnoses first. Every boot step goes to `/vercel/boot.log`, and a failure stores `failed:<step>:<last line>`. The wait for `share live` ends when the host pid is dead.
 
+### A guest stays on "Relaying" after the host stops sharing
+**Signal:** the editor freezes and the websocket reconnect loop logs `302`: the relay answered the upgrade of an ended session with a redirect, which a handshake cannot follow, and the webview retried on every close code. **Move:** the relay refuses the upgrade with `410` and closes visitors with `CloseCode.Closed`; `retryOf` in `packages/share-protocol/src/close.ts` is the one table of codes that stop the retry.
+
+### A share started through MCP gives guests an empty editor
+**Signal:** guests see "Waiting for the page to load…" and the host log shows no edits from them. `feega_share` runs in the MCP process while `npx/src/mcp/editors.ts` spawns the editor as a child, so a registry held in a module map is empty in the editor. **Move:** state the editor needs about a visitor travels in the context header; a module map is only an optimisation for the process that holds the share. A cross-process test imports the module twice with `vi.resetModules()`.
+
+### A sandboxed snapshot iframe loses its stylesheets
+**Signal:** `/s/<id>/snapshot/styles/0.css` answers 401 while `index.html` loads. `sandbox=""` gives the frame an opaque origin, so its subresources carry no cookies. **Move:** the page mints a ten minute key and the frame loads `/s/<id>/snapshot/k/<key>/index.html`; relative URLs keep the key. The iframe stays sandboxed.
+
 ### A sandbox host allowlist breaks apps that call their own APIs
 **Signal:** `fetch failed` / 500 in a sandbox for an app that works locally (`sveltejs/realworld`): the dev server calls an external API the allowlist never listed. **Move:** the sandbox policy is `allow: { '*': [] }` with the token transform only on `api.github.com` and `codeload.github.com` and `subnets.deny` for private ranges; exceptions live in the tables of `policy.ts`, never a per-project host list.
 

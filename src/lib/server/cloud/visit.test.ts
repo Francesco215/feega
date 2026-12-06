@@ -368,8 +368,29 @@ describe('visit as a guest', () => {
     expect((await guest(db)).kind).toBe(VisitKind.SignInRequired);
   });
 
-  it('refuses a guest on an ended session and on an unknown one', async () => {
-    expect((await guest(fakeDb({ share_sessions: [session({ visibility: 'link', closed_at: '2026-11-21T09:30:00Z', status: 'closed' })] }))).kind).toBe(VisitKind.SignInRequired);
+  const ended = (over: Record<string, unknown> = {}) => session({ visibility: 'link', closed_at: '2026-11-21T09:30:00Z', status: 'closed', snapshot_path: 'org-1/abcdefghij.zip', ...over });
+  const comment = { id: 'c1', session_id: SID, author_id: 'ada', author_name: 'Ada', body: 'b', selector: 's', source_file: 'f', source_line: 1, source_col: 1, parent_id: null, created_at: '2026-11-21T09:10:00Z', resolved_at: null, resolved_by: null };
+
+  it('shows a guest the ended link session read only, with its snapshot and without the team comments', async () => {
+    const db = fakeDb({ share_sessions: [ended()], share_comments: [comment] });
+
+    const out = await guest(db);
+
+    expect(out).toMatchObject({ kind: VisitKind.Ended, ended: { projectName: 'Landing', snapshot: true, comments: [], mayDecide: false, hostOffline: false } });
+    expect(db.tables.share_members ?? []).toEqual([]);
+  });
+
+  it('shows a guest an expired link session as ended', async () => {
+    const out = await guest(fakeDb({ share_sessions: [session({ visibility: 'link', expires_at: '2026-11-21T09:59:00Z' })] }));
+
+    expect(out.kind).toBe(VisitKind.Ended);
+  });
+
+  it('still refuses a guest on an ended collaborators-only session', async () => {
+    expect((await guest(fakeDb({ share_sessions: [ended({ visibility: 'org' })] }))).kind).toBe(VisitKind.SignInRequired);
+  });
+
+  it('says not found to a guest on an unknown session', async () => {
     expect((await guest(fakeDb({ share_sessions: [] }))).kind).toBe(VisitKind.NotFound);
   });
 });
