@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { ALLOWED_HOSTS } from './policy';
 import { RunState } from './provider';
 import { Outcome, Refusal, activity, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
@@ -70,7 +69,7 @@ describe('opening a sandbox', () => {
     expect(provider.calls).toEqual([]);
   });
 
-  it('creates 1 vCPU, deny-by-default with the GitHub token brokered, tagged with org and project', async () => {
+  it('creates 1 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
     const { deps, provider } = setup();
 
     const opened = await openSandbox(deps, input());
@@ -81,7 +80,7 @@ describe('opening a sandbox', () => {
     expect(spec.name).toBe(nameOf(ORG, PROJECT));
     expect(spec.tags).toEqual({ app: 'feega-sandbox', org: ORG, project: PROJECT });
     expect(spec.timeoutMs).toBe(SANDBOX_TIMEOUT_MS);
-    expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual([...ALLOWED_HOSTS].sort());
+    expect(Object.keys(spec.networkPolicy.allow).sort()).toEqual(['*', 'api.github.com', 'codeload.github.com']);
     expect(JSON.stringify(spec.networkPolicy)).toContain('Bearer ghs_1');
   });
 
