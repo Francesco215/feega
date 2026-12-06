@@ -25,6 +25,7 @@ export function sandboxDeps(): Deps | null {
     env,
     nowMs: Date.now,
     host: { spec: env.SANDBOX_HOST_PACKAGE || DEFAULT_HOST_PACKAGE, ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
-    region: env.SANDBOX_REGION || DEFAULT_REGION
+    region: env.SANDBOX_REGION || DEFAULT_REGION,
+    baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null
   };
 }

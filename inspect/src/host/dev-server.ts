@@ -68,7 +68,7 @@ const MAX_DEPTH = 4;
 const INSTALL_BEAT_MS = 10_000;
 const RECENT_OUTPUT_CHARS = 6000;
 const POLL_MS = 500;
-const READY_STATUS_MS = 5000;
+const READY_STATUS_MS = 1500;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {

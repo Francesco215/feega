@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, backoffMs, bootOf, enterEditor, problemOf, viewOf, type Reply } from './sandbox-view';
+import { Action, Phase, backoffMs, bootOf, enterEditor, pollMsOf, problemOf, viewOf, type Reply } from './sandbox-view';
 
 const member = true;
 const reply = (status: number, body: Record<string, unknown> = {}): Reply => ({ status, body });
@@ -104,11 +104,11 @@ describe('what the page shows while opening', () => {
     expect(viewOf({ state: 'stopped', warnInMs: null, member, opening: true })).toMatchObject({ phase: Phase.Opening });
   });
 
-  it('uses the same step words as the browser runtime', () => {
+  it('names the step the sandbox is really in: the repository first, then the install the host runs while it starts', () => {
     const phase = (state: string) => bootOf(viewOf({ state, warnInMs: null, member }), 0)!.phase;
 
-    expect(phase('installing')).toBe('installing dependencies');
-    expect(phase('starting')).toBe('starting Feega');
+    expect(phase('installing')).toBe('fetching the repository');
+    expect(phase('starting')).toBe('installing and starting');
     expect(phase('creating')).toBe('creating the sandbox');
   });
 });
@@ -196,6 +196,13 @@ describe('going to the editor', () => {
 describe('the wait before a retry', () => {
   it('doubles from two seconds up to thirty', () => {
     expect([0, 1, 2, 3, 4, 5, 9].map(backoffMs)).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000]);
+  });
+});
+
+describe('how often the sandbox page asks for the status', () => {
+  it('asks fast while the sandbox boots, so the editor opens as soon as it is ready, and slowly once it runs', () => {
+    expect(['creating', 'installing', 'starting'].map(pollMsOf)).toEqual([1_500, 1_500, 1_500]);
+    expect([null, 'stopped', 'running', 'warning', 'failed'].map(pollMsOf)).toEqual([4_000, 4_000, 4_000, 4_000, 4_000]);
   });
 });
 

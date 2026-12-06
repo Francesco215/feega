@@ -30,6 +30,7 @@ export type Deps = {
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
   region: string;
+  baseSnapshotId?: string | null;
 };
 
 export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance };
@@ -152,8 +153,10 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 
   try {
-    const share = await sharedFor(deps, claimed, input);
-    const view = await deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }) });
+    const [share, view] = await Promise.all([
+      sharedFor(deps, claimed, input),
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }), baseSnapshotId: deps.baseSnapshotId })
+    ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await bootstrap(deps, name, share, input);
@@ -173,14 +176,12 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Open
 
   try {
     const nowMs = deps.nowMs();
-    const share = await sharedFor(deps, claimed, input);
-    const view = await deps.provider.wake(row.providerName);
+    const [share, view] = await Promise.all([sharedFor(deps, claimed, input), deps.provider.wake(row.providerName)]);
     if (view.state !== RunState.Running) {
       throw new NotRunning(row.providerName, view.state);
     }
 
-    await deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken }));
-    await startHost(deps, row.providerName, share, input);
+    await Promise.all([deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken })), startHost(deps, row.providerName, share, input)]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
 

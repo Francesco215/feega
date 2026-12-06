@@ -1,6 +1,6 @@
 import { listening } from '../dev-server';
 
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 1500;
 const HTTP_ERROR_MIN = 400;
 const HTTP_SERVER_ERROR_MIN = 500;
 

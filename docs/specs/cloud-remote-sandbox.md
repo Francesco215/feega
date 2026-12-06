@@ -613,3 +613,23 @@ Billed sessions: 54 s, 307 s, 2 s (minimum 1 minute each), 65 s, so about 492 bi
 8. **Snapshots:** set `keepLastSnapshots: { count: 1, deleteEvicted: true }` from the first create (confirmed necessary: without it every stop adds a 165 MB snapshot with a parent chain), and have the reaper delete snapshots explicitly: `sandbox rm` leaves them.
 9. **Stop takes about 3.5 s** (snapshot included), so the 60-second warning (5.4) has plenty of room for the flush and the manifest upload.
 10. Remaining phase 0 work: S6 webhook (dashboard), real-device Safari check, a heavy-repo resume measurement, relay `IDLE_MS` behaviour (S5 of section 12), and `activeCpu` under real editing.
+
+## 17. Fast start (2026-12-06)
+
+Measured on real sandboxes in `fra1`, seconds from the start of `open` to `share live` (the moment the status poll sends the member to the editor). Same harness before and after, host from the repo branch for the after column of traidue and Next.
+
+| App | Cold before | Cold after | Warm before | Warm after |
+|---|---|---|---|---|
+| Vite (vue-crash-2024) | 9.6 | 6.7 | 5.6 | 4.7 |
+| Next (app-router-playground) | 26.8 | 17.3 | 14.9 | 7.0 |
+| traidue (SvelteKit) | failed (share gave up at about 58) | 13.9 | failed | 9.8 |
+
+Findings, in order of weight:
+
+- **The host gated the share on the first page compile.** `replyOf` after the dev server listened, then `appStateOf` in the share, each waited 5 s for a page that a heavy app needs 30 s to compile. Both now wait 1.5 s (`READY_STATUS_MS`, `TIMEOUT_MS`). The sandbox pins a host version, so this reaches production with the next host release and a rebuilt base snapshot. The first page of traidue still takes 28 to 30 s after the editor is ready (22 s on 2 vCPU with the old host, no better on 4 vCPU): it is one thread of Vite SSR work.
+- **2 vCPU / 4 GB** (`limits.ts`): Next cold 25.6 to 20.3 s, warm 14.8 to 11.0 s. 4 vCPU gave nothing more for traidue. Memory is billed provisioned: 0.0848 USD per hour instead of 0.0424. Active CPU is billed by use, unchanged per second. The worst-case booking of a running session doubles (0.34 USD per hour).
+- **Base snapshot** (`SANDBOX_BASE_SNAPSHOT_ID`, built by `npm run sandbox:base` with a pinned `SANDBOX_HOST_PACKAGE=feega@x.y.z`): Node 24 image plus corepack, bun and the host. It saves the bun install (3 s for a bun repo) and the host install when it is slower than the repo fetch. A missing snapshot (404) falls back to the image, and a host spec that differs from the marker in `/vercel/feegahost/.package` reinstalls. About 250 MB, 0.02 USD per month.
+- **Overlap:** the host install runs while the repo tarball downloads; `wake` runs the share lookup beside the provider wake, and `create` the same; `retarget` runs beside the host start.
+- **Per-project warm snapshot:** already the persistent sandbox (`persistent: true`, `keepLastSnapshots: { count: 1, deleteEvicted: true }`, `snapshot_bytes` booked on stop, 7 day delete). Each project snapshot is 180 to 460 MB, 0.015 to 0.04 USD per month. A second, keyed copy would duplicate it.
+- **Page prewarm: measured and dropped.** Requesting the page when its address appears in the log finished at the same time as the visitor's own request (traidue 41.97 s against 43.9 s): the host already requests the page at that moment, and the compile is the cost.
+- **Status poll** is 1.5 s while the sandbox boots (was 4 s), so the editor opens within 1.5 s of being ready.

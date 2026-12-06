@@ -43,6 +43,17 @@ describe('appStateOf', () => {
 
     expect(await appStateOf(`http://127.0.0.1:${port}/`, 100)).toBe(AppState.Warming);
   });
+
+  it('gives a heavy app two seconds at most to answer, so the share does not wait out its first compile', async () => {
+    const mute = listen();
+    mutes.push(mute);
+    await new Promise<void>((r) => mute.listen(0, '127.0.0.1', r));
+    const { port } = mute.address() as { port: number };
+    const startedAt = Date.now();
+
+    expect(await appStateOf(`http://127.0.0.1:${port}/`)).toBe(AppState.Warming);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
 });
 
 describe('the share decision', () => {

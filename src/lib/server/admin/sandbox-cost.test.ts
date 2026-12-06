@@ -27,7 +27,7 @@ describe('the sandbox cost line of the admin billing page', () => {
     const cost = sandboxCostOf([row({ stoppedAtMs: null, costMicros: 0, startedAtMs: NOW - 3_600_000 })], NOW);
 
     expect(cost.running).toBe(1);
-    expect(cost.monthToDateMicros).toBe(170_400);
+    expect(cost.monthToDateMicros).toBe(340_800);
   });
 
   it('counts the sessions booked at worst case because the provider data was missing', () => {
