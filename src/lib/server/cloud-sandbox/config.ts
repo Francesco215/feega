@@ -12,6 +12,7 @@ export enum Availability {
 export type Caps = { dailyMicros: number; monthlyMicros: number };
 
 const SEPARATOR = ',';
+const EVERY_ORG = '*';
 const KILL_ON = '1';
 const MICROS_PER_DOLLAR = 1_000_000;
 const DEFAULT_DAILY_USD = 2;
@@ -29,7 +30,8 @@ export function availabilityOf(orgId: string, env: Env): Availability {
   if (env.SANDBOX_KILL === KILL_ON) {
     return Availability.Killed;
   }
-  if (!allowedOrgs(env).includes(orgId)) {
+  const allowed = allowedOrgs(env);
+  if (!allowed.includes(EVERY_ORG) && !allowed.includes(orgId)) {
     return Availability.NotAllowed;
   }
 
