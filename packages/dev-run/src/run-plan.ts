@@ -183,6 +183,12 @@ function appsOf(facts: RepoFacts, manifests: Map<string, Manifest>): string[] {
 
 const refused = (refusal: PlanRefusal, reason: string, apps: string[], framework?: Framework): PlanRefused => ({ ok: false, refusal, reason, apps, ...(framework ? { framework } : {}) });
 
+function runsOnItsOwn(manifest: Manifest): boolean {
+  const framework = frameworkOf(manifest, new Set());
+
+  return scriptOf(manifest, framework) !== null || inferredBin(manifest, framework) !== null;
+}
+
 function isWorkspace(facts: RepoFacts, root: Manifest | undefined): boolean {
   return Boolean(root?.workspaces) || WORKSPACE_MARKERS.some((m) => facts.files.includes(m));
 }
@@ -246,7 +252,8 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen, 
   const workspace = isWorkspace(facts, root);
   const apps = appsOf(facts, manifests);
   const others = apps.filter((a) => a !== '');
-  const appDir = appDirOf(manifests, apps, asked, root !== undefined && !(workspace && others.length > 0) && !(others.length > 0 && apps.includes('')));
+  const rootPlans = root !== undefined && !(workspace && others.length > 0) && !(others.length > 0 && apps.includes('')) && !(others.length > 0 && !runsOnItsOwn(root));
+  const appDir = appDirOf(manifests, apps, asked, rootPlans);
   if (typeof appDir !== 'string') {
     return appDir;
   }
