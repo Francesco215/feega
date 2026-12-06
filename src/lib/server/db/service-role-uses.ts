@@ -74,7 +74,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
   },
   {
-    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel and /errors)',
+    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel, /errors and /sources)',
     why: 'The funnel and the error log read the events of every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout and the timeline route check the signed-in email against ADMIN_EMAILS before any call. Read-only: it selects a fixed list of non-identifying columns (event, error class, install and session ids, editor, os, framework, country, version, timestamps) with a date lower bound, an optional error-event filter and a lookup of one row by id with its neighbours on the same install. The page only receives counts, a short install prefix and event names, never a full install id.',
     tables: ['usage_events']
   },

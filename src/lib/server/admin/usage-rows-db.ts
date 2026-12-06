@@ -3,6 +3,9 @@ import { PARAM_COLUMNS } from '$lib/admin/event-params';
 import { USAGE_COLUMNS, type UsageRow } from '$lib/admin/usage-row';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
+import { SOURCE_EVENTS, type SourceRow } from '$lib/admin/sources';
+import { REMOTE_MCP_VERSION } from '$lib/server/telemetry/mcp-session';
+import type { SourceRowSource } from './stats-sources';
 import type { Surrounding, UsageRowSource } from './usage-rows';
 
 const USE = SERVICE_ROLE_USES.find((use) => use.path.startsWith('src/lib/server/admin/usage-rows-db.ts'));
@@ -11,6 +14,9 @@ const PAGE_SIZE = 1000;
 const MAX_PAGES = 100;
 const NEIGHBOURS = 10;
 const SEMVER = '^\\d+\\.\\d+\\.\\d+';
+const SOURCE_COLUMNS = 'install_id, created_at, event, editor, host, launched_by, agent, ci';
+const MISSING_COLUMN_CODES = ['42703', 'PGRST204'];
+const SESSION_EVENT = 'mcp_session';
 const ERROR_FILTER = `error_class.not.is.null,event.in.(${ERROR_EVENTS.join(',')})`;
 
 type Result<T> = PromiseLike<{ data: T | null; error: unknown }>;
@@ -94,7 +100,50 @@ async function around(eventId: string): Promise<Surrounding | null> {
   return { before, at, after: after.filter((row) => row.id !== at.id) };
 }
 
-export const usageRowsDb: UsageRowSource = {
+const sourceRows = (columns: string, from: string) => db().from('usage_events').select(columns).gte('created_at', from);
+
+const withoutHost = (rows: SourceRow[]) => rows.map((row) => ({ ...row, host: null }));
+
+async function sourcePages(columns: string, from: string, narrow: (query: Query) => Query): Promise<SourceRow[]> {
+  const rows: SourceRow[] = [];
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await narrow(sourceRows(columns, from)).order('created_at').order('id').range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+
+    if (error || data === null) {
+      throw error ?? new Error('usage_events returned nothing');
+    }
+
+    rows.push(...(data as unknown as SourceRow[]));
+
+    if (data.length < PAGE_SIZE) {
+      break;
+    }
+  }
+
+  return rows;
+}
+
+const installed = (query: Query) => query.filter('ext_version', 'match', SEMVER).filter('event', 'in', `(${SOURCE_EVENTS.join(',')})`);
+
+const remote = (query: Query) => query.eq('event', SESSION_EVENT).eq('ext_version', REMOTE_MCP_VERSION);
+
+async function sourcesSince(from: string): Promise<SourceRow[]> {
+  try {
+    return [...(await sourcePages(SOURCE_COLUMNS, from, installed)), ...(await sourcePages(SOURCE_COLUMNS, from, remote))];
+  } catch (error) {
+    if (!MISSING_COLUMN_CODES.includes((error as { code?: string }).code ?? '')) {
+      throw error;
+    }
+
+    const legacy = SOURCE_COLUMNS.replace(' host,', '');
+
+    return withoutHost([...(await sourcePages(legacy, from, installed)), ...(await sourcePages(legacy, from, remote))]);
+  }
+}
+
+export const usageRowsDb: UsageRowSource & SourceRowSource = {
+  sourcesSince,
   since: (from) => pages(() => select().gte('created_at', from)),
   errorsSince: (from) => pages(() => select().gte('created_at', from).or(ERROR_FILTER)),
   excludedInstalls,
