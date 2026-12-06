@@ -1,5 +1,8 @@
 import { createServer, loadConfigFromFile } from 'vite';
 import { feegaSource, feegaRouterBase } from './vite.js';
+import { dieWithParent } from './die-with-parent.mjs';
+
+dieWithParent();
 
 const [port, host] = process.argv.slice(2);
 const FEEGA_SERVER_HEADERS = { 'x-feega-server': 'launcher' };
