@@ -4,6 +4,13 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un override d'ambiente per i timeout nasconde i timeout per tipo
+Segnale: il relay legge i tempi dalla tabella `AGENT_RULES`, ma un test con `ASK_TIMEOUT_MS` fisso
+passa lo stesso anche se tutti i tipi hanno lo stesso limite. Mossa: l'override è una scala
+(`ASK_TIMEOUT_SCALE`) che moltiplica il tempo di ogni tipo, così il test distingue uno screenshot da
+una selezione. E i test di `inspect/` si lanciano dalla radice del repo (`npx vitest run inspect/...`),
+non da `inspect/`: lì manca `src/test/no-live-supabase.ts`.
+
 ### `context.route` di Playwright non intercetta i salti di un redirect
 Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
 un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la

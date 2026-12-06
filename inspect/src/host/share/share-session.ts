@@ -77,6 +77,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, app
   const control = port?.control({
     answers: hostAnswers,
     onPresence: (present) => ((visitors = present), show(), showPeers()),
+    onAgents: (agents) => void post({ kind: ToView.AgentPresence, agents }),
     onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), (visibility = DEFAULT_VISIBILITY), (error = ENDED_TEXT[why]), show())
   });
 
