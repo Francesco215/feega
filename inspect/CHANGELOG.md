@@ -2,7 +2,7 @@
 
 ## 0.6.1
 
-React apps with a plain stylesheet can be styled: Feega writes to the rule that defines the class, or adds one. Next.js apps written in .js and .jsx can be selected and edited. Text inside components such as a shadcn CardTitle is edited where it is used, and a dev server Feega did not start says so instead of editing the wrong line. Dev servers stop when Feega is killed. The Agent tab opens with a detected agent picked and the prompt at the bottom, with context, approvals and mode under +, and model and effort in one chip. Feega Cloud opens projects on phones in a remote sandbox.
+React apps with a plain stylesheet can be styled: Feega writes to the rule that defines the class, or adds one. Next.js apps written in .js and .jsx can be selected and edited. Text inside components such as a shadcn CardTitle is edited where it is used, and a dev server Feega did not start says so instead of editing the wrong line. Dev servers stop when Feega is killed. The Agent tab opens with a detected agent picked and the prompt at the bottom, with context, approvals and mode under +, and model and effort in one chip. Images can be attached by +, paste or drop, and stay in past messages. Feega Cloud opens projects on phones in a remote sandbox.
 
 ## 0.6.0
 

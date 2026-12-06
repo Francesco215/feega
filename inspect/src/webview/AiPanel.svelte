@@ -28,13 +28,14 @@
   import { ai, aiAnswered, aiSaid } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
-  import { attach, cameraShown } from './ai-shots';
+  import { ACCEPT, REFUSALS, SCREENSHOT_MIME, addPictures, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages, type Refusal } from './ai-images';
+  import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind } from '../host/ai/transcript';
   import { lineDiff } from './ai-diff';
   import { markdown } from './ai-markdown';
-  import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
+  import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
   type Props = { context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
@@ -49,7 +50,10 @@
 
   let text = $state('');
   let dropped = $state<string | null>(null);
-  let shots = $state<string[]>([]);
+  let pictures = $state<Picture[]>([]);
+  let refusal = $state<Refusal | null>(null);
+  let zoomed = $state<Picture | null>(null);
+  let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
   let menu = $state(false);
   let input = $state<HTMLTextAreaElement>();
@@ -81,6 +85,7 @@
   const chipParts = $derived(modelChip(ai.configs));
   const rows = $derived(menuRows({ modes: ai.modes, mode: ai.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
+  const imageRow = $derived(imageRowView(ai.images));
 
   $effect(() => {
     tohost({ kind: ToHost.AiList });
@@ -151,17 +156,86 @@
       return;
     }
     aiSaid(question, chip ? context : null);
-    tohost({ kind: ToHost.AiSend, text: question, context: chip ? context : null, images: shots });
+    tohost({ kind: ToHost.AiSend, text: question, context: chip ? context : null, images: pictures });
     text = '';
-    shots = [];
+    pictures = [];
+    refusal = null;
     attempted = false;
   }
 
   async function shoot() {
     shooting = true;
-    shots = attach(shots, await capture());
+    const shot = await capture();
+    attachPictures(shot === null ? [] : [{ mimeType: SCREENSHOT_MIME, data: shot }]);
     shooting = false;
   }
+
+  function attachPictures(incoming: Picture[]) {
+    const added = addPictures(pictures, incoming, ai.images);
+    pictures = added.pictures;
+    refusal = added.refusal;
+  }
+
+  async function attachFiles(files: File[]) {
+    attachPictures(await Promise.all(files.map(async (file) => ({ mimeType: file.type || mimeOfName(file.name), data: await readAsBase64(file) }))));
+  }
+
+  function chooseImages() {
+    plus = false;
+    if (imageSource === ImageSource.Host) {
+      tohost({ kind: ToHost.AiPickImage });
+      return;
+    }
+    fileInput?.click();
+  }
+
+  function onfiles(e: Event) {
+    const target = e.currentTarget as HTMLInputElement;
+    void attachFiles([...(target.files ?? [])]);
+    target.value = '';
+  }
+
+  function onpaste(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+    if (!files.length) {
+      return;
+    }
+    e.preventDefault();
+    void attachFiles(files);
+  }
+
+  function ondragover(e: DragEvent) {
+    if (e.dataTransfer?.types.includes('Files')) {
+      e.preventDefault();
+    }
+  }
+
+  function ondrop(e: DragEvent) {
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) {
+      return;
+    }
+    e.preventDefault();
+    void attachFiles(files);
+  }
+
+  const asked = new Set<string>();
+
+  $effect(() => {
+    unseenImages(ai.items, ai.pictures, asked).forEach((image) => {
+      asked.add(image.hash);
+      tohost({ kind: ToHost.AiImageGet, image });
+    });
+  });
+
+  $effect(() => {
+    if (!ai.picked.length) {
+      return;
+    }
+    const picked = ai.picked;
+    ai.picked = [];
+    attachPictures(picked.map((p) => ({ mimeType: mimeOfName(p.name), data: p.data })));
+  });
 
   function suggest(suggestion: string) {
     text = suggestion;
@@ -304,6 +378,18 @@
         {@const view = chipView(item.context)}
         <div class="user">
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}
+          {#if item.images?.length}
+            <div class="sent-images" data-testid="ai-sent-images">
+              {#each item.images as image, at (at)}
+                {@const loaded = ai.pictures[image.hash]}
+                {#if loaded}
+                  <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                {:else}
+                  <span class="sent-image pending" aria-hidden="true"></span>
+                {/if}
+              {/each}
+            </div>
+          {/if}
           <p>{item.text}</p>
         </div>
       {:else if item.kind === ItemKind.Agent}
@@ -346,16 +432,20 @@
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
   </div>
 
-  <div class="composer">
+  <div class="composer" role="group" aria-label="Message composer" {ondragover} {ondrop}>
+    <input type="file" class="file" accept={ACCEPT} multiple tabindex="-1" aria-hidden="true" data-testid="ai-file" bind:this={fileInput} onchange={onfiles} />
     {#if chip}
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => (dropped = context)}><X size={11} /></button></span>
     {/if}
-    {#if shots.length}
+    {#if pictures.length}
       <div class="shots" data-testid="ai-shots">
-        {#each shots as shot, at (at)}
-          <span class="shot"><img src="data:image/png;base64,{shot}" alt="Screenshot {at + 1}" /><button type="button" aria-label="Remove the screenshot" onclick={() => (shots = shots.filter((_, i) => i !== at))}><X size={10} /></button></span>
+        {#each pictures as picture, at (at)}
+          <span class="shot"><img src="data:{picture.mimeType};base64,{picture.data}" alt="Image {at + 1}" /><button type="button" aria-label="Remove image {at + 1}" onclick={() => (pictures = removePicture(pictures, at))}><X size={10} /></button></span>
         {/each}
       </div>
+    {/if}
+    {#if refusal}
+      <p class="refusal" role="status" data-testid="ai-image-notice">{REFUSALS[refusal]}</p>
     {/if}
     {#if block}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
@@ -367,7 +457,7 @@
         {/if}
       </div>
     {/if}
-    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} onfocus={() => (attempted = true)}></textarea>
+    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
     <div class="send">
       <div class="tools">
         <Popover.Root open={plus} onOpenChange={(open) => ((plus = open), (plusSheet = Sheet.Root))}>
@@ -376,8 +466,8 @@
             <Popover.Content class="agent-menu sheet" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-plus-menu">
               {#if plusSheet === Sheet.Root}
                 <p class="sheet-title">Add context</p>
-                {#if camera || selectionOff}
-                  <div class="group">
+                <div class="group">
+                    <button type="button" class="row" data-testid="ai-add-image" disabled={imageRow.disabled} title={imageRow.hint ?? undefined} onclick={chooseImages}><ImageIcon size={14} /><span class="grow">Add image</span>{#if imageRow.hint}<span class="value">{imageRow.hint}</span>{/if}</button>
                     {#if camera}
                       <button type="button" class="row" data-testid="ai-camera" disabled={shooting} onclick={() => ((plus = false), void shoot())}><Camera size={14} /><span class="grow">Screenshot of the page</span></button>
                     {/if}
@@ -385,7 +475,6 @@
                       <button type="button" class="row" data-testid="ai-add-selection" onclick={() => ((dropped = null), (plus = false))}><MousePointerClick size={14} /><span class="grow">Add selection</span></button>
                     {/if}
                   </div>
-                {/if}
                 <div class="group">
                   {#each rows as row (row.id)}
                     {@const Icon = ROW_ICONS[row.id]}
@@ -477,6 +566,10 @@
     </div>
   </div>
 </div>
+
+{#if zoomed}
+  <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
+{/if}
 
 {#snippet back(title: string, onback: (() => void) | null)}
   <div class="sheet-head">
@@ -879,7 +972,63 @@
 
   .shots {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .file {
+    display: none;
+  }
+
+  .refusal {
+    margin: 0;
+    color: var(--ui-orange);
+    font-size: var(--ui-text-xs);
+  }
+
+  .sent-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .sent-image {
+    all: unset;
+    display: inline-flex;
+    height: 56px;
+    border-radius: var(--ui-radius-sm);
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+
+  .sent-image.pending {
+    width: 84px;
+    background: var(--ui-input-hover);
+    cursor: default;
+  }
+
+  .sent-image img {
+    height: 100%;
+    width: auto;
+    max-width: 120px;
+    object-fit: cover;
+  }
+
+  .zoom {
+    all: unset;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--ui-bg) 85%, transparent);
+    cursor: zoom-out;
+  }
+
+  .zoom img {
+    max-width: 92%;
+    max-height: 92%;
+    border-radius: var(--ui-radius-md);
   }
 
   .shot {
@@ -1294,6 +1443,11 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+
+  .row:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .row:first-child {

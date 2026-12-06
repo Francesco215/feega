@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
@@ -102,7 +102,10 @@ const handlers = {
     return 'end_turn';
   },
   seen: async (cx) => {
-    await cx.client.notify(methods.client.session.update, chunk(imagesOf(cx.params.prompt)));
+    if (PROMPT_LOG) {
+      appendFileSync(PROMPT_LOG, `${JSON.stringify(cx.params.prompt)}\n`);
+    }
+    await cx.client.notify(methods.client.session.update, chunk(receivedImages(cx.params.prompt)));
     return 'end_turn';
   },
   plan: async (cx) => {
@@ -111,11 +114,18 @@ const handlers = {
   }
 };
 
-const imagesOf = (prompt) => prompt.filter((block) => block.type === 'image').map((block) => `${block.mimeType}:${block.data}`).join(',');
+const TYPE_NAMES = { 'image/jpeg': 'jpg' };
+
+const receivedImages = (prompt) => {
+  const images = prompt.filter((block) => block.type === 'image');
+  const types = images.map((block) => TYPE_NAMES[block.mimeType] ?? block.mimeType.split('/')[1]);
+  return `Received ${images.length} images (${types.join(', ')})`;
+};
 
 const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
 const CAN_LOAD = process.argv.includes('load');
+const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 let mcpServers = [];
 const NEEDS_LOGIN = process.argv.includes('login');
