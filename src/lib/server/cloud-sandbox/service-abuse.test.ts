@@ -40,7 +40,7 @@ function setup() {
     shares: {
       fresh: async () => null,
       session: async () => null,
-      start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * HOUR_MS }),
+      start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * HOUR_MS, ended: false }),
       touch: async () => undefined,
       hostToken: async () => 'host'
     }

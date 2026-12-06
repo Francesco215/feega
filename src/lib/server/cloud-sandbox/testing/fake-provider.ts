@@ -101,7 +101,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = running(name);
       log('run', name, command);
       const script = command.args?.join(' ') ?? '';
-      const stdout = script.includes('app_state') ? box.app : script.includes('.feega-stage') ? box.stage : null;
+      const stdout = script.includes('app_state') ? box.app : script.includes('.feega-stage') || script.includes('feega.log') ? box.stage : null;
 
       return { exitCode: 0, stdout: stdout ?? '', stderr: '' };
     },

@@ -1,18 +1,18 @@
 import { createHash } from 'node:crypto';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, gateOf, type Account, type Allowance } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { networkPolicyOf } from './policy';
 import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
-export type SharedSession = { sid: string; url: string; expiresAtMs: number };
+export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
 export type SharePort = {
   fresh: (projectId: string, nowMs: number) => Promise<string | null>;
@@ -63,6 +63,8 @@ const NAME_PREFIX = 'fs-';
 const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
+const FAILED_STAGE_TIMEOUT = 'timeout';
+const MINUTE_MS = 60_000;
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -107,7 +109,7 @@ async function gateFor(deps: Deps, input: OpenInput) {
 
 async function sharedFor(deps: Deps, row: SandboxRow | null, input: OpenInput): Promise<SharedSession> {
   const kept = row?.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
-  if (kept && kept.expiresAtMs > deps.nowMs()) {
+  if (kept && !kept.ended && kept.expiresAtMs > deps.nowMs()) {
     return kept;
   }
 
@@ -123,6 +125,14 @@ async function envOf(deps: Deps, share: SharedSession, input: OpenInput): Promis
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript()], env: await envOf(deps, share, input), detached: true });
+}
+
+async function upgradeHost(deps: Deps, name: string): Promise<void> {
+  if (deps.host.bytes) {
+    return;
+  }
+
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
@@ -185,8 +195,10 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Open
       throw new NotRunning(row.providerName, view.state);
     }
 
-    await Promise.all([deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken })), startHost(deps, row.providerName, share, input)]);
-    const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs });
+    await deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken }));
+    await upgradeHost(deps, row.providerName);
+    await startHost(deps, row.providerName, share, input);
+    const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
 
     return opened(Outcome.Waking, moved, share.sid);
@@ -313,12 +325,19 @@ async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
   }
 }
 
+const overdue = (deps: Deps, row: SandboxRow): boolean => deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) > STUCK_MS;
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
   const failure = output === null ? null : failureOf(output);
   if (stage === Stage.Failed && failure) {
     await fail(deps, row, storeFailure(failure));
+
+    return (await deps.store.byProject(row.projectId)) ?? row;
+  }
+  if (stage !== Stage.Ready && overdue(deps, row)) {
+    await fail(deps, row, storeFailure({ stage: FAILED_STAGE_TIMEOUT, reason: `Did not start within ${STUCK_MS / MINUTE_MS} minutes` }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }

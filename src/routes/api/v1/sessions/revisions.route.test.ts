@@ -99,6 +99,14 @@ describe('session revisions', () => {
     expect((await review()).status).toBe(200);
   });
 
+  it('lists the rounds for a session member of another org', async () => {
+    const db = seedDb();
+    await db.from('share_members').insert({ session_id: SID, org_id: ORG, user_id: 'zed', role: 'viewer', removed_at: null });
+    mocks.call = { supabase: db, user: { id: 'zed' }, orgId: 'org-9' };
+
+    expect((await list()).status).toBe(200);
+  });
+
   it('lets only the host publish a revision', async () => {
     as('ada', seedDb());
 

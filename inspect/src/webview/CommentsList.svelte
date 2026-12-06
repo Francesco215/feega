@@ -63,7 +63,7 @@
       <span>{open} open</span>
       <button type="button" class="link" data-testid="comments-resolved-toggle" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide resolved' : 'Show resolved'}</button>
     </header>
-    <section class="round" data-testid="review">
+    <section class="review" data-testid="review">
       <strong data-testid="review-line">{reviewLine(cloud.review)}</strong>
       {#each verdictLines(cloud.review) as line (line)}<span class="meta">{line}</span>{/each}
       {#if access === CommentsAccess.Host}
@@ -141,7 +141,7 @@
     border-bottom: 1px solid var(--ui-divider);
   }
 
-  .round {
+  .review {
     display: flex;
     flex-direction: column;
     gap: 6px;

@@ -1721,3 +1721,6 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A sandbox that opens "slowly" was waiting out a page compile
 **Signal:** `share live` 40 s or more after `editor ready`, or `share failed: The app does not answer`, on a heavy Vite or Next app; adding vCPUs changes nothing. The host asked the app for its first page twice (`replyOf` in `dev-server.ts`, `appStateOf` in `page-answers.ts`) with a 5 s wait each. **Move:** both wait 1.5 s and a listening app shares as `Warming`. Measure with a host built from the branch (`node npx/build.mjs`, `npm pack ./npx/dist`): the npm `latest` predates the fix. A page prewarm gains nothing, the host already requests the page.
+
+### Comments said "not signed in" in a Cloud sandbox while the logo menu showed an account
+**Signal:** red `not signed in to Feega` and a round-line blob in the Comments tab of a `feega.link` sandbox share. The account in the menu is the visitor's; the sandbox host holds no Feega login by design, so `cloudApi` had no bearer. **Move:** the host sends its share host token (`callerTokenOf` in `npx/src/cloud.ts`) and `openMemberCall` accepts it for its own session. A scoped class named like a global one (`.round` in `AiPanel.svelte`) restyles another panel: name classes by what they are.
