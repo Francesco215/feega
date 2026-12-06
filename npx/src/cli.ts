@@ -15,6 +15,7 @@ import { Run, argsOf, opensBrowser, usageOf, type Args, type Browser } from './a
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
+import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
 import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
@@ -253,13 +254,14 @@ async function main(): Promise<number> {
   }
 
   const hostMode = hostModeOf(process.env);
+  const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
   const transport = wiring.transport(editor.transport);
   const account = fileAccountStore();
-  const accountApi = cloudApiOf(process.env, account);
-  const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(process.env), webUrl: process.env.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
+  const accountApi = cloudApiOf(hostEnv, account);
+  const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   let session: ReturnType<typeof inspectSession> | null = null;
 
   async function edit(root: string): Promise<boolean> {
