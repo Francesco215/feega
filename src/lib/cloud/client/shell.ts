@@ -1,6 +1,6 @@
 import { byId, shellHost, shellRoot } from './root';
 import { Layout, layoutOf } from './phone';
-import { el, pill } from '../../../../desktop/src/renderer/dom';
+import { el, pill } from '../../../../packages/home-ui/src/dom';
 import type { Refusal } from './account';
 import { ACCESS_EVENT, BootView, bootViewOf, OPENING_EVENT, PHASE_EVENT } from './boot-view';
 

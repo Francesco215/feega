@@ -16,7 +16,8 @@ export enum Http {
   Forbidden = 403,
   NotFound = 404,
   Conflict = 409,
-  ServerError = 500
+  ServerError = 500,
+  Unavailable = 503
 }
 
 export function reject(error: string, status: Http): Response {

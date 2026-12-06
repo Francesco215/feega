@@ -50,12 +50,32 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
-    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel), mai IP, utente, percorsi o contenuto; non legge nulla.",
+    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; non legge nulla.",
     tables: ['usage_events']
   },
   {
     path: 'src/lib/server/admin/stats-db.ts — statsDb (page /app/admin/stats)',
-    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it calls four SQL functions that return aggregate counts per week, cohort, funnel step and sign-up week, never rows, ids, emails or locations.",
+    why: "usage_events grants nothing to anon/authenticated, and the rows are anonymous installs, not the viewer's org. The page load checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: SQL functions that return aggregate counts, plus the admin_active_now, admin_countries, admin_countries_v2, admin_retention, admin_retention_v2, admin_retention_v3 functions, which return counts per country, minute, day, week and week; admin_retention_v2 and v3 take fixed-whitelist filter arguments (unit, population, cohort entry, return event, CI, internal devices, day or week) and return the same counts; the v3 and countries_v2 functions leave out the installs seen on a device of the admin_internal_devices list. Until those functions exist it falls back to selecting install_id, created_at and country from usage_events (anonymous install ids, no emails) and aggregating in memory; the page never sends ids or rows to the browser.",
+    tables: ['usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/internal-devices-db.ts — internalDevicesDb (page /app/admin/stats/devices)',
+    why: "admin_internal_devices keeps the hashed ids of the team's own machines so the admin numbers leave them out; it grants nothing to anon/authenticated and its rows are not the viewer's org. The page load and both form actions check the signed-in email against the ADMIN_EMAILS allowlist before any call. It lists the rows with their event counts through admin_internal_devices_overview, upserts one row (a 32 hex device id and a label of at most 60 characters, both validated before the call) and deletes one row by id. It never returns events, install ids or any other user's data.",
+    tables: ['admin_internal_devices', 'usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/projects-db.ts — projectsDb (page /app/admin/stats/projects)',
+    why: "Project and device stats cover every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_projects_summary function returns counts per stack and device bucket plus public repo names; until it exists it falls back to selecting project_detected and opened rows (stack, buckets, hashed device id, public repo names) from usage_events and aggregating them in memory; the page only receives counts and the names of public repos, never install ids, hashes or private repo names.",
+    tables: ['usage_events']
+  },
+  {
+    path: 'src/lib/server/admin/growth-db.ts — growthDb (pages /app/admin/stats/growth and /adoption)',
+    why: 'Growth counts cover every org and every install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: the admin_growth_first_days and admin_growth_first_days_v2 functions return first-day counts per metric (v2 leaves out the installs seen on an internal device) over usage_events, profiles, orgs, share_sessions, share_members, cloud_projects and github_connections; until it exists it falls back to selecting one id and one timestamp per row from the same tables. The page only receives per-day counts, never ids, emails or names.',
+    tables: ['usage_events', 'profiles', 'orgs', 'share_sessions', 'share_members', 'cloud_projects', 'github_connections']
+  },
+  {
+    path: 'src/lib/server/admin/usage-rows-db.ts — usageRowsDb (pages /app/admin/stats/funnel and /errors)',
+    why: 'The funnel and the error log read the events of every anonymous install, so no org-scoped JWT can read them, and usage_events grants nothing to anon/authenticated. The page layout and the timeline route check the signed-in email against ADMIN_EMAILS before any call. Read-only: it selects a fixed list of non-identifying columns (event, error class, install and session ids, editor, os, framework, country, version, timestamps) with a date lower bound, an optional error-event filter and a lookup of one row by id with its neighbours on the same install. The page only receives counts, a short install prefix and event names, never a full install id.',
     tables: ['usage_events']
   },
   {
@@ -95,7 +115,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/team/writer.ts — TeamCtx.writer (setRole, invite, resend, invite link, rename)',
-    why: "A role change or an editor invite can add a paid seat, so no session may write orgs_members.role or orgs_invites: the database refuses both to authenticated (20261114_tenancy_writes_server_only.sql). The org_id comes from the URL or the caller's chosen membership, but runTeamOp reaches a write only after memberRole read the caller's role in that org with the caller's own client (RLS) and can() allowed the op, and after the seat check: the service role writes the one row that check approved, never a row chosen without it. Renaming writes only orgs.name and updated_at, after can() allowed Rename to an owner or admin of that org (the database refuses UPDATE on orgs to authenticated). Removing a member, leaving and revoking an invite stay on the caller's session.",
+    why: "A role change or an editor invite can add a paid seat, so no session may write orgs_members.role or orgs_invites: the database refuses both to authenticated (20261114_tenancy_writes_server_only.sql). The org_id comes from the URL or the caller's chosen membership, but runTeamOp reaches a write only after memberRole read the caller's role in that org with the caller's own client (RLS) and can() allowed the op, and after the seat check: the service role writes the one row that check approved, never a row chosen without it. Renaming writes only orgs.name and updated_at, after can() allowed Rename to an owner of that org (the database refuses UPDATE on orgs to authenticated). Removing a member, leaving and revoking an invite stay on the caller's session.",
     tables: ['orgs_members', 'orgs_invites', 'orgs']
   },
   {
@@ -129,13 +149,23 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['mcp_oauth_clients', 'mcp_oauth_codes', 'mcp_oauth_grants']
   },
   {
-    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive (route /mcp)',
-    why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. Read-only.",
-    tables: ['orgs_members', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
+    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive, dbCloudFacts (route /mcp)',
+    why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. open_project reads the caller's own orgs_members row for the project's org (role) and the plan of that org (orgs billing columns, editor count). Read-only.",
+    tables: ['orgs_members', 'orgs', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
   },
   {
     path: 'src/lib/server/repos/github-connections.ts — githubVault (routes /api/cloud/*, /api/v1/me/settings/github and /mcp)',
     why: "The user-to-server GitHub token is sealed with the server secret and github_connections grants the authenticated role only the non-secret columns, so the sealed grant and the installation ids that authorise edits are readable and writable by the server alone. The remote MCP carries an MCP token that maps to a user_id, not a Supabase session, so it has no JWT either. Every call takes the user_id of the verified session or MCP token, never a request value, and touches only that user's row. The status shown to the user is read with the user's own JWT (RLS own row).",
     tables: ['github_connections']
+  },
+  {
+    path: 'src/lib/server/cloud-sandbox/service-db.ts — sandboxDb (routes /api/cloud/sandbox/open, status, activity, stay and stop, the crons /api/v1/cloud/sandbox/reap and stop-all, and the cost line of the admin Billing page)',
+    why: "The admin Billing page reads the sandbox sessions of every org, after the layout checked the signed-in email against ADMIN_EMAILS; it shows sums, never a row. cloud_sandboxes and cloud_sandbox_sessions grant the authenticated role select only: a sandbox row is written by the server after the route checked the user is signed in, belongs to the project's org and may edit, and the org is read from the team_projects row, never from the request. The reaper and stop-all are crons with no user. It also writes share_sessions.last_seen_at for the session of a sandbox the server runs, since nothing in the sandbox has a JWT to heartbeat with, and inserts the share_sessions row (and its cloud_projects row) for the member who opened the sandbox, host and org taken from that user and the project row.",
+    tables: ['cloud_sandboxes', 'cloud_sandbox_sessions', 'share_sessions', 'cloud_projects']
+  },
+  {
+    path: 'src/lib/server/admin/collab-db.ts — collabDb (page /app/admin/stats/collaboration)',
+    why: "Collaboration counts cover every org, so no org-scoped JWT can read them. The page layout checks the signed-in email against the ADMIN_EMAILS allowlist before any call. Read-only: it selects share_sessions, share_members, share_comments, orgs_invites, orgs_members and profiles columns (ids, roles, timestamps, and the profile email used only to match an accepted invite and to drop our own test account) and aggregates them in memory; the page only receives per-day counts and averages, never ids, emails or comment bodies.",
+    tables: ['share_sessions', 'share_members', 'share_comments', 'orgs_invites', 'orgs_members', 'profiles']
   }
 ] as const;

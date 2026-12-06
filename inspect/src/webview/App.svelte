@@ -18,6 +18,8 @@
   import type { Styles } from './controls';
   import { untrack } from 'svelte';
   import { MOVES, Shortcut, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
+  import { emailMoment } from './email-moment';
+  import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { AccountState, type AgentId, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, type ChangeRow, type DesignItem, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, type ServerInfo, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
@@ -44,6 +46,7 @@
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import CloseButton from './CloseButton.svelte';
+  import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
   import type { Notices } from '../host/whats-new';
   import FeegaMenu from './FeegaMenu.svelte';
@@ -79,7 +82,7 @@
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import { Scope } from '@feega/live-edit/scoped-rule';
   import { Tabs } from 'bits-ui';
-  import { CanvasKind, LeftTab, Tab } from './tabs';
+  import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL, tabOnSelection } from './tabs';
   import { tabCount } from './tab-badge';
   import TabLayers from '@lucide/svelte/icons/layers';
   import TabPages from '@lucide/svelte/icons/file-text';
@@ -138,7 +141,8 @@
   import AiPanel from './AiPanel.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, Preview, previewOf } from './preview-load';
-  import { answerAsk } from './agent-ask';
+  import { clickMiss, startupHint } from '../source-missing';
+  import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard } from './ai-state.svelte';
   import { gitHeard } from './git-state.svelte';
   import { withImpact } from './ai-context';
@@ -213,17 +217,13 @@
 
   function setSingle(pick: Pick | null) {
     picked = pick;
-    if (pick) {
-      tab = Tab.Properties;
-    }
+    tab = tabOnSelection(tab as Tab, Boolean(pick));
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
   }
 
   async function applySelection(next: Selection) {
     selection = next;
-    if (next.refs.length) {
-      tab = Tab.Properties;
-    }
+    tab = tabOnSelection(tab as Tab, next.refs.length > 0);
     const head = primary(next);
     picked = head ? ((await bridge.again(head.source, head.instance)) ?? null) : null;
   }
@@ -240,11 +240,12 @@
   let baseline = $state<Styles | null>(null);
   const writtenState = $derived(elementState === ElementState.Default ? undefined : elementState);
   const TOAST_MS = 2500;
+  const TEXT_EDIT_HINT = 'Enter or click outside to save';
   let noSourceDismissed = $state(false);
   const answerEmail = (email: string | null) => {
     toHost({ kind: ToHost.EmailAnswer, email });
     notices = notices && { ...notices, notices: { ...notices.notices, askEmail: false } };
-    emailDue = email !== null;
+    thanking = email !== null;
   };
 
   let toast = $state<string | null>(null);
@@ -254,6 +255,11 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = null), TOAST_MS);
   }
+  let remoteWrite = $state<{ path: string; agent: string } | null>(null);
+  const undoRemoteWrite = () => {
+    toHost({ kind: ToHost.Undo });
+    remoteWrite = null;
+  };
   let frame = $state<HTMLIFrameElement | null>(null);
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
@@ -300,7 +306,7 @@
   let drag = $state<{ x: number; y: number; active: boolean } | null>(null);
   let drop = $state<Drop | null>(null);
 
-  let tab = $state<string>(Tab.Ai);
+  let tab = $state<string>(DEFAULT_TAB);
   let design = $state<DesignItem[] | null>(null);
 
   let leftTab = $state<string>(LeftTab.Layers);
@@ -371,13 +377,32 @@
   let skillHint = $state<string | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let devStop = $state<DevStop | null>(null);
-  let emailDue = $state(false);
+  let thanking = $state(false);
+  let savedEdits = $state(0);
+  const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
+  const presentNotices = $derived(
+    [
+      noSource && !noSourceDismissed && CanvasNotice.NoSource,
+      skillHint && CanvasNotice.SkillHint,
+      fontNotice && CanvasNotice.MissingFont,
+      remoteWrite && CanvasNotice.RemoteWrite,
+      (problem || saved || warning) && CanvasNotice.Status
+    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined) as CanvasNotice[]
+  );
+  let arrived = $state<CanvasNotice[]>([]);
+  let noticesExpanded = $state(false);
+  let noticeHeights = $state<Partial<Record<CanvasNotice, number>>>({});
+  const frontNoticeHeight = $derived(noticeHeights[arrived[arrived.length - 1]] ?? 0);
+  $effect(() => {
+    const order = arrivalOrder(untrack(() => arrived), presentNotices);
+    arrived = order;
+  });
   let changes = $state<ChangeRow[]>([]);
   $effect(() => {
     changes.length;
-    if (tab === Tab.Design) {
+    if (tab === Tab.Tokens) {
       toHost({ kind: ToHost.DesignRead });
     }
   });
@@ -483,12 +508,26 @@
   let agents = $state<AgentId[]>([]);
   let adapters = $state<AdapterRow[]>([]);
 
+  let reopened = $state(false);
+
   function finishOnboarding(outcome: OnboardingOutcome) {
+    if (reopened) {
+      reopened = false;
+      return;
+    }
     onboarding = Onboarding.Seen;
     toHost({ kind: ToHost.OnboardingDone, outcome });
   }
 
   const previewState = $derived(previewOf({ bridged, pageLoaded, graceOver }));
+  const noSource = $derived(bridged && graceOver && !hasSourceInfo(layers));
+  let noSourceReported = false;
+  $effect(() => {
+    if (noSource && !noSourceReported) {
+      noSourceReported = true;
+      toHost({ kind: ToHost.NoSource });
+    }
+  });
   $effect(() => {
     loadTick;
     graceOver = false;
@@ -983,6 +1022,7 @@
   };
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
+  const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => (restore(m.prefs), (route = m.route ?? route), (start = pageUrlOf(route, m.url)), (url = m.url), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme()),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
@@ -1010,6 +1050,7 @@
       }
     },
     [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
@@ -1028,7 +1069,8 @@
       }
       held = null;
       problem = null;
-      emailDue = emailDue || (!m.fromHistory && !!notices?.notices.askEmail);
+      remoteWrite = null;
+      savedEdits += m.fromHistory ? 0 : 1;
       saved = m.saved ?? null;
       warning = m.note ?? '';
       injected = null;
@@ -1083,7 +1125,8 @@
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((tab = Tab.Ai), (barClosed = false)),
     [ToView.AiChat]: aiHeard,
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask }).then(toHost),
+    [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
@@ -1187,6 +1230,9 @@
       applySelection(toggle(selection, refOf(hit.source, hit.instanceIndex)));
       return;
     }
+    if (!hit) {
+      showToast(clickMiss(serverInfo?.framework ?? null));
+    }
     setSingle(hit);
   }
 
@@ -1258,7 +1304,10 @@
     savePrefs();
   }
 
-  const typing = (e: KeyboardEvent) => typingIn(e.target as HTMLElement | null);
+  const keyGuard = typingGuard();
+  const pickerOpen = () => Boolean(document.querySelector('[data-testid="colour-picker"]'));
+  const typing = (e: KeyboardEvent) => keyGuard.blocks({ target: e.target as HTMLElement | null, pickerOpen: pickerOpen(), modified: e.metaKey || e.ctrlKey });
+  const fieldBlurred = (e: FocusEvent) => typingIn(e.target as HTMLElement | null) && keyGuard.blurred();
 
   const openInBrowser = () =>
     external.link(browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }));
@@ -2003,13 +2052,13 @@
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} />
+<svelte:window onkeydowncapture={noteEscape} onkeydown={onKey} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${bare ? 0 : leftPx}px minmax(0, 1fr) ${bare ? 0 : barPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing} class:bare>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
-    <FeegaMenu {github} ongithub={openGithub} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
+    <FeegaMenu onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : null} oncloud={(action) => toHost({ kind: ToHost.CloudAction, action })} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => toHost({ kind: ToHost.Setting, key, value })} onlink={(link) => external.link(link)} />
     <button type="button" class="icon" class:on={!leftClosed} title="Layers (⇧⌘\)" aria-label="Toggle Layers" data-testid="left-toggle" onclick={() => ((leftClosed = !leftClosed), savePrefs())}><PanelLeft size={15} /></button>
     </div>
     <div class="tb-center">
@@ -2128,14 +2177,6 @@
           {/if}
         </div>
       {/if}
-      {#if bridged && !noSourceDismissed && !hasSourceInfo(layers)}
-        <div class="notice nosource" data-testid="no-source">
-          <span>This page has no source info</span>
-          <CloseButton onclose={() => (noSourceDismissed = true)} />
-          <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
-          <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
-        </div>
-      {/if}
       {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
       {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
       {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
@@ -2146,40 +2187,62 @@
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={moreMenu(picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], plugins.addMenu)} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
-      {#if skillHint}
-        <div class="notice skillhint" data-testid="skill-hint">
-          <span>Let your agent drive Feega: <code>{skillHint}</code></span>
-          <button type="button" class="link" data-action="skill-hint-copy" onclick={() => toHost({ kind: ToHost.Copy, text: skillHint! })}>Copy command</button>
-          <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
-          <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
-          <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
-        </div>
-      {/if}
-      {#if fontNotice}
-        <div class="notice missingfont" data-testid="font-notice">
-          <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
-          <button type="button" class="link" onclick={() => dismissedFonts.add(fontNotice!.family)}>Dismiss</button>
-          <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
-        </div>
-      {/if}
-      {#if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
       {/if}
 
-      {#if problem || saved || warning}
-        <div class="notice" class:bad={problem} data-testid="status">
-          {#if problem}
-            <span>{problem.text}</span>
-            {#if problem.at}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: problem!.at! })}>Open in editor</button>{/if}
-          {:else}
-            <button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: saved! })}>{saved ? `Saved to ${fileName(saved)}` : ''}</button>
-            {#if warning}<span class="warn">{warning}</span>{/if}
-          {/if}
-          <CloseButton onclose={() => ((problem = null), (saved = null), (warning = ''))} />
+      <div class="notices" class:expanded={noticesExpanded} role="group" aria-label="Notices" onpointerenter={() => (noticesExpanded = true)} onpointerleave={() => (noticesExpanded = false)} onfocusin={() => (noticesExpanded = true)} onfocusout={() => (noticesExpanded = false)}>
+        {#each arrived as id, index (id)}
+        {@const depth = arrived.length - 1 - index}
+        {@const layer = layerOf(depth, noticesExpanded)}
+        <div class="layer" class:behind={depth > 0} class:hidden={!layer.visible} style:--y="{layer.y}px" style:--scale={layer.scale} style:z-index={arrived.length - depth} style:--front-h="{frontNoticeHeight}px" bind:clientHeight={null, (h) => (noticeHeights[id] = h)}>
+        {#if id === CanvasNotice.NoSource}
+          <div class="notice nosource" data-testid="no-source">
+            <span>{startupHint(serverInfo?.framework ?? null)}</span>
+            <CloseButton onclose={() => (noSourceDismissed = true)} />
+            <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
+            <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
+          </div>
+        {/if}
+        {#if id === CanvasNotice.SkillHint}
+          <div class="notice skillhint" data-testid="skill-hint">
+            <span>Let your agent drive Feega: <code>{skillHint}</code></span>
+            <button type="button" class="link" data-action="skill-hint-copy" onclick={() => toHost({ kind: ToHost.Copy, text: skillHint! })}>Copy command</button>
+            <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
+            <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
+            <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.MissingFont && fontNotice}
+          <div class="notice missingfont" data-testid="font-notice">
+            <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
+            <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.RemoteWrite && remoteWrite}
+          <div class="notice" data-testid="remote-write">
+            <span>{remoteWrite.agent} changed {remoteWrite.path}</span>
+            <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
+            <CloseButton onclose={() => (remoteWrite = null)} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.Status}
+          <div class="notice" class:bad={problem} data-testid="status">
+            {#if problem}
+              <span>{problem.text}</span>
+              {#if problem.at}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: problem!.at! })}>Open in editor</button>{/if}
+            {:else}
+              <button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: saved! })}>{saved ? `Saved to ${fileName(saved)}` : ''}</button>
+              {#if warning}<span class="warn">{warning}</span>{/if}
+            {/if}
+            <CloseButton onclose={() => ((problem = null), (saved = null), (warning = ''))} />
+          </div>
+        {/if}
         </div>
-      {/if}
+        {/each}
+      </div>
     </div>
     {#if bottomPanel !== BottomPanel.None}{@const Panel = BOTTOM_PANELS[bottomPanel]}<Panel />{/if}
     <footer class="strip" data-testid="strip">
@@ -2201,10 +2264,10 @@
     {#if !barClosed}<span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" onpointerdown={grabEdge} onpointermove={dragEdge} onpointerup={dropEdge} ondblclick={() => ((barWidth = BAR_DEFAULT_PX), savePrefs())}></span>{/if}
     <Tabs.Root bind:value={tab} class="tabs">
       <ScrollTabs class="tab-list">
-        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />Agent</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />Style</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Design} class="tab" data-testid="design-tab"><TabDesign size={14} />Design</Tabs.Trigger>
-        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />Changes{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Ai} class="tab" data-testid="ai-tab"><TabAi size={14} />{TAB_LABEL[Tab.Ai]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Properties} class="tab" data-testid="style-tab"><TabProperties size={14} />{TAB_LABEL[Tab.Properties]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Tokens} class="tab" data-testid="tokens-tab"><TabDesign size={14} />{TAB_LABEL[Tab.Tokens]}</Tabs.Trigger>
+        <Tabs.Trigger value={Tab.Changes} class="tab" data-testid="changes-tab"><TabChanges size={14} />{TAB_LABEL[Tab.Changes]}{#if tabCount(changes.length)}{@const badge = tabCount(changes.length)}<span class="count" class:pill={badge?.pill} data-testid="changes-badge">{badge?.text}</span>{/if}</Tabs.Trigger>
         {#each plugins.sidePanel as panel (panel.plugin + panel.entry.id)}<Tabs.Trigger value={`plugin:${panel.plugin}/${panel.entry.id}`} class="tab" data-testid="plugin-tab">{panel.entry.title}</Tabs.Trigger>{/each}
       </ScrollTabs>
       <Tabs.Content value={Tab.Properties}>
@@ -2264,7 +2327,7 @@
           <iframe class="plugin-panel" title={panel.entry.title} sandbox="allow-scripts" srcdoc={panel.entry.html}></iframe>
         </Tabs.Content>
       {/each}
-      <Tabs.Content value={Tab.Design}>
+      <Tabs.Content value={Tab.Tokens}>
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
@@ -2287,8 +2350,8 @@
   </nav>
 {/if}
 
-{#if onboarding === Onboarding.Pending}
-  <OnboardingDialog {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind) => toHost({ kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
+{#if onboarding === Onboarding.Pending || reopened}
+  <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind) => toHost({ kind })} onsupport={external.support} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 
 <style>
@@ -2760,14 +2823,49 @@
     cursor: pointer;
   }
 
-  .notice {
+  .notices {
     position: absolute;
-    bottom: 16px;
-    left: 16px;
+    bottom: var(--ui-space-3);
+    left: var(--ui-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-2);
+    max-width: 280px;
+  }
+
+  .notices:not(.expanded) {
+    display: grid;
+  }
+
+  .layer {
+    transform: translateY(var(--y)) scale(var(--scale));
+    transform-origin: bottom center;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms;
+  }
+
+  .notices:not(.expanded) .layer {
+    grid-area: 1 / 1;
+    align-self: end;
+  }
+
+  .notices:not(.expanded) .layer.behind {
+    max-height: var(--front-h);
+    overflow: hidden;
+  }
+
+  .notices:not(.expanded) .layer.behind > :global(*) > :global(*) {
+    opacity: 0;
+  }
+
+  .layer.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .notice {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-width: 280px;
     padding: 6px 10px;
     border-radius: var(--ui-radius-md);
     background: var(--ui-float);
@@ -2779,16 +2877,18 @@
     align-self: flex-end;
   }
 
-  .notice.nosource {
-    bottom: 64px;
-  }
-
-  .notice.skillhint {
-    bottom: 176px;
-  }
-
   .notice.missingfont {
-    bottom: 120px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .notice.missingfont :global(.missing-font) {
+    flex: 1;
+  }
+
+  .notice.missingfont :global(.close) {
+    align-self: flex-start;
   }
 
   .attach {

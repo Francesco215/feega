@@ -8,6 +8,7 @@ export type McpDeps = {
   store: OAuthStore;
   ports: McpPorts;
   orgIdsOf: (userId: string) => Promise<string[]>;
+  editOrgIdsOf: (userId: string) => Promise<string[]>;
   now: () => number;
 };
 
@@ -116,7 +117,7 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
     return new Response(null, { status: Http.MethodNotAllowed, headers: { allow: 'POST' } });
   }
 
-  const caller = { userId: verified.userId, orgIds: await deps.orgIdsOf(verified.userId) };
+  const caller = { userId: verified.userId, orgIds: await deps.orgIdsOf(verified.userId), editOrgIds: await deps.editOrgIdsOf(verified.userId) };
   const server = buildServer(deps.ports, caller);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

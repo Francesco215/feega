@@ -80,7 +80,7 @@ export function editGate(now: () => number = Date.now) {
 
   return {
     check(visitor: VisitorInfo, message: Message): Verdict {
-      const rule = message.kind === undefined ? undefined : RULES[message.kind];
+      const rule = message.kind !== undefined && Object.hasOwn(RULES, message.kind) ? RULES[message.kind] : undefined;
       if (!rule) {
         return { ok: false, reason: HOST_ONLY, quiet: true };
       }

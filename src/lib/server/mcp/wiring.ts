@@ -12,10 +12,12 @@ import { githubAppIdOf, githubAppRepo } from './github-repo';
 import { liveOf } from './live';
 import { Surface } from './ports';
 import { relayAsker } from './relay-ask';
+import { relayKey } from '$lib/server/cloud/relay-key';
 import type { McpDeps } from './http';
 import { githubVault } from '$lib/server/repos/github-connections';
 import { dbOAuthStore } from './oauth-db';
-import { dbOrgIds, dbPlaces, dbProjects } from './ports-db';
+import { cloudPortOf } from './cloud-port';
+import { dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPlaces, dbProjects } from './ports-db';
 
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_RELAY = 'https://relay.feega.link';
@@ -26,12 +28,14 @@ export function mcpDeps(): McpDeps {
     store: dbOAuthStore,
     now: Date.now,
     orgIdsOf: dbOrgIds,
+    editOrgIdsOf: dbEditOrgIds,
     ports: {
       projects: dbProjects,
+      cloud: cloudPortOf({ origin: APP_ORIGIN, factsOf: dbCloudFacts }),
       live: liveOf({
         places: dbPlaces,
         askers: {
-          [Surface.Relay]: relayAsker({ secret: env.RELAY_SIGNING_SECRET ?? '', base: env.RELAY_HTTP_URL || DEFAULT_RELAY, send: fetch, now: Date.now }),
+          [Surface.Relay]: relayAsker({ secret: relayKey(), base: env.RELAY_HTTP_URL || DEFAULT_RELAY, send: fetch, now: Date.now }),
           [Surface.Cloud]: cloudAsker({
             join: (room) => realtimeJoin({ secret: cloudSecret(), realtime: realtimeOf(), mint: roomTokenMinter(roomJwtSecret()), gate: roomGate, now: Date.now })(room),
             newId: randomUUID,

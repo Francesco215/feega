@@ -1,12 +1,13 @@
 import { basename } from 'node:path';
 import type { Present, VisitorRole as Role } from '../../../../packages/share-protocol/src/frame';
+import { isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { VisitorRole, type CloudApi } from '../cloud-api';
 import type { ShareHost, ShareInfo, ShareRequest, ShareVisibility } from '../share-port';
 import { shareClient, type Ended, type ShareClient } from './client';
 import { snapshotOf } from './snapshot';
 import type { HostAnswers } from './host-answers';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
 
 export type ShareHostDeps = {
   api: ShareApi;
@@ -19,7 +20,7 @@ export type ShareHostDeps = {
   answers?: HostAnswers;
 };
 
-export type SharePlan = { shareOrg: boolean };
+export type SharePlan = { shareLink: boolean; shareOrg: boolean };
 
 export type ShareControl = ShareHost & {
   kick: (id: string, userId: string) => void;
@@ -33,7 +34,7 @@ const HEARTBEAT_MS = 60_000;
 const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 const HTTP_PUT = 'PUT';
 const ZIP_TYPE = 'application/zip';
-const LINK_VISITOR_ROLE = VisitorRole.Editor;
+const TEAM_MEMBER_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor };
 
 export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onEnded, answers }: ShareHostDeps): ShareControl {
@@ -51,12 +52,13 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     beats.set(id, setInterval(beat, heartbeatMs));
   }
 
-  async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId }: ShareRequest): Promise<ShareInfo> {
-    const session = await api.startSession(projectName ?? basename(dir), LINK_VISITOR_ROLE, visibility, teamProjectId);
+  async function start({ dir, projectName, editorUrl, appUrl, visibility = DEFAULT_VISIBILITY, teamProjectId, repo }: ShareRequest): Promise<ShareInfo> {
+    const session = await api.startSession(projectName ?? basename(dir), TEAM_MEMBER_ROLE, visibility, teamProjectId, repo);
     const hostName = await api.profileName().catch(() => undefined);
     const client = shareClient({
       relayUrl,
       hostToken: session.hostToken,
+      ticket: async () => (await api.hostTicket(session.id)).ticket,
       editorUrl,
       appUrl,
       visitorOrigin: new URL(session.url).origin,
@@ -97,7 +99,16 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
     held.get(id)?.setRole(userId, role);
   }
 
-  const plan = async (): Promise<SharePlan> => ({ shareOrg: (await api.cloudPlan()).shareOrg });
+  const plan = async (): Promise<SharePlan> => {
+    const { shareLink, shareOrg } = await api.cloudPlan();
 
-  return { start, stop, kick: (id, userId) => held.get(id)?.kick(userId), setRole, plan };
+    return { shareLink, shareOrg };
+  };
+
+  function kick(id: string, userId: string): void {
+    held.get(id)?.kick(userId);
+    isGuest(userId) || void api.removeMember(id, userId).catch(() => undefined);
+  }
+
+  return { start, stop, kick, setRole, plan };
 }

@@ -1,4 +1,4 @@
-import type { Answered, AskKind } from '../../../../packages/share-protocol/src/ask';
+import type { Answered, AskArgs, AskKind } from '../../../../packages/share-protocol/src/ask';
 
 export type ProjectInfo = {
   id: string;
@@ -34,16 +34,23 @@ export enum Surface {
 
 export type Place = { surface: Surface; seenAt: string; session: string | null };
 
-export type Question = { project: ProjectInfo; caller: Caller; kind: AskKind; place: Place };
+export type Question = { project: ProjectInfo; caller: Caller; kind: AskKind; place: Place; args?: AskArgs };
 
 export type Asker = (question: Question) => Promise<Answered>;
 
+export type Landed = Answered & { place: Place };
+
 export type LivePort = {
-  ask: (project: ProjectInfo, caller: Caller, kind: AskKind) => Promise<Answered | null>;
+  ask: (project: ProjectInfo, caller: Caller, kind: AskKind, args?: AskArgs) => Promise<Landed | null>;
+  places: (project: ProjectInfo) => Promise<Place[]>;
 };
 
-export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort };
+export type CloudLink = { ok: true; url: string } | { ok: false; reason: string };
 
-export type Caller = { userId: string; orgIds: string[] };
+export type CloudPort = { link: (project: ProjectInfo, caller: Caller) => Promise<CloudLink>; liveLink: (session: string) => string };
+
+export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort; cloud: CloudPort };
+
+export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[] };
 
 export class ToolRefusal extends Error {}

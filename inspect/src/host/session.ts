@@ -7,6 +7,7 @@ import { appsIn } from '@feega/dev-run/run-plan';
 import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { contained } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
@@ -28,6 +29,7 @@ import { refusedReason, shownFor, watchServer } from './server-watch';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { hostAnswers } from './share/host-answers';
+import { AskKind } from '../../../packages/share-protocol/src/ask';
 import { pageAnswers } from './share/page-answers';
 import { shareSession } from './share/share-session';
 import { copyImage } from './image-copy';
@@ -47,6 +49,8 @@ import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
 import { themesOf } from './themes';
 import { MCP_COMMAND } from '../webview/onboarding-slides';
+import { projectMetaOf } from './project-meta';
+import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import type { AcpId } from './ai/acp-agents';
@@ -62,9 +66,12 @@ import { pluginCalls } from './plugin-calls';
 import { pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
-import { Recovery, commandFor, friendlyReason, recoveryOf } from './first-run';
+import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
+import { appSwitch } from './app-root';
+import { InstallPolicy, installPolicyOf } from './install-policy';
 import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill-hint';
 import { install } from './dev-server';
+import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord } from './ai/ai-chat';
@@ -87,16 +94,15 @@ import { answerEmail, noticesFor } from './whats-new';
 const ADAPTER_DIR = 'feega-adapters';
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
+const SHARE_ATTEMPTS = 4;
+const SHARE_RETRY_MS = 5000;
 const SYNC_SELECTION_DELAY_MS = 200;
+const REMOTE_AGENT = 'Claude (remote)';
+const FILE_ASKS = { [AgentAsk.Read]: AskKind.ReadFile, [AgentAsk.Write]: AskKind.WriteFile };
 enum Install {
   Ask = 'ask',
   Yes = 'yes'
 }
-
-const INSTALLING_REASON: Record<Install, (dir: string) => string> = {
-  [Install.Ask]: (dir) => `Installing dependencies for ${dir} (first run)…`,
-  [Install.Yes]: (dir) => `Reinstalling dependencies for ${dir}…`
-};
 
 const CACHE_DIRS = ['.svelte-kit', 'node_modules/.vite', '.next', '.nuxt', '.astro'];
 const ERROR_LINES = 6;
@@ -161,6 +167,7 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
   [StartCause.InstallFailed]: UsageKind.DevServerFailed,
   [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
+  [StartCause.InstallSkipped]: UsageKind.DevServerFailed,
   [StartCause.MissingDeps]: UsageKind.DevServerFailed,
   [StartCause.PortInUse]: UsageKind.DevServerFailed,
   [StartCause.MissingModule]: UsageKind.DevServerFailed,
@@ -168,7 +175,8 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.Exited]: UsageKind.DevServerFailed,
   [StartCause.Timeout]: UsageKind.DevServerFailed,
   [StartCause.Unreachable]: UsageKind.DevServerFailed,
-  [StartCause.AttachDeclined]: UsageKind.DevServerFailed
+  [StartCause.AttachDeclined]: UsageKind.DevServerFailed,
+  [StartCause.NotWeb]: UsageKind.FrameworkUnsupported
 };
 
 export function inspectSession(platform: Platform, workspace: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
@@ -224,14 +232,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy)
     },
-    write: async (path, content, agent) => {
-      const out = await edits.agentWrite(path, content, agent);
-      if (!out.ok) {
-        throw new Error(out.reason);
-      }
-      agentEdited(out);
-      await postHistory();
-    },
+    write: agentWrote,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -248,11 +249,16 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   let usages = usagesOf(root);
   const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let classes = classesOf(root);
-  const post = (message: ViewMessage) => platform.send(message);
+  let lastServer: ViewMessage | null = null;
+  const post = (message: ViewMessage) => {
+    lastServer = message.kind === ToView.Server ? message : lastServer;
+    return platform.send(message);
+  };
+  const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const viewAsks = viewAsker(post);
   let signedIn = false;
   let editKind = EditKind.Other;
-  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
+  const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
   const aiWrites = new Set<number>();
   let aiAgent: string | undefined;
@@ -299,6 +305,18 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       source: replay === Replay.History ? 'revert' : 'manual',
       impact: impactClass
     };
+  }
+
+  async function agentWrote(path: string, content: string, agent: string) {
+    const out = await edits.agentWrite(path, content, agent);
+    if (!out.ok) {
+      throw new Error(out.reason);
+    }
+    agentEdited(out);
+    await postHistory();
+    if (agent === REMOTE_AGENT) {
+      await post({ kind: ToView.RemoteWrite, path: out.path, agent });
+    }
   }
 
   function agentEdited(out: Written & { ok: true }) {
@@ -474,7 +492,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   function installOffered(now: Running, packages: string[]) {
     const { plan } = now;
-    const hooks = { log: (line: string) => platform.log(line), installing: () => undefined, spawned: () => undefined, signal: new AbortController().signal };
+    const hooks = { log: (line: string) => platform.log(line), installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, declined: () => undefined, signal: new AbortController().signal };
     return offerInstall(
       {
         command: plan.install.join(' '),
@@ -520,7 +538,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, answers: pageAnswers, hostAnswers: hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null }), post });
+  const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, ...contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }) });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, answers: pageAnswers, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: liveAnswers, post });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -550,6 +569,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     await postAccount(AccountState.SignedIn, outcome.account.user.email);
     await teams.show();
     await github.show();
+    await sharing.show();
     await platform.notify(`Signed in as ${outcome.account.user.email}`);
   }
 
@@ -863,10 +883,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
-      installing: (dir: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: INSTALLING_REASON[install](dir) }),
+      installing: (text: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: text }),
+      waiting: (text: string) => current() && phases.show(text),
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
-      confirmInstall: (dir: string) => (install === Install.Yes ? Promise.resolve(true) : platform.consentInstall(dir)),
+      install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
     const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
@@ -885,13 +906,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started.cause, started.refused), lastOutput) });
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started), lastOutput) });
       if (stopShown) {
-        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started.cause, started.refused), lastOutput));
+        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started), lastOutput));
       }
       return started;
     }
     startedAt = Date.now();
+    const owner = appSwitch(app, started.plan.appDir);
+    if (owner !== null) {
+      await useApp(owner);
+    }
     adopt(started, current);
     phases.show(COMPILING_FIRST_PAGE);
     await showApp();
@@ -906,11 +931,11 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
       return apps.length && (await chooseApp(apps)) !== null ? Recovered.Yes : Recovered.No;
     },
     [Recovery.PickScript]: async ({ scripts, run }) => {
-      const picked = scripts?.length && run ? await platform.chooseScript(scripts, app || basename(workspace)) : null;
+      const picked = run ? await platform.chooseScript(scripts ?? [], app || basename(workspace)) : null;
       if (!picked || !run) {
         return Recovered.No;
       }
-      await platform.setSetting(SettingKey.DevCommand, commandFor(run, picked));
+      await platform.setSetting(SettingKey.DevCommand, devCommandOf(run, scripts ?? [], picked));
       return Recovered.Yes;
     }
   };
@@ -1045,7 +1070,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), showServer(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1138,12 +1163,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
+    [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: ai.list,
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
     [ToHost.AgentAnswer]: viewAsks.answer,
+    [ToHost.AgentFile]: async (m) => {
+      const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);
+      await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
+    },
     [ToHost.AiCancel]: () => (aiStats?.cancelled(), ai.cancel()),
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId)),
     [ToHost.AiMode]: (m) => void ai.setMode(m.id),
@@ -1209,6 +1239,17 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   return {
     root: () => root,
     start: () => startServer(),
+    share: async (projectName: string, { attempts = SHARE_ATTEMPTS, delayMs = SHARE_RETRY_MS } = {}) => {
+      for (let attempt = 1; ; attempt++) {
+        await sharing.start(projectName);
+        const outcome = sharing.outcome();
+        if (outcome.live || attempt >= attempts) {
+          return outcome;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    },
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {

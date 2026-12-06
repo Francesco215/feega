@@ -33,6 +33,7 @@ export enum Outcome {
   Done = 'done',
   NotHost = 'not_host',
   NotMember = 'not_member',
+  IsHost = 'is_host',
   Ended = 'ended'
 }
 
@@ -193,16 +194,16 @@ export async function roleIn(db: SupabaseClient, session: SessionRow, userId: st
   const { data } = await db.from('share_members').select('role, removed_at').eq('session_id', session.id).eq('user_id', userId).maybeSingle();
   const member = data as { role: VisitorRole; removed_at: string | null } | null;
   if (!member) {
-    return session.visitor_role;
+    return (await isOrgMember(db, session.org_id, userId)) ? session.visitor_role : 'viewer';
   }
 
   return member.removed_at ? null : member.role;
 }
 
-export async function joinSession(db: SupabaseClient, session: SessionRow, userId: string): Promise<void> {
+export async function joinSession(db: SupabaseClient, session: SessionRow, userId: string, role: VisitorRole): Promise<void> {
   const { error } = await db
     .from('share_members')
-    .upsert({ session_id: session.id, org_id: session.org_id, user_id: userId, role: session.visitor_role }, { ignoreDuplicates: true });
+    .upsert({ session_id: session.id, org_id: session.org_id, user_id: userId, role }, { ignoreDuplicates: true });
   if (error) {
     throw failure(error);
   }
@@ -213,15 +214,36 @@ export async function setMemberRole(db: SupabaseClient, session: SessionRow, hos
     return Outcome.NotHost;
   }
 
-  const { data: membership } = await db.from('orgs_members').select('user_id').eq('org_id', session.org_id).eq('user_id', targetId).maybeSingle();
-  if (!membership) {
+  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
+  if (!existing && !(await isOrgMember(db, session.org_id, targetId))) {
     return Outcome.NotMember;
   }
 
-  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
   const write = existing
     ? db.from('share_members').update({ role, removed_at: null }).eq('session_id', session.id).eq('user_id', targetId)
     : db.from('share_members').insert({ session_id: session.id, org_id: session.org_id, user_id: targetId, role });
+
+  const { error } = await write;
+  if (error) {
+    throw failure(error);
+  }
+
+  return Outcome.Done;
+}
+
+export async function removeMember(db: SupabaseClient, session: SessionRow, hostId: string, targetId: string, now: Date): Promise<Outcome> {
+  if (session.host_user_id !== hostId) {
+    return Outcome.NotHost;
+  }
+  if (targetId === hostId) {
+    return Outcome.IsHost;
+  }
+
+  const removedAt = now.toISOString();
+  const { data: existing } = await db.from('share_members').select('user_id').eq('session_id', session.id).eq('user_id', targetId).maybeSingle();
+  const write = existing
+    ? db.from('share_members').update({ removed_at: removedAt }).eq('session_id', session.id).eq('user_id', targetId)
+    : db.from('share_members').insert({ session_id: session.id, org_id: session.org_id, user_id: targetId, role: 'viewer', removed_at: removedAt });
 
   const { error } = await write;
   if (error) {

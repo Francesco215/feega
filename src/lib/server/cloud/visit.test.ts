@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({} as Record<string, string | undefined>));
 vi.mock('$env/dynamic/private', () => ({ env }));
 
+const plan = vi.hoisted(() => ({ planOf: vi.fn(async () => { throw new Error('a visit must not read the plan'); }) }));
+vi.mock('./plan', () => plan);
+
 import { fakeDb } from './testing/fake-db';
 import { TokenCheck, verifyToken } from './token';
 import { GUEST_PREFIX } from './guest';
@@ -131,12 +134,37 @@ describe('visit', () => {
     expect(await claimsOf(await run(db, 'bob'))).not.toHaveProperty('guest');
   });
 
-  it('records the visitor as a member with the session role', async () => {
-    const db = fakeDb({ share_sessions: [session({ visitor_role: 'editor' })] });
+  it('records an org member as a member with the session role', async () => {
+    const db = fakeDb({ share_sessions: [session({ visitor_role: 'editor' })], orgs_members: [{ org_id: 'org-1', user_id: 'ada' }] });
 
     await run(db, 'ada');
 
     expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'ada', role: 'editor', org_id: 'org-1' })]);
+  });
+
+  it('lets a signed-in stranger with the link view only, even when the session default is editor', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })] });
+
+    const token = new URL(((await run(db, 'stranger')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'viewer' } });
+    expect(db.tables.share_members).toEqual([expect.objectContaining({ user_id: 'stranger', role: 'viewer' })]);
+  });
+
+  it('makes the stranger an editor once the host promotes them', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })], share_members: [{ session_id: SID, org_id: 'org-1', user_id: 'stranger', role: 'editor', removed_at: null }] });
+
+    const token = new URL(((await run(db, 'stranger')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'editor' } });
+  });
+
+  it('joins an org member of a link session as an editor', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link', visitor_role: 'editor' })], orgs_members: [{ org_id: 'org-1', user_id: 'ada' }] });
+
+    const token = new URL(((await run(db, 'ada')) as { url: string }).url).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ claims: { role: 'editor' } });
   });
 
   it('gives the visitor the promoted role, not the session default', async () => {
@@ -179,6 +207,7 @@ describe('visit', () => {
 
   it('shows a closed session read only, with its snapshot and every comment', async () => {
     const db = fakeDb({
+      orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }],
       share_sessions: [session({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', snapshot_path: 'org-1/abcdefghij.zip' })],
       share_comments: [{ id: 'c1', session_id: SID, author_id: 'ada', author_name: 'Ada', body: 'b', selector: 's', source_file: 'f', source_line: 1, source_col: 1, parent_id: null, created_at: '2026-11-21T09:10:00Z', resolved_at: '2026-11-21T09:20:00Z', resolved_by: 'host-1' }]
     });
@@ -188,6 +217,25 @@ describe('visit', () => {
     expect(result).toMatchObject({ kind: VisitKind.Ended, ended: { projectName: 'Landing', endedAt: '2026-11-21T09:50:00Z', snapshot: true } });
     expect((result as { ended: { comments: unknown[] } }).ended.comments).toHaveLength(1);
     expect(db.tables.share_members ?? []).toHaveLength(0);
+  });
+
+  describe('the comments of a closed link session', () => {
+    const comment = (id: string, authorId: string) => ({ id, session_id: SID, author_id: authorId, author_name: authorId, body: 'b', selector: 's', source_file: 'f', source_line: 1, source_col: 1, parent_id: null, created_at: '2026-11-21T09:10:00Z', resolved_at: null, resolved_by: null });
+    const closed = () => session({ status: 'closed', closed_at: '2026-11-21T09:50:00Z', visibility: 'link' });
+    const idsFor = async (db: ReturnType<typeof fakeDb>, userId: string) => ((await run(db, userId)) as { ended: { comments: { id: string }[] } }).ended.comments.map((c) => c.id);
+
+    it('stay with the team: a stranger sees only their own', async () => {
+      const db = fakeDb({ orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }], share_sessions: [closed()], share_comments: [comment('c1', 'ada'), comment('c2', 'stranger')] });
+
+      expect(await idsFor(db, 'stranger')).toEqual(['c2']);
+    });
+
+    it('are all visible to a member of the org and to the host', async () => {
+      const db = fakeDb({ orgs_members: [{ org_id: 'org-1', user_id: 'ada', role: 'member' }], share_sessions: [closed()], share_comments: [comment('c1', 'ada'), comment('c2', 'stranger')] });
+
+      expect(await idsFor(db, 'ada')).toEqual(['c1', 'c2']);
+      expect(await idsFor(db, 'host-1')).toEqual(['c1', 'c2']);
+    });
   });
 
   it('shows a live session whose host is offline as read only, without joining it', async () => {
@@ -218,6 +266,26 @@ describe('visit', () => {
   });
 });
 
+describe('visiting a live link is free', () => {
+  const live = () => session({ visibility: 'link', visitor_role: 'editor' });
+
+  it('lets a guest into the live link of an unsubscribed host without reading the plan', async () => {
+    const db = fakeDb({ share_sessions: [live()] });
+
+    const result = await visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW });
+
+    expect(result.kind).toBe(VisitKind.Enter);
+    expect(plan.planOf).not.toHaveBeenCalled();
+  });
+
+  it('lets a signed-in visitor from another org in without reading the plan', async () => {
+    const db = fakeDb({ share_sessions: [live()], orgs_members: [{ org_id: 'org-1', user_id: 'host-1', role: 'owner' }] });
+
+    expect((await run(db, 'stranger')).kind).toBe(VisitKind.Enter);
+    expect(plan.planOf).not.toHaveBeenCalled();
+  });
+});
+
 describe('safeVisitorPath', () => {
   it('keeps same-origin paths and drops anything that could leave the session origin', () => {
     expect(safeVisitorPath('/a/b?c=1')).toBe('/a/b?c=1');
@@ -225,6 +293,39 @@ describe('safeVisitorPath', () => {
     expect(safeVisitorPath('/\\evil.test')).toBe('/');
     expect(safeVisitorPath('https://evil.test')).toBe('/');
     expect(safeVisitorPath(null)).toBe('/');
+  });
+});
+
+describe('the short ticket in the sign in link', () => {
+  const ticketOf = async (result: Awaited<ReturnType<typeof visit>>) => {
+    const token = new URL((result as { url: string }).url).searchParams.get('token')!;
+    return ((await verifyToken(token, SECRET, NOW.getTime())) as { claims: Record<string, unknown> }).claims;
+  };
+  const withTickets = (db: ReturnType<typeof fakeDb>, userId: string) => visit(db, { sid: SID, userId, next: '/', secret: SECRET, now: NOW, tickets: true });
+
+  it('lasts a minute, and names where the session ends and what it is for', async () => {
+    const db = fakeDb({ share_sessions: [session()] });
+
+    const claims = await ticketOf(await withTickets(db, 'ada'));
+
+    expect(claims).toMatchObject({ aud: 'auth', exp: NOW.getTime() / 1000 + 60, sx: new Date('2026-11-21T21:00:00Z').getTime() / 1000 });
+  });
+
+  it('is the long token for an older relay, when tickets are not switched on', async () => {
+    const db = fakeDb({ share_sessions: [session()] });
+
+    const claims = await ticketOf(await run(db, 'ada'));
+
+    expect(claims).toMatchObject({ exp: new Date('2026-11-21T21:00:00Z').getTime() / 1000 });
+    expect(claims).not.toHaveProperty('sx');
+  });
+
+  it('is the same for a guest', async () => {
+    const db = fakeDb({ share_sessions: [session({ visibility: 'link' })] });
+
+    const out = await visitAsGuest(db, { sid: SID, next: '/', secret: SECRET, now: NOW, tickets: true });
+
+    expect(await ticketOf(out as never)).toMatchObject({ aud: 'auth', exp: NOW.getTime() / 1000 + 60, guest: true });
   });
 });
 

@@ -22,8 +22,40 @@ to an account: signed-out use is counted the same way as signed-in use.
 | `device` | `desktop`, `web` or `cli`. |
 | `signed_in` | Whether an account is signed in. A boolean, never the account. |
 | `framework`, `styling` | The detected framework and styling approach, as a fixed list of names. |
+| `device_id` | A one-way hash of your machine ID, so the extension, `npx feega` and the desktop app on one computer count as one device. The raw ID is never sent. The Cloud uses a random ID kept in the browser instead. |
 
 The server adds country, region and city from the request. It does not store the IP address.
+
+To see the `device_id` of your computer, run `npx feega device-id`. A team can list its own devices in its statistics so they are left out of the numbers.
+
+## Device details
+
+Sent with `install` and `opened`, as ranges, never exact values.
+
+| Field | Value |
+|---|---|
+| `node_major` | The Node.js major version. |
+| `cpu_bucket` | CPU count range: `1-2`, `3-4`, `5-8`, `9-16`, `17+`. |
+| `ram_bucket` | Memory range in GB: `<=4`, `<=8`, `<=16`, `<=32`, `32+`. |
+| `host_version` | The VS Code version, in the extension only. |
+| `viewport_bucket` | Cloud only: window width range, `<640`, `<1024`, `<1440`, `1440+`. |
+| `browser`, `browser_major`, `form_factor` | Cloud only: browser family (`chrome`, `safari`, `firefox`, `edge`, `other`), its major version and `mobile`, `tablet` or `desktop`. The server reads them from the request and does not store the user agent. |
+
+## Project details
+
+Sent once per session with `project_detected`.
+
+| Field | Value |
+|---|---|
+| `framework_version` | The major version of the detected framework. |
+| `package_manager` | `npm`, `pnpm`, `yarn` or `bun`, from the lockfile. |
+| `monorepo`, `typescript` | `true` or `false`. |
+| `size_bucket`, `component_bucket` | Tracked files and component files as ranges: `<50`, `<200`, `<1000`, `1000+`. |
+| `repo_host` | `github`, `gitlab`, `bitbucket`, `other` or `none`. |
+| `repo_visibility` | `public`, `private` or `unknown`. For GitHub remotes Feega makes one unauthenticated request to `api.github.com/repos/{owner}/{repo}` (200 is public, 404 is private) and caches the answer for the day. |
+| `repo_name` | `owner/repo`, only for a public GitHub repository. For a private one, only when you are signed in. |
+| `repo_hash` | For private and unclassified repos: a salted one-way hash of the normalized remote URL, so distinct projects can be counted. The name, owner and URL are never sent. |
+| `repo_default_branch` | Cloud only, for a repository your GitHub connection lists. |
 
 ## Events
 
@@ -33,7 +65,7 @@ The server adds country, region and city from the request. It does not store the
 | `opened` (the editor panel opened), `session_start`, `session_resume`, `session_end` | A session starts, resumes after 30 minutes away, ends. | `opened`: `ci`, `tty`, `container`, `launched_by`; `session_end`: `duration_ms`, `edit_count`, `diff_count`, `lines_added`, `lines_removed`, `files_count` |
 | `project_detected` | A project is recognised. | `framework`, `styling` |
 | `preview_ready` | The preview loaded. | |
-| `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`), `framework` |
+| `no_project`, `framework_unsupported`, `dev_server_failed` | The preview could not start: no app found, no dev script for the framework, or the dev server failed. | `error_class` (`no_package`, `no_script`, `install_failed`, `install_cancelled`, `install_skipped`, `missing_deps`, `port_in_use`, `missing_module`, `syntax`, `exited`, `timeout`, `unreachable`, `attach_declined`, `not_web`), `framework` |
 | `element_selected` | An element was selected. | |
 | `edit` | A change was written to your source. | `edit_kind`, `target`, `prop_category`, `file_ext`, `lines_added`, `lines_removed`, `files_count`, `breakpoint`, `state`, `source`, `agent`, `impact` |
 | `first_edit` | The first change on this machine. | |
@@ -55,7 +87,7 @@ The server adds country, region and city from the request. It does not store the
 | `mcp_tool_call` | An MCP tool was called. | `tool` (the tool name only) |
 | `setup_applied`, `setup_failed`, `skill_hint_shown`, `skill_installed`, `plugin_installed` | Project setup and skills. | `error_class` on failure |
 | `support_action` | A support link was used. | `item` |
-| `error_host`, `error_webview` | An unhandled exception. | `error_class`, `area` |
+| `error_host`, `error_webview` | An unhandled exception, reported once per session for each distinct error. | `error_class`, `area`; webview errors also `error_hint`: the name of the source file and the message cut to 120 characters, with paths, URLs, emails and numbers removed |
 
 ## Field values
 
@@ -79,6 +111,7 @@ All values are fixed lists or short identifiers, never free text.
 | `control` | `select`, `toggle`, `text`, `number`, `children` |
 | `library_category` | `section`, `component`, `app` |
 | `framework` | `sveltekit`, `nuxt`, `astro`, `react-router`, `next`, `gatsby`, `angular`, `cra`, `vite`, `generic` |
+| `error_hint` | At most 120 characters of an error message, after paths, URLs, email addresses and numbers are removed. |
 | `agent`, `library_item`, `tool`, `error_class`, `action` | A short identifier of letters, digits and `_ . : -`. A path or a sentence is rejected by the server. |
 | `ci`, `tty`, `container` | `true` or `false`: whether a CI environment variable is set, stdout is a terminal, and the process runs in a container. |
 | `launched_by` | What started Feega: `claude_code`, `cursor`, `codex`, `gemini`, `vscode` or `terminal`. Read from the presence of the tool's environment variables, never their values. |
@@ -89,7 +122,7 @@ the next batch and never slows the editor.
 
 ## What is never collected
 
-Code, class names, property values, text, file names and paths (only the extension of a changed file), project names, URLs, prompts and agent replies, your account or email.
+Code, class names, property values, text, file names and paths (only the extension of a changed file), folder names, URLs, commit messages, branch names of private repositories, prompts and agent replies, your account or email. A repository name is sent only as described under project details.
 
 ## Turn it off
 
@@ -97,5 +130,7 @@ Code, class names, property values, text, file names and paths (only the extensi
   telemetry is off (`telemetry.telemetryLevel` set to `off`).
 - **`npx feega`:** set `FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1` or `FEEGA_INTERNAL=1` in the environment. The
   `feegaInspect.telemetry` entry in `.feega/settings.json` works too.
+
+- **Cloud:** the browser setting Do Not Track, or `localStorage['feega-telemetry'] = '0'`.
 
 Turning it off takes effect immediately and discards anything not yet sent.

@@ -90,3 +90,19 @@ await vite({
     }
   }
 });
+
+const HOME_DIR = here('dist/webview/home/');
+const HOME_ASSETS = [
+  ['../packages/desktop-ui/tokens.css', 'tokens.css'],
+  ['../desktop/src/renderer/fonts.css', 'fonts.css'],
+  ['../desktop/src/renderer/fonts', 'fonts'],
+  ['../desktop/src/renderer/style.css', 'style.css'],
+  ['src/webview/tab-bar.css', 'tab-bar.css'],
+  ['../packages/home-ui/web.css', 'web.css']
+];
+for (const entry of ['web', 'vscode']) {
+  await esbuild({ entryPoints: [here(`../packages/home-ui/src/${entry}.ts`)], outfile: `${HOME_DIR}${entry === 'web' ? 'home' : entry}.js`, bundle: true, platform: 'browser', format: 'iife', target: 'chrome111' });
+}
+for (const [from, to] of HOME_ASSETS) {
+  await cp(here(from), `${HOME_DIR}${to}`, { recursive: true });
+}

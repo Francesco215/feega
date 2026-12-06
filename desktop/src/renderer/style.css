@@ -79,7 +79,7 @@ svg {
   align-items: center;
   min-width: 0;
   gap: 4px;
-  padding: 0 14px 0 88px;
+  padding: 0 14px 0 var(--titlebar-inset, 14px);
   -webkit-app-region: drag;
 }
 

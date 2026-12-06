@@ -1589,3 +1589,87 @@ Segnale: in locale `/api/cloud/room` risponde 401 `connect GitHub to join this s
 
 - **Signal:** a build after `npm install --no-save <pkg>` dies with `Cannot find module 'napi-wasm' from lightningcss`; the install log says `removed 1 package`.
 - **Move:** install build-only tools with `npm install --prefix /tmp/<dir>` and import them by file URL; never touch `/app/node_modules` after the first install.
+
+### Un plugin dell'editor che riscrive il suo stato a ogni evento sporca la cronologia
+Segnale: nel test e2e il bottone Undo «non fa niente», il file resta uguale e `canRedo` è falso. Causa: un campo
+(es. l'hex di un colore) emette `change` al blur quando si clicca Undo, il plugin riscrive lo stesso valore, e
+l'undo annulla quella scrittura vuota. Mossa: il plugin confronta con l'ultimo stato scritto e non propone
+niente se non cambia (test: `scrive niente se il controllo riceve il valore che ha già`). E ricostruire
+`inspect/dist` (`node inspect/build.mjs`) prima di ogni giro e2e: un dist vecchio fa sembrare vivo un bug già corretto.
+
+## Cloud: `vendor/pnpm-pack.bin` 404 e `svelte-kit sync exited with 1`
+
+Segnale: log con `[rolldown] Downloading @rolldown/binding-wasm32-wasi ... on WebContainer`, poi
+`pnpm: not available: vendor/pnpm-pack.bin is not served here`. Non è pnpm del repo: è rolldown (Vite 8)
+che, senza il binding wasm, lancia `pnpm i` da sé, e il deploy non serve i vendor di Vivari. Mossa:
+prima del sync mettere il binding in `/tmp/rolldown-<versione>` con npm (`seedRolldown`). Un sync
+che fallisce mostra le ultime righe di output e non ferma l'apertura se `prepare` lo tollera (`||`).
+
+## A phone tab that dies after `ready` loops with no report: the trail was settled too early
+
+- **Signal:** `traidue.com` on a phone: the editor opens, the app never shows, the page reloads again and again, and no `crashed` report arrives. The trail of `crash-trail.ts` had been wiped 60 s after `ready`, but the dev server and the first load of the app (Vite dependency scan, `three`, `firebase`) run after that.
+- **Move:** the trail lives until the dev server answered plus a quiet window (`settleOnceAppRuns`), the stage after `ready` is `running the app`, and a hidden tab clears it (`clearWhenHidden`), because the OS killing a background tab is not a crash of ours. Memory on a real phone is not modelled by Playwright: confirm with Safari Web Inspector.
+
+## Admin stats slow on 15k rows: the cost is the round trips, not the data
+Signal: `/app/admin/stats/*` takes 2 to 3 s per load and per range change, while `usage_events` is 4 MB.
+Cause: three adapters paged 1000 rows at a time (about 15 requests per section, up to 29 on the overview) and
+aggregated in JS, and every range change reran everything, including the blocks that ignore the range.
+Move: count requests per load with a `fetch` wrapper before touching anything; aggregate in SQL functions
+behind a port with the paged path as fallback; cache per (page, range) and memoize the range-free sources
+(tests: `ttl-cache.test.ts`, `page-cache.test.ts`, `fallback.test.ts`, `stats-sql.test.ts`).
+
+## Cloud: un repo che non si apre è quasi sempre una classe, non un caso
+
+Segnale: un repo nuovo muore con una riga che non hai mai visto (`vendor/X is not served here`, `Downloading ...-wasm32-wasi`, `EUNSUPPORTEDPROTOCOL`). Mossa: prima cerca la riga in `FAILURES` (`src/lib/cloud/client/failure-class.ts`) e in `docs/cloud-robustness.md`; se la classe c'è, la difesa è una riga di tabella (`WASM_BINDINGS`, `UNUSABLE_DEPENDENCIES`, `OTHER_LOCKFILES` in `preflight.ts`), non una patch per repo. Il runtime Vivari chiede a runtime solo i path `vendor/` elencati in `vendor-assets.ts`: un tarball nuovo con un path non classificato fa fallire `vendor-assets.test.ts`.
+
+## Il cancello per il testo non protegge il canale binario
+
+Segnale: un visitatore viewer o ospite esegue azioni da host (installa un plugin, lancia l'AI, fa push) pur con
+`gate.ts` verde, oppure un frame spazzatura chiude `npx feega` con `SyntaxError`. Causa: `fromVisitor` in
+`share/client.ts` passava i frame `WsBinary` all'editor senza `guarded()`, e `editor-server.ts` faceva
+`JSON.parse(String(data))` su testo e binario insieme. Il test del cancello provava solo frame di testo. Mossa:
+il canale dell'editor parla solo testo, il binario si scarta alla fonte, il parse non lancia mai. Ogni
+nuovo ingresso verso un handler d'host si prova con testo, binario e spazzatura (test: `drops every editor
+message that a viewer sends as a binary frame`, `survives garbage frames and ignores binary ones`).
+
+## A new `ToView` kind merged onto a branch with a visitor allowlist is visible to nobody's tests until `view-filter.test.ts` runs
+Signal: after merging `dev`, `view-filter.test.ts` says the table does not list `agent-file`, and a visitor would have received a host-only reply. Move: every new `ToView` kind gets a row in `VIEW_RULES` (`Show.Nobody` for host-only replies) and a line in the test's `PRIVATE_TO_HOST` or `EDITORS_ONLY`, in the commit that adds the kind.
+
+## One path rule table, read by the server and by the host
+Signal: the GitHub path refused `package.json` and the live-session path did not, because each side kept its own table. Move: `packages/share-protocol/src/file-path.ts` holds the table and `guardedPath(value, Access)`; the server, `questionOf` (so the relay and the host) and `contained()` (on the realpath) all call it. A new protected path is one row there.
+
+## Sandbox
+
+### Il bootstrap in `sh -c` muore in silenzio sull'immagine Vercel Sandbox
+Segnale: la sandbox resta `installing`, `/vercel/app` non esiste, nessun errore. `/bin/sh` è dash e rifiuta `trap … ERR`; con `set -e` lo script esce alla prima riga e il comando detached non lascia traccia. Mossa: lanciare ogni script con `bash -c`, e provarlo in una sandbox vera prima di fidarsi dei test con il provider finto.
+
+### Un repo di prova il cui dev server risponde 500 non avvia la condivisione
+Segnale: l'editor risponde in sandbox ma il relay dà 503 "host offline". `share-session` rifiuta di partire se l'app non risponde. Mossa: per l'e2e scegliere un repo che si avvia senza segreti (non uno che richiede un `projectId` Sanity).
+
+## The web app and the relay deploy on their own, so a token change that one side needs breaks visitors after a minute
+Signal: after the web app started putting a 60 second ticket in the sign in link, a relay that had not been deployed yet stored that ticket as the cookie and every visitor was cut off a minute later. Move: ship the relay first (it accepts both forms until `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts`), then set `RELAY_TICKETS=1` on the web app; the host client sends its token in a header and falls back to the URL on a 401, so an extension can be released before or after the relay.
+
+## A policy subquery that says `s.org_id = org_id` compares the session with itself
+Signal: an RLS `with check (exists (select 1 from share_sessions s where s.id = session_id and s.org_id = org_id))` lets a member of org A insert a row for org B's session. Inside the subquery a bare `org_id` and `session_id` resolve to `s`, so both conditions are always true. Move: qualify the outer row (`share_comments.org_id`) in every subquery of a policy; `src/lib/server/cloud/share-rls.test.ts` reads the last definition of each share policy and refuses the bare form.
+
+## Dopo un riposo di cinque minuti la condivisione al risveglio a volte fallisce
+Segnale: la sandbox si risveglia con lo stesso sid ma il log dell host finisce con `share failed` e lo stato resta `starting`; con uno stop esplicito subito prima il risveglio riesce. Mossa: l host riprova la condivisione (4 tentativi, 5 s) e stampa il motivo; leggere `/vercel/feega.log`.
+
+## A second Playwright context signed in with the same magic link is signed out
+Signal: the dialog says "You are signed out" in the second viewport of a screenshot script, with no request sent. Move: `generateLink` once per browser context, the `token_hash` is single use. Also keep scripts and logs in your own subfolder of the scratchpad, other agents overwrite shared names like `shoot.mjs` and `dev.log`.
+
+## `npx feega@0.5.9` is invisible to the process it starts
+
+Signal: a launcher that wants to skip its self-update when the user pinned a version finds nothing
+in the environment: npx sets `npm_command=exec` and `npm_lifecycle_script="feega"` whether or not
+a version was given, and `npm_config_package` only exists with `-p`. Move: the opt-out is
+`FEEGA_NO_UPDATE=1`, documented next to the pin; the table in `npx/src/relaunch.ts` only detects
+`-p feega@<version>`.
+
+## Element selection does nothing on a new Astro starter
+
+Signal: `npm create astro@latest` (Astro 7), click selects nothing, Layers shows `html > body`, the served HTML has `data-astro-source-file` but no `data-feega-src`. Astro's own `data-astro-source-file` is stripped by its dev toolbar on every Astro version: it is not the cause and cannot be used. Cause: Astro 7 has no `@astrojs/compiler`, only `@astrojs/compiler-rs`, and the tagger found no compiler and tagged nothing. Move: `ASTRO_PARSERS` in `packages/source-map/src/inject.ts` lists one row per compiler. `hasSourceInfo` also ignored the synthetic `(html)` and `(page)` layers, so the "no source info" notice never showed.
+
+## The editor ready line is a contract
+
+**Signal:** every `npx/test/*.e2e.mjs` fails with `the editor did not start`, and the desktop app or the MCP server never finds the editor. **Move:** the CLI must print `editor ready on <url>`. The desktop app (`cli-process.ts`), the MCP server (`mcp/editors.ts`) and the e2e tests parse it. It is built by `readyLine` in `npx/src/ready-line.ts`, pinned by `ready-line.test.ts`; change the friendly lines around it, never that one.

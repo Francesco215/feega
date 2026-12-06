@@ -10,7 +10,7 @@ const SID = 'abcdefghij';
 
 const question = (kind = AskKind.Selection): Question => ({
   project: { id: 'p1', orgId: 'org1', name: 'Landing', repo: null, branch: null, lastEditedAt: null, lastEditedBy: null },
-  caller: { userId: 'u1', orgIds: ['org1'] },
+  caller: { userId: 'u1', orgIds: ['org1'], editOrgIds: ['org1'] },
   kind,
   place: { surface: Surface.Relay, seenAt: '2026-12-04T12:00:00.000Z', session: SID }
 });
@@ -29,7 +29,21 @@ describe('relayAsker', () => {
     expect(url).toBe('https://relay.example/ask?kind=changes');
     expect(init.method).toBe('POST');
     const token = String((init.headers as Record<string, string>).authorization).replace('Bearer ', '');
-    expect(await verifyToken(token, SECRET, NOW / 1000)).toEqual({ ok: true, claims: { sid: SID, role: 'agent', sub: 'u1', org: 'org1', exp: NOW / 1000 + 60, ask: 'changes' } });
+    expect(await verifyToken(token, SECRET, NOW / 1000)).toEqual({ ok: true, claims: { sid: SID, role: 'agent', sub: 'u1', org: 'org1', exp: NOW / 1000 + 60, ask: 'changes', aud: 'agent' } });
+  });
+
+  it('posts the path and content of a file question as the body', async () => {
+    const send = reply(200, { text: 'written', png: null });
+
+    await asker(send as never)({ ...question(AskKind.WriteFile), args: { path: 'src/a.ts', content: 'x' } });
+
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://relay.example/ask?kind=write_file');
+    expect(JSON.parse(init.body as string)).toEqual({ path: 'src/a.ts', content: 'x' });
+  });
+
+  it('carries the refusal of the host', async () => {
+    expect(await asker(reply(200, { text: null, png: null, error: 'no such file' }) as never)(question(AskKind.ReadFile))).toEqual({ text: null, png: null, error: 'no such file' });
   });
 
   it('returns what the host answered', async () => {

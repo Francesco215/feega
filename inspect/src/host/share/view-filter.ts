@@ -1,5 +1,5 @@
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
-import { isGuest } from '../../../../packages/share-protocol/src/visitor';
+import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { AccountState, ToView, VisitorKind } from '../../messages';
 
 type View = { kind?: string; [key: string]: unknown };
@@ -40,24 +40,98 @@ const toSelf = (_message: View, origin: string, visitor: VisitorInfo, webUrl: st
 
 const hidden = (): Filtered => ({ text: null });
 
-const FILTERS: Partial<Record<string, (message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string) => Filtered>> = {
+const toVisitorStop = (message: View): Filtered => {
+  const stop = message.stop as Record<string, unknown> | null;
+  return { text: JSON.stringify({ ...message, stop: stop && { ...stop, detail: '', output: '', action: null } }) };
+};
+
+type Filter = (message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string) => Filtered;
+
+enum Show {
+  Everyone = 'everyone',
+  Editors = 'editors',
+  Nobody = 'nobody'
+}
+
+type Treatment = Show | Filter;
+
+export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.App]: toVisitorApp,
   [ToView.Account]: toSelf,
-  [ToView.Teams]: hidden,
-  [ToView.Github]: hidden,
-  [ToView.CloudState]: hidden,
-  [ToView.Share]: hidden,
   [ToView.Server]: toVisitorServer,
   [ToView.Preview]: toAuthor,
-  [ToView.Peers]: toOthers
+  [ToView.PropsPreview]: toAuthor,
+  [ToView.Peers]: toOthers,
+  [ToView.DevStopped]: toVisitorStop,
+  [ToView.Motion]: Show.Everyone,
+  [ToView.Status]: Show.Everyone,
+  [ToView.Edited]: Show.Everyone,
+  [ToView.Design]: Show.Everyone,
+  [ToView.Pick]: Show.Everyone,
+  [ToView.Change]: Show.Everyone,
+  [ToView.Phase]: Show.Everyone,
+  [ToView.IconResults]: Show.Everyone,
+  [ToView.IconPreview]: Show.Everyone,
+  [ToView.Wiring]: Show.Everyone,
+  [ToView.Classes]: Show.Everyone,
+  [ToView.Comments]: Show.Everyone,
+  [ToView.Routes]: Show.Everyone,
+  [ToView.Components]: Show.Everyone,
+  [ToView.ComponentExamples]: Show.Everyone,
+  [ToView.UsageProps]: Show.Everyone,
+  [ToView.Reload]: Show.Everyone,
+  [ToView.Library]: Show.Editors,
+  [ToView.RevertNeeds]: Show.Editors,
+  [ToView.ImageSaved]: Show.Editors,
+  [ToView.PageCreated]: Show.Editors,
+  [ToView.Impact]: Show.Editors,
+  [ToView.FilesChanged]: Show.Editors,
+  [ToView.Teams]: Show.Nobody,
+  [ToView.Github]: Show.Nobody,
+  [ToView.CloudState]: Show.Nobody,
+  [ToView.Share]: Show.Nobody,
+  [ToView.Settings]: Show.Nobody,
+  [ToView.History]: Show.Nobody,
+  [ToView.Logs]: Show.Nobody,
+  [ToView.Git]: Show.Nobody,
+  [ToView.GitResult]: Show.Nobody,
+  [ToView.Support]: Show.Nobody,
+  [ToView.Agents]: Show.Nobody,
+  [ToView.Adapters]: Show.Nobody,
+  [ToView.Onboarding]: Show.Nobody,
+  [ToView.SkillHint]: Show.Nobody,
+  [ToView.Notices]: Show.Nobody,
+  [ToView.Plugin]: Show.Nobody,
+  [ToView.Plugins]: Show.Nobody,
+  [ToView.ClientPreview]: Show.Nobody,
+  [ToView.AiAgents]: Show.Nobody,
+  [ToView.AiState]: Show.Nobody,
+  [ToView.AiEvent]: Show.Nobody,
+  [ToView.AiPolicy]: Show.Nobody,
+  [ToView.AiChats]: Show.Nobody,
+  [ToView.AiChat]: Show.Nobody,
+  [ToView.Alert]: Show.Nobody,
+  [ToView.AlertClear]: Show.Nobody,
+  [ToView.ShowChat]: Show.Nobody,
+  [ToView.AgentAsk]: Show.Nobody,
+  [ToView.AgentFile]: Show.Nobody,
+  [ToView.RemoteWrite]: Show.Nobody
+};
+
+const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered => {
+  if (typeof treatment === 'function') {
+    return treatment(message, origin, visitor, webUrl, host);
+  }
+  const visible = treatment === Show.Everyone || (treatment === Show.Editors && canEdit(visitor.role));
+  return visible ? { text } : hidden();
 };
 
 export function viewForVisitor(text: string, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered {
   try {
     const message = JSON.parse(text) as View;
-    const filter = message?.kind ? FILTERS[message.kind] : undefined;
-    return filter ? filter(message, origin, visitor, webUrl, host) : { text };
+    const treatment = message?.kind !== undefined && Object.hasOwn(VIEW_RULES, message.kind) ? VIEW_RULES[message.kind as ToView] : Show.Nobody;
+    return treated(treatment, text, message, origin, visitor, webUrl, host);
   } catch {
-    return { text };
+    return hidden();
   }
 }

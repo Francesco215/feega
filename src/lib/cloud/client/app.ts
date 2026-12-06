@@ -16,6 +16,7 @@ import { LOGIN_PATH } from '$lib/dashboard/answers';
 import { pageAsker } from './agent-ask';
 import { joinRoom, type FromRoom, type RoomLink } from './room';
 import { repoFilesOf } from './repo-files';
+import { cloudUsage } from './usage';
 import { changesOf, patchOf } from './patch';
 import { guardUnload, Pending, pendingOf } from './unsaved';
 import { Ask, Leaving, leaveDialogOf } from './leave';
@@ -27,11 +28,15 @@ import { PrefixKept, sveltekitInVm, sveltekitOutOfVm } from './sveltekit';
 import { prefixOf } from './preview-base';
 import { nextInVm, nextOutOfVm } from './nextjs';
 import { sourceOf } from './source';
+import { withCatalogsResolved } from './pnpm-catalog';
+import { WASM_BINDINGS, preflightOf, wasmSeedsOf } from './preflight';
+import { failureReportOf } from './failure-class';
+import { commandFailure } from './step-failure';
 import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
 import { envNoticeOf } from './env-notice';
-import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
+import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
 import { prefetcher } from './prefetch';
 import { browserHost, saveWhenIdle } from './idle-save';
@@ -45,6 +50,7 @@ import { CRASH_EVENT, type Explained } from './crash-screen';
 import { Entry, browserTrailMemory, clearTrail, entryFor, grantRetry, leaveTrail, settled, takeStaleTrail } from './crash-trail';
 import { devServerUp, firstStart } from './first-start';
 import { browserBudget, keepsDeps } from './memory-budget';
+import { clearWhenHidden, settleOnceAppRuns } from './trail-settle';
 import { detached, onlyText } from './text-files';
 import { tailOf } from './dev-exit';
 import { browserStorage, wipeStorage } from './stale-storage';
@@ -84,7 +90,7 @@ const Phase = {
 };
 
 const RESTING_PHASES = [Phase.Idle, Phase.Failed, Phase.Exited, Phase.Crashed];
-const IDLE_READY_MS = 60_000;
+const Stage = { RunningApp: 'running the app' };
 const KEEPING_DEPS = 'keeping dependencies';
 
 const $ = byId;
@@ -242,8 +248,9 @@ async function install() {
     code = await (await run('npm', [...INSTALL_ARGS, '--legacy-peer-deps'], APP_DIR)).exit;
   }
 
-  if (code !== 0) {
-    throw new Error(`npm install exited with ${code}`);
+  const failure = commandFailure({ step: 'install', command: 'npm install', code, output: ($('log').textContent ?? '').slice(logged.length) });
+  if (failure) {
+    throw failure;
   }
 }
 
@@ -284,11 +291,26 @@ async function loadPluginsFromFile() {
   }
 }
 
+async function seedWasmBindings() {
+  const versions = await Promise.all(WASM_BINDINGS.map(async ({ pkg }) => [pkg, (await readJson(installedPath(pkg)).catch(() => null))?.version]));
+  for (const { dir, spec } of wasmSeedsOf(Object.fromEntries(versions))) {
+    await vm.fs.mkdir(dir);
+    await (await run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--force', spec], dir)).exit;
+  }
+}
+
 async function syncFramework(app: Pkg) {
   for (const step of syncStepsOf(app)) {
     const installed = await readJson(installedPath(step.pkg));
     const entry = typeof installed.bin === 'string' ? installed.bin : installed.bin[step.bin];
-    const failure = syncFailureOf(step, await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit);
+    const logged = $('log').textContent ?? '';
+    const code = await (await run('node', [`${APP_DIR}/node_modules/${step.pkg}/${entry}`, ...step.args], APP_DIR)).exit;
+    const failure = syncFailureOf(step, code, ($('log').textContent ?? '').slice(logged.length));
+    if (failure && syncToleratedBy(app, step)) {
+      log(`\n${failure.message}\nthe repo's prepare script tolerates it, going on\n`);
+      continue;
+    }
+
     if (failure) {
       throw failure;
     }
@@ -301,6 +323,7 @@ async function afterInstall() {
   await awaitNoVersion();
   await skipDenoDownload();
   await loadPluginsFromFile();
+  await seedWasmBindings();
   await syncFramework(app);
 }
 
@@ -358,7 +381,7 @@ const feegaBundle = async () => (await editorBundle()).bundle;
 async function prepared(input: string) {
   const { repo, ref, draft: fresh } = sourceOf(input);
   const { files, commit } = fresh ? await templateAt(fresh) : await repoAt(repo, ref);
-  const installing = installable(files);
+  const installing = installable(withCatalogsResolved(files));
   const key = await depKeyOf(lockOf(installing), PATCHES_VERSION);
   const cached = key ? deps.lookup(key) : Promise.resolve(null);
 
@@ -383,6 +406,7 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   const ticket = fresh ? null : roomTicket(repo, ref);
   const { files, commit, key, cached } = await repos.take(input);
   mark('repo fetched');
+  preflightOf(files).forEach(({ level, message }) => log(`\n${level}: ${message}\n`));
   const envNotice = envNoticeOf(files);
   if (envNotice) {
     log(`\nnote: ${envNotice}\n`);
@@ -427,10 +451,13 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   enter(Phase.Starting);
   const feegaProc = await startFeega(joined?.id ?? '');
   enter(Phase.Ready);
-  setTimeout(() => settled(trailMemory, trail), IDLE_READY_MS);
+  leaveStage(Stage.RunningApp);
   projectSync?.stop();
   projectSync = fresh ? null : cloudProjectSync({ repo, ref, edits: editedInVm });
   projectSync?.start();
+  if (!fresh) {
+    void usage().opened(repo);
+  }
   if (key && !hit && keepsDeps(browserBudget())) {
     saveWhenIdle(() => keepDeps(key), browserHost()).catch((error) => log(`\nkeeping dependencies: ${error}\n`));
   }
@@ -438,8 +465,12 @@ async function open(input: string, { room = '' }: { room?: string } = {}) {
   facts.draft = Boolean(fresh);
   tellState();
   showDraftNotice();
-  await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
-  await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  const appUp = (async () => {
+    await firstStart({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: FIRST_START_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+    await devServerUp({ exit: feegaProc.exit, logText: () => $('log').textContent ?? '', windowMs: DEV_SERVER_MS, pollMs: FIRST_START_POLL_MS, now: () => performance.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+  })();
+  settleOnceAppRuns({ appUp, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), settle: () => settled(trailMemory, trail) });
+  await appUp;
   markOpened(browserMemory());
   watchDevServer(feegaProc);
 }
@@ -578,11 +609,15 @@ async function download() {
 
 cloud.prefetch = prefetch;
 
+const usage = () => cloudUsage({ fetch: (url, init) => fetch(url, init), storage: browserMemory(), width: innerWidth, doNotTrack: navigator.doNotTrack === '1', newId: () => crypto.randomUUID() });
+
 function showFailure(error: unknown) {
   const cause = causeOf(error);
-  window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: causeLine(cause) }));
+  const { kind, step, line } = failureReportOf(error instanceof Error ? error : new Error(cause.message), $('log').textContent ?? '');
+  window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail: error instanceof Refusal ? causeLine(cause) : line }));
   enter(Phase.Failed);
   log(`${causeLine(cause)}\n${cause.frames.join('\n')}\n`);
+  void usage().failed({ kind, step });
 }
 
 async function repair() {
@@ -599,6 +634,7 @@ function reportBoot(repo: string, { attempt, outcome, error }: Report) {
 }
 
 addEventListener('pagehide', () => clearTrail(trailMemory));
+clearWhenHidden(document, () => clearTrail(trailMemory));
 
 function explainCrash(entry: Explained) {
   window.dispatchEvent(new CustomEvent(CRASH_EVENT, { detail: entry }));

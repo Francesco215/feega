@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+npx feega now always runs the latest version, installs missing dependencies on its own and finds your app in subfolders and monorepos. Run it where there is no project and it opens a Feega dashboard with your recent projects, Open project and New project; with a project found it asks whether to open it or the dashboard. The dashboard also opens in VS Code, Cursor and Windsurf from the activity bar, the folder menu and Feega: Open dashboard. Clear messages replace silent failures: an invalid package.json, an API without pages, a Python or static site, a missing dev script, a busy port, a crashed app. Selecting an element opens Style, and Design is now Tokens. Astro 7 apps can be selected and edited again. Esc keeps your text edit, rounded-full reads full, invalid colours are refused, shortcuts no longer fire while typing, and notices stack above the bottom bar. Live share is part of Feega Cloud, and the relay is hardened.
+
 ## 0.5.9
 
 When the dev server stops, the editor says so and shows why, with the exit code and its last output. Feega restarts a server it started and reloads the preview, and after three stops in a minute it offers Restart. A server you started yourself gets a notice and a Let Feega start it button.

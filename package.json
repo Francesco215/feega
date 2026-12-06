@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "node scripts/cloud-vm-assets.mjs",
     "dev": "vite dev",
-    "prebuild": "svelte-kit sync && node npx/build.mjs --release-version && node scripts/cloud-vm-assets.mjs",
+    "prebuild": "svelte-kit sync && node scripts/cloud-vendor-packs.ts && node npx/build.mjs --release-version && node scripts/cloud-vm-assets.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "analytics": "node scripts/open-analytics.mjs",
@@ -51,7 +51,8 @@
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.46.1",
     "@vercel/analytics": "^2.0.1",
-    "@vivari/core": "file:vendor/vivari-core-1.3.10-feega.1.tgz",
+    "@vercel/sandbox": "5.2.0",
+    "@vivari/core": "file:vendor/vivari-core-1.3.10-feega.2.tgz",
     "bits-ui": "^2.18.1",
     "clsx": "^2.1.1",
     "heic-decode": "^2.1.0",

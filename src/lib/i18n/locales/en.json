@@ -89,7 +89,8 @@
       "projects": "Projects",
       "links": "Links",
       "team": "Team",
-      "settings": "Settings"
+      "settings": "Settings",
+      "download": "Download"
     },
     "newProject": {
       "title": "New project",
@@ -104,10 +105,8 @@
       "title": "Projects",
       "empty": "No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.",
       "openRepo": "Open repo",
-      "openRepoLabel": "Open a GitHub repo in the browser",
       "openRepoHint": "Pick a repo from your GitHub account and edit it in the browser.",
       "newProject": "New project",
-      "newProjectLabel": "Start a new project from a template",
       "newProjectHint": "Pick a framework and a template. Feega starts it in the browser, no repo needed.",
       "more": "More actions",
       "openBrowser": "Open in browser",
@@ -115,6 +114,24 @@
       "openDesktop": "Open on desktop",
       "copyLive": "Copy Live link"
     },
+    "connect": {
+      "title": "Use Feega from Claude",
+      "lead": "Work on your projects from Claude, on desktop or phone. You sign in to Feega when you connect, nothing to paste.",
+      "tabClaudeAi": "Claude.ai",
+      "tabClaudeCode": "Claude Code",
+      "tabAgents": "Other agents",
+      "addToClaude": "Add to Claude.ai",
+      "claudeAiHint": "Opens Claude.ai with the Feega connector filled in. Works on desktop and phone.",
+      "claudeCode": "Add the connector",
+      "claudeCodeHint": "Run in your terminal.",
+      "plugin": "Or install the plugin",
+      "pluginHint": "Run in Claude Code. Adds the connector and the Feega skill.",
+      "prompt": "Paste into your agent",
+      "promptHint": "It reads the Feega setup guide and does the rest.",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+
     "settings": {
       "save": "Save",
       "profile": {
@@ -267,6 +284,25 @@
         "already": "You are already in {team} as {role}."
       },
       "switch": "Switch team",
+      "current": "Current team",
+      "menu": {
+        "new": "New team",
+        "settings": "Team settings"
+      },
+      "new": {
+        "title": "New team",
+        "hint": "A team has its own projects, members and plan.",
+        "label": "Team name",
+        "create": "Create team",
+        "cancel": "Cancel",
+        "upgrade": "Go to billing",
+        "error": {
+          "invalidName": "Give the team a name of up to 80 characters.",
+          "freeLimit": "You already have {limit} free teams. Upgrade one of them in billing to create another.",
+          "signedOut": "You are signed out. Sign in again to create a team.",
+          "failed": "Could not create the team. Try again in a moment."
+        }
+      },
       "name": {
         "title": "Team name",
         "hint": "Shown to everyone in the team and in invite emails.",
@@ -278,7 +314,7 @@
       "plan": {
         "solo": {
           "title": "Solo, free",
-          "body": "One editor uses Feega Cloud for free. Adding a second editor starts the Team plan: {price} per editor a month. Viewers are always free."
+          "body": "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
         },
         "team": {
           "title": "Team plan",
@@ -433,22 +469,5 @@
     "marketing": "Marketing",
     "marketingHint": "Meta Pixel and the Google gtag.js conversion tag.",
     "settings": "Cookie settings"
-  },
-  "error": {
-    "toApp": "Back to the app",
-    "toHome": "Back to the homepage",
-    "retry": "Try again",
-    "notFound": {
-      "title": "This page doesn't exist",
-      "body": "The link is wrong, or the page has moved. Everything you've made is still where you left it."
-    },
-    "denied": {
-      "title": "This page isn't accessible",
-      "body": "It belongs to another account, or your session has expired."
-    },
-    "generic": {
-      "title": "Something broke on our side",
-      "body": "The page didn't load. Try again in a moment; if it keeps failing, write to us."
-    }
   }
 }

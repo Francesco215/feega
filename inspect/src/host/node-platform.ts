@@ -21,6 +21,8 @@ import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
 import { changelogFile, fileNoticeStore, npmLatest, subscribeAt, type NoticeHost } from './whats-new';
 import { CLOUD_BASE } from './cloud-api';
+import { deviceDimsOf, nodeMachine } from './device-dims';
+import { nodeDeviceId } from './device-id';
 import { Device, terminalEditor, fileFirstEdit, fileInstallStore, installOf, nodeUsageEnabled, type FirstEditFlag, type InstallStore } from './usage';
 
 const FEEGA_DIR = '.feega';
@@ -186,7 +188,6 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     showDiff,
     confirm: async () => true,
     chooseApp: async (apps, workspace) => (print(`feega: ${workspace} holds several apps, run npx feega on one of:\n${apps.map((app) => `  ${join(workspace, app)}`).join('\n')}`), null),
-    consentInstall: async (app) => (print(`feega: dependencies for ${app} are not installed. Install them, then run feega again.`), false),
     chooseScript: async (scripts, app) => (print(`feega: ${app} has no dev script. Scripts:\n${scripts.map((script) => `  ${script}`).join('\n')}\nSet feegaInspect.devCommand in .feega/settings.json to the one that starts the app.`), null),
     openExternal,
     openSettings: async () => {
@@ -213,7 +214,8 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     adapterDir: join(cacheRoot(env), ADAPTERS_DIR),
     agents: () => machineAgents(),
     usage: {
-      identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), os: process.platform, arch: process.arch, device: Device.Cli }),
+      identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
+      device: () => deviceDimsOf(nodeMachine(), null),
       enabled: () => nodeUsageEnabled(env, settingsWith((row) => currentSettings()[row.key])),
       firstEdit
     }

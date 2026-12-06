@@ -1,6 +1,12 @@
+import { Audience } from '../../../../packages/share-protocol/src/token';
+
+export { Audience };
+
 export type TokenRole = 'host' | 'editor' | 'viewer' | 'agent';
 
-export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; name?: string; avatar?: string; guest?: true; ask?: string };
+export type TokenClaims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; aud?: Audience; sx?: number; name?: string; avatar?: string; guest?: true; ask?: string };
+
+export type RelayKey = string | { kid: string; secret: string };
 
 export enum TokenCheck {
   Valid = 'valid',
@@ -75,8 +81,9 @@ function parseJson(bytes: Uint8Array): unknown {
   }
 }
 
-export async function signToken(claims: TokenClaims, secret: string): Promise<string> {
-  const signingInput = `${jsonPart(HEADER)}.${jsonPart(claims)}`;
+export async function signToken(claims: TokenClaims, key: RelayKey): Promise<string> {
+  const { secret, kid } = typeof key === 'string' ? { secret: key, kid: undefined } : key;
+  const signingInput = `${jsonPart(kid ? { ...HEADER, kid } : HEADER)}.${jsonPart(claims)}`;
   const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret, 'sign'), encoder.encode(signingInput));
 
   return `${signingInput}.${toBase64Url(new Uint8Array(signature))}`;

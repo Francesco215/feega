@@ -3,13 +3,16 @@
   import { page } from '$app/stores';
   import AppShell from '$lib/components/app/AppShell.svelte';
   import { isEditorPath } from '$lib/projects/paths';
+  import { isAdminPath } from '$lib/admin/pages';
 
   let { data, children } = $props();
 
   const bare = $derived(isEditorPath($page.url.pathname, $page.url.search));
 </script>
 
-{#if bare}
+{#if isAdminPath($page.url.pathname)}
+  {@render children()}
+{:else if bare}
   <div class="fd bare">
     <div class="stack">{@render children()}</div>
   </div>

@@ -7,7 +7,7 @@ import { Detection, overviewOf } from '../../../inspect/src/webview/onboarding-a
 import { SNACKBAR_TEXT, copyFeedback, type Feedback } from '../../../inspect/src/webview/onboarding-copy';
 import { LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, SLIDES } from '../../../inspect/src/webview/onboarding-slides';
 import type { ShellState } from '../main/types';
-import { el, pill, run, type View } from './dom';
+import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 
 export type OnboardingDeps = {
   signIn: () => Promise<void>;

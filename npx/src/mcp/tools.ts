@@ -75,7 +75,7 @@ export function cloudTools({ api, share, editors, cwd }: CloudDeps): Record<stri
 
   return {
     feega_share: {
-      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Free for a lone editor. A team with more than one editor needs a Feega Cloud subscription.',
+      description: 'Share the running Feega editor of a project as a live link teammates can open in the browser and comment on. Starts the editor if none runs. Live share is part of Feega Cloud: every editor needs a seat, viewers are free.',
       input: {
         dir: z.string().optional().describe('Project folder; defaults to the current folder'),
         url: z.string().optional().describe('Address of an editor that already runs; skips starting one'),
