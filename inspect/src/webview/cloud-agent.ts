@@ -1,4 +1,7 @@
-import type { Source } from '../messages';
+import type { AgentPresent } from '../../../packages/share-protocol/src/frame';
+import { MessageKind, StepKind, StepStatus, type AgentEntry, type AgentMessage, type AgentStep } from '../agent-steps';
+
+export { MessageKind, StepKind, StepStatus, type AgentMessage, type AgentStep };
 
 export enum AgentView {
   Setup = 'setup',
@@ -7,46 +10,12 @@ export enum AgentView {
   Problem = 'problem'
 }
 
-export enum StepKind {
-  Read = 'read',
-  Edit = 'edit',
-  Run = 'run',
-  Server = 'server',
-  Screenshot = 'screenshot'
-}
-
-export enum StepStatus {
-  Running = 'running',
-  Done = 'done',
-  Undone = 'undone',
-  Changed = 'changed'
-}
-
 export enum Problem {
   NotSignedIn = 'not-signed-in',
   Asleep = 'asleep',
   NoEditRights = 'no-edit-rights',
   Paused = 'paused'
 }
-
-export type AgentStep = {
-  id: string;
-  kind: StepKind;
-  label: string;
-  at: number;
-  status: StepStatus;
-  added?: number;
-  removed?: number;
-  flash?: Source;
-};
-
-export enum MessageKind {
-  Note = 'note',
-  Question = 'question',
-  Done = 'done'
-}
-
-export type AgentMessage = { id: string; kind: MessageKind; text: string; at: number };
 
 export type CloudAgent = {
   view: AgentView;
@@ -107,9 +76,40 @@ export const lastStepFlash = (agent: CloudAgent): AgentStep | null => [...agent.
 
 export const promptWithProject = (prompt: string, project: string): string => `${prompt} in my Feega project "${project}"`;
 
-export const undone = (agent: CloudAgent, id: string, fileChanged: boolean): CloudAgent => ({
-  ...agent,
-  steps: agent.steps.map((step) => (step.id === id ? { ...step, status: fileChanged ? StepStatus.Changed : StepStatus.Undone } : step))
-});
+export type AgentFeed = { steps: AgentStep[]; messages: AgentMessage[]; present: AgentPresent[]; paused: boolean };
 
-export const paused = (agent: CloudAgent, on: boolean): CloudAgent => ({ ...agent, paused: on, problem: on ? Problem.Paused : null });
+export const EMPTY_FEED: AgentFeed = { steps: [], messages: [], present: [], paused: false };
+
+export const PROMPTS = ['Make the hero headline shorter and punchier', 'Change the main button to the brand orange', 'Tighten the space between the headline and the subtitle'];
+
+export const LOCAL_AGENT_URL = 'https://docs.feega.app/more/connect-your-agent-via-mcp';
+export const ACCOUNT_URL = 'https://oh.feega.app/app/settings/profile';
+
+const upserted = (steps: AgentStep[], step: AgentStep): AgentStep[] => (steps.some((row) => row.id === step.id) ? steps.map((row) => (row.id === step.id ? step : row)) : [...steps, step]);
+
+export function feedWith(feed: AgentFeed, entry: AgentEntry): AgentFeed {
+  if ('step' in entry) {
+    return { ...feed, steps: upserted(feed.steps, entry.step) };
+  }
+
+  return feed.messages.some((row) => row.id === entry.message.id) ? feed : { ...feed, messages: [...feed.messages, entry.message] };
+}
+
+const viewOf = (feed: AgentFeed): AgentView => {
+  if (feed.steps.some((step) => step.status === StepStatus.Running)) {
+    return AgentView.Working;
+  }
+
+  return feed.present.length || feed.steps.length || feed.messages.length ? AgentView.Idle : AgentView.Setup;
+};
+
+export const agentOf = (feed: AgentFeed, project: string): CloudAgent => ({
+  view: viewOf(feed),
+  connector: feed.present[0]?.name ?? '',
+  project,
+  prompts: PROMPTS,
+  steps: feed.steps,
+  messages: feed.messages,
+  problem: feed.paused ? Problem.Paused : null,
+  paused: feed.paused
+});

@@ -56,6 +56,8 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Attribute]: onElement(at),
   [ToHost.Go]: onElement(at),
   [ToHost.Undo]: EDIT,
+  [ToHost.AgentUndo]: EDIT,
+  [ToHost.AgentPause]: EDIT,
   [ToHost.Redo]: EDIT,
   [ToHost.Revert]: EDIT,
   [ToHost.ImageUpload]: EDIT

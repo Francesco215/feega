@@ -8,7 +8,7 @@ import { GIT_MISSING, gitPanel } from './git-panel';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
-import { contained } from './share/contained-files';
+import { contained, realInside } from './share/contained-files';
 import { readProps } from '@feega/live-edit/read-props';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { StructureOp } from '@feega/live-edit/structure';
@@ -29,7 +29,10 @@ import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
+import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
+import { searchProject } from './share/project-search';
+import { Access, protectedPath } from '../../../packages/share-protocol/src/file-path';
 import { AskKind } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { shareSession } from './share/share-session';
@@ -59,7 +62,7 @@ import { aiUsage } from './ai/ai-usage';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf, editsElement } from './edit-kind';
 import { selectionSync } from './selection-sync';
-import { wiringOf } from './wiring';
+import { filesIn, wiringOf } from './wiring';
 import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
 import { newPage, type ProParts } from './new-page';
 import { PRICING_URL, ProRefusal, SEE_PRICING, SIGN_IN, SIGN_IN_FOR_PRO, proItemFor } from './pro-insert';
@@ -323,7 +326,26 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     if (agent === REMOTE_AGENT) {
       await post({ kind: ToView.RemoteWrite, path: out.path, agent });
     }
+
+    return edits.latest();
   }
+
+  async function agentUndid(change: number) {
+    reverted();
+    const out = await edits.undoThrough(change);
+    agentSteps.undone(change, out.ok);
+    if (!out.ok) {
+      throw new Error(out.reason);
+    }
+    await edited(out, null, Replay.History);
+  }
+
+  const agentUndoStep = async (stepId: string) => {
+    const change = agentSteps.changeOf(stepId);
+    if (change !== null) {
+      await agentUndid(change).catch(() => undefined);
+    }
+  };
 
   function agentEdited(out: Written & { ok: true }) {
     projects.edited();
@@ -551,8 +573,22 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
   }
 
   const comments = commentsHost(platform.cloud, post, () => edits.history());
-  const liveAnswers = hostAnswers({ root: workspace, selection: () => agentContext, changes: () => edits.history(), screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null, ...contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) }) });
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: liveAnswers, post });
+  const agentSteps = agentLog({ post, now: Date.now });
+  const agentFiles = contained(root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
+  const listed = async (folder: string) => ((await realInside(root, folder)) ? (await filesIn(root, folder)).filter((path) => !protectedPath(path, Access.Read)) : []);
+  const liveAnswers = hostAnswers({
+    root: workspace,
+    selection: () => agentContext,
+    changes: () => edits.history(),
+    screenshot: async () => (await viewAsks.ask(AgentAsk.Screenshot, false))?.png ?? null,
+    ...agentFiles,
+    files: listed,
+    search: (query, folder) => searchProject({ files: listed, read: agentFiles.read }, query, folder),
+    undo: agentUndid,
+    status: () => ({ project: basename(workspace), devServer: running ? 'up' : 'down', paused: agentSteps.paused(), changes: edits.history().length }),
+    agent: agentSteps
+  });
+  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), hostAnswers: liveAnswers, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   const postAccount = (state: AccountState, email?: string) => {
     signedIn = state === AccountState.SignedIn;
@@ -1083,7 +1119,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (showApp(), showServer(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show()),
+    [ToHost.Ready]: () => (showApp(), showServer(), postLogs(), postSettings(), postHistory(), showAccount(), teams.show(), github.show(), showOnboarding(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), showSkillHint(), comments.show(), sharing.show(), pluginList?.show(), agentSteps.replay()),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -1092,6 +1128,8 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.EditMany]: (m) => edits.editMany(m.asks, m.google).then((out) => edited(out, null)),
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
     [ToHost.Undo]: undo,
+    [ToHost.AgentUndo]: (m) => agentUndoStep(m.id),
+    [ToHost.AgentPause]: (m) => agentSteps.pause(m.on),
     [ToHost.EmailAnswer]: (m) => emailAnswered(m.email),
     [ToHost.Open]: (m) => platform.openSource(root, m.at),
     [ToHost.Picked]: (m) => (picks.get(m.id)?.(m.pick), picks.delete(m.id)),

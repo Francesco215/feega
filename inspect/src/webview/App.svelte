@@ -141,8 +141,8 @@
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import CloudAgentPanel from './CloudAgentPanel.svelte';
-  import { AGENT_FLASH_MS, AGENT_FLASH_SLOT, NOT_CONNECTED, lastStepFlash } from './cloud-agent';
-  import { agentDisconnect, agentPause, agentUndo, cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
+  import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
+  import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
   import { BRIDGE_GRACE_MS, emptyText, loadedPage, Preview, previewOf } from './preview-load';
   import { clickMiss, noticeOf } from '../source-missing';
@@ -490,6 +490,8 @@
   let cloudState = $state<CloudState>(CLOUD_STARTING);
   let teams = $state<Team[]>([]);
   let teamsUrl = $state<string | null>(null);
+  const cloudAgentView = $derived(agentOf(cloudAgent.feed, project));
+  const agentPanel = $derived(inCloud || account.visitor !== undefined || cloudAgent.feed.present.length > 0 || cloudAgent.feed.steps.length > 0);
   const external = $derived(externalOf(surfaceOf({ inCloud, visitor: account.visitor }), { toHost, open: openTab, copy: copyToClipboard }));
   const openGithub = () => external.page(github?.settingsUrl, { kind: ToHost.ManageGithub });
   const manageTeam = () => external.page(teamsUrl, { kind: ToHost.ManageTeam });
@@ -574,7 +576,7 @@
   const canForward = $derived((navTick, history.canForward()));
 
   $effect(() => {
-    const step = cloudAgent.agent && lastStepFlash(cloudAgent.agent);
+    const step = lastStepFlash(cloudAgentView);
     if (!bridged || !step?.flash || step.id === flashedStep) {
       return;
     }
@@ -1148,7 +1150,9 @@
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.AiAgents]: aiHeard,
-    [ToView.CloudAgent]: cloudAgentHeard,
+    [ToView.AgentStep]: cloudAgentHeard,
+    [ToView.AgentPause]: cloudAgentHeard,
+    [ToView.AgentPresence]: cloudAgentHeard,
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
@@ -2369,8 +2373,8 @@
         <DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} />
       </Tabs.Content>
       <Tabs.Content value={Tab.Ai}>
-        {#if cloudAgent.agent || inCloud}
-          <CloudAgentPanel agent={cloudAgent.agent ?? NOT_CONNECTED} {phone} onundo={agentUndo} onpause={agentPause} ondisconnect={agentDisconnect} onlocal={() => undefined} onreview={() => (tab = Tab.Changes)} onfix={() => undefined} />
+        {#if agentPanel}
+          <CloudAgentPanel agent={cloudAgentView} {phone} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onpause={(on) => toHost({ kind: ToHost.AgentPause, on })} ondisconnect={() => external.link(ACCOUNT_URL)} onlocal={() => external.link(LOCAL_AGENT_URL)} onreview={() => (tab = Tab.Changes)} onfix={() => external.link(ACCOUNT_URL)} />
         {:else}
         <AiPanel context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} capture={() => shoot(false)} />
         {/if}

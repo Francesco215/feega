@@ -132,7 +132,7 @@
     {#if timeline.length}
       <section class="run" data-testid="agent-run">
         <ol class="steps">
-          {#each timeline as item, i (item.at)}
+          {#each timeline as item, i ('message' in item ? item.message.id : item.step.id)}
             {#if 'message' in item}
               {@const message = item.message}
               <li class="bubble {message.kind}" style={`--i:${i}`} data-testid="agent-message" data-kind={message.kind}>
@@ -154,6 +154,8 @@
                 <button type="button" class="undo" aria-label={`Undo: ${labelOf(step)}`} data-testid="agent-undo" onclick={() => onundo(step.id)}><Undo2 size={13} /></button>
               {:else if step.status === StepStatus.Undone}
                 <span class="tag">Undone</span>
+              {:else if step.status === StepStatus.Failed}
+                <span class="tag">Failed</span>
               {/if}
               <time class="time">{clockOf(step.at)}</time>
               {#if step.status === StepStatus.Changed}
