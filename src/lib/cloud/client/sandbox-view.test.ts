@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, backoffMs, bootOf, problemOf, viewOf, type Reply } from './sandbox-view';
+import { Action, Phase, backoffMs, bootOf, enterEditor, problemOf, viewOf, type Reply } from './sandbox-view';
 
 const member = true;
 const reply = (status: number, body: Record<string, unknown> = {}): Reply => ({ status, body });
@@ -147,9 +147,49 @@ describe('what the shared boot screen is fed', () => {
     expect(boot(viewOf({ state: 'failed', warnInMs: null, member })).problem).toMatchObject({ title: 'Could not start', action: { kind: 'retry', label: 'Retry' } });
   });
 
-  it('feeds nothing to the boot screen once the sandbox runs', () => {
-    expect(bootOf(viewOf({ state: 'running', warnInMs: null, member }), 0)).toBeNull();
+  it('keeps the loader up while the editor opens once the sandbox runs', () => {
+    expect(bootOf(viewOf({ state: 'running', warnInMs: null, member }), 0)).toEqual({ phase: 'opening the editor', problem: null });
+  });
+
+  it('leaves the last-minute prompt to the page', () => {
     expect(bootOf(viewOf({ state: 'running', warnInMs: 30_000, member }), 0)).toBeNull();
+  });
+
+  it('shows the reason a sandbox failed when the status has one', () => {
+    const view = viewOf({ state: 'failed', warnInMs: null, member, failedReason: 'npm install exited with 1' });
+
+    expect(bootOf(view, 0)?.problem).toMatchObject({ title: 'Could not start', reason: 'npm install exited with 1' });
+  });
+
+  it('shows no reason when the status has none', () => {
+    expect(bootOf(viewOf({ state: 'failed', warnInMs: null, member, failedReason: null }), 0)?.problem?.reason).toBeUndefined();
+  });
+});
+
+describe('going to the editor', () => {
+  const enter = (state: string, warnInMs: number | null, sid: string | null) => {
+    const calls: string[] = [];
+    const went = enterEditor({ view: viewOf({ state, warnInMs, member }), sid, replace: (href) => calls.push(href) });
+
+    return { went, calls };
+  };
+
+  it('replaces the page with the live session as soon as the sandbox runs', () => {
+    expect(enter('running', null, 'abc123')).toEqual({ went: true, calls: ['/s/abc123'] });
+  });
+
+  it('does not go while the sandbox is still being made', () => {
+    for (const state of ['creating', 'installing', 'starting', 'stopped', 'failed']) {
+      expect(enter(state, null, 'abc123')).toEqual({ went: false, calls: [] });
+    }
+  });
+
+  it('does not go without a session', () => {
+    expect(enter('running', null, null)).toEqual({ went: false, calls: [] });
+  });
+
+  it('does not go in the last minute, where the page asks to stay', () => {
+    expect(enter('running', 30_000, 'abc123')).toEqual({ went: false, calls: [] });
   });
 });
 

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
-  import { Action, backoffMs, bootOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, enterEditor, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedReason?: string | null };
 
   const POLL_MS = 4000;
   const TICK_MS = 1000;
@@ -24,9 +24,15 @@
   let retryAt = $state(0);
   let now = $state(Date.now());
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening }));
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failedReason: status.failedReason }));
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
+  const toast = $derived(view.phase === Phase.Warning ? view : null);
+  const EDITOR_LOADER = 'opening the editor';
+
+  $effect(() => {
+    enterEditor({ view, sid: status.sid, replace: (href) => location.replace(href) });
+  });
 
   async function poll() {
     const response = await fetch(`/api/cloud/sandbox/status?project=${data.project}`).catch(() => null);
@@ -92,40 +98,32 @@
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
 
-{#if boot}
-  <BootStatus repo={data.name} phase={boot.phase} failure="" exit={null} refused={null} crash={null} problem={boot.problem} onretry={() => act(view.action)} log={() => ''} />
-{:else}
-  <main class="sandbox" data-testid="sandbox-page" data-phase={view.phase}>
-    <h1>{data.name}</h1>
-    <p class="message" data-testid="sandbox-message">{view.message}</p>
+<BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} log={() => ''} />
 
-    {#if view.action === Action.OpenEditor && status.sid}
-      <a class="fd-pill primary" href="/s/{status.sid}" data-testid="sandbox-open">Open editor</a>
-    {:else if view.action === Action.Stay}
+{#if toast}
+  <aside class="toast" role="alert" data-testid="sandbox-stay-toast">
+    <span>{toast.message}</span>
+    {#if toast.action === Action.Stay}
       <button class="fd-pill primary" type="button" disabled={opening} onclick={() => act(Action.Stay)} data-testid="sandbox-stay">Stay</button>
     {/if}
-  </main>
+  </aside>
 {/if}
 
 <style>
-  .sandbox {
-    max-width: 480px;
+  .toast {
+    position: fixed;
+    inset: auto 16px 16px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 360px;
     margin: 0 auto;
-    padding: 64px 16px;
-    display: grid;
-    gap: 16px;
-    justify-items: start;
-  }
-  h1 {
-    font-size: 24px;
-    margin: 0;
-  }
-  .message {
-    margin: 0;
-    opacity: 0.8;
-  }
-  .sandbox[data-phase='warning'] .message {
-    color: #ff5100;
-    opacity: 1;
+    padding: 12px 16px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 16px;
+    background: rgb(30 30 30 / 0.92);
+    color: #fff;
   }
 </style>

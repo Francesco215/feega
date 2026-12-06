@@ -55,7 +55,7 @@ export const draftPathOf = (draft: Draft): string => `${NEW_PROJECT_PATH}?${new 
 export function isEditorPath(pathname: string, search = ''): boolean {
   const picker = pathname.replace(/\/$/, '') === NEW_PROJECT_PATH && !draftOfParams(new URLSearchParams(search));
 
-  return isProjectPath(pathname) && !picker;
+  return (isProjectPath(pathname) && !picker) || isSandboxPath(pathname);
 }
 
 export function projectLocationOf(params: URLSearchParams): string {

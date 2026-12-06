@@ -21,9 +21,9 @@ export enum Action {
   Dashboard = 'dashboard'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failedReason?: string | null };
 
-export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; reason?: string };
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
@@ -42,6 +42,7 @@ const STAGE_MESSAGE: Record<string, string> = {
   installing: 'installing dependencies',
   starting: 'starting Feega'
 };
+const EDITOR_PHASE = 'opening the editor';
 const OPENING_MESSAGE = 'creating the sandbox';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
@@ -72,7 +73,7 @@ const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-export function viewOf({ state, warnInMs, member, opening }: ViewInput): View {
+export function viewOf({ state, warnInMs, member, opening, failedReason }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -80,13 +81,13 @@ export function viewOf({ state, warnInMs, member, opening }: ViewInput): View {
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
   if (state === 'failed') {
-    return { phase: Phase.Failed, message: 'The sandbox could not start.', action: member ? Action.Retry : Action.None };
+    return { phase: Phase.Failed, message: 'The sandbox could not start.', action: member ? Action.Retry : Action.None, reason: failedReason ?? undefined };
   }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
   if (state !== null && SERVING.has(state)) {
-    return { phase: Phase.Ready, message: 'Your project is live', action: Action.OpenEditor };
+    return { phase: Phase.Ready, message: EDITOR_PHASE, action: Action.OpenEditor };
   }
 
   return asleep(member);
@@ -164,7 +165,7 @@ function actionOf(view: View, waitMs: number): Problem['action'] {
 }
 
 export function bootOf(view: View, waitMs: number): Boot | null {
-  if (view.phase === Phase.Opening) {
+  if (view.phase === Phase.Opening || view.phase === Phase.Ready) {
     return { phase: view.message, problem: null };
   }
 
@@ -173,5 +174,17 @@ export function bootOf(view: View, waitMs: number): Boot | null {
     return null;
   }
 
-  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs) } };
+  return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, reason: view.reason, action: actionOf(view, waitMs) } };
+}
+
+export type EnterInput = { view: View; sid: string | null; replace: (href: string) => void };
+
+export function enterEditor({ view, sid, replace }: EnterInput): boolean {
+  if (view.phase !== Phase.Ready || !sid) {
+    return false;
+  }
+
+  replace(`/s/${sid}`);
+
+  return true;
 }
