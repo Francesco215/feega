@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCEPT, MAX_IMAGES, MAX_IMAGE_BYTES, Refusal, REFUSALS, addPictures, cameraShown, imageRowView, mimeOfName, removePicture } from './ai-images';
+import { ACCEPT, MAX_IMAGES, MAX_IMAGE_BYTES, Refusal, REFUSALS, addPictures, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
+import { ItemKind, type Item } from '../host/ai/transcript';
 
 const png = (data = 'iVBORw0K') => ({ mimeType: 'image/png', data });
 const bigBase64 = (bytes: number) => 'A'.repeat(Math.ceil((bytes * 4) / 3));
@@ -95,5 +96,22 @@ describe('the camera and image rows', () => {
 
   it('disables Add image with a hint when the agent cannot read images', () => {
     expect(imageRowView(false)).toEqual({ disabled: true, hint: "This agent can't read images" });
+  });
+});
+
+describe('the thumbnails of past messages', () => {
+  const ref = (hash: string) => ({ hash, mimeType: 'image/png' });
+  const user = (...hashes: string[]): Item => ({ kind: ItemKind.User, text: 'see', context: null, images: hashes.map(ref) });
+
+  it('asks for the images of the messages that are not loaded yet', () => {
+    expect(unseenImages([user('a', 'b'), { kind: ItemKind.Agent, text: 'ok' }, user('c')], { a: png() }, new Set())).toEqual([ref('b'), ref('c')]);
+  });
+
+  it('does not ask twice for the same image', () => {
+    expect(unseenImages([user('a')], {}, new Set(['a']))).toEqual([]);
+  });
+
+  it('asks once for an image shared by two messages', () => {
+    expect(unseenImages([user('a'), user('a')], {}, new Set())).toEqual([ref('a')]);
   });
 });

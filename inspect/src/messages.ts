@@ -10,7 +10,7 @@ import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
-import type { AgentEvent, ConfigView, ModeView, Picture } from './host/ai/agent-session';
+import type { AgentEvent, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
 import type { Alert } from './host/ai/agent-alert';
 import type { Item } from './host/ai/transcript';
 import type { Policy } from './host/ai/permission-policy';
@@ -319,6 +319,7 @@ export enum ToHost {
   AiStart = 'ai-start',
   AiSend = 'ai-send',
   AiPickImage = 'ai-pick-image',
+  AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
   AiAnswer = 'ai-answer',
   AiMode = 'ai-mode',
@@ -493,6 +494,7 @@ export enum ToView {
   AiChats = 'ai-chats',
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
+  AiImageData = 'ai-image-data',
   Alert = 'alert',
   AlertClear = 'alert-clear',
   ShowChat = 'show-chat',
@@ -646,6 +648,7 @@ export type HostMessage =
   | { kind: ToHost.AiStart; agent: AcpId }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[] }
   | { kind: ToHost.AiPickImage }
+  | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel }
   | { kind: ToHost.Usage; event: WebviewUsage; dims?: WebviewUsageDims }
   | { kind: ToHost.AiAnswer; id: string; optionId: string | null }
@@ -725,6 +728,7 @@ export type ViewMessage =
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.AiImagePicked; name: string; data: string }
+  | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }

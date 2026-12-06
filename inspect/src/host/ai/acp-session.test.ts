@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -311,22 +311,29 @@ describe('the ACP session', () => {
       expect(session.images).toBe(false);
     });
 
-    it('sends the screenshots as image blocks before the text', async () => {
-      const { events, session } = await open(Policy.Ask, ['images']);
+    const promptLog = () => join(mkdtempSync(join(tmpdir(), 'acp-log-')), 'prompts.jsonl');
+    const promptsIn = (log: string) => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+
+    it('sends the images as image blocks before the text', async () => {
+      const log = promptLog();
+      const { events, session } = await open(Policy.Ask, ['images', `log=${log}`]);
       sessions.push(session);
 
       await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }, { mimeType: 'image/jpeg', data: 'AAAA' }]);
 
-      expect(said(events)).toBe('image/png:iVBORw0K,image/jpeg:AAAA');
+      expect(promptsIn(log)).toEqual([[{ type: 'image', data: 'iVBORw0K', mimeType: 'image/png' }, { type: 'image', data: 'AAAA', mimeType: 'image/jpeg' }, { type: 'text', text: 'seen' }]]);
+      expect(said(events)).toBe('Received 2 images (png, jpg)');
     });
 
-    it('drops the screenshots for an agent that cannot take them', async () => {
-      const { events, session } = await open();
+    it('drops the images for an agent that cannot take them', async () => {
+      const log = promptLog();
+      const { events, session } = await open(Policy.Ask, [`log=${log}`]);
       sessions.push(session);
 
       await session.send('seen', [{ mimeType: 'image/png', data: 'iVBORw0K' }]);
 
-      expect(said(events)).toBe('');
+      expect(promptsIn(log)).toEqual([[{ type: 'text', text: 'seen' }]]);
+      expect(said(events)).toBe('Received 0 images ()');
     });
   });
 });

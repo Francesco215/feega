@@ -34,11 +34,14 @@ import type { AddPlace } from '@feega/live-edit/add-node';
 import type { AcpId } from '../src/host/ai/acp-agents.ts';
 import { randomUUID } from 'node:crypto';
 import { aiChat, type ChatRecord } from '../src/host/ai/ai-chat.ts';
+import { imageStore } from '../src/host/ai/image-store.ts';
+import { tmpdir } from 'node:os';
 import { Policy } from '../src/host/ai/permission-policy.ts';
 import type { AgentEnv } from '../src/host/agents.ts';
-import type { OpenAgent, Picture } from '../src/host/ai/agent-session.ts';
+import type { ImageRef, OpenAgent, Picture } from '../src/host/ai/agent-session.ts';
 
 const catalog = buildCatalog(fileURLToPath(new URL('../../packages/library/items', import.meta.url)), fileURLToPath(new URL('../../packages/library/tokens.css', import.meta.url)));
+const IMAGE_CAP_BYTES = 200 * 1024 * 1024;
 const PANEL_PORT = Number(process.env.PANEL_PORT ?? 5999);
 const dist = fileURLToPath(new URL('../dist/webview/', import.meta.url));
 const launcher = fileURLToPath(new URL('../dist/launcher/', import.meta.url));
@@ -104,6 +107,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         ...aiOverride,
         root: () => appRoot,
         mcp: () => [],
+        images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
         alerts: { raise: async () => undefined, clear: () => undefined },
         confirm: async () => true,
         where: () => `project: ${appRoot}`,
@@ -139,6 +143,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AiSend) {
       const sending = m as unknown as { context: string | null; images: Picture[] };
       void ai?.send(m.text!, sending.context, sending.images);
+    }
+    if (m.kind === ToHost.AiImageGet) {
+      await ai?.image((m as unknown as { image: ImageRef }).image);
     }
     if (m.kind === ToHost.AiAnswer) {
       ai?.answer(m.id as string, (m as unknown as { optionId: string | null }).optionId);

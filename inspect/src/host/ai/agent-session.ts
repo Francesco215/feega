@@ -21,6 +21,8 @@ export enum AgentEventKind {
 
 export type Picture = { mimeType: string; data: string };
 
+export type ImageRef = { hash: string; mimeType: string };
+
 export type DiffView = { path: string; before: string | null; after: string };
 
 export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[] };

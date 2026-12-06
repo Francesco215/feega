@@ -76,6 +76,7 @@ import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
 import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord } from './ai/ai-chat';
+import { imageStore } from './ai/image-store';
 import { alerts } from './ai/agent-alert';
 import { policyOf } from './ai/permission-policy';
 import { openAcpAgent } from './ai/acp-session';
@@ -93,6 +94,8 @@ import { teamsHost } from './teams-host';
 import { answerEmail, noticesFor } from './whats-new';
 
 const ADAPTER_DIR = 'feega-adapters';
+const CHAT_IMAGES_DIR = 'feega-chat-images';
+const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const SHARE_ATTEMPTS = 4;
@@ -225,6 +228,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
+    images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
@@ -1180,6 +1184,7 @@ export function inspectSession(platform: Platform, workspace: string, startApp: 
     [ToHost.AiStart]: (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent)),
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void ai.send(m.text, m.context, m.images)),
     [ToHost.AiPickImage]: aiImagePicked,
+    [ToHost.AiImageGet]: (m) => void ai.image(m.image),
     [ToHost.AgentAnswer]: viewAsks.answer,
     [ToHost.AgentFile]: async (m) => {
       const { text, error } = await liveAnswers(FILE_ASKS[m.ask], m.file);

@@ -28,7 +28,7 @@
   import { ai, aiAnswered, aiSaid } from './ai-state.svelte';
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
-  import { ACCEPT, REFUSALS, SCREENSHOT_MIME, addPictures, cameraShown, imageRowView, mimeOfName, removePicture, type Refusal } from './ai-images';
+  import { ACCEPT, REFUSALS, SCREENSHOT_MIME, addPictures, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages, type Refusal } from './ai-images';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -155,7 +155,7 @@
     if (sendBlock({ agent: ai.agent, detected: available.length, state: ai.state })) {
       return;
     }
-    aiSaid(question, chip ? context : null, pictures);
+    aiSaid(question, chip ? context : null);
     tohost({ kind: ToHost.AiSend, text: question, context: chip ? context : null, images: pictures });
     text = '';
     pictures = [];
@@ -218,6 +218,15 @@
     e.preventDefault();
     void attachFiles(files);
   }
+
+  const asked = new Set<string>();
+
+  $effect(() => {
+    unseenImages(ai.items, ai.pictures, asked).forEach((image) => {
+      asked.add(image.hash);
+      tohost({ kind: ToHost.AiImageGet, image });
+    });
+  });
 
   $effect(() => {
     if (!ai.picked.length) {
@@ -372,7 +381,12 @@
           {#if item.images?.length}
             <div class="sent-images" data-testid="ai-sent-images">
               {#each item.images as image, at (at)}
-                <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = image)}><img src="data:{image.mimeType};base64,{image.data}" alt="Attached {at + 1}" /></button>
+                {@const loaded = ai.pictures[image.hash]}
+                {#if loaded}
+                  <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                {:else}
+                  <span class="sent-image pending" aria-hidden="true"></span>
+                {/if}
               {/each}
             </div>
           {/if}
@@ -985,6 +999,12 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     cursor: zoom-in;
+  }
+
+  .sent-image.pending {
+    width: 84px;
+    background: var(--ui-input-hover);
+    cursor: default;
   }
 
   .sent-image img {

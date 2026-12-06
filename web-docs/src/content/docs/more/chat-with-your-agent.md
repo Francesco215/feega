@@ -57,7 +57,7 @@ The screenshot is drawn inside your page and goes from the editor to the agent o
 
 When the agent accepts images, **+ > Add image** picks PNG, JPG, WebP or GIF files. You can also paste an image with Cmd/Ctrl+V or drop image files on the message box. Attached images show as thumbnails above the text; remove one with its **×**. A message carries up to 5 images of up to 5 MB each, screenshots included, and Feega says so when you go over.
 
-Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent; click one to enlarge it. They are not kept in the saved chat. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
+Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to enlarge it. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
 
 ## What the agent can do
 

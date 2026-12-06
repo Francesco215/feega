@@ -1,4 +1,5 @@
-import type { Picture } from '../host/ai/agent-session';
+import type { ImageRef, Picture } from '../host/ai/agent-session';
+import { ItemKind, type Item } from '../host/ai/transcript';
 
 export const MAX_IMAGES = 5;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -68,3 +69,10 @@ export const cameraShown = (images: boolean, ready: boolean): boolean => images 
 export type ImageRowView = { disabled: boolean; hint: string | null };
 
 export const imageRowView = (takesImages: boolean): ImageRowView => (takesImages ? { disabled: false, hint: null } : { disabled: true, hint: NO_IMAGES_HINT });
+
+export function unseenImages(items: Item[], have: Record<string, Picture>, asked: Set<string>): ImageRef[] {
+  const wanted = items.flatMap((item) => (item.kind === ItemKind.User ? (item.images ?? []) : []));
+  const unseen = wanted.filter((ref) => !(ref.hash in have) && !asked.has(ref.hash));
+
+  return unseen.filter((ref, at) => unseen.findIndex((other) => other.hash === ref.hash) === at);
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -12,12 +12,16 @@ const APP = process.env.INSPECT_APP_ROOT!;
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
 const IMAGES_FLAG = 'images';
 const MAX_IMAGES = 5;
+const PROMPT_LOG = join(SHOTS, 'prompts.jsonl');
+const IMAGES_DIR = process.env.CHAT_IMAGES_DIR!;
 const OVER_LIMIT_BYTES = 6 * 1024 * 1024;
 const WIDTH = 64;
 const HEIGHT = 44;
 const ORANGE = [255, 81, 0];
 const BLUE = [38, 120, 255];
 mkdirSync(SHOTS, { recursive: true });
+rmSync(PROMPT_LOG, { force: true });
+rmSync(IMAGES_DIR, { recursive: true, force: true });
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -91,7 +95,7 @@ const dispatchFiles = (page: Page, type: 'paste' | 'drop', pictures: Buffer[]) =
     [type, pictures.map((p) => p.toString('base64'))] as const
   );
 
-const withImages = await open([IMAGES_FLAG]);
+const withImages = await open([IMAGES_FLAG, `log=${PROMPT_LOG}`]);
 {
   const { page } = withImages;
   await ready(page, () => withImages.pickAt('h1'));
@@ -117,12 +121,21 @@ const withImages = await open([IMAGES_FLAG]);
   assert.equal(await thumbs(page).count(), 2, 'the cross removes one thumbnail');
 
   await page.locator('[data-testid=ai-send]').click();
-  const reply = page.locator('.agent', { hasText: 'image/png:' });
-  await reply.waitFor();
-  const said = await reply.innerText();
-  assert.equal(said, `image/png:${first.toString('base64')},image/png:${second.toString('base64')}`, 'the fake agent received both image blocks, in order');
+  await page.locator('.agent', { hasText: 'Received 2 images (png, png)' }).waitFor();
+  const [blocks] = readFileSync(PROMPT_LOG, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(blocks.slice(0, 2), [{ type: 'image', data: first.toString('base64'), mimeType: 'image/png' }, { type: 'image', data: second.toString('base64'), mimeType: 'image/png' }], 'the fake agent received both image blocks, in order');
+  assert.equal(blocks[2].type, 'text', 'the text follows the images');
+  assert.ok(blocks[2].text.endsWith('seen'));
+  assert.equal(readdirSync(IMAGES_DIR).length, 2, 'each image is stored once beside the chats');
   assert.equal(await page.locator('[data-testid=ai-sent-images] img').count(), 2, 'the transcript shows the sent images');
   assert.equal(await thumbs(page).count(), 0, 'sending clears the composer');
+
+  await page.reload();
+  await page.locator('[data-testid=ai-tab]').click();
+  await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=ai-sent-images] img').length === 2);
+  assert.equal(await page.locator('[data-testid=ai-sent-images] img').count(), 2, 'the thumbnails are still there after a reload');
+  await page.screenshot({ path: join(SHOTS, '6-after-reload.png') });
 
   await page.locator('[data-testid=ai-sent-images] button').first().click();
   await page.locator('[data-testid=ai-zoom]').waitFor();
@@ -133,7 +146,7 @@ const withImages = await open([IMAGES_FLAG]);
   await page.locator('[data-testid=ai-file]').setInputFiles([file('one.png', 'image/png', first), file('two.png', 'image/png', second)]);
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=ai-shots] .shot').length === 2);
   await page.locator('[data-testid=ai-send]').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid=ai-sent-images]').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=ai-sent-images] img').length === 4);
   await page.locator('[data-testid=ai-sent-images]').last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(SHOTS, '3-sent-in-transcript.png') });
