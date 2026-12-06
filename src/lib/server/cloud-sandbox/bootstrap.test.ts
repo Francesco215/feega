@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SHARE_LIVE, Stage, appOf, appProbe, bootstrapScript, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
+import { SHARE_LIVE, Stage, appOf, appProbe, bootstrapScript, bunInstall, hostEnv, failureOf, hostScript, stageOf, wakeProbe } from './bootstrap';
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -28,6 +31,24 @@ describe('the bootstrap script', () => {
   it('inits git with a remote and no credentials, and enables corepack because yarn is not in the image', () => {
     expect(script).toContain('git remote add origin https://github.com/acme/shop.git');
     expect(script).toContain('corepack enable');
+  });
+
+  it('installs bun only for a repo that uses it', () => {
+    const installs = (files: Record<string, string>) => {
+      const dir = mkdtempSync(join(tmpdir(), 'bun-'));
+      Object.entries(files).forEach(([name, text]) => writeFileSync(join(dir, name), text));
+      const probe = `cd ${dir}\n${bunInstall()}`.replace('npm i -g bun', 'echo INSTALL_BUN');
+
+      return execFileSync('bash', ['-c', probe]).toString().includes('INSTALL_BUN');
+    };
+
+    expect(installs({ 'bun.lock': '' })).toBe(true);
+    expect(installs({ 'bun.lockb': '' })).toBe(true);
+    expect(installs({ 'package.json': '{"packageManager":"bun@1.2.0"}' })).toBe(true);
+    expect(installs({ 'package.json': '{"name":"x"}', 'package-lock.json': '{}' })).toBe(false);
+    expect(installs({ 'package.json': '{"packageManager":"pnpm@9.0.0"}', 'pnpm-lock.yaml': '' })).toBe(false);
+    expect(script).toContain(bunInstall());
+    expect(script.indexOf(bunInstall())).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
   });
 
   it('marks the stages in the stage file so the status poll can read them', () => {

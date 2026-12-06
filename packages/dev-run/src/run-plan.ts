@@ -84,6 +84,8 @@ const MANAGERS: Record<Manager, ManagerRow> = {
   [Manager.Npm]: { lockfiles: ['package-lock.json'], bin: () => ['npm'], exec: ['exec', '--'], install: ['install', '--no-audit', '--no-fund', '--loglevel=error'], noLockfile: ['--no-package-lock'], separator: ['--'], env: {}, node: null }
 };
 
+export const lockfilesOf = (manager: Manager): readonly string[] => MANAGERS[manager].lockfiles;
+
 const BERRY_MARKER = '.yarnrc.yml';
 const FIRST_BERRY_MAJOR = 2;
 const PINNED = /^(npm|pnpm|yarn|bun)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/;
