@@ -27,7 +27,7 @@
   },
   "redirects": [
     {
-      "source": "/install",
+      "source": "/install/",
       "destination": "/getting-started/install/",
       "permanent": true
     },
@@ -62,7 +62,7 @@
       "permanent": true
     },
     {
-      "source": "/integrations/:path((?!inspect|plugins|shadergradient|source-map|telemetry|write-a-plugin).*)",
+      "source": "/integrations/:path((?!inspect|orca|plugins|shadergradient|source-map|t3-code|telemetry|write-a-plugin).*)",
       "destination": "/",
       "permanent": true
     },

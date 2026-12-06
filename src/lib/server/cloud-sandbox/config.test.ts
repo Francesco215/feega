@@ -18,6 +18,11 @@ describe('who may use a sandbox', () => {
     expect(availabilityOf(OTHER, { ...ready, SANDBOX_ORG_IDS: ` ${OTHER} , ${ORG}` })).toBe(Availability.Open);
   });
 
+  it('is on for every org when SANDBOX_ORG_IDS is *', () => {
+    expect(availabilityOf(OTHER, { ...ready, SANDBOX_ORG_IDS: '*' })).toBe(Availability.Open);
+    expect(availabilityOf(OTHER, { ...ready, SANDBOX_ORG_IDS: '*', SANDBOX_KILL: '1' })).toBe(Availability.Killed);
+  });
+
   it('ignores CLOUD_ORG_IDS, which is the billing bypass', () => {
     expect(availabilityOf(OTHER, { ...ready, CLOUD_ORG_IDS: OTHER })).toBe(Availability.NotAllowed);
   });
