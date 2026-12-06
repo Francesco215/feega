@@ -14,7 +14,7 @@ import { InstallPolicy } from './install-policy';
 import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
-import { Failure, FailureAction, failureOf, localUrlOf, type Failed } from './dev-output';
+import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
@@ -124,12 +124,12 @@ export async function listening(port: number): Promise<boolean> {
   return all.some(Boolean);
 }
 
-export function watchOutput(child: ChildProcess): Watched {
+export function watchOutput(child: ChildProcess, among: readonly Failure[] = Object.values(Failure)): Watched {
   const seen: Watched = { url: null, failed: null };
   const read = (d: Buffer) => {
     const text = String(d);
     seen.url ??= localUrlOf(text);
-    seen.failed ??= failureOf(text);
+    seen.failed ??= failureOf(text, among);
   };
   child.stdout?.on('data', read);
   child.stderr?.on('data', read);
@@ -201,7 +201,7 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
 function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
   const [bin, ...args] = argv;
   const child = spawn(bin, args, { cwd: dir, env: childEnvOf(process.env), detached: process.platform !== 'win32', shell: process.platform === 'win32' });
-  const seen = watchOutput(child);
+  const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
   const log = (d: Buffer) => ((last = String(d).trim().split('\n').at(-1) || last), (output += String(d)), hooks.log(String(d)));
@@ -252,7 +252,10 @@ const FAILURE_CAUSES: Record<Failure, StartCause> = {
   [Failure.MissingDeps]: StartCause.MissingDeps,
   [Failure.PortInUse]: StartCause.PortInUse,
   [Failure.MissingModule]: StartCause.MissingModule,
-  [Failure.Syntax]: StartCause.Syntax
+  [Failure.Syntax]: StartCause.Syntax,
+  [Failure.NeedsEnv]: StartCause.NeedsEnv,
+  [Failure.BuildFailed]: StartCause.BuildFailed,
+  [Failure.ChildExited]: StartCause.ChildExited
 };
 
 const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework, scripts: planned.scripts, run: planned.run });
