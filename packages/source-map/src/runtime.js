@@ -3,7 +3,8 @@ import { layerName } from './layer-names.js';
 export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
 export const FORCE_ATTR = 'data-feega-force';
-const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR]);
+export const GUESS_ATTR = 'data-feega-guess';
+const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR]);
 
 const DEFAULT_MAX_HTML = 2000;
 const TEXT_NODE = 3;
@@ -455,6 +456,7 @@ function nodeOf(element, depth, budget) {
     direction: style.flexDirection || 'row',
     position: style.position || 'static',
     source: parseSource(element.getAttribute(SOURCE_ATTR)),
+    ...(element.hasAttribute(GUESS_ATTR) ? { guessed: true } : {}),
     component: Boolean(parent) && fileOf(parent) !== fileOf(element),
     count: 1,
     instance: budget.instances.get(element) ?? 0,

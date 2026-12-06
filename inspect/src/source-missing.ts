@@ -25,6 +25,10 @@ export function startupHint(framework: string | null): string {
   return `No source info in this ${name ? `${name} ` : ''}page, so clicks select nothing.`;
 }
 
+export const ATTACHED_NOTICE = "Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin or Let Feega start it.";
+
+export const noticeOf = (framework: string | null, attachedGuess: boolean): string => (attachedGuess ? ATTACHED_NOTICE : startupHint(framework));
+
 const nextStepOf = (framework: string | null): string => rowOf(framework).nextStep;
 
 export const terminalLine = (framework: string | null): string => `feega: ${startupHint(framework)} ${nextStepOf(framework)}`;
