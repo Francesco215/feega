@@ -20,7 +20,7 @@ const TABLE_FUNCTIONS = ['admin_countries', 'admin_countries_v2', 'admin_growth_
 
 const ids = { a: '00000000-0000-0000-0000-00000000000a', b: '00000000-0000-0000-0000-00000000000b', c: '00000000-0000-0000-0000-00000000000c', d: '00000000-0000-0000-0000-00000000000d' };
 
-type Fixture = { install: string; day: string; event?: string; signed_in?: boolean | null; ci?: boolean | null; device_id?: string | null; country?: string; error_class?: string; os?: string; tty?: boolean; editor?: string };
+type Fixture = { install: string; day: string; event?: string; signed_in?: boolean | null; ci?: boolean | null; device_id?: string | null; country?: string; error_class?: string; os?: string; tty?: boolean | null; editor?: string };
 
 const FIXTURE: Fixture[] = [
   { install: ids.a, day: '2026-11-10', device_id: 'dev-a' },
@@ -328,6 +328,18 @@ run('retention sql against a real postgres', () => {
 
       expect((await v3(rawArgs(DEFAULT_FILTERS, InternalScope.Exclude))).firsts).toEqual([{ day: '2026-11-10', installs: 3 }]);
       expect((await v3(rawArgs(DEFAULT_FILTERS, InternalScope.Include))).firsts).toEqual([{ day: '2026-11-10', installs: 4 }]);
+    });
+
+    it('drops npm scanner bots whose events carry no tty value at all', async () => {
+      const bot = { os: 'linux', tty: null, editor: 'npx' };
+      const [b1] = [34].map(uuid);
+      await reset([
+        { install: b1, day: '2026-11-10', ...bot },
+        { install: b1, day: '2026-11-10', event: 'framework_unsupported', ...bot },
+        { install: g, day: '2026-11-10' }
+      ]);
+
+      expect((await v3(rawArgs(DEFAULT_FILTERS, InternalScope.Exclude))).firsts).toEqual([{ day: '2026-11-10', installs: 1 }]);
     });
 
     it('refuses a device id that is not 32 hex characters', async () => {
