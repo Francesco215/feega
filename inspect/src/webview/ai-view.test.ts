@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
-import { AcpId } from '../host/ai/acp-agents';
-import { Dot, agoOf, isDanger, isThinking, markOf, pickerLabel, pickerOf, valueName, placeholderOf, statusOf } from './ai-view';
+import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
+import { Dot, SendBlock, agoOf, defaultAgent, isDanger, isThinking, markOf, pickerLabel, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES } from './ai-view';
 import { ItemKind } from '../host/ai/transcript';
 
 describe('the agent status', () => {
@@ -18,8 +18,8 @@ describe('the composer placeholder', () => {
     expect(placeholderOf('Claude Code')).toBe('Ask Claude Code about this element…');
   });
 
-  it('asks for an agent first', () => {
-    expect(placeholderOf(null)).toBe('Choose an agent first');
+  it('stays an invitation to type when there is no agent', () => {
+    expect(placeholderOf(null)).toBe('Ask an agent about this element…');
   });
 });
 
@@ -57,11 +57,11 @@ describe('the permission picker', () => {
   const modes = [{ id: 'plan', name: 'Plan', description: '' }];
 
   it('shows the agent mode and the Feega policy', () => {
-    expect(pickerLabel(modes, 'plan', Policy.Edits)).toBe('Plan · Edits');
+    expect(pickerLabel(modes, 'plan', Policy.Edits)).toBe('Plan · Approvals: Allow edits, ask for commands');
   });
 
   it('shows only the policy when the agent has no modes', () => {
-    expect(pickerLabel([], null, Policy.Ask)).toBe('Ask');
+    expect(pickerLabel([], null, Policy.Ask)).toBe('Approvals: Ask every time');
   });
 
   it('warns only for Allow all', () => {
@@ -99,5 +99,52 @@ describe('the model and effort pickers', () => {
   it('shows the name of the current value, or the value itself when unnamed', () => {
     expect(valueName(model)).toBe('Haiku');
     expect(valueName(effort)).toBe('xhigh');
+  });
+});
+
+describe('the default agent', () => {
+  const agent = (id: AcpId, installed = true): AcpAgent => ({ id, label: id, installed, install: '', adapter: false });
+  const chat = (id: string, agentId: AcpId, updatedAt: number) => ({ id, agent: agentId, title: '', updatedAt, running: false });
+
+  it('is the first detected one in the preference order', () => {
+    const agents = [agent(AcpId.Gemini), agent(AcpId.Codex), agent(AcpId.Claude, false), agent(AcpId.OpenCode)];
+
+    expect(defaultAgent(agents, [])).toBe(AcpId.Codex);
+  });
+
+  it('is the one used last when it is still detected', () => {
+    const agents = [agent(AcpId.Claude), agent(AcpId.Codex), agent(AcpId.Gemini)];
+    const chats = [chat('a', AcpId.Claude, 1), chat('b', AcpId.Gemini, 9)];
+
+    expect(defaultAgent(agents, chats)).toBe(AcpId.Gemini);
+  });
+
+  it('ignores a last used agent that is no longer installed', () => {
+    const agents = [agent(AcpId.Claude), agent(AcpId.Codex, false)];
+
+    expect(defaultAgent(agents, [chat('a', AcpId.Codex, 9)])).toBe(AcpId.Claude);
+  });
+
+  it('is none when nothing is detected', () => {
+    expect(defaultAgent([agent(AcpId.Claude, false)], [])).toBeNull();
+  });
+});
+
+describe('sending with no way to send', () => {
+  it('says there is no agent on this computer', () => {
+    expect(sendBlock({ agent: null, detected: 0, state: AiState.Idle })).toBe(SendBlock.NoAgent);
+    expect(BLOCK_MESSAGES[SendBlock.NoAgent]).toBe('No coding agent found on this computer. Install one (Claude Code, Codex…) to chat');
+  });
+
+  it('asks to choose when agents exist but none is selected', () => {
+    expect(sendBlock({ agent: null, detected: 2, state: AiState.Idle })).toBe(SendBlock.Choose);
+  });
+
+  it('waits while the agent connects', () => {
+    expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Starting })).toBe(SendBlock.Connecting);
+  });
+
+  it('lets a ready agent send', () => {
+    expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Ready })).toBeNull();
   });
 });

@@ -27,7 +27,7 @@
   import { ChipIcon, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { attach, cameraShown } from './ai-shots';
-  import { SUGGESTIONS, agoOf, isDanger, isThinking, markOf, pickerLabel, pickerOf, placeholderOf, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isDanger, isThinking, markOf, pickerLabel, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind } from '../host/ai/transcript';
   import { lineDiff } from './ai-diff';
@@ -37,6 +37,7 @@
   type Props = { context: string | null; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
+  const INSTALL_HINTS = 2;
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
   let { context, tohost, capture }: Props = $props();
@@ -48,6 +49,8 @@
   let menu = $state(false);
   let input = $state<HTMLTextAreaElement>();
   let permissions = $state(false);
+  let attempted = $state(false);
+  let autoPicked = false;
   let configOpen = $state<string | null>(null);
   let chatsOpen = $state(false);
   let renaming = $state<string | null>(null);
@@ -62,6 +65,8 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const missing = $derived(ai.agents.filter((a) => !a.installed));
   const status = $derived(statusOf(ai.state));
+  const block = $derived(attempted ? sendBlock({ agent: ai.agent, detected: available.length, state: ai.state }) : null);
+  const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const thinking = $derived(isThinking(busy, ai.items));
   const danger = $derived(isDanger(ai.policy));
@@ -69,6 +74,17 @@
 
   $effect(() => {
     tohost({ kind: ToHost.AiList });
+  });
+
+  $effect(() => {
+    if (autoPicked || !ai.listed || ai.agent !== null) {
+      return;
+    }
+    const id = defaultAgent(ai.agents, ai.chats);
+    if (id) {
+      autoPicked = true;
+      tohost({ kind: ToHost.AiStart, agent: id as never });
+    }
   });
 
   $effect(() => {
@@ -117,13 +133,18 @@
 
   function send() {
     const question = text.trim();
-    if (!question || !ready || busy) {
+    if (!question || busy) {
+      return;
+    }
+    attempted = true;
+    if (sendBlock({ agent: ai.agent, detected: available.length, state: ai.state })) {
       return;
     }
     aiSaid(question, chip ? context : null);
     tohost({ kind: ToHost.AiSend, text: question, context: chip ? context : null, images: shots });
     text = '';
     shots = [];
+    attempted = false;
   }
 
   async function shoot() {
@@ -262,7 +283,7 @@
     {:else if !ai.items.length}
       <div class="empty" data-testid="ai-empty">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>{current ? `Ask ${current.label} to change what you selected.` : 'Pick an agent to start.'}</p>
+        <p>{current ? `Ask ${current.label} to change what you selected.` : 'Ask an agent to change what you selected.'}</p>
         {#if ready}
           <div class="suggestions">{#each SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
         {/if}
@@ -326,11 +347,21 @@
         {/each}
       </div>
     {/if}
-    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" disabled={!ready} bind:this={input} bind:value={text} onkeydown={onkey}></textarea>
+    {#if block}
+      <div class="block" role="status" data-testid="ai-block" data-block={block}>
+        <p>{BLOCK_MESSAGES[block]}</p>
+        {#if block === SendBlock.NoAgent}
+          {#each installHints as agent (agent.id)}
+            <p class="install-row"><span>{agent.label}</span><code class="install" title={agent.install} data-testid="ai-install">{agent.install}</code></p>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} onfocus={() => (attempted = true)}></textarea>
     <div class="send">
       <div class="pickers">
       <Popover.Root bind:open={permissions}>
-        <Popover.Trigger class="perm-trigger {danger ? 'danger' : ''}" data-testid="ai-permissions" aria-label="Permissions">
+        <Popover.Trigger class="perm-trigger {danger ? 'danger' : ''}" data-testid="ai-permissions" title="Permissions">
           {#if danger}<TriangleAlert size={12} />{:else}<ShieldCheck size={12} />{/if}
           <span>{pickerLabel(ai.modes, ai.mode, ai.policy)}</span>
         </Popover.Trigger>
@@ -345,7 +376,7 @@
                 </button>
               {/each}
             {/if}
-            <p class="menu-label">Feega approvals</p>
+            <p class="menu-label">Approvals</p>
             {#each POLICY_ROWS as row (row.id)}
               <button type="button" class="agent-option stacked" class:danger={row.danger} data-testid="ai-policy-option" data-policy={row.id} onclick={() => setPolicy(row.id)}>
                 <span class="check">{#if row.id === ai.policy}<Check size={12} />{/if}</span>
@@ -366,7 +397,7 @@
       {#if busy}
         <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
       {:else}
-        <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!ready || !text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
       {/if}
       </div>
     </div>
@@ -1042,6 +1073,33 @@
     background: var(--ui-input);
   }
 
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-orange) 14%, transparent);
+    color: var(--ui-orange);
+    font-size: var(--ui-text-xs);
+  }
+
+  .block p {
+    margin: 0;
+  }
+
+  .install-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--ui-text-2);
+  }
+
+  .install-row code {
+    user-select: all;
+    overflow-wrap: anywhere;
+  }
+
   .composer:focus-within {
     border-color: var(--ui-accent);
   }
@@ -1056,6 +1114,7 @@
     color: var(--ui-text);
     font: inherit;
     line-height: 1.5;
+    min-height: 1.5em;
     resize: none;
   }
 
