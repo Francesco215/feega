@@ -1724,3 +1724,6 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### Comments said "not signed in" in a Cloud sandbox while the logo menu showed an account
 **Signal:** red `not signed in to Feega` and a round-line blob in the Comments tab of a `feega.link` sandbox share. The account in the menu is the visitor's; the sandbox host holds no Feega login by design, so `cloudApi` had no bearer. **Move:** the host sends its share host token (`callerTokenOf` in `npx/src/cloud.ts`) and `openMemberCall` accepts it for its own session. A scoped class named like a global one (`.round` in `AiPanel.svelte`) restyles another panel: name classes by what they are.
+
+### An org viewer opened a sandbox share as an editor
+**Signal:** a `viewer` of the org reads terminal Logs or edits code in a `/s/<sid>` sandbox: `roleIn` handed `session.visitor_role` (`editor`) to every org member without a share row, and kept a stored `editor` row as is. **Move:** `SHARE_ROLE_CEILING` in `org-roles.ts` is the one table of the highest share role per org role, and `roleIn` applies it to both paths. A new org role needs a row there, and a missing row reads as `viewer`.
