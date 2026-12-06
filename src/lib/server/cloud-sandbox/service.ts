@@ -20,6 +20,7 @@ export type SharePort = {
   visitors: (sid: string, exceptUserId: string) => Promise<number>;
   start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
   touch: (sid: string, nowMs: number) => Promise<void>;
+  close: (sid: string, nowMs: number) => Promise<void>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -317,6 +318,10 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
   const snapshotBytes = await deps.provider.snapshotBytes(row.providerName).catch(() => null);
 
   await deps.store.move(row.id, statesFrom(SandboxState.Stopped), SandboxState.Stopped, { stoppedAtMs: deps.nowMs(), ...(snapshotBytes !== null && { snapshotBytes }) });
+
+  if (row.shareSessionId) {
+    await deps.shares.close(row.shareSessionId, deps.nowMs());
+  }
 }
 
 export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<void> {

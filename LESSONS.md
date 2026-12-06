@@ -4,6 +4,13 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un override d'ambiente per i timeout nasconde i timeout per tipo
+Segnale: il relay legge i tempi dalla tabella `AGENT_RULES`, ma un test con `ASK_TIMEOUT_MS` fisso
+passa lo stesso anche se tutti i tipi hanno lo stesso limite. Mossa: l'override è una scala
+(`ASK_TIMEOUT_SCALE`) che moltiplica il tempo di ogni tipo, così il test distingue uno screenshot da
+una selezione. E i test di `inspect/` si lanciano dalla radice del repo (`npx vitest run inspect/...`),
+non da `inspect/`: lì manca `src/test/no-live-supabase.ts`.
+
 ### `context.route` di Playwright non intercetta i salti di un redirect
 Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
 un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la
@@ -1331,7 +1338,6 @@ Signal: a test of code under `packages/` hangs or ignores your edit in a worktre
 
 **Signal:** clicking the action in a dialog closes it and nothing happens; `pageerror` says `Cannot read properties of null (reading 'history')`, no network request, no notice. **Move:** the handler called `onclose()` and then read props derived from the dialog's own state (`session`, `doc`); closing unmounts the component and the props turn null. Read and compute everything first, close last (`insertThenClose`); capture what a later `await` needs before closing.
 
-
 ## A derived reruns on every tick although none of its inputs changed
 
 **Signal:** a `$derived` (or a template expression with a call) runs about once per camera tick while an `$effect` watching each of its inputs sees them change a handful of times. **Cause:** Svelte 5 (5.56 and 5.57) keeps a derived's write version when it recomputes to an equal value; once one input changed while its value did not, `is_dirty` finds that input newer on every later `MAYBE_DIRTY` mark and reruns it. Marks travel through deriveds: any derived that reads `view` (`tier`, `labelZoom`, `liveCode`) marked the whole card and frame graph on each tick. **Move:** a camera-driven value that feeds other state is plain `$state` written by `$effect` (it bumps only when the value changes), never a `$derived` of `view`. Not `$effect.pre`: it runs at its declaration, so a `const` declared further down the script is still in its TDZ and the component throws on mount. To find the source, hook `internal_set` in the prebundled Svelte chunk (`.vite-deps/deps/chunk-*.js`, restart the server) to record written sources, then walk `.reactions` from each to the rerunning derived. Guard: `a pan after a change that left the waiting count alone walks none of them` in `core-frames-camera.svelte.test.ts`.
@@ -1354,7 +1360,6 @@ Signal: a test of code under `packages/` hangs or ignores your edit in a worktre
 
 ## A service-role credential carries no role unless the request re-derives it
 **Signal:** a token row (`api_keys`) is checked for hash, revocation and expiry, then the request runs on the service-role client. RLS role rules (viewers read-only) do not apply, and a demotion or removal changes nothing for the token. **Move:** derive the effective scopes from the holder's current membership on every request (`scopesOfHolder`); never trust what was stored at mint time.
-
 
 ## A worktree sees the main checkout's workspace packages, and `vite dev` misses in-place edits
 
@@ -1727,3 +1732,9 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### The GitHub token brokered into a sandbox worked for the whole GitHub API
 **Signal:** a network policy rule on `api.github.com` or `codeload.github.com` with `transform` and no `match`: code in the sandbox could read other private repos, open PRs or push through the git data API with the user token (a GitHub App user-to-server token, so every repo of every installation the user reaches). **Move:** `networkPolicyOf` takes a `Brokering` (token, repo, sha) and `BROKERED_PATH` is the one table of what the token may fetch: `GET` of that tarball only, on both hosts. Wake brokers nothing, and its `retarget` overwrites the policy the snapshot restored. Vercel rules run in order and `match` takes `method` and `path` (`exact`, `startsWith`, `regex`), so scope a transform instead of removing it.
+
+### An org viewer opened a sandbox share as an editor
+**Signal:** a `viewer` of the org reads terminal Logs or edits code in a `/s/<sid>` sandbox: `roleIn` handed `session.visitor_role` (`editor`) to every org member without a share row, and kept a stored `editor` row as is. **Move:** `SHARE_ROLE_CEILING` in `org-roles.ts` is the one table of the highest share role per org role, and `roleIn` applies it to both paths. A new org role needs a row there, and a missing row reads as `viewer`.
+
+### A token with no audience works until a date in the code, then every sandbox host is refused
+**Signal:** `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts` (2026-12-26): after it `audienceOk` rejects a token with no `aud`, and the relay and the comments API refuse sandbox hosts that connected fine the day before. Nothing fails before the date. **Move:** every signing site names its audience (`hostToken` signs `Audience.Host`), and a test asserts the signed claims. `sandboxHostOf` binds the token to the session org, host user, live status and a route table (`HOST_METHODS`), and `closeRow` closes the share and the relay so a leaked token dies with the sandbox.

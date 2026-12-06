@@ -39,7 +39,7 @@ import type { CloudComment, CloudRevisions, CommentDraft } from './host/cloud-ap
 import type { DiffFile } from './host/diff-preview';
 import type { Catalog } from '@feega/plugin-api/external';
 import type { Proposal } from '@feega/plugin-api/protocol';
-import type { Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
+import type { AgentPresent, Point, Present, VisitorRole } from '../../packages/share-protocol/src/frame';
 import type { ViewState } from '../../packages/share-protocol/src/view';
 import { EDITOR_SOCKET_PATH } from '../../packages/share-protocol/src/visitor';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
@@ -486,6 +486,7 @@ export enum ToView {
   PropsPreview = 'props-preview',
   UsageProps = 'usage-props',
   Peers = 'peers',
+  AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AiState = 'ai-state',
@@ -722,6 +723,7 @@ export type ViewMessage =
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
   | { kind: ToView.PropsPreview; ask: ApplyAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.Peers; peers: Present[] }
+  | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
