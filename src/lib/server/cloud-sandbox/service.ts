@@ -162,7 +162,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
-    ? await deps.store.move(row.id, [SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null })
+    ? await deps.store.move(row.id, [SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -189,7 +189,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 }
 
 async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Started> {
-  const claimed = await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Starting, { stoppedAtMs: null });
+  const claimed = await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Starting, { stoppedAtMs: null, startedAtMs: deps.nowMs() });
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
   }
