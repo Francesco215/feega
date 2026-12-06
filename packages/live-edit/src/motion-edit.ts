@@ -3,6 +3,7 @@ import { offsetOf } from './class-patch';
 import { blocksOf, declsOf, entriesOf, isEasing, isTime, maskComments, offsetHead, offsetsOf, parseTime, stylesOf, walkKeyframes, walkRules, wordsOf, type Block, type Decl } from './motion-css';
 import { UseKind, type AnimationUse, type TailwindUse, type TransitionUse, type Use } from './motion-model';
 import { animateClass, easeClass, parseAnimation, speedClass, tagsOf } from './motion-tailwind';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum MotionOp {
   Keyframe = 'keyframe',
@@ -260,7 +261,7 @@ async function planTailwindTiming(read: ReadFile, use: TailwindUse, field: Timin
   const text = await read(use.file);
   const tag = text === null ? undefined : tagsOf(text).find((t) => t.line === use.line && t.col === use.col);
   if (text === null || !tag || offsetOf(text, use) !== tag.start) {
-    return refuse(`${use.file}:${use.line}: the element is not where the page says`);
+    return refuse(`${use.file}:${use.line}: ${UNTRACKED_ELEMENT}`);
   }
 
   const aimed = target ?? (use.animation ? TimingTarget.Animation : TimingTarget.Transition);

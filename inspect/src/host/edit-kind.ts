@@ -32,3 +32,23 @@ export function editKindOf(message: HostMessage): EditKind {
   }
   return EDIT_KIND_OF[message.kind] ?? EditKind.Other;
 }
+
+const ELEMENT_EDITS = new Set<ToHost>([
+  ToHost.Edit,
+  ToHost.EditMany,
+  ToHost.Move,
+  ToHost.Structure,
+  ToHost.StructureMany,
+  ToHost.AddImage,
+  ToHost.ImageChoose,
+  ToHost.ImageUpload,
+  ToHost.IconSwap,
+  ToHost.IconMarkup,
+  ToHost.IconGet,
+  ToHost.Link,
+  ToHost.Attribute,
+  ToHost.Retag,
+  ToHost.ApplyProps
+]);
+
+export const editsElement = (message: HostMessage): boolean => ELEMENT_EDITS.has(message.kind);

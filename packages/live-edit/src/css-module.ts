@@ -4,6 +4,7 @@ import { GLOBAL_SHEETS } from './font-wiring';
 import { hasRule, ruleInBody, ruleSelector, Scope, usesOf } from './scoped-rule';
 import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type ModuleWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -80,7 +81,7 @@ export async function cssModuleRule(read: ReadFile, at: LiveAt, css: Css, viewpo
   const start = source === null ? -1 : offsetOf(source, at);
   const end = start < 0 || source![start] !== '<' ? -1 : openTagEnd(source!, start);
   if (end < 0) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const text = source!;

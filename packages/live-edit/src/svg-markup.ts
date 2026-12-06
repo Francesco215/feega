@@ -2,6 +2,7 @@ import { offsetOf, type LiveAt } from './class-patch';
 import { declaredIn, dirOf, joined } from './data-source';
 import { elementRange } from './element-range';
 import type { FileChange, ReadFile } from './files';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export type SvgWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -78,7 +79,7 @@ export async function svgMarkup(read: ReadFile, at: LiveAt, markup: string, inne
   const start = source === null ? -1 : offsetOf(source, at);
   const range = source === null || source[start] !== '<' ? null : elementRange(source, start);
   if (source === null || !range) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
 
   const written = JSX_FILE.test(at.file) ? jsx(markup) : markup;
