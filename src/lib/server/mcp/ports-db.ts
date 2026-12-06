@@ -6,7 +6,8 @@ import { projectsOf, type ProjectEntry } from '$lib/server/projects/list';
 import { presenceOfEntry, projectInfoOf } from './entry-ports';
 import { placesOf, type PresenceRow, type SessionRow } from './places';
 import { isOrgRole } from '$lib/org-roles';
-import { planOf } from '$lib/server/cloud/plan';
+import { planOf, SANDBOX_ALLOWANCE } from '$lib/server/cloud/plan';
+import type { Account, Allowance } from '$lib/server/cloud-sandbox/abuse';
 import type { CloudFacts } from './cloud-port';
 import type { Caller, Place, Presence, ProjectInfo, ProjectsPort } from './ports';
 
@@ -114,3 +115,22 @@ export async function placesIn(db: unknown, project: ProjectInfo): Promise<Place
 }
 
 export const dbPlaces = (project: ProjectInfo): Promise<Place[]> => placesIn({ from }, project);
+
+export async function dbAccountOf(userId: string): Promise<Account> {
+  const { data, error } = await serviceDb().auth.admin.getUserById(userId);
+  if (error || !data.user) {
+    throw new Error(`mcp: no account for the caller (${error?.message ?? 'not found'})`);
+  }
+
+  return { emailConfirmed: Boolean(data.user.email_confirmed_at), createdAtMs: Date.parse(data.user.created_at) || Date.now() };
+}
+
+export async function dbAllowanceOf(orgId: string): Promise<Allowance> {
+  return SANDBOX_ALLOWANCE[(await planOf(serviceDb(), orgId)).state];
+}
+
+export async function dbProjectName(projectId: string): Promise<string> {
+  const [row] = await rowsOf(from('team_projects').select('name').eq('id', projectId).limit(1));
+
+  return row?.name ?? projectId;
+}

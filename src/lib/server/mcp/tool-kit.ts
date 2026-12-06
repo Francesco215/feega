@@ -16,9 +16,12 @@ export type Tool = {
   run: (ports: McpPorts, caller: Caller, input: any) => Promise<Outcome>;
 };
 
+export const WRITES_FEEGA: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 export const READS_FEEGA: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 export const READS_GITHUB: ToolAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
 export const WRITES_GITHUB: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
+
+export const MAX_READ_CHARS = 200_000;
 
 export const projectField = z.string().describe('Project name or id');
 
@@ -48,4 +51,16 @@ export function pathOf(path: string, access: Access): string {
   }
 
   return guarded.path;
+}
+
+export function replaced(source: string, oldText: string, newText: string): string {
+  const first = source.indexOf(oldText);
+  if (first < 0) {
+    throw new ToolRefusal('old_text was not found in the file. Read the file again and copy the snippet exactly.');
+  }
+  if (source.indexOf(oldText, first + 1) >= 0) {
+    throw new ToolRefusal('old_text appears more than once. Include more surrounding lines so it is unique.');
+  }
+
+  return source.slice(0, first) + newText + source.slice(first + oldText.length);
 }

@@ -19,13 +19,19 @@ import { dbOAuthStore } from './oauth-db';
 import { cloudPortOf } from './cloud-port';
 import { mcpSessionRow } from '$lib/server/telemetry/mcp-session';
 import { dbSink } from '$lib/server/telemetry/usage-db';
-import { dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPlaces, dbProjects } from './ports-db';
+import { dbAccountOf, dbAllowanceOf, dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPlaces, dbProjectName, dbProjects } from './ports-db';
+import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
+import { openSandbox, statusOf } from '$lib/server/cloud-sandbox/service';
+import { dbAudit } from './audit-db';
+import { sandboxPortOf } from './sandbox-port';
 
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_RELAY = 'https://relay.feega.link';
 const ANSWER_MARGIN_MS = 5000;
 
 export function mcpDeps(): McpDeps {
+  const cloud = cloudPortOf({ origin: APP_ORIGIN, factsOf: dbCloudFacts });
+
   return {
     store: dbOAuthStore,
     now: Date.now,
@@ -34,7 +40,10 @@ export function mcpDeps(): McpDeps {
     sessions: (source) => dbSink([mcpSessionRow(source)]),
     ports: {
       projects: dbProjects,
-      cloud: cloudPortOf({ origin: APP_ORIGIN, factsOf: dbCloudFacts }),
+      cloud,
+      sandbox: sandboxPortOf({ engine: sandboxDeps, cloud, account: dbAccountOf, allowance: dbAllowanceOf, nameOf: dbProjectName, statusOf, openSandbox }),
+      clock: { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
+      audit: dbAudit,
       live: liveOf({
         places: dbPlaces,
         askers: {

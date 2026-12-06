@@ -1,4 +1,4 @@
-import type { Answered, AskArgs, AskKind } from '../../../../packages/share-protocol/src/ask';
+import type { Answered, AskArgs, AskKind, Level } from '../../../../packages/share-protocol/src/ask';
 
 export type ProjectInfo = {
   id: string;
@@ -49,8 +49,36 @@ export type CloudLink = { ok: true; url: string } | { ok: false; reason: string 
 
 export type CloudPort = { link: (project: ProjectInfo, caller: Caller) => Promise<CloudLink>; liveLink: (session: string) => string };
 
-export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort; cloud: CloudPort };
+export enum Phase {
+  Asleep = 'asleep',
+  Waking = 'waking',
+  Awake = 'awake',
+  Failed = 'failed'
+}
 
-export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[] };
+export type SandboxView = { phase: Phase; failure: string | null };
+
+export type Opening = { ok: true; paused: string | null } | { ok: false; reason: string };
+
+export type SandboxPort = {
+  status: (project: ProjectInfo) => Promise<SandboxView>;
+  open: (project: ProjectInfo, caller: Caller) => Promise<Opening>;
+};
+
+export type Clock = { now: () => number; sleep: (ms: number) => Promise<void> };
+
+export enum AuditResult {
+  Ok = 'ok',
+  Refused = 'refused',
+  Failed = 'failed'
+}
+
+export type AuditEntry = { orgId: string; userId: string; client: string; projectId: string; tool: string; args: Record<string, unknown>; result: AuditResult; detail: string; durationMs: number };
+
+export type AuditPort = { record: (entry: AuditEntry) => Promise<void> };
+
+export type McpPorts = { projects: ProjectsPort; repo: RepoPort; live: LivePort; cloud: CloudPort; sandbox: SandboxPort; clock: Clock; audit: AuditPort };
+
+export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[]; client?: string; grant?: Level };
 
 export class ToolRefusal extends Error {}

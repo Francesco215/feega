@@ -149,9 +149,14 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['mcp_oauth_clients', 'mcp_oauth_codes', 'mcp_oauth_grants']
   },
   {
-    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive, dbCloudFacts (route /mcp)',
+    path: 'src/lib/server/mcp/audit-db.ts — dbAudit (route /mcp)',
+    why: "A /mcp tool call carries an MCP token that maps to a user_id, not a Supabase session, so there is no user JWT to insert with, and agent_actions grants insert to nobody but the server. A row is written only after the tool resolved the project from the caller's own teams and checked the edit role; org_id and project_id are copied from that resolved project and user_id from the verified token, never from the request. Arguments are redacted before they get here: file contents and snippets are stored as their length. The same writer deletes rows older than 30 days, at most once an hour. It reads nothing.",
+    tables: ['agent_actions']
+  },
+  {
+    path: 'src/lib/server/mcp/ports-db.ts — dbOrgIds, dbProjects, dbLive, dbCloudFacts, dbAccountOf, dbAllowanceOf, dbProjectName (route /mcp)',
     why: "A /mcp request carries an MCP token that maps to a user_id, not a Supabase session, so RLS has no JWT to evaluate. The org ids are read from orgs_members for that verified user_id only, and every project, presence and share_sessions query is filtered with .in('org_id', those ids): the tools never take an org_id from the request. open_project reads the caller's own orgs_members row for the project's org (role) and the plan of that org (orgs billing columns, editor count). Read-only.",
-    tables: ['orgs_members', 'orgs', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions']
+    tables: ['orgs_members', 'orgs', 'projects', 'project_presence', 'profiles', 'cloud_projects', 'share_sessions', 'team_projects', 'auth.users']
   },
   {
     path: 'src/lib/server/repos/github-connections.ts — githubVault (routes /api/cloud/*, /api/v1/me/settings/github and /mcp)',
