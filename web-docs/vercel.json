@@ -62,7 +62,7 @@
       "permanent": true
     },
     {
-      "source": "/integrations/:path((?!inspect|orca|plugins|shadergradient|source-map|t3-code|telemetry|write-a-plugin).*)",
+      "source": "/integrations/:path((?!antigravity|codex-plugin|conductor|cursor-plugin|github-copilot|goose|inspect|kiro|open-vsx-editors|orca|plugins|shadergradient|source-map|t3-code|telemetry|warp|write-a-plugin|zed).*)",
       "destination": "/",
       "permanent": true
     },
