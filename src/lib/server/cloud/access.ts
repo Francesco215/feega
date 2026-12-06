@@ -5,7 +5,11 @@ import { authenticate, openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { CloudAction, planOf, refusalFor, type Plan, type PlanRefusal } from './plan';
 import { isSid } from './sid';
 import { roleIn, sessionById, sessionFor, type SessionRole, type SessionRow } from './sessions';
+import { relaySecret } from './relay-key';
+import { TokenCheck, verifyToken } from './token';
 import { visitorDb } from './visitor-db';
+
+const BEARER_PREFIX = 'Bearer ';
 
 export enum Http {
   Ok = 200,
@@ -64,8 +68,21 @@ export async function openSessionCall(request: Request, id: string): Promise<Ses
 
 export type MemberCall = { db: SupabaseClient; user: { id: string }; session: SessionRow; role: SessionRole };
 
+async function sandboxHostOf(request: Request, sid: string): Promise<{ id: string } | null> {
+  const header = request.headers.get('authorization');
+  const secret = relaySecret();
+  if (!header?.startsWith(BEARER_PREFIX) || !secret) {
+    return null;
+  }
+
+  const verdict = await verifyToken(header.slice(BEARER_PREFIX.length), secret);
+
+  return verdict.check === TokenCheck.Valid && verdict.claims.role === 'host' && verdict.claims.sid === sid ? { id: verdict.claims.sub } : null;
+}
+
 export async function openMemberCall(request: Request, id: string): Promise<MemberCall | Response> {
-  const { user, error } = await authenticate(request);
+  const sandboxHost = await sandboxHostOf(request, id);
+  const { user, error } = sandboxHost ? { user: sandboxHost, error: undefined } : await authenticate(request);
   if (error) {
     return error;
   }
