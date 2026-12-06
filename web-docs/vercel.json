@@ -27,7 +27,7 @@
   },
   "redirects": [
     {
-      "source": "/install",
+      "source": "/install/",
       "destination": "/getting-started/install/",
       "permanent": true
     },
