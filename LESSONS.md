@@ -1700,3 +1700,6 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A bootstrap that installs on its own diverges from local
 **Signal:** `ERR_PNPM_BROKEN_LOCKFILE` in a sandbox for a repo that opens fine with `npx feega`. The bootstrap ran `--frozen-lockfile`; the host installs the way local does. **Move:** the bootstrap never installs the app; the host does, and diagnoses first. Every boot step goes to `/vercel/boot.log`, and a failure stores `failed:<step>:<last line>`. The wait for `share live` ends when the host pid is dead.
+
+### A sandbox host allowlist breaks apps that call their own APIs
+**Signal:** `fetch failed` / 500 in a sandbox for an app that works locally (`sveltejs/realworld`): the dev server calls an external API the allowlist never listed. **Move:** the sandbox policy is `allow: { '*': [] }` with the token transform only on `api.github.com` and `codeload.github.com` and `subnets.deny` for private ranges; exceptions live in the tables of `policy.ts`, never a per-project host list.
