@@ -161,3 +161,13 @@ describe('injectSource', () => {
     expect(out.replace(/ data-feega-src="[^"]*"/g, '')).toBe(code);
   });
 });
+
+describe('injectSource in .js files', () => {
+  const PAGE = `export default function Page() {\n  return (\n    <main>\n      <h1>Hello</h1>\n    </main>\n  );\n}\n`;
+
+  it.each(['src/app/page.js', 'src/pages/index.js', 'src/pages/index.mjs'])('tags JSX in %s with its own line', (file) => {
+    const out = injectSource(PAGE, file);
+
+    expect(tagsOf(out!)).toEqual([`main ${file}:3:5`, `h1 ${file}:4:7`]);
+  });
+});

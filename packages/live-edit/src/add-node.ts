@@ -40,7 +40,7 @@ const RECIPES: Record<AddKind, Recipe> = {
 };
 
 export const CONTAINER_TAGS = new Set(['div', 'section', 'main', 'header', 'footer', 'nav', 'article', 'aside', 'ul', 'ol', 'form']);
-const JSX_FILE = /\.(t|j)sx$/;
+const JSX_FILE = /\.([tj]sx|m?js)$/;
 
 export const classAttribute = (file: string, value: string) => ` ${JSX_FILE.test(file) ? 'className' : 'class'}="${value}"`;
 
