@@ -377,6 +377,22 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'timeout', failedReason: expect.stringContaining('15 minutes') });
   });
 
+  it('measures the ceiling from the wake, not from the first start hours earlier', async () => {
+    const { deps, provider, store, clock } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [SandboxState.Installing], SandboxState.Stopped, { stoppedAtMs: NOW });
+    provider.kill(nameOf(ORG, PROJECT));
+    clock.nowMs = NOW + 3 * STUCK_MS;
+    provider.wake = async () => new Promise(() => undefined);
+
+    void openSandbox(deps, input());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    provider.setStage(nameOf(ORG, PROJECT), 'starting');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Starting });
+  });
+
   it('keeps waiting before the ceiling', async () => {
     const { deps, provider, clock } = setup();
     await openSandbox(deps, input());
