@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { AskKind, Level, SayKind } from '../../../../packages/share-protocol/src/ask';
+import { AskKind, Level, SayKind, Viewport } from '../../../../packages/share-protocol/src/ask';
 import { buildServer } from './tools';
 import { AuditResult, Phase, Surface, type AuditEntry, type Caller, type Landed, type LivePort, type Place, type ProjectInfo, type SandboxView } from './ports';
 
@@ -58,9 +58,9 @@ beforeEach(() => {
 const askedWith = (kind: AskKind) => live.ask.mock.calls.filter((args) => args[2] === kind).map((args) => args[3]);
 
 describe('the agent tool list', () => {
-  const NAMES = ['feega_projects', 'feega_open', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say'];
+  const NAMES = ['feega_projects', 'feega_open', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say', 'feega_context', 'feega_routes'];
 
-  it('has the nine tools of the remote agent', async () => {
+  it('has the eleven tools of the remote agent', async () => {
     const { tools } = await (await connect()).listTools();
 
     expect(tools.map((tool) => tool.name).filter((name) => name.startsWith('feega_')).sort()).toEqual([...NAMES].sort());
@@ -69,10 +69,19 @@ describe('the agent tool list', () => {
   it('tells Claude to open the project first, in every tool that needs it', async () => {
     const { tools } = await (await connect()).listTools();
 
-    for (const name of ['feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say']) {
+    for (const name of ['feega_list_files', 'feega_search', 'feega_read_file', 'feega_edit_file', 'feega_screenshot', 'feega_undo', 'feega_say', 'feega_context', 'feega_routes']) {
       expect(tools.find((tool) => tool.name === name)?.description, name).toMatch(/feega_open/);
     }
     expect(tools.find((tool) => tool.name === 'feega_open')?.description).toMatch(/first/i);
+  });
+
+  it('tells Claude to read the context right after opening, and to give a route to see a page', async () => {
+    const { tools } = await (await connect()).listTools();
+    const description = (name: string) => tools.find((tool) => tool.name === name)?.description ?? '';
+
+    expect(description('feega_context')).toMatch(/right after feega_open/i);
+    expect(description('feega_screenshot')).toMatch(/route/i);
+    expect(description('feega_routes')).toMatch(/slug/i);
   });
 
   it('tells Claude when to speak to the user', async () => {
@@ -88,7 +97,7 @@ describe('the agent tool list', () => {
     const { tools } = await (await connect()).listTools();
     const hints = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
 
-    for (const name of ['feega_projects', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_screenshot']) {
+    for (const name of ['feega_projects', 'feega_list_files', 'feega_search', 'feega_read_file', 'feega_screenshot', 'feega_context', 'feega_routes']) {
       expect(hints(name)?.readOnlyHint, name).toBe(true);
     }
     expect(hints('feega_edit_file')?.readOnlyHint).toBe(false);
@@ -184,6 +193,71 @@ describe('reading', () => {
     expect(content[0]).toMatchObject({ type: 'image', data: 'iVBORw0K', mimeType: 'image/png' });
   });
 
+  it('renders the route asked for, in the viewport asked for, without any editor', async () => {
+    live.ask.mockResolvedValue(landed({ png: 'iVBORw0K' }));
+
+    const { content } = await call(await connect(), 'feega_screenshot', { project: 'traidue', route: '/wiki/en/a/b', viewport: 'mobile' });
+
+    expect(content[0]).toMatchObject({ type: 'image', data: 'iVBORw0K', mimeType: 'image/png' });
+    expect(askedWith(AskKind.Render)).toEqual([{ path: '', route: '/wiki/en/a/b', viewport: Viewport.Mobile }]);
+    expect(askedWith(AskKind.Screenshot)).toEqual([]);
+  });
+
+  it('renders the home page on desktop when no editor is open and no route is given', async () => {
+    live.ask.mockResolvedValue(landed({ png: 'iVBORw0K' }));
+
+    await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(askedWith(AskKind.Render)).toEqual([{ path: '', route: '/', viewport: Viewport.Desktop }]);
+    expect(askedWith(AskKind.Screenshot)).toEqual([]);
+  });
+
+  it('captures the preview of an open browser editor when no route is given', async () => {
+    live.places.mockResolvedValue([PLACE, { surface: Surface.Cloud, seenAt: PLACE.seenAt, session: null }]);
+    live.ask.mockResolvedValue(landed({ png: 'EDITOR' }));
+
+    const { content } = await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(content[0]).toMatchObject({ data: 'EDITOR' });
+    expect(askedWith(AskKind.Render)).toEqual([]);
+  });
+
+  it('renders headless when the open editor has no preview to capture', async () => {
+    live.places.mockResolvedValue([PLACE, { surface: Surface.Cloud, seenAt: PLACE.seenAt, session: null }]);
+    live.ask.mockImplementation(async (_project: unknown, _caller: unknown, kind: AskKind) => (kind === AskKind.Screenshot ? landed() : landed({ png: 'HEADLESS' })));
+
+    const { content } = await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(content[0]).toMatchObject({ data: 'HEADLESS' });
+  });
+
+  it('skips the open editor when a route is given', async () => {
+    live.places.mockResolvedValue([PLACE, { surface: Surface.Cloud, seenAt: PLACE.seenAt, session: null }]);
+    live.ask.mockResolvedValue(landed({ png: 'HEADLESS' }));
+
+    await call(await connect(), 'feega_screenshot', { project: 'traidue', route: '/about' });
+
+    expect(askedWith(AskKind.Screenshot)).toEqual([]);
+  });
+
+  it('carries the reason a render failed', async () => {
+    live.ask.mockResolvedValue(landed({ error: 'The app did not answer at /about.' }));
+
+    const { error, text } = await call(await connect(), 'feega_screenshot', { project: 'traidue', route: '/about' });
+
+    expect(error).toBe(true);
+    expect(text).toMatch(/did not answer at \/about/);
+  });
+
+  it('names the project that is not open, so a wrong name is seen', async () => {
+    live.ask.mockResolvedValue(null);
+
+    const { text } = await call(await connect(), 'feega_screenshot', { project: 'traidue' });
+
+    expect(text).toMatch(/traidue is not open/);
+    expect(text).toMatch(/feega_open/);
+  });
+
   it('sends Claude to feega_open when no session is up', async () => {
     live.ask.mockResolvedValue(null);
 
@@ -208,6 +282,34 @@ describe('reading', () => {
     expect(error).toBe(true);
     expect(text).toMatch(/not found/);
     expect(live.ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('feega_context', () => {
+  it('asks the host where the user is and returns its answer', async () => {
+    live.ask.mockResolvedValue(landed({ text: '{"editors":[{"route":"/wiki"}]}' }));
+
+    const { text } = await call(await connect(), 'feega_context', { project: 'traidue' });
+
+    expect(text).toBe('{"editors":[{"route":"/wiki"}]}');
+    expect(askedWith(AskKind.Context)).toEqual([undefined]);
+  });
+
+  it('lets a read-only grant ask', async () => {
+    const { error } = await call(await connect({ grant: Level.Read }), 'feega_context', { project: 'traidue' });
+
+    expect(error).toBe(false);
+  });
+});
+
+describe('feega_routes', () => {
+  it('asks the host for the routes with their slugs', async () => {
+    live.ask.mockResolvedValue(landed({ text: '/wiki/[lang]/[section]/[slug]' }));
+
+    const { text } = await call(await connect(), 'feega_routes', { project: 'traidue' });
+
+    expect(text).toBe('/wiki/[lang]/[section]/[slug]');
+    expect(askedWith(AskKind.Routes)).toEqual([undefined]);
   });
 });
 

@@ -21,6 +21,10 @@ const BOOT_LOG = '/vercel/boot.log';
 const REPO_ARCHIVE = '/vercel/repo.tgz';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
+export const BROWSERS_DIR = '/vercel/browsers';
+const BROWSERS_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
+const PLAYWRIGHT = 'playwright-core@1.65.2';
+const BROWSER_PACKAGES = ['libglib2.0-0t64', 'libnspr4', 'libnss3', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libdbus-1-3', 'libx11-6', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libgbm1', 'libxcb1', 'libxkbcommon0', 'libasound2t64', 'libatspi2.0-0t64', 'fontconfig', 'fonts-liberation', 'fonts-noto-color-emoji'];
 const EDITOR_PORT = 4701;
 const READY_WAIT_SECONDS = 300;
 
@@ -66,10 +70,21 @@ export function hostInstall(pack: string): string {
   return `if [ "$(cat ${HOST_MARK} 2>/dev/null)" != "${pack}" ]; then npm install --prefix ${HOST_DIR} --no-audit --no-fund --loglevel=error ${pack} && echo "${pack}" > ${HOST_MARK}; fi`;
 }
 
+export function browserInstall(): string {
+  return [
+    `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS_DIR} npx --yes ${PLAYWRIGHT} install chromium-headless-shell`,
+    `rm -rf ${BROWSERS_DIR}/ffmpeg-*`,
+    'sudo -n apt-get update -qq',
+    `sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ${BROWSER_PACKAGES.join(' ')}`,
+    'sudo -n apt-get clean',
+    'sudo -n rm -rf /var/lib/apt/lists/*'
+  ].join('\n');
+}
+
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable'].join('\n');
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable', browserInstall()].join('\n');
 }
 
 export function hostScript(): string {
@@ -77,6 +92,7 @@ export function hostScript(): string {
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
     `cd ${APP_DIR}`,
     `export ${NO_UPDATE_ENV}=1`,
+    `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
   ].join('\n');
