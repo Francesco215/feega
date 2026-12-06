@@ -23,15 +23,21 @@ describe('readiness', () => {
   });
 
   describe('the wake probe against a real host log', () => {
-    const probeOn = (log: string) => {
+    const DEAD_PID = '2147483646';
+    const probeOn = (log: string, pid: string | number = process.pid) => {
       const dir = mkdtempSync(join(tmpdir(), 'wake-'));
       writeFileSync(join(dir, 'feega.log'), log);
+      writeFileSync(join(dir, 'feega.pid'), `${pid}\n`);
 
       return execFileSync('bash', ['-c', inTmp(wakeProbe(), dir)]).toString().trim();
     };
 
     it('says ready once the share is live', () => {
       expect(probeOn('feega: editor ready\nfeega: share live\n')).toBe('ready');
+    });
+
+    it('says starting while the log still holds the share line of a host that died with the last session', () => {
+      expect(probeOn('feega: editor ready\nfeega: share live\n', DEAD_PID)).toBe('starting');
     });
 
     it('says starting while neither line is there', () => {

@@ -6,7 +6,8 @@ import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -67,6 +68,10 @@ const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
 const MINUTE_MS = 60_000;
+const STAGE_STOP_FAILED = 'stop_failed';
+const WAKING: SandboxState[] = [SandboxState.Starting, SandboxState.Running];
+const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
+const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -153,7 +158,9 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
-  await deps.provider.stop(row.providerName).catch(() => undefined);
+  if (!(await confirmedStopped(deps, row.providerName))) {
+    await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops while failing at ${stage}`);
+  }
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
@@ -201,11 +208,11 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Star
       throw new NotRunning(row.providerName, view.state);
     }
 
+    const moved = await deps.store.patch(claimed.id, WAKING, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
+    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deps.provider.retarget(row.providerName, networkPolicyOf({ github: null }));
     await upgradeHost(deps, row.providerName);
     await startHost(deps, row.providerName, share, input);
-    const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
-    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
 
     return opened(Outcome.Waking, moved, share.sid);
   } catch (error) {
@@ -266,12 +273,11 @@ async function pause(deps: Deps, row: SandboxRow): Promise<string> {
 }
 
 async function open(deps: Deps, input: OpenInput): Promise<Opened> {
+  const row = await deps.store.byProject(input.project.id);
   const live = await deps.shares.fresh(input.project.id, deps.nowMs());
-  if (live) {
+  if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
     return { outcome: Outcome.Joined, sid: live, state: null };
   }
-
-  const row = await deps.store.byProject(input.project.id);
   if (row && [SandboxState.Running, SandboxState.Warning].includes(row.state)) {
     return opened(Outcome.Running, row);
   }
@@ -324,14 +330,48 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
   }
 }
 
-export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<void> {
-  const parked = await deps.store.move(row.id, statesFrom(SandboxState.Stopping), SandboxState.Stopping);
-  if (!parked) {
-    return;
+export enum StopResult {
+  Stopped = 'stopped',
+  Unverified = 'unverified'
+}
+
+type Subject = { row: SandboxRow | null; providerName: string };
+
+export async function noteReconcile(deps: Deps, action: ReconcileAction, { row, providerName }: Subject, reason: string): Promise<void> {
+  const log = action === ReconcileAction.StopUnverified ? console.error : console.warn;
+  log(JSON.stringify({ event: 'sandbox_reconcile', action, providerName, reason }));
+
+  await deps.store.recordReconcile({ action, providerName, sandboxId: row?.id ?? null, orgId: row?.orgId ?? null, projectId: row?.projectId ?? null, reason }, deps.nowMs());
+}
+
+async function confirmedStopped(deps: Deps, name: string): Promise<boolean> {
+  for (let attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
+    await deps.provider.stop(name).catch(() => undefined);
+    const view = await deps.provider.view(name).catch(() => null);
+    if (view && QUIET.has(view.state)) {
+      return true;
+    }
   }
 
-  await deps.provider.stop(row.providerName);
-  await closeRow(deps, parked);
+  return false;
+}
+
+async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
+  await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: STAGE_STOP_FAILED });
+  await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops`);
+}
+
+export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<StopResult> {
+  const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping);
+  if (!(await confirmedStopped(deps, row.providerName))) {
+    await refuseToStop(deps, parked ?? row);
+
+    return StopResult.Unverified;
+  }
+
+  await (parked ? closeRow(deps, parked) : bookSessions(deps, row));
+
+  return StopResult.Stopped;
 }
 
 async function readStage(deps: Deps, row: SandboxRow): Promise<string | null> {
@@ -417,6 +457,11 @@ export async function activity(deps: Deps, { projectId, userId }: { projectId: s
   const nowMs = deps.nowMs();
   const lease = leaseOf({ state: row.state, deadlineMs: row.deadlineAtMs, startedAtMs: row.startedAtMs }, nowMs);
   if (lease.move !== LeaseMove.Extend) {
+    return { extended: false };
+  }
+
+  const share = row.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
+  if (share?.ended) {
     return { extended: false };
   }
 

@@ -10,8 +10,10 @@ import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
-import { activity, openSandbox, statusOf, stopSandbox, type Deps, type Opened } from './service';
+import { StopResult, activity, openSandbox, statusOf, stopSandbox, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
+
+const STOP_UNVERIFIED = 'stop_unverified';
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
 
@@ -132,8 +134,8 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const row = await found.deps.store.byProject(found.project.id);
-  if (row) {
-    await stopSandbox(found.deps, row);
+  if (row && (await stopSandbox(found.deps, row)) === StopResult.Unverified) {
+    return json({ ok: false, error: STOP_UNVERIFIED }, { status: Http.BadGateway });
   }
 
   return json({ ok: true });

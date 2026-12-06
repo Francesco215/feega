@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isHttpError } from '@sveltejs/kit';
 
 const adminEmails = vi.hoisted(() => ({ value: 'boss@feega.app' as string | undefined }));
-const port = vi.hoisted(() => ({ flags: vi.fn(), recent: vi.fn(), resolve: vi.fn(), emailOf: vi.fn() }));
+const port = vi.hoisted(() => ({ flags: vi.fn(), recent: vi.fn(), resolve: vi.fn(), emailOf: vi.fn(), sessionsSince: vi.fn(), reconcilesSince: vi.fn() }));
 
 vi.mock('$env/dynamic/private', () => ({
   env: {
@@ -35,6 +35,8 @@ beforeEach(() => {
   port.recent.mockReset().mockResolvedValue([]);
   port.resolve.mockReset().mockResolvedValue(undefined);
   port.emailOf.mockReset().mockResolvedValue('ada@example.com');
+  port.sessionsSince.mockReset().mockResolvedValue([]);
+  port.reconcilesSince.mockReset().mockResolvedValue([]);
 });
 
 describe('sandboxes page load', () => {
