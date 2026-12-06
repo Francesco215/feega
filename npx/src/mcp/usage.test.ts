@@ -30,6 +30,24 @@ describe('mcpUsage', () => {
     expect(t.sent.flat()[0]).toMatchObject({ editor: 'desktop' });
   });
 
+  it('records the client and the launching environment of a session', async () => {
+    const t = setup({ CLAUDECODE: '1', FEEGA_SOURCE: 'orca' });
+    t.usage.connected('claude-code');
+    await t.usage.end();
+
+    const session = t.sent.flat().find((e) => e.event === 'mcp_session');
+    expect(session).toMatchObject({ agent: 'claude_code', launched_by: 'orca', editor: 'npx' });
+    expect(JSON.stringify(session)).not.toContain('claude-code');
+  });
+
+  it('files an unknown client as other', async () => {
+    const t = setup();
+    t.usage.connected('my-private-client-1.0');
+    await t.usage.end();
+
+    expect(t.sent.flat().find((e) => e.event === 'mcp_session')).toMatchObject({ agent: 'other' });
+  });
+
   it('sends nothing when the user opted out', async () => {
     const t = setup({ DO_NOT_TRACK: '1' });
     t.usage.called('feega_edit');

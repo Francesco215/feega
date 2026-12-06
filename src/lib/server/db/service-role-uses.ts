@@ -49,8 +49,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['cli_device_codes']
   },
   {
-    path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry)',
-    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; non legge nulla.",
+    path: 'src/lib/server/telemetry/usage-db.ts — dbSink (rotta POST /api/v1/telemetry e initialize di /mcp)',
+    why: "L'estensione e `npx feega` mandano l'uso prima e senza alcun login: non esiste un utente né un JWT, e la tabella non concede nulla ad anon/authenticated. Solo insert di righe validate da zod (evento, id anonimi dell'installazione e della sessione, versione, editor, OS, dispositivo, contatori, paese/regione/città dagli header Vercel, metadati del progetto come framework, gestore pacchetti, fasce di dimensione, host e visibilità del repo, hash salato dell'URL di un repo privato, id dispositivo hashato, browser e form factor ricavati dallo user agent senza salvarlo), mai IP, utente, percorsi, nomi di file o contenuto; l'initialize di /mcp, dopo il token, inserisce una sola riga mcp_session con il nome normalizzato del client, id casuali e nessun dato dell'utente; non legge nulla.",
     tables: ['usage_events']
   },
   {

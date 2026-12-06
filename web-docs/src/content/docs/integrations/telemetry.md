@@ -17,6 +17,7 @@ to an account: signed-out use is counted the same way as signed-in use.
 | `session_id` | A random UUID per opened panel (or per `npx feega` run). |
 | `event` | One of the events listed below. |
 | `ext_version` | Feega version. |
+| `host` | The app the extension runs in, from its name and URL scheme: `vscode`, `cursor`, `windsurf`, `kiro`, `trae`, `void`, `pearai`, `vscodium`, `positron`, `antigravity`, `firebase_studio` or `other`. |
 | `editor` | The host: `vscode`, `cursor`, `windsurf`, `vscodium`, `other` (another VS Code fork) or `npx`. |
 | `os`, `arch` | Operating system family and CPU architecture. |
 | `device` | `desktop`, `web` or `cli`. |
@@ -85,6 +86,7 @@ Sent once per session with `project_detected`.
 | `sign_in_prompted`, `sign_in`, `sign_out` | Account prompts and changes. | |
 | `share_action`, `cloud_action` | Share and Feega Cloud use. | `action` |
 | `mcp_tool_call` | An MCP tool was called. | `tool` (the tool name only) |
+| `mcp_session` | An MCP client connected, to `npx feega mcp` or to `oh.feega.app/mcp`. | `agent` (the client, normalised to a known name or `other`; never the raw name or version) |
 | `setup_applied`, `setup_failed`, `skill_hint_shown`, `skill_installed`, `plugin_installed` | Project setup and skills. | `error_class` on failure |
 | `support_action` | A support link was used. | `item` |
 | `error_host`, `error_webview` | An unhandled exception, reported once per session for each distinct error. | `error_class`, `area`; webview errors also `error_hint`: the name of the source file and the message cut to 120 characters, with paths, URLs, emails and numbers removed |
@@ -114,7 +116,7 @@ All values are fixed lists or short identifiers, never free text.
 | `error_hint` | At most 120 characters of an error message, after paths, URLs, email addresses and numbers are removed. |
 | `agent`, `library_item`, `tool`, `error_class`, `action` | A short identifier of letters, digits and `_ . : -`. A path or a sentence is rejected by the server. |
 | `ci`, `tty`, `container` | `true` or `false`: whether a CI environment variable is set, stdout is a terminal, and the process runs in a container. |
-| `launched_by` | What started Feega: `claude_code`, `cursor`, `codex`, `gemini`, `vscode` or `terminal`. Read from the presence of the tool's environment variables, never their values. |
+| `launched_by` | What started Feega: an orchestrator (`orca`, `conductor`), an agent (`claude_code`, `cursor`, `codex`, `gemini`), a terminal or editor (`warp`, `zed`, `jetbrains`, `vscode`) or `terminal`. Read from the presence of the tool's environment variables, never their values. Setting `FEEGA_SOURCE` to one of these names overrides the detection. |
 | `lines_added`, `lines_removed`, `files_count`, `diff_count`, `message_count`, `tool_count`, `prop_count` | Numbers only. |
 
 Events are batched, sent every few minutes and when the session ends. A failed send is retried with

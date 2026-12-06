@@ -141,6 +141,22 @@ describe('handleUsage', () => {
     expect(rows[0]).toMatchObject({ ci: false, tty: true, container: false, launched_by: 'claude_code' });
   });
 
+  it('stores the host app and a new launcher', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'opened', host: 'kiro', launched_by: 'orca' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ host: 'kiro', launched_by: 'orca' });
+  });
+
+  it('stores an mcp session with its client', async () => {
+    const { rows, sink } = recorder();
+    const res = await handleUsage(post({ events: [event({ event: 'mcp_session', agent: 'claude_code', launched_by: 'warp' })] }), freshClient(), sink);
+
+    expect(res.status).toBe(204);
+    expect(rows[0]).toMatchObject({ event: 'mcp_session', agent: 'claude_code' });
+  });
+
   it('stores a product event with its dimensions and no content', async () => {
     const { rows, sink } = recorder();
     const res = await handleUsage(
@@ -223,6 +239,7 @@ describe('handleUsage', () => {
     ['a free-text library category', { event: 'library_insert', library_category: 'my hero' }],
     ['an error hint longer than 120 characters', { event: 'error_webview', error_hint: 'x'.repeat(121) }],
     ['a sentence as an error class', { event: 'error_host', error_class: 'Cannot read file /a/b' }],
+    ['a free-text host', { event: 'opened', host: 'Kiro at /Users/me' }],
     ['a free-text launcher', { event: 'opened', launched_by: '/Users/me/bin/tool' }],
     ['a string as the ci flag', { event: 'opened', ci: 'yes' }]
   ])('rejects %s', async (_name, over) => {

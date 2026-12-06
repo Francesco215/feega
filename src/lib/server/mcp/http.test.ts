@@ -165,6 +165,58 @@ describe('/mcp challenge', () => {
   });
 });
 
+describe('/mcp sessions', () => {
+  const initialize = (name: string) => ({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name, version: '9.9.9' } } });
+
+  it('notes the source of the client when it initialises', async () => {
+    const sessions = vi.fn();
+    deps.sessions = sessions;
+    const { access } = await accessFor('alice');
+
+    expect((await rpc(access, 'POST', initialize('claude-ai'))).status).toBe(200);
+
+    expect(sessions.mock.calls).toEqual([['claude_ai']]);
+  });
+
+  it('files an unknown client as other', async () => {
+    const sessions = vi.fn();
+    deps.sessions = sessions;
+    const { access } = await accessFor('alice');
+
+    await rpc(access, 'POST', initialize('someone-private'));
+
+    expect(sessions.mock.calls).toEqual([['other']]);
+  });
+
+  it('notes nothing for a call that is not an initialize', async () => {
+    const sessions = vi.fn();
+    deps.sessions = sessions;
+    const { access } = await accessFor('alice');
+
+    await rpc(access);
+
+    expect(sessions).not.toHaveBeenCalled();
+  });
+
+  it('notes nothing without a valid token', async () => {
+    const sessions = vi.fn();
+    deps.sessions = sessions;
+
+    await rpc(null, 'POST', initialize('claude-ai'));
+
+    expect(sessions).not.toHaveBeenCalled();
+  });
+
+  it('still answers when the recording fails', async () => {
+    deps.sessions = () => {
+      throw new Error('db down');
+    };
+    const { access } = await accessFor('alice');
+
+    expect((await rpc(access, 'POST', initialize('claude-ai'))).status).toBe(200);
+  });
+});
+
 describe('/mcp over Streamable HTTP with the SDK client', () => {
   const clientFor = async (token: string) => {
     const handler = (async (input: RequestInfo | URL, init?: RequestInit) => handleMcp(new Request(input, init), deps)) as typeof fetch;

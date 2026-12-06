@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { clientOf, launcherOf } from '../../../inspect/src/sources';
 import { settingsWith, type SettingValue } from '../../../inspect/src/settings';
 import { Device, terminalEditor, fileInstallStore, installOf, nodeUsageEnabled, usageSession, UsageKind, type InstallStore, type Send } from '../../../inspect/src/host/usage';
 
@@ -26,6 +27,7 @@ export function mcpUsage({ cwd, env, version, install = fileInstallStore(), send
   session.begin();
 
   return {
+    connected: (client: string | undefined) => session.track(UsageKind.McpSession, { agent: clientOf(client), launched_by: launcherOf(env) }),
     called: (tool: string) => session.track(UsageKind.McpToolCall, { tool: TOOL_NAME.test(tool) ? tool : UNKNOWN_TOOL }),
     end: () => session.end()
   };
