@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS } from '../../../../packages/share-protocol/src/ask';
+import { AskKind, MAX_FILE_CHARS, MAX_PNG_CHARS, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/src/ask';
 import type { ChangeRow } from '../../messages';
 import { hostAnswers, type HostFacts } from './host-answers';
 
@@ -90,5 +90,9 @@ describe('hostAnswers', () => {
     const answer = await hostAnswers(facts({ read: async () => 'x'.repeat(MAX_FILE_CHARS + 1) }))(AskKind.ReadFile, { path: 'big.txt' });
 
     expect(answer).toEqual({ text: null, png: null, error: 'big.txt is too large to send.' });
+  });
+
+  it('refuses a question the agent rules do not list', async () => {
+    expect(await hostAnswers(facts())('files' as AskKind)).toEqual({ text: null, png: null, error: UNKNOWN_QUESTION });
   });
 });

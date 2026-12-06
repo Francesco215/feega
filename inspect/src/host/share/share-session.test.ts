@@ -10,10 +10,12 @@ import { shareSession } from './share-session';
 
 type Shared = Extract<ViewMessage, { kind: ToView.Share }>;
 type Peers = Extract<ViewMessage, { kind: ToView.Peers }>;
+type Agents = Extract<ViewMessage, { kind: ToView.AgentPresence }>;
 
 function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?: boolean; shareLink?: boolean; upgraded?: () => void; control?: Partial<ShareControl>; editorUrl?: string | null; withShare?: boolean; appState?: AppState } = {}) {
   const posted: Shared[] = [];
   const peers: Peers[] = [];
+  const agents: Agents[] = [];
   const stored = new Map<string, unknown>();
   const requests: unknown[] = [];
   let hooks: ShareHooks | null = null;
@@ -27,8 +29,8 @@ function rig(over: { projectId?: string | null; repo?: string | null; shareOrg?:
   };
   const share: SharePort = { editorUrl: async () => (over.editorUrl === undefined ? 'http://127.0.0.1:9/' : over.editorUrl), control: (h) => ((hooks = h), control) };
   const platform = { share: over.withShare === false ? undefined : share, stored: <T>(key: Stored) => stored.get(key) as T | undefined, store: async (key: Stored, value: unknown) => void stored.set(key, value) };
-  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, repo: async () => over.repo ?? null, appState: async () => over.appState ?? AppState.Loads, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers && peers.push(m)) });
-  return { session, posted, peers, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
+  const session = shareSession({ platform, workspace: '/work/My App', appUrl: () => 'http://127.0.0.1:5173/', projectId: () => over.projectId ?? null, repo: async () => over.repo ?? null, appState: async () => over.appState ?? AppState.Loads, upgradeShown: over.upgraded, post: (m) => void (m.kind === ToView.Share ? posted.push(m) : m.kind === ToView.Peers ? peers.push(m) : m.kind === ToView.AgentPresence && agents.push(m)) });
+  return { session, posted, peers, agents, stored, requests, hooks: () => hooks!, last: () => posted[posted.length - 1] };
 }
 
 describe('shareSession', () => {
@@ -168,6 +170,15 @@ describe('shareSession', () => {
     hooks().onPresence([{ userId: 'u', name: 'Ada', role: 'viewer' }]);
 
     expect(last().visitors).toEqual([{ userId: 'u', name: 'Ada', role: 'viewer' }]);
+  });
+
+  it('shows the agents connected through the relay', async () => {
+    const { session, hooks, agents } = rig();
+    await session.start('x');
+
+    hooks().onAgents([{ userId: 'u1', name: 'Claude' }]);
+
+    expect(agents.at(-1)).toEqual({ kind: ToView.AgentPresence, agents: [{ userId: 'u1', name: 'Claude' }] });
   });
 
   it('shows each guest to everyone, with the host among them', async () => {
