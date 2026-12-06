@@ -1,4 +1,4 @@
-import { AskKind, MAX_FILE_CHARS, NO_ANSWER, answeredOf, questionOf, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
+import { AGENT_RULES, AskKind, MAX_FILE_CHARS, NO_ANSWER, UNKNOWN_QUESTION, answeredOf, questionOf, type Answered, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import type { ChangeRow } from '../../messages';
 
 export type HostFacts = {
@@ -60,6 +60,10 @@ const withoutRoot = (text: string | null, root: string): string | null => {
 
 export function hostAnswers(facts: HostFacts): HostAnswers {
   return async (kind, args) => {
+    if (!Object.hasOwn(AGENT_RULES, kind)) {
+      return refused(UNKNOWN_QUESTION);
+    }
+
     const question = questionOf(kind, args);
     if (!question.ok) {
       return refused(INVALID_QUESTION);

@@ -4,6 +4,13 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un override d'ambiente per i timeout nasconde i timeout per tipo
+Segnale: il relay legge i tempi dalla tabella `AGENT_RULES`, ma un test con `ASK_TIMEOUT_MS` fisso
+passa lo stesso anche se tutti i tipi hanno lo stesso limite. Mossa: l'override è una scala
+(`ASK_TIMEOUT_SCALE`) che moltiplica il tempo di ogni tipo, così il test distingue uno screenshot da
+una selezione. E i test di `inspect/` si lanciano dalla radice del repo (`npx vitest run inspect/...`),
+non da `inspect/`: lì manca `src/test/no-live-supabase.ts`.
+
 ### `context.route` di Playwright non intercetta i salti di un redirect
 Segnale: una route che rimappa un'origine non scatta quando ci si arriva con un 302 (il ritorno da
 un provider OAuth), e la pagina finisce sull'origine originale. Mossa: nel fixture far arrivare la
@@ -1727,3 +1734,5 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### An org viewer opened a sandbox share as an editor
 **Signal:** a `viewer` of the org reads terminal Logs or edits code in a `/s/<sid>` sandbox: `roleIn` handed `session.visitor_role` (`editor`) to every org member without a share row, and kept a stored `editor` row as is. **Move:** `SHARE_ROLE_CEILING` in `org-roles.ts` is the one table of the highest share role per org role, and `roleIn` applies it to both paths. A new org role needs a row there, and a missing row reads as `viewer`.
+### A token with no audience works until a date in the code, then every sandbox host is refused
+**Signal:** `LEGACY_CUTOFF_S` in `packages/share-protocol/src/transition.ts` (2026-12-26): after it `audienceOk` rejects a token with no `aud`, and the relay and the comments API refuse sandbox hosts that connected fine the day before. Nothing fails before the date. **Move:** every signing site names its audience (`hostToken` signs `Audience.Host`), and a test asserts the signed claims. `sandboxHostOf` binds the token to the session org, host user, live status and a route table (`HOST_METHODS`), and `closeRow` closes the share and the relay so a leaked token dies with the sandbox.

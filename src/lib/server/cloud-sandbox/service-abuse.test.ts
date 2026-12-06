@@ -43,6 +43,7 @@ function setup() {
       session: async () => null,
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * HOUR_MS, ended: false }),
       touch: async () => undefined,
+      close: async () => undefined,
       hostToken: async () => 'host'
     }
   };
