@@ -67,7 +67,7 @@ export enum Phase {
   Failed = 'failed'
 }
 
-export type SandboxView = { phase: Phase; failure: string | null };
+export type SandboxView = { phase: Phase; failure: string | null; appDown?: string | null };
 
 export type Opening = { ok: true; paused: string | null } | { ok: false; reason: string };
 

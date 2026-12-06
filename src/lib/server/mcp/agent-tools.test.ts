@@ -164,6 +164,15 @@ describe('feega_projects', () => {
 });
 
 describe('feega_open', () => {
+  it('says the app is not running, with the reason, when the host is up without an app', async () => {
+    sandbox.status.mockResolvedValue({ phase: Phase.Awake, failure: null, appDown: 'feega: this repository holds 9 apps: choose one' });
+
+    const { text } = await call(await connect(), 'feega_open', { project: 'traidue' });
+
+    expect(text).toContain('The app is NOT running');
+    expect(text).toContain('holds 9 apps');
+  });
+
   it('wakes the project and says it is ready', async () => {
     sandbox.status.mockResolvedValueOnce({ phase: Phase.Asleep, failure: null }).mockResolvedValue(awake());
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
   import { Action, Phase, backoffMs, bootOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
 
   const TICK_MS = 1000;
   const post = (path: string, project: string = data.project) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) });
@@ -24,7 +25,7 @@
   let retryAt = $state(0);
   let now = $state(Date.now());
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null } }));
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
   const toast = $derived(view.phase === Phase.Warning ? view : null);

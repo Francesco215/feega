@@ -11,7 +11,7 @@ const ACCOUNT = { emailConfirmed: true, createdAtMs: 0 };
 const ALLOWANCE = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false };
 const ENGINE = {} as never;
 
-const statusOf = (state: SandboxState | null, over: Partial<Status> = {}): Status => ({ state, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, ...over });
+const statusOf = (state: SandboxState | null, over: Partial<Status> = {}): Status => ({ state, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, ...over });
 
 function rig(over: Partial<SandboxPortDeps> = {}) {
   const deps: SandboxPortDeps = {
@@ -50,7 +50,14 @@ describe('the phase of a sandbox', () => {
   it('carries why a start failed', async () => {
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Failed, { failedReason: 'npm install failed' }) });
 
-    expect(await port.status(PROJECT)).toEqual({ phase: Phase.Failed, failure: 'npm install failed' });
+    expect(await port.status(PROJECT)).toEqual({ phase: Phase.Failed, failure: 'npm install failed', appDown: null });
+  });
+
+  it('carries that the app is down, with the host reason', async () => {
+    const app = { state: 'down' as const, reason: 'feega: No dev script' };
+    const { port } = rig({ statusOf: async () => statusOf(SandboxState.Running, { app }) });
+
+    expect(await port.status(PROJECT)).toMatchObject({ phase: Phase.Awake, appDown: 'feega: No dev script' });
   });
 
   it('says asleep when the engine is not configured', async () => {

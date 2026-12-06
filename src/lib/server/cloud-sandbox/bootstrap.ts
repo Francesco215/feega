@@ -5,6 +5,7 @@ export enum Stage {
   Installing = 'installing',
   Starting = 'starting',
   Ready = 'ready',
+  ReadyNoApp = 'ready-no-app',
   Failed = 'failed'
 }
 
@@ -136,7 +137,7 @@ export function bootstrapScript({ repo, sha, hostPackage }: Bootstrap): string {
     hostScript(),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
-    `echo ${Stage.Ready} > ${STAGE_FILE}`
+    `${readyStage()} > ${STAGE_FILE}`
   ].join('\n');
 }
 
@@ -153,7 +154,7 @@ export function appProbe(): string {
     `${APP_PROBE}() {`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
-    "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -o '[0-9]*$' | head -n 1)",
+    "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
     '    if [ -n "$port" ] && ! (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then',
     `      echo "${DOWN_PREFIX}${NOT_ANSWERING}"; return`,
     '    fi',
@@ -164,6 +165,10 @@ export function appProbe(): string {
     '}',
     APP_PROBE
   ].join('\n');
+}
+
+function readyStage(): string {
+  return `if [ "$(${appProbe()})" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
 }
 
 export function appOf(output: string): AppStatus | null {
@@ -179,7 +184,7 @@ export function wakeProbe(): string {
   const failed = `${FAILED_PREFIX}${Step.Share}:`;
 
   return [
-    `if grep -q '${SHARE_LIVE}' ${HOST_LOG} && kill -0 "$(cat ${HOST_PID} 2>/dev/null)" 2>/dev/null; then echo ${Stage.Ready}`,
+    `if grep -q '${SHARE_LIVE}' ${HOST_LOG} && kill -0 "$(cat ${HOST_PID} 2>/dev/null)" 2>/dev/null; then ${readyStage()}`,
     `elif grep -q '${SHARE_FAILED}' ${HOST_LOG}; then echo "${failed}$(grep -h '${SHARE_FAILED}' ${HOST_LOG} | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})"`,
     `else echo ${Stage.Starting}; fi`
   ].join('\n');

@@ -27,6 +27,7 @@ const PHASE_OF: Record<SandboxState, Phase> = {
   [SandboxState.Failed]: Phase.Failed
 };
 
+const APP_DOWN = 'The app did not start';
 const NOT_AVAILABLE = 'Feega Cloud sandboxes are not available on this server.';
 const NO_GITHUB = 'Connect GitHub in Feega (oh.feega.app/app/settings/github) so the sandbox can fetch the repo, then ask again.';
 const cannotRead = (repo: string) => `Feega cannot read ${repo} on GitHub with your connection. Check that your GitHub account has access to it in oh.feega.app/app/settings/github, then ask again.`;
@@ -57,7 +58,7 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
 
       const status = await statusOf(deps, { projectId: project.id });
 
-      return { phase: status.state === null ? Phase.Asleep : PHASE_OF[status.state], failure: status.failedReason ?? status.failedStage };
+      return { phase: status.state === null ? Phase.Asleep : PHASE_OF[status.state], failure: status.failedReason ?? status.failedStage, appDown: status.app?.state === 'down' ? (status.app.reason ?? APP_DOWN) : null };
     },
 
     open: async (project, caller): Promise<Opening> => {
