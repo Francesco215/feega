@@ -13,6 +13,14 @@ Set [`feegaInspect.devCommand`](/more/settings/) to the command you use, such as
 
 A notice at the bottom of the left bar says why: the exit code or signal, and the last lines the server printed. When Feega started the server, it restarts it on the same port and reloads the preview. After three stops in a minute it gives up and the notice shows **Restart**. When the server was already running before Feega attached, Feega does not start one: the notice says nothing answers, with **Let Feega start it**.
 
+## Attached to a dev server Feega didn't start
+
+When your own dev server is already running, Feega attaches to it. Selecting works, but a server without Feega's plugin gives positions Feega cannot trust, so the layers have no component names and edits are refused. The editor shows a notice once: `Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin or Let Feega start it.` Click **Add the Feega plugin** (Vite: add `feega-source-map` to `vite.config`, then restart your server) or **Let Feega start the server**. Once the page carries Feega's tags, edits work in attached mode too.
+
+## This element is set in a component or an untracked server
+
+Feega refuses an edit when the element is not where the page says: the file moved on, the text is written in a parent that passes it down, or the page comes from a server Feega does not track. Edit it where it is used, or let Feega start the dev server.
+
 ## No app found, an API, or an invalid package.json
 
 Feega edits web UIs. It looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders. What it prints depends on what it found:

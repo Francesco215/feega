@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clickMiss, startupHint, terminalLine } from './source-missing';
+import { ATTACHED_NOTICE, clickMiss, noticeOf, startupHint, terminalLine } from './source-missing';
 
 describe('clickMiss', () => {
   it('says the source cannot be found and gives a next step', () => {
@@ -32,5 +32,16 @@ describe('terminalLine', () => {
 
     expect(line).toContain('Astro');
     expect(line).not.toContain('\n');
+  });
+});
+
+describe('noticeOf', () => {
+  it('says selecting works and editing needs the plugin when the page is attached and untagged', () => {
+    expect(noticeOf('vite', true)).toBe(ATTACHED_NOTICE);
+    expect(ATTACHED_NOTICE).toBe("Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin or Let Feega start it.");
+  });
+
+  it('keeps the startup hint when nothing was guessed', () => {
+    expect(noticeOf('vite', false)).toBe(startupHint('vite'));
   });
 });

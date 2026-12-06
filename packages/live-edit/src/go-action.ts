@@ -4,6 +4,7 @@ import { eventsOf } from './event-handlers';
 import type { FileChange, ReadFile } from './files';
 import { isLinkTag } from './link-edit';
 import { insertAttribute, tagNameAt } from './open-tag';
+import { UNTRACKED_ELEMENT } from './refusal';
 
 export enum Go {
   Page = 'page',
@@ -120,7 +121,7 @@ export async function addGo(read: ReadFile, at: LiveAt, ask: GoAsk): Promise<GoW
   const start = text === null ? -1 : offsetOf(text, at);
   const tag = text === null || start < 0 || text[start] !== '<' ? null : tagNameAt(text, start);
   if (text === null || !tag) {
-    return { ok: false, reason: `${at.file}:${at.line}: the element is not where the page says` };
+    return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }
   if (isLinkTag(tag)) {
     return { ok: false, reason: 'This is a link: set its address in the Link section.' };
