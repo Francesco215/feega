@@ -4,6 +4,7 @@ import { OrgRoleName, type OrgRole } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
 import { cloudSeatCount } from '$lib/server/stripe';
 import { editorCount } from '$lib/server/team/seat-billing';
+import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { Visibility } from './sessions';
 
 export enum PlanState {
@@ -42,6 +43,16 @@ export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
   [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
   [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
   [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
+};
+
+const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false };
+const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true };
+
+export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
+  [PlanState.SoloFree]: FREE_SANDBOX,
+  [PlanState.TeamUnpaid]: FREE_SANDBOX,
+  [PlanState.TeamPaid]: PAID_SANDBOX,
+  [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true }
 };
 
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {

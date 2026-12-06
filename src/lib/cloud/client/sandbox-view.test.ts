@@ -25,7 +25,7 @@ describe('what a failed open shows', () => {
 
   it('says why a refusal happened, with nothing to press', () => {
     const messages = new Set<string>();
-    for (const why of ['not_allowed', 'killed', 'unconfigured', 'cap_daily', 'cap_monthly']) {
+    for (const why of ['not_allowed', 'killed', 'unconfigured', 'cap_daily', 'cap_monthly', 'email_unconfirmed', 'account_too_new', 'paused_review', 'limit_concurrent', 'limit_daily']) {
       const view = problemOf(reply(200, { outcome: 'refused', why }), PROJECT);
 
       expect(view).toMatchObject({ phase: Phase.Blocked, action: Action.None });
@@ -33,7 +33,11 @@ describe('what a failed open shows', () => {
       messages.add(view?.message ?? '');
     }
 
-    expect(messages.size).toBe(5);
+    expect(messages.size).toBe(10);
+  });
+
+  it('tells a new account when sandboxes open, and that Feega Cloud skips the wait', () => {
+    expect(problemOf(reply(200, { outcome: 'refused', why: 'account_too_new' }), PROJECT)?.message).toBe('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.');
   });
 
   it('keeps the old wording for a refusal it has no sentence for', () => {

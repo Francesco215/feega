@@ -66,7 +66,12 @@ const BY_REFUSAL: Record<string, Entry> = {
   killed: blocked('Sandboxes are switched off by Feega right now.'),
   unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
   cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
-  cap_monthly: blocked('Your team reached its monthly sandbox limit.')
+  cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
+  email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
+  account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),
+  paused_review: blocked('Sandboxes are paused for your account while we review its use.'),
+  limit_concurrent: blocked('You have reached the number of sandboxes that can run at once. Stop one first.'),
+  limit_daily: blocked('You used your sandbox hours for today. Try again later.')
 };
 
 const unknownRefusal = (why: string): Entry => blocked(`Not available right now (${why.replace('_', ' ')}).`);
