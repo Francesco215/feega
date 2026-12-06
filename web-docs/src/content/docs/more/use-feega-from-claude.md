@@ -90,6 +90,8 @@ Open the project in Feega Cloud and look at the Agent tab. It shows **Claude is 
 
 If you edit a file after Claude read it, Claude's edit to that file is refused and it reads the file again: your change wins.
 
+`feega_open` also starts a project that never ran in Feega Cloud. It needs your GitHub connected in Feega and read access to the repo, and says so when it does not have them.
+
 Feega charges nothing for the AI. Claude uses your own Claude plan. The sandbox hours follow your Feega plan.
 
 ## Examples
@@ -159,4 +161,4 @@ Feega keeps your sign-in tokens, as hashes, and nothing else about your requests
 
 ## Disconnect
 
-Remove the connector in Claude, under Settings, then Connectors. Feega stops accepting its tokens when you do.
+Open [oh.feega.app/app/settings/profile](https://oh.feega.app/app/settings/profile), find **Connected apps** and press **Revoke** next to Claude. Claude loses access at once. The Disconnect button in the editor's Agent tab opens the same page. You can also remove the connector in Claude, under Settings, then Connectors.

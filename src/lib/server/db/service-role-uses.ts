@@ -145,7 +145,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   },
   {
     path: 'src/lib/server/mcp/oauth-db.ts — dbOAuthStore (routes /oauth/register, /oauth/authorize, /oauth/token, /oauth/revoke and /mcp)',
-    why: "The remote MCP is called by Claude with an opaque Feega token, not a Supabase JWT, so no user JWT exists on these paths and mcp_oauth_* grant nothing to anon/authenticated. A grant row is created only after /oauth/authorize saw the signed-in user and the user pressed allow; its user_id is that session user, never a request value. Tokens and codes are stored as SHA-256 hashes. Reads and writes touch only rows of the client, code or token hash presented.",
+    why: "The remote MCP is called by Claude with an opaque Feega token, not a Supabase JWT, so no user JWT exists on these paths and mcp_oauth_* grant nothing to anon/authenticated. A grant row is created only after /oauth/authorize saw the signed-in user and the user pressed allow; its user_id is that session user, never a request value. Tokens and codes are stored as SHA-256 hashes. The profile settings page lists and revokes the grants of the signed-in user only: both queries filter on user_id from the session, and a revoke deletes the rows of that user and the client id in the form. Reads and writes touch only rows of the client, code or token hash presented.",
     tables: ['mcp_oauth_clients', 'mcp_oauth_codes', 'mcp_oauth_grants']
   },
   {
