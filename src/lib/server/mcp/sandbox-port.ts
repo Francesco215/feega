@@ -1,4 +1,5 @@
 import { Denial, type Account, type Allowance } from '$lib/server/cloud-sandbox/abuse';
+import { githubFactsOf, type Github } from '$lib/server/cloud-sandbox/github-facts';
 import { Outcome, Refusal, type Deps, type Opened, type OpenInput, type Status } from '$lib/server/cloud-sandbox/service';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 import { Phase, type CloudPort, type Opening, type SandboxPort, type SandboxView } from './ports';
@@ -9,6 +10,7 @@ export type SandboxPortDeps = {
   account: (userId: string) => Promise<Account>;
   allowance: (orgId: string) => Promise<Allowance>;
   nameOf: (projectId: string) => Promise<string>;
+  github: (userId: string) => Promise<Github | null>;
   statusOf: (deps: Deps, input: { projectId: string }) => Promise<Status>;
   openSandbox: (deps: Deps, input: OpenInput) => Promise<Opened>;
 };
@@ -26,6 +28,8 @@ const PHASE_OF: Record<SandboxState, Phase> = {
 };
 
 const NOT_AVAILABLE = 'Feega Cloud sandboxes are not available on this server.';
+const NO_GITHUB = 'Connect GitHub in Feega (oh.feega.app/app/settings/github) so the sandbox can fetch the repo, then ask again.';
+const cannotRead = (repo: string) => `Feega cannot read ${repo} on GitHub with your connection. Check that your GitHub account has access to it in oh.feega.app/app/settings/github, then ask again.`;
 const NO_REPO = 'This project has no GitHub repo, so it cannot run in Feega Cloud. Push it to GitHub from Feega first.';
 
 const REFUSAL_TEXT: Record<Refusal | Denial, string> = {
@@ -43,7 +47,7 @@ const REFUSAL_TEXT: Record<Refusal | Denial, string> = {
   [Denial.LimitDaily]: "You used today's Feega Cloud sandbox hours. They come back within a day."
 };
 
-export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, statusOf, openSandbox }: SandboxPortDeps): SandboxPort {
+export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, github, statusOf, openSandbox }: SandboxPortDeps): SandboxPort {
   return {
     status: async (project): Promise<SandboxView> => {
       const deps = engine();
@@ -70,12 +74,21 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, statu
         return { ok: false, reason: link.reason };
       }
 
+      const current = await statusOf(deps, { projectId: project.id });
+      const facts = current.state === SandboxState.Stopped ? null : await githubFactsOf(await github(caller.userId), project.repo);
+      if (current.state !== SandboxState.Stopped && !facts) {
+        return { ok: false, reason: NO_GITHUB };
+      }
+      if (current.state !== SandboxState.Stopped && !facts?.sha) {
+        return { ok: false, reason: cannotRead(project.repo) };
+      }
+
       const opened = await openSandbox(deps, {
         userId: caller.userId,
         orgId: project.orgId,
         project: { id: project.id, name: project.name, repo: project.repo },
-        sha: null,
-        githubToken: null,
+        sha: facts?.sha ?? null,
+        githubToken: facts?.githubToken ?? null,
         account: await account(caller.userId),
         allowance: await allowance(project.orgId)
       });

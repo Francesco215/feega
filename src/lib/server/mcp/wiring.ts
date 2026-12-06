@@ -23,6 +23,7 @@ import { dbAccountOf, dbAllowanceOf, dbCloudFacts, dbEditOrgIds, dbOrgIds, dbPla
 import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
 import { openSandbox, statusOf } from '$lib/server/cloud-sandbox/service';
 import { dbAudit } from './audit-db';
+import { githubOf } from './github-hub';
 import { sandboxPortOf } from './sandbox-port';
 
 const APP_ORIGIN = 'https://oh.feega.app';
@@ -41,7 +42,7 @@ export function mcpDeps(): McpDeps {
     ports: {
       projects: dbProjects,
       cloud,
-      sandbox: sandboxPortOf({ engine: sandboxDeps, cloud, account: dbAccountOf, allowance: dbAllowanceOf, nameOf: dbProjectName, statusOf, openSandbox }),
+      sandbox: sandboxPortOf({ engine: sandboxDeps, cloud, account: dbAccountOf, allowance: dbAllowanceOf, nameOf: dbProjectName, github: githubOf, statusOf, openSandbox }),
       clock: { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
       audit: dbAudit,
       live: liveOf({

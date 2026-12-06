@@ -20,6 +20,7 @@ function rig(over: Partial<SandboxPortDeps> = {}) {
     account: async () => ACCOUNT,
     allowance: async () => ALLOWANCE,
     nameOf: async (id) => `name of ${id}`,
+    github: async () => ({ headOf: async () => 'sha1', token: async () => 'gho_token' }),
     statusOf: vi.fn(async () => statusOf(SandboxState.Stopped)),
     openSandbox: vi.fn(async () => ({ outcome: Outcome.Waking as const, sid: 's', state: SandboxState.Starting })),
     ...over
@@ -60,11 +61,38 @@ describe('the phase of a sandbox', () => {
 });
 
 describe('opening a sandbox', () => {
-  it('opens with the account, the plan allowance and no token, which a wake does not need', async () => {
-    const { port, deps } = rig();
+  it('wakes a stopped sandbox with the account and the plan allowance, and no GitHub, which a wake does not need', async () => {
+    const github = vi.fn(async () => null);
+    const { port, deps } = rig({ github });
 
     expect(await port.open(PROJECT, CALLER)).toEqual({ ok: true, paused: null });
     expect(deps.openSandbox).toHaveBeenCalledWith(ENGINE, { userId: 'u1', orgId: 'org', project: { id: 'p1', name: 'traidue', repo: 'acme/traidue' }, sha: null, githubToken: null, account: ACCOUNT, allowance: ALLOWANCE });
+    expect(github).not.toHaveBeenCalled();
+  });
+
+  describe('a project that never ran in the Cloud', () => {
+    const NEVER = { statusOf: async () => statusOf(null) };
+
+    it('creates the sandbox with the head of the repo and the token of the user', async () => {
+      const { port, deps } = rig(NEVER);
+
+      expect(await port.open(PROJECT, CALLER)).toEqual({ ok: true, paused: null });
+      expect(deps.openSandbox).toHaveBeenCalledWith(ENGINE, expect.objectContaining({ sha: 'sha1', githubToken: 'gho_token' }));
+    });
+
+    it('asks to connect GitHub when the user has no connection', async () => {
+      const { port, deps } = rig({ ...NEVER, github: async () => null });
+
+      expect(await port.open(PROJECT, CALLER)).toMatchObject({ ok: false, reason: expect.stringMatching(/connect GitHub/i) });
+      expect(deps.openSandbox).not.toHaveBeenCalled();
+    });
+
+    it('says the repo cannot be read when GitHub gives no head, as for a private repo without a grant', async () => {
+      const { port, deps } = rig({ ...NEVER, github: async () => ({ headOf: async () => Promise.reject(new Error('404')), token: async () => 't' }) });
+
+      expect(await port.open(PROJECT, CALLER)).toMatchObject({ ok: false, reason: expect.stringContaining('acme/traidue') });
+      expect(deps.openSandbox).not.toHaveBeenCalled();
+    });
   });
 
   it('names the project it paused to make room', async () => {
