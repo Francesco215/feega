@@ -8,7 +8,7 @@ import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
 import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { networkPolicyOf } from './policy';
+import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
@@ -139,6 +139,8 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
+const brokeringOf = ({ githubToken, sha, project }: OpenInput): Brokering | null => (githubToken && sha ? { token: githubToken, repo: project.repo, sha } : null);
+
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   const env = await envOf(deps, share, input);
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
@@ -173,7 +175,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ githubToken: input.githubToken }), baseSnapshotId: deps.baseSnapshotId })
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(input) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
@@ -199,7 +201,7 @@ async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Star
       throw new NotRunning(row.providerName, view.state);
     }
 
-    await deps.provider.retarget(row.providerName, networkPolicyOf({ githubToken: input.githubToken }));
+    await deps.provider.retarget(row.providerName, networkPolicyOf({ github: null }));
     await upgradeHost(deps, row.providerName);
     await startHost(deps, row.providerName, share, input);
     const moved = await deps.store.move(claimed.id, [SandboxState.Starting], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
