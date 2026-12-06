@@ -10,6 +10,7 @@ import { DOWNLOAD_PAGE } from './index';
 import { downloadFor, Os } from '../desktop-download';
 import { SITE_PATHS } from '../paths';
 import { robotsFor } from '../seo';
+import { showsAskAi } from '../ask-ai/visibility';
 import { sitemapXml } from '../sitemap';
 import { DESKTOP_FILES, Mode, THANKS_PATH, thanksFor, thanksPath } from './thanks';
 
@@ -96,6 +97,14 @@ describe('thanks route', () => {
 
     expect(events(body)).toContainEqual(['github_click', { place: 'thanks' }]);
     expect(body).toContain(GITHUB_URL);
+  });
+});
+
+describe('ask ai widget', () => {
+  it('stays off the thanks page and on the others', () => {
+    expect(showsAskAi(THANKS_PATH)).toBe(false);
+    expect(showsAskAi('/download')).toBe(true);
+    expect(showsAskAi('/')).toBe(true);
   });
 });
 

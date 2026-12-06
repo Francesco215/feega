@@ -144,8 +144,8 @@
   h2 {
     margin: 28px 0 0;
     font-size: 20px;
-    font-weight: 600;
     letter-spacing: -0.02em;
+    font-variation-settings: 'wght' 600;
   }
 
   .card p {
