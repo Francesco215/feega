@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -422,5 +422,62 @@ describe('the app probe against a real host log', () => {
 
   it('says starting while the host has not shared yet, as after a restart on another app', () => {
     expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [] });
+  });
+});
+
+describe('the unsaved changes probe against a real folder', () => {
+  const BEFORE = new Date('2026-01-01T00:00:00Z');
+  const AFTER = new Date('2026-01-02T00:00:00Z');
+
+  const world = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changes-'));
+    mkdirSync(join(dir, 'app', 'src'), { recursive: true });
+    mkdirSync(join(dir, 'app', 'node_modules', 'x'), { recursive: true });
+    writeFileSync(join(dir, '.feega-baseline'), '');
+    utimesSync(join(dir, '.feega-baseline'), AFTER, AFTER);
+
+    return dir;
+  };
+
+  const count = (dir: string) => Number(execFileSync('bash', ['-c', inTmp(changesProbe(), dir)]).toString().trim());
+  const write = (path: string, when: Date) => {
+    writeFileSync(path, 'x');
+    utimesSync(path, when, when);
+  };
+
+  it('is zero when nothing was touched since the baseline', () => {
+    const dir = world();
+    write(join(dir, 'app', 'src', 'a.ts'), BEFORE);
+
+    expect(count(dir)).toBe(0);
+  });
+
+  it('counts a file written after the baseline', () => {
+    const dir = world();
+    write(join(dir, 'app', 'src', 'a.ts'), AFTER);
+    write(join(dir, 'app', 'src', 'b.ts'), new Date(AFTER.getTime() + 1000));
+
+    expect(count(dir)).toBe(1);
+  });
+
+  it('ignores generated folders such as node_modules', () => {
+    const dir = world();
+    write(join(dir, 'app', 'node_modules', 'x', 'i.js'), new Date(AFTER.getTime() + 1000));
+
+    expect(count(dir)).toBe(0);
+  });
+
+  it('cannot tell without a baseline, so it protects the work', () => {
+    const dir = world();
+    rmSync(join(dir, '.feega-baseline'));
+
+    expect(count(dir)).toBe(1);
+  });
+
+  it('is written once the install is done, right before the host starts', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+
+    expect(script.indexOf('touch /vercel/.feega-baseline')).toBeGreaterThan(script.indexOf('corepack enable'));
+    expect(script.indexOf('touch /vercel/.feega-baseline')).toBeLessThan(script.indexOf('nohup node'));
   });
 });

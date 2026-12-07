@@ -45,6 +45,7 @@ const REFUSAL_TEXT: Record<Refusal | Denial, string> = {
   [Refusal.CapDaily]: "This team used up today's Feega Cloud sandbox hours. They come back tomorrow.",
   [Refusal.CapMonthly]: "This team used up this month's Feega Cloud sandbox hours.",
   [Refusal.NoCommit]: 'There is nothing to wake yet: open the project once in Feega Cloud (oh.feega.app), then ask again.',
+  [Refusal.UnsavedChanges]: 'Another Feega Cloud sandbox has unsaved changes. Save them in Feega, then ask again.',
   [Denial.EmailUnconfirmed]: 'Confirm your email in Feega first, then ask again.',
   [Denial.AccountTooNew]: 'New Feega accounts can start Cloud sandboxes after their first day.',
   [Denial.Paused]: 'Your Feega Cloud sandboxes are paused for review. Contact support@feega.app.',
@@ -84,12 +85,11 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
         return { ok: false, reason: link.reason };
       }
 
-      const current = await statusOf(deps, { projectId: project.id });
-      const facts = current.state === SandboxState.Stopped ? null : await githubFactsOf(await github(caller.userId), project.repo);
-      if (current.state !== SandboxState.Stopped && !facts) {
+      const facts = await githubFactsOf(await github(caller.userId), project.repo);
+      if (!facts) {
         return { ok: false, reason: NO_GITHUB };
       }
-      if (current.state !== SandboxState.Stopped && !facts?.sha) {
+      if (!facts.sha) {
         return { ok: false, reason: cannotRead(project.repo) };
       }
 
@@ -97,8 +97,8 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
         userId: caller.userId,
         orgId: project.orgId,
         project: { id: project.id, name: project.name, repo: project.repo },
-        sha: facts?.sha ?? null,
-        githubToken: facts?.githubToken ?? null,
+        sha: facts.sha,
+        githubToken: facts.githubToken ?? null,
         account: await account(caller.userId),
         allowance: await allowance(project.orgId),
         ...(appDir && { appDir })
