@@ -287,6 +287,37 @@ describe('a package.json with no dev script', () => {
   });
 });
 
+describe('a root that holds no app of its own', () => {
+  const CONTAINER = repo(
+    {
+      'package.json': { name: 'bulletproof', scripts: { prepare: 'husky' } },
+      'apps/react-vite/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } },
+      'apps/nextjs-app/package.json': { scripts: { dev: 'next dev' }, dependencies: { next: '15' } }
+    },
+    ['package-lock.json']
+  );
+
+  it('asks which app of the folders below to run, instead of refusing for a missing root script', () => {
+    expect(runPlan(CONTAINER, null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.ChooseApp, apps: ['apps/nextjs-app', 'apps/react-vite'] });
+  });
+
+  it('runs the only app below, with no question', () => {
+    const one = repo({ 'package.json': { scripts: { prepare: 'husky' } }, 'templates/basic/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
+
+    expect(runPlan(one, null, SANDBOX)).toMatchObject({ ok: true, appDir: 'templates/basic', framework: Framework.Vite });
+  });
+
+  it('still plans the root when the root has a dev script of its own', () => {
+    const rooted = repo({ 'package.json': { scripts: { dev: 'node server.js' } }, 'examples/web/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
+
+    expect(runPlan(rooted, null, SANDBOX)).toMatchObject({ ok: true, appDir: '' });
+  });
+
+  it('still refuses with the scripts to pick from when nothing below is an app either', () => {
+    expect(runPlan(repo({ 'package.json': { scripts: { build: 'x' } } }), null, SANDBOX)).toMatchObject({ ok: false, refusal: PlanRefusal.NoScript });
+  });
+});
+
 describe('Node version', () => {
   const withNode = (texts: Texts) => runPlan(repo({ 'package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } }, ...texts }), null, SANDBOX);
 

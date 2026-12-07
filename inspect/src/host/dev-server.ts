@@ -6,7 +6,7 @@ import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
@@ -31,6 +31,7 @@ import { commandShown } from './server-info';
 import { StartCause } from './start-cause';
 import { LogStream } from './dev-log';
 import { exitReporter, type Exit } from './server-stop';
+import { serveStatic, staticFolderOf } from './static-dev';
 
 export { Launch, StartCause };
 
@@ -261,6 +262,19 @@ const FAILURE_CAUSES: Record<Failure, StartCause> = {
 
 const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework, scripts: planned.scripts, run: planned.run });
 
+const STATIC_REFUSALS: ReadonlySet<PlanRefusal> = new Set([PlanRefusal.NoPackage, PlanRefusal.NoScript]);
+
+async function staticSite(root: string, folder: string, launcherSource: string, hooks: StartHooks): Promise<Running> {
+  const site = await serveStatic(join(root, folder));
+  const bridgeDir = join(root, LAUNCHER_DIR);
+  await copyLauncher(launcherSource, bridgeDir);
+  const proxy = await devProxy(site.url, bridgeDir);
+  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
+  hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
+
+  return { url: proxy.url, upstream: site.url, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
+}
+
 async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
   const argv = await generationFor(appRoot, workspace, exec, installedNow);
   if (argv === null) {
@@ -386,6 +400,11 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const planned: Planned = await plannedFor(root, asked, command, preferredPort);
   time.mark('plan');
   if (!planned.ok) {
+    const site = STATIC_REFUSALS.has(planned.refusal) && !command ? await staticFolderOf(root) : null;
+    if (site !== null) {
+      return staticSite(root, site, launcherSource, hooks);
+    }
+
     return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
   }
 
