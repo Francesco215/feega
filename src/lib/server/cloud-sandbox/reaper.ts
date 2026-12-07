@@ -1,12 +1,12 @@
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, SNAPSHOT_GRACE_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
-import { RunState, type ProviderView } from './provider';
+import { RunState, type ProviderSnapshot, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
-import { closeRow, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
+import { StopCause, StopResult, closeRow, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -58,7 +58,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -75,19 +75,33 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
 const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise<unknown>> = {
   [Verdict.Close]: (deps, row) => closeRow(deps, row),
   [Verdict.Fail]: (deps, row) => fail(deps, row, FAILED_STAGE_STUCK),
-  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row),
-  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row),
-  [Verdict.Cap]: (deps, row) => stopSandbox(deps, row),
-  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row),
-  [Verdict.Restop]: (deps, row) => stopSandbox(deps, row),
+  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, StopCause.Expired),
+  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, StopCause.Overdue),
+  [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, StopCause.Capped),
+  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, StopCause.Idle),
+  [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
   [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
-  [Verdict.Stray]: (deps, row) => stopSandbox(deps, row)
+  [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
 };
+
+async function keepAlive(deps: Deps, row: SandboxRow): Promise<void> {
+  const view = await deps.provider.extend(row.providerName, SANDBOX_TIMEOUT_MS);
+
+  await deps.store.patch(row.id, [row.state], { deadlineAtMs: view.deadlineMs });
+}
 
 async function settle(deps: Deps, tally: Tally, verdict: Acting, row: SandboxRow | null, name: string): Promise<void> {
   const { tally: key, action, reason } = OUTCOME[verdict];
 
-  await ACT[verdict](deps, row as SandboxRow, name);
+  const done = await ACT[verdict](deps, row as SandboxRow, name);
+  if (done === StopResult.Unsaved) {
+    console.warn(JSON.stringify({ event: 'sandbox_held_unsaved', providerName: name, verdict }));
+    tally.held++;
+    await keepAlive(deps, row as SandboxRow);
+
+    return;
+  }
+
   await noteReconcile(deps, action, { row, providerName: name }, reason);
   tally[key]++;
 }
@@ -186,6 +200,36 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> 
   }
 }
 
+type Drop = { snapshot: ProviderSnapshot; nowMs: number; baseId: string | null };
+
+enum Fate {
+  Keep = 'keep',
+  Drop = 'drop'
+}
+
+const SNAPSHOT_RULES: { when: (input: Drop) => boolean; fate: Fate }[] = [
+  { when: ({ snapshot, baseId }) => snapshot.id === baseId, fate: Fate.Keep },
+  { when: ({ snapshot, nowMs }) => nowMs - snapshot.createdAtMs < SNAPSHOT_GRACE_MS, fate: Fate.Keep }
+];
+
+const fateOf = (input: Drop): Fate => SNAPSHOT_RULES.find((rule) => rule.when(input))?.fate ?? Fate.Drop;
+
+async function reapSnapshots(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+  const baseId = deps.baseSnapshotId ?? null;
+
+  for (const snapshot of await deps.provider.snapshots()) {
+    if (fateOf({ snapshot, nowMs, baseId }) === Fate.Keep) {
+      continue;
+    }
+
+    await attempt(tally, snapshot.id, async () => {
+      await deps.provider.dropSnapshot(snapshot.id);
+      await noteReconcile(deps, ReconcileAction.DeleteSnapshot, { row: null, providerName: snapshot.id }, 'only the base snapshot is kept');
+      tally.snapshots++;
+    });
+  }
+}
+
 export async function reap(deps: Deps): Promise<Tally> {
   const tally = empty();
   const nowMs = deps.nowMs();
@@ -193,6 +237,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const seen = await reapLive(deps, tally, nowMs);
   await reapStrays(deps, tally, seen);
   await reapIdle(deps, tally, nowMs);
+  await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
   tally.flagged = await flagWhereReady(deps);
 
   return tally;

@@ -1756,3 +1756,11 @@ Una app con Paraglide carica i plugin inlang da `cdn.jsdelivr.net` a dev time; l
 
 ### A browser in the sandbox base image is invisible to every sandbox already running
 **Signal:** `feega_screenshot` with a route answers "No headless browser is installed here" on a sandbox that was fine yesterday. The browser lives in the base snapshot (`scripts/sandbox-base.ts`, `baseSetupScript`) and a project's own snapshot keeps the base it was made from. **Move:** rebuild the base, set the new `SANDBOX_BASE_SNAPSHOT_ID`, and expect old sandboxes to show the message until they are recreated.
+
+## Cloud sandbox
+
+### Gli snapshot si fatturano dopo la fine del test
+Segnale: lo storage snapshot Vercel arriva a 30 GB con 3 snapshot necessari; test (parity, sweep) e
+vecchie basi restano vivi 30 giorni. Mossa: i sandbox di progetto sono non persistenti (nessuno
+snapshot allo stop), il reaper cancella ogni snapshot tranne la base oltre un'ora, e ogni sandbox di
+prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/sandboxes`.

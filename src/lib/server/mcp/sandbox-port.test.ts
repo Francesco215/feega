@@ -22,7 +22,7 @@ function rig(over: Partial<SandboxPortDeps> = {}) {
     nameOf: async (id) => `name of ${id}`,
     github: async () => ({ headOf: async () => 'sha1', token: async () => 'gho_token' }),
     statusOf: vi.fn(async () => statusOf(SandboxState.Stopped)),
-    openSandbox: vi.fn(async () => ({ outcome: Outcome.Waking as const, sid: 's', state: SandboxState.Starting })),
+    openSandbox: vi.fn(async () => ({ outcome: Outcome.Started as const, sid: 's', state: SandboxState.Installing })),
     switchApp: vi.fn(async () => Switched.Restarted),
     ...over
   };
@@ -69,13 +69,11 @@ describe('the phase of a sandbox', () => {
 });
 
 describe('opening a sandbox', () => {
-  it('wakes a stopped sandbox with the account and the plan allowance, and no GitHub, which a wake does not need', async () => {
-    const github = vi.fn(async () => null);
-    const { port, deps } = rig({ github });
+  it('opens a stopped sandbox with the account, the plan allowance and the head of the repo, because no files are kept', async () => {
+    const { port, deps } = rig();
 
     expect(await port.open(PROJECT, CALLER)).toEqual({ ok: true, paused: null });
-    expect(deps.openSandbox).toHaveBeenCalledWith(ENGINE, { userId: 'u1', orgId: 'org', project: { id: 'p1', name: 'traidue', repo: 'acme/traidue' }, sha: null, githubToken: null, account: ACCOUNT, allowance: ALLOWANCE });
-    expect(github).not.toHaveBeenCalled();
+    expect(deps.openSandbox).toHaveBeenCalledWith(ENGINE, { userId: 'u1', orgId: 'org', project: { id: 'p1', name: 'traidue', repo: 'acme/traidue' }, sha: 'sha1', githubToken: 'gho_token', account: ACCOUNT, allowance: ALLOWANCE });
   });
 
   describe('a project that never ran in the Cloud', () => {
@@ -134,7 +132,7 @@ describe('opening a sandbox', () => {
   });
 
   it('names the project it paused to make room', async () => {
-    const { port } = rig({ openSandbox: async () => ({ outcome: Outcome.Waking, sid: 's', state: SandboxState.Starting, paused: 'p7' }) });
+    const { port } = rig({ openSandbox: async () => ({ outcome: Outcome.Started, sid: 's', state: SandboxState.Installing, paused: 'p7' }) });
 
     expect(await port.open(PROJECT, CALLER)).toEqual({ ok: true, paused: 'name of p7' });
   });
