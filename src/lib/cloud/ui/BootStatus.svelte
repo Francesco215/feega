@@ -46,7 +46,7 @@
         {#each problem.choices as choice (choice.dir)}
           {@const icon = frameworkIconPath(choice.framework)}
           <li>
-            <button class="choice" type="button" onclick={() => onchoose(choice.dir)} data-testid="app-choice">
+            <button class="choice" type="button" onclick={() => onchoose(choice.dir || '.')} data-testid="app-choice">
               {#if icon}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icon} /></svg>{/if}
               <span>{choice.dir || '.'}</span>
             </button>

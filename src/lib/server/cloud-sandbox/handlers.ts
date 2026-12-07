@@ -10,7 +10,7 @@ import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
-import { appOf } from '../../../../packages/dev-run/src/run-plan';
+import { chosenAppOf } from './bootstrap';
 import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
@@ -111,8 +111,8 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
     return found;
   }
 
-  const appDir = typeof body.app === 'string' ? appOf(body.app) : null;
-  if (!appDir) {
+  const appDir = typeof body.app === 'string' ? chosenAppOf(body.app) : null;
+  if (appDir === null) {
     return reject('invalid_app', Http.BadRequest);
   }
 

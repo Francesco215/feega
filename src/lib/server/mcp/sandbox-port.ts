@@ -1,6 +1,6 @@
 import { Denial, type Account, type Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { githubFactsOf, type Github } from '$lib/server/cloud-sandbox/github-facts';
-import { appOf } from '../../../../packages/dev-run/src/run-plan';
+import { chosenAppOf } from '$lib/server/cloud-sandbox/bootstrap';
 import { Outcome, Refusal, Switched, type Deps, type Opened, type OpenInput, type Status, type SwitchInput } from '$lib/server/cloud-sandbox/service';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 import { Phase, type CloudPort, type Opening, type SandboxPort, type SandboxView } from './ports';
@@ -67,8 +67,8 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
     },
 
     open: async (project, caller, app): Promise<Opening> => {
-      const appDir = app === undefined ? null : appOf(app);
-      if (app !== undefined && !appDir) {
+      const appDir = app === undefined ? null : chosenAppOf(app);
+      if (app !== undefined && appDir === null) {
         return { ok: false, reason: BAD_APP };
       }
 
@@ -101,7 +101,7 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
         githubToken: facts.githubToken ?? null,
         account: await account(caller.userId),
         allowance: await allowance(project.orgId),
-        ...(appDir && { appDir })
+        ...(appDir !== null && { appDir })
       });
       if (opened.outcome === Outcome.Refused) {
         return { ok: false, reason: REFUSAL_TEXT[opened.why] };
@@ -111,10 +111,10 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
     },
 
     chooseApp: async (project, caller, app): Promise<Opening> => {
-      const appDir = appOf(app);
+      const appDir = chosenAppOf(app);
       const deps = engine();
-      if (!appDir || !deps) {
-        return { ok: false, reason: appDir ? NOT_AVAILABLE : BAD_APP };
+      if (appDir === null || !deps) {
+        return { ok: false, reason: appDir === null ? BAD_APP : NOT_AVAILABLE };
       }
 
       const switched = await switchApp(deps, { projectId: project.id, orgId: project.orgId, userId: caller.userId, appDir });

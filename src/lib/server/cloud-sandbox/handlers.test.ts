@@ -260,6 +260,13 @@ describe('the app handler', () => {
     expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('export FEEGA_APP=apps/web');
   });
 
+  it('restarts on the repository root when the choice is the root, which a monorepo with an app at its root lists', async () => {
+    const { provider } = await running();
+
+    expect((await appHandler(call, { project: PROJECT, app: '.' })).status).toBe(200);
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('unset FEEGA_APP');
+  });
+
   it('refuses a folder that is not plain, with no provider call', async () => {
     const { provider } = await running();
 

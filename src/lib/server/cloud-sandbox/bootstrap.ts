@@ -100,9 +100,18 @@ export function baseSetupScript(hostPackage: string): string {
   return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable', browserInstall()].join('\n');
 }
 
+const ROOT_CHOICE = '.';
+
+export function chosenAppOf(raw: string): string | null {
+  return raw.trim() === ROOT_CHOICE ? '' : appFolderOf(raw);
+}
+
 function appExport(appDir: string | null): string[] {
   if (appDir === null) {
     return [`if [ -s ${APP_FILE} ]; then export ${APP_ENV}="$(cat ${APP_FILE})"; fi`];
+  }
+  if (appDir === '') {
+    return [`: > ${APP_FILE}`, `unset ${APP_ENV}`];
   }
   const folder = appFolderOf(appDir);
   if (!folder || folder !== appDir) {
