@@ -9,7 +9,7 @@ type Page<T> = { toArray: () => Promise<T[]> };
 export type Sdk = {
   create: (params: Record<string, unknown>) => Promise<SdkSandbox>;
   get: (params: Record<string, unknown>) => Promise<SdkSandbox>;
-  list: (params: Record<string, unknown>) => Promise<Page<{ name: string }>>;
+  list: (params: Record<string, unknown>) => Promise<Page<{ name: string; createdAt?: number; tags?: Record<string, string> }>>;
   listSnapshots: (params: Record<string, unknown>) => Promise<Page<{ id: string; status: string; sizeBytes: number; createdAt: number; expiresAt?: number }>>;
   deleteSnapshot: (id: string) => Promise<void>;
 };
@@ -209,6 +209,12 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
       const page = (await box.listSessions()) as unknown as Page<Record<string, unknown>>;
 
       return (await page.toArray()).map(sessionOf);
+    },
+
+    async all() {
+      const page = await sdk.list({ ...credentials });
+
+      return (await page.toArray()).map((one) => ({ name: one.name, tags: one.tags ?? {}, createdAtMs: one.createdAt ?? 0 }));
     },
 
     async tagged(tags) {

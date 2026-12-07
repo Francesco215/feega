@@ -261,6 +261,12 @@ describe('the Vercel provider', () => {
     expect(calls.find((call) => call.op === 'writeFiles')?.args).toEqual([{ path: '/vercel/feega.tgz', content: new Uint8Array([1, 2]) }]);
   });
 
+  it('lists every sandbox of the project with its tags and creation time, tagged or not', async () => {
+    const { port } = provider('running');
+
+    expect(await port.all()).toEqual([{ name: 'fs-a', tags: {}, createdAtMs: 0 }, { name: 'fs-b', tags: {}, createdAtMs: 0 }]);
+  });
+
   it('lists sandbox names by tag', async () => {
     const { calls, port } = provider('running');
 

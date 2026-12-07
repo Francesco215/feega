@@ -28,6 +28,8 @@ export type ProviderSession = {
   stopReason: string | null;
 };
 
+export type ProviderSandbox = { name: string; tags: Record<string, string>; createdAtMs: number };
+
 export type ProviderSnapshot = { id: string; sizeBytes: number; createdAtMs: number; expiresAtMs: number | null };
 
 export class NotRunning extends Error {
@@ -50,4 +52,5 @@ export interface SandboxProvider {
   snapshots(): Promise<ProviderSnapshot[]>;
   dropSnapshot(id: string): Promise<void>;
   tagged(tags: Record<string, string>): Promise<string[]>;
+  all(): Promise<ProviderSandbox[]>;
 }

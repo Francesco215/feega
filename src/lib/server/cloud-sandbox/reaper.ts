@@ -1,12 +1,13 @@
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, SNAPSHOT_GRACE_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
-import { RunState, type ProviderSnapshot, type ProviderView } from './provider';
+import { leftoverOf, staleSnapshot } from './leftovers';
+import { RunState, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
 import { StopCause, StopResult, closeRow, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -58,7 +59,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -200,25 +201,11 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> 
   }
 }
 
-type Drop = { snapshot: ProviderSnapshot; nowMs: number; baseId: string | null };
-
-enum Fate {
-  Keep = 'keep',
-  Drop = 'drop'
-}
-
-const SNAPSHOT_RULES: { when: (input: Drop) => boolean; fate: Fate }[] = [
-  { when: ({ snapshot, baseId }) => snapshot.id === baseId, fate: Fate.Keep },
-  { when: ({ snapshot, nowMs }) => nowMs - snapshot.createdAtMs < SNAPSHOT_GRACE_MS, fate: Fate.Keep }
-];
-
-const fateOf = (input: Drop): Fate => SNAPSHOT_RULES.find((rule) => rule.when(input))?.fate ?? Fate.Drop;
-
 async function reapSnapshots(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
   const baseId = deps.baseSnapshotId ?? null;
 
   for (const snapshot of await deps.provider.snapshots()) {
-    if (fateOf({ snapshot, nowMs, baseId }) === Fate.Keep) {
+    if (!staleSnapshot(snapshot, { nowMs, baseId })) {
       continue;
     }
 
@@ -230,12 +217,28 @@ async function reapSnapshots(deps: Deps, tally: Tally, nowMs: number): Promise<v
   }
 }
 
+async function reapLeftovers(deps: Deps, tally: Tally, nowMs: number, seen: Set<string>): Promise<void> {
+  for (const box of await deps.provider.all()) {
+    const leftover = seen.has(box.name) ? null : leftoverOf(box, { nowMs });
+    if (!leftover) {
+      continue;
+    }
+
+    await attempt(tally, box.name, async () => {
+      await deps.provider.remove(box.name);
+      await noteReconcile(deps, ReconcileAction.RemoveLeftover, { row: null, providerName: box.name }, leftover);
+      tally.leftovers++;
+    });
+  }
+}
+
 export async function reap(deps: Deps): Promise<Tally> {
   const tally = empty();
   const nowMs = deps.nowMs();
 
   const seen = await reapLive(deps, tally, nowMs);
   await reapStrays(deps, tally, seen);
+  await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
   tally.flagged = await flagWhereReady(deps);

@@ -1,6 +1,6 @@
 import { NotRunning, RunState, type Command, type CreateSpec, type ProviderSession, type ProviderSnapshot, type ProviderView, type RunResult, type SandboxProvider } from '../provider';
 
-type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null; app: string | null; changes: number };
+type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null; app: string | null; changes: number; createdAtMs: number };
 
 type Shot = ProviderSnapshot & { sandbox: string | null };
 
@@ -61,7 +61,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       if (boxes.has(spec.name)) {
         throw new Error(`A sandbox with the name '${spec.name}' already exists`);
       }
-      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null, app: null, changes: 0 };
+      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs };
       boxes.set(spec.name, box);
 
       return view(spec.name, box);
@@ -130,6 +130,12 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       log('sessions', name);
 
       return sessionList.get(name) ?? [];
+    },
+
+    async all() {
+      log('all', '');
+
+      return [...boxes].map(([name, box]) => ({ name, tags: box.tags, createdAtMs: box.createdAtMs }));
     },
 
     async tagged(tags) {

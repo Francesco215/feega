@@ -143,3 +143,53 @@ describe('the reaper and unsaved changes', () => {
     expect(provider.boxes.get(name)!.deadlineMs).toBeGreaterThan(before);
   });
 });
+
+describe('the reaper and test leftovers', () => {
+  const HOUR = 3_600_000;
+
+  async function withBox(tags: Record<string, string>, ageMs: number) {
+    const w = await world();
+    await w.provider.create({ name: 'leftover-1', tags, timeoutMs: 1000, networkPolicy: 'deny-all' });
+    w.provider.boxes.get('leftover-1')!.createdAtMs = NOW - ageMs;
+
+    return w;
+  }
+
+  it.each(['feega-parity', 'feega-sweep', 'feega-devtry', 'feega-devtry2', 'feega-e2e'])('removes a %s sandbox older than an hour, with its snapshots', async (app) => {
+    const { deps, provider, store } = await withBox({ app }, 2 * HOUR);
+    provider.addSnapshot('snap_test', 'leftover-1', OLD);
+
+    const tally = await reap(deps);
+
+    expect(provider.boxes.has('leftover-1')).toBe(false);
+    expect(provider.shots.has('snap_test')).toBe(false);
+    expect(tally.leftovers).toBe(1);
+    expect((await store.reconcilesSince(0)).filter((one) => one.action === 'remove_leftover')).toHaveLength(1);
+  });
+
+  it('removes a sandbox with no feega tag once it is older than an hour', async () => {
+    const { deps, provider } = await withBox({}, 2 * HOUR);
+
+    await reap(deps);
+
+    expect(provider.boxes.has('leftover-1')).toBe(false);
+  });
+
+  it('leaves a test sandbox younger than an hour, so a run in progress survives', async () => {
+    const { deps, provider } = await withBox({ app: 'feega-parity' }, HOUR / 2);
+
+    await reap(deps);
+
+    expect(provider.boxes.has('leftover-1')).toBe(true);
+  });
+
+  it('never takes a sandbox of a project for a leftover', async () => {
+    const { deps, provider, name } = await world();
+    provider.boxes.get(name)!.createdAtMs = NOW - 48 * HOUR;
+
+    const tally = await reap(deps);
+
+    expect(provider.boxes.has(name)).toBe(true);
+    expect(tally.leftovers).toBe(0);
+  });
+});
