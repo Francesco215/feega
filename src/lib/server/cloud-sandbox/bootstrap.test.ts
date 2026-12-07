@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, stageOf, wakeProbe } from './bootstrap';
+import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, chosenAppOf, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -188,6 +188,21 @@ describe('the app folder', () => {
     const run = (script: string) => execFileSync('bash', ['-c', `${inTmp(script, dir).split('\n').filter((l) => l.includes('FEEGA_APP') || l.includes('feega-app')).join('\n')}\necho "[$FEEGA_APP]"`]).toString().trim();
 
     expect(run(hostScript())).toBe('[apps/docs]');
+  });
+
+  it('can be the repository root itself, which forgets the remembered app and names none', () => {
+    const text = hostScript('');
+
+    expect(text).toContain(': > /vercel/.feega-app');
+    expect(text).not.toContain('export FEEGA_APP');
+    expect(text).toContain('unset FEEGA_APP');
+  });
+
+  it('is read from a choice: . is the root, a plain folder is itself, anything else is none', () => {
+    expect(chosenAppOf('.')).toBe('');
+    expect(chosenAppOf('./apps/web')).toBe('apps/web');
+    expect(chosenAppOf('../x')).toBeNull();
+    expect(chosenAppOf('')).toBeNull();
   });
 
   it('is passed through the bootstrap to the host', () => {
