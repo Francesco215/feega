@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export type Spawnable = { argv: string[]; env: Record<string, string> };
 
@@ -34,4 +36,16 @@ export function corepackAvailable(): boolean {
   found ??= spawnSync('corepack', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' }).status === 0;
 
   return found;
+}
+
+export function corepackWanted(dir: string, available = corepackAvailable()): boolean {
+  if (!available) {
+    return false;
+  }
+
+  try {
+    return readFileSync(join(dir, 'package.json'), 'utf8').includes('"devEngines"');
+  } catch {
+    return false;
+  }
 }
