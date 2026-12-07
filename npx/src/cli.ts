@@ -18,7 +18,7 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
-import { sandboxChooser, startAppOf } from './sandbox-apps';
+import { sandboxChooser, severalChooser, startAppOf } from './sandbox-apps';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
 import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
@@ -105,7 +105,7 @@ async function look(dir: string): Promise<Look> {
   }
 
   let several = false;
-  const found = await chosenApp(dir, dir, diskTree, async (apps) => ((several = true), askApp(apps)));
+  const found = await chosenApp(dir, dir, diskTree, async (apps) => ((several = true), severalChooser(hostModeOf(process.env).mode === HostMode.Sandbox, dir, askApp)(apps)));
   if (!found) {
     return { outcome: several ? Outcome.Several : Outcome.Nothing };
   }
