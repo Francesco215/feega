@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, stageOf, wakeProbe } from './bootstrap';
+import { BROWSERS_DIR, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -252,10 +252,10 @@ describe('the app probe', () => {
   });
 
   it('reads up, and down with the reason the host gave', () => {
-    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [] });
-    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [] });
-    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [] });
-    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }] });
+    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [] });
+    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [] });
+    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [] });
+    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [] });
     expect(appOf('')).toBeNull();
     expect(appOf('weird')).toBeNull();
   });
@@ -346,6 +346,57 @@ describe('bun in the image', () => {
 });
 
 
+describe('seeding the environment from the example file', () => {
+  const seed = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'env-'));
+    mkdirSync(join(dir, 'app'));
+    for (const [path, body] of Object.entries(files)) {
+      mkdirSync(join(dir, 'app', path, '..'), { recursive: true });
+      writeFileSync(join(dir, 'app', path), body);
+    }
+    execFileSync('bash', ['-c', `set -e\ncd ${dir}/app\n${inTmp(seedEnv(), dir)}`]);
+
+    return { read: (path: string) => readFileSync(join(dir, 'app', path), 'utf8'), has: (path: string) => existsSync(join(dir, 'app', path)), report: () => readFileSync(join(dir, '.feega-env'), 'utf8').trim() };
+  };
+
+  it('copies .env.example to .env when there is no .env', () => {
+    const out = seed({ '.env.example': 'A=1\nSECRET=\n' });
+
+    expect(out.read('.env')).toBe('A=1\nSECRET=\n');
+  });
+
+  it('reports the variables that are still empty', () => {
+    expect(seed({ '.env.example': 'A=1\nSECRET=\nTOKEN=""\nNAME=\'\'\n# NOTE=\nB=x # c\n' }).report()).toBe('NAME\nSECRET\nTOKEN');
+  });
+
+  it('seeds each app of a monorepo from its own example', () => {
+    const out = seed({ 'apps/web/.env.example': 'WEB_KEY=\n', 'apps/docs/.env.sample': 'DOCS_KEY=\n' });
+
+    expect(out.has('apps/web/.env')).toBe(true);
+    expect(out.has('apps/docs/.env')).toBe(true);
+    expect(out.report()).toBe('DOCS_KEY\nWEB_KEY');
+  });
+
+  it('never overwrites a .env or .env.local the repository ships', () => {
+    const out = seed({ '.env.example': 'A=\n', '.env': 'REAL=1\n' });
+
+    expect(out.read('.env')).toBe('REAL=1\n');
+    expect(seed({ '.env.example': 'A=\n', '.env.local': 'X=1\n' }).has('.env')).toBe(false);
+  });
+
+  it('leaves node_modules alone, and a repo with no example reports nothing', () => {
+    expect(seed({ 'node_modules/p/.env.example': 'K=\n' }).has('node_modules/p/.env')).toBe(false);
+    expect(seed({ 'package.json': '{}' }).report()).toBe('');
+  });
+
+  it('runs before the host starts', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+
+    expect(script.indexOf('.feega-env')).toBeGreaterThan(script.indexOf('tar xzf'));
+    expect(script.indexOf('.feega-env')).toBeLessThan(script.indexOf('nohup node'));
+  });
+});
+
 describe('the app probe against a real host log', () => {
   const probeOn = (log: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'app-'));
@@ -357,10 +408,19 @@ describe('the app probe against a real host log', () => {
   it('says the apps to choose from, and does not take that line for the reason', () => {
     const out = probeOn('feega: this repository holds 2 apps: choose one\nfeega: apps: apps/web:next,apps/docs:astro\nfeega: share live\n');
 
-    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }] });
+    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [] });
+  });
+
+  it('lists the variables left empty, for the page to say', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'app-'));
+    writeFileSync(join(dir, 'feega.log'), 'feega: No dev script\nfeega: share live\n');
+    writeFileSync(join(dir, '.feega-env'), 'AUTH_SECRET\nSTRIPE_KEY\n');
+    const out = execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString();
+
+    expect(appOf(out)).toMatchObject({ state: 'down', env: ['AUTH_SECRET', 'STRIPE_KEY'] });
   });
 
   it('says starting while the host has not shared yet, as after a restart on another app', () => {
-    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [] });
+    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [] });
   });
 });
