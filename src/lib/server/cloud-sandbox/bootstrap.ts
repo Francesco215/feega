@@ -25,6 +25,10 @@ export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
 const APP_FILE = '/vercel/.feega-app';
+const ENV_REPORT = '/vercel/.feega-env';
+const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
+const MAX_ENV_REPORT_BYTES = 400;
+const ENV_SEARCH_DEPTH = 5;
 const STOP_WAIT_HALF_SECONDS = 20;
 export const BROWSERS_DIR = '/vercel/browsers';
 const BROWSERS_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
@@ -60,7 +64,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[] };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[] };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string };
 
@@ -140,6 +144,23 @@ export function hostRestart(appDir: string | null): string {
   ].join('\n');
 }
 
+export function seedEnv(): string {
+  const names = ENV_EXAMPLES.map((name) => `-name '${name}'`).join(' -o ');
+  const empty = "grep -E \"^[A-Za-z_][A-Za-z0-9_]*=(\\\"\\\"|'')?[[:space:]]*(#.*)?\\$\" \"$dir/.env\" | cut -d= -f1 >> " + ENV_REPORT + ' || true';
+
+  return [
+    `: > ${ENV_REPORT}`,
+    `find . -maxdepth ${ENV_SEARCH_DEPTH} -type f \\( ${names} \\) -not -path '*/node_modules/*' -not -path './.git/*' | while read -r file; do`,
+    '  dir=$(dirname "$file")',
+    '  if [ ! -e "$dir/.env" ] && [ ! -e "$dir/.env.local" ]; then',
+    '    cp "$file" "$dir/.env"',
+    `    ${empty}`,
+    '  fi',
+    'done',
+    `sort -u ${ENV_REPORT} -o ${ENV_REPORT}`
+  ].join('\n');
+}
+
 export function bunInstall(): string {
   const lockfiles = lockfilesOf(Manager.Bun).map((file) => `[ -f ${file} ]`).join(' || ');
 
@@ -167,6 +188,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Boots
     `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${name}/tarball/${commit}`,
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
+    seedEnv(),
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
     `step ${Step.Host}`,
@@ -185,6 +207,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Boots
 const APP_PROBE = 'app_state';
 const DOWN_PREFIX = 'down:';
 const APPS_PREFIX = 'apps:';
+const ENV_PREFIX = 'env:';
 const STARTING = 'starting';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
@@ -205,9 +228,11 @@ export function appProbe(): string {
     '    echo up; return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
+    `  local env=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null | tr '\\n' ',' | sed 's/,$//')`,
     `  local apps=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
     `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
     `  if [ -n "$apps" ]; then echo "${APPS_PREFIX}$apps"; fi`,
+    `  if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
     '}',
     APP_PROBE
   ].join('\n');
@@ -218,15 +243,17 @@ function readyStage(): string {
 }
 
 export function appOf(output: string): AppStatus | null {
-  const [first, second = ''] = output.trim().split('\n');
+  const [first, ...rest] = output.trim().split('\n');
   if (first === 'up' || first === STARTING) {
-    return { state: first, reason: null, apps: [] };
+    return { state: first, reason: null, apps: [], env: [] };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
   }
 
-  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: second.startsWith(APPS_PREFIX) ? appsOfLine(`${APPS_LINE} ${second.slice(APPS_PREFIX.length)}`) : [] };
+  const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
+
+  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), env: valueOf(ENV_PREFIX).split(',').filter(Boolean) };
 }
 
 export function wakeProbe(): string {
