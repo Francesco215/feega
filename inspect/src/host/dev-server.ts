@@ -6,7 +6,7 @@ import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { devProxy } from './dev-proxy';
 import { portsServing, servesWorkspace } from './listener';
-import { Framework, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
+import { Framework, Manager, NodeLine, PlanRefusal, PortPolicy, planFile, runPlan, textsWanted, type Planned, type PlanRefused, type RepoFacts, type RunPlan } from '@feega/dev-run/run-plan';
 import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
@@ -16,7 +16,7 @@ import { generationFor } from './prisma-generate';
 import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
-import { Failure, FailureAction, failureOf, localUrlOf, type Failed } from './dev-output';
+import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
@@ -31,6 +31,7 @@ import { commandShown } from './server-info';
 import { StartCause } from './start-cause';
 import { LogStream } from './dev-log';
 import { exitReporter, type Exit } from './server-stop';
+import { serveStatic, staticFolderOf } from './static-dev';
 
 export { Launch, StartCause };
 
@@ -126,12 +127,12 @@ export async function listening(port: number): Promise<boolean> {
   return all.some(Boolean);
 }
 
-export function watchOutput(child: ChildProcess): Watched {
+export function watchOutput(child: ChildProcess, among: readonly Failure[] = Object.values(Failure)): Watched {
   const seen: Watched = { url: null, failed: null };
   const read = (d: Buffer) => {
     const text = String(d);
     seen.url ??= localUrlOf(text);
-    seen.failed ??= failureOf(text);
+    seen.failed ??= failureOf(text, among);
   };
   child.stdout?.on('data', read);
   child.stderr?.on('data', read);
@@ -204,7 +205,7 @@ function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ 
   const run = viaCorepack(argv, corepackAvailable());
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: dir, env: { ...childEnvOf(process.env), ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
-  const seen = watchOutput(child);
+  const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
   const log = (d: Buffer) => ((last = String(d).trim().split('\n').at(-1) || last), (output += String(d)), hooks.log(String(d)));
@@ -256,10 +257,26 @@ const FAILURE_CAUSES: Record<Failure, StartCause> = {
   [Failure.MissingDeps]: StartCause.MissingDeps,
   [Failure.PortInUse]: StartCause.PortInUse,
   [Failure.MissingModule]: StartCause.MissingModule,
-  [Failure.Syntax]: StartCause.Syntax
+  [Failure.Syntax]: StartCause.Syntax,
+  [Failure.NeedsEnv]: StartCause.NeedsEnv,
+  [Failure.BuildFailed]: StartCause.BuildFailed,
+  [Failure.ChildExited]: StartCause.ChildExited
 };
 
 const planRefused = (planned: PlanRefused): Refused => ({ refused: planned.reason, cause: PLAN_CAUSES[planned.refusal], framework: planned.framework, scripts: planned.scripts, run: planned.run });
+
+const STATIC_REFUSALS: ReadonlySet<PlanRefusal> = new Set([PlanRefusal.NoPackage, PlanRefusal.NoScript]);
+
+async function staticSite(root: string, folder: string, launcherSource: string, hooks: StartHooks): Promise<Running> {
+  const site = await serveStatic(join(root, folder));
+  const bridgeDir = join(root, LAUNCHER_DIR);
+  await copyLauncher(launcherSource, bridgeDir);
+  const proxy = await devProxy(site.url, bridgeDir);
+  const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
+  hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
+
+  return { url: proxy.url, upstream: site.url, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
+}
 
 async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
   const argv = await generationFor(appRoot, workspace, exec, installedNow);
@@ -386,6 +403,11 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const planned: Planned = await plannedFor(root, asked, command, preferredPort);
   time.mark('plan');
   if (!planned.ok) {
+    const site = STATIC_REFUSALS.has(planned.refusal) && !command ? await staticFolderOf(root) : null;
+    if (site !== null) {
+      return staticSite(root, site, launcherSource, hooks);
+    }
+
     return { ...planRefused(planned), apps: planned.refusal === PlanRefusal.ChooseApp ? planned.apps : undefined };
   }
 
