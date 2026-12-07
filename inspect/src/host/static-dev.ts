@@ -1,4 +1,4 @@
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 
@@ -38,9 +38,21 @@ const HIDDEN = /(^|[\\/])(\.|node_modules([\\/]|$))/;
 
 const exists = (path: string) => access(path).then(() => true, () => false);
 
+const PAGE = /\.html?$/i;
+
+export async function entryOf(dir: string): Promise<string | null> {
+  if (await exists(join(dir, INDEX))) {
+    return INDEX;
+  }
+
+  const pages = (await readdir(dir).catch(() => [])).filter((name) => PAGE.test(name));
+
+  return pages.length === 1 ? pages[0] : null;
+}
+
 export async function staticFolderOf(root: string): Promise<string | null> {
   for (const folder of STATIC_FOLDERS) {
-    if (await exists(join(root, folder, INDEX))) {
+    if ((await entryOf(join(root, folder))) !== null) {
       return folder;
     }
   }
@@ -48,7 +60,7 @@ export async function staticFolderOf(root: string): Promise<string | null> {
   return null;
 }
 
-async function fileOf(dir: string, urlPath: string): Promise<string | null | 'forbidden'> {
+async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
   const relative = normalize(decodeURIComponent(urlPath.split('?')[0])).replace(/^[\\/]+/, '');
   if (relative.startsWith('..') || HIDDEN.test(relative)) {
     return 'forbidden';
@@ -61,7 +73,7 @@ async function fileOf(dir: string, urlPath: string): Promise<string | null | 'fo
 
   const info = await stat(path).catch(() => null);
   if (info?.isDirectory()) {
-    return (await exists(join(path, INDEX))) ? join(path, INDEX) : null;
+    return path === dir ? join(dir, entry) : (await exists(join(path, INDEX))) ? join(path, INDEX) : null;
   }
 
   return info ? path : null;
@@ -69,9 +81,10 @@ async function fileOf(dir: string, urlPath: string): Promise<string | null | 'fo
 
 export type Served = { url: string; port: number; close: () => void };
 
-export function serveStatic(dir: string): Promise<Served> {
+export async function serveStatic(dir: string): Promise<Served> {
+  const entry = (await entryOf(dir)) ?? INDEX;
   const server: Server = createServer(async (request, reply) => {
-    const file = await fileOf(dir, request.url ?? '/').catch(() => null);
+    const file = await fileOf(dir, request.url ?? '/', entry).catch(() => null);
     if (file === 'forbidden') {
       return void reply.writeHead(FORBIDDEN).end();
     }

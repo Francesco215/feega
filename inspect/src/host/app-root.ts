@@ -4,7 +4,7 @@ import { SCAN_DEPTH, apiOf, manifestOf } from './diagnosis';
 
 export type Exists = (path: string) => Promise<boolean>;
 export type Dirs = (path: string) => Promise<string[]>;
-export type Tree = { has: Exists; dirs: Dirs; runs: Exists };
+export type Tree = { has: Exists; dirs: Dirs; runs: Exists; html?: Exists };
 export type AppChoice = { label: string; app: string };
 export type ChooseApp = (apps: AppChoice[]) => Promise<string | null>;
 
@@ -78,7 +78,7 @@ export async function chosenApp(start: string, workspace: string, tree: Tree, ch
   }
   const apps = await appsUnder(workspace, tree.has, tree.dirs, tree.runs);
   if (apps.length <= 1) {
-    return apps[0] ?? ((await tree.has(join(workspace, STATIC_PAGE))) ? workspace : null);
+    return apps[0] ?? ((await tree.has(join(workspace, STATIC_PAGE))) || (await tree.html?.(workspace)) ? workspace : null);
   }
   return choose(apps.map((app) => ({ label: relative(workspace, app).split(sep).join('/'), app })));
 }

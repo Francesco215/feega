@@ -27,6 +27,14 @@ describe('the folder a plain site lives in', () => {
     expect(await staticFolderOf(site({ 'index.html': 'x', 'docs/index.html': 'y' }))).toBe('');
   });
 
+  it('is the root for a single page that is not called index, as in a one-page tutorial', async () => {
+    expect(await staticFolderOf(site({ 'tutorial.html': '<h1>x</h1>', 'style.css': '' }))).toBe('');
+  });
+
+  it('is none when two pages are there and none is the index, since neither is the front', async () => {
+    expect(await staticFolderOf(site({ 'a.html': 'x', 'b.html': 'y' }))).toBeNull();
+  });
+
   it('is none when no page is there', async () => {
     expect(await staticFolderOf(site({ 'readme.md': 'x' }))).toBeNull();
   });
@@ -46,6 +54,12 @@ describe('serving a plain site', () => {
     expect(reply.status).toBe(200);
     expect(reply.headers.get('content-type')).toContain('text/html');
     expect(await reply.text()).toBe('<h1>hello</h1>');
+  });
+
+  it('answers the root with the single page of a folder that has no index', async () => {
+    await start({ 'tutorial.html': '<h1>only</h1>' });
+
+    expect(await (await get('/')).text()).toBe('<h1>only</h1>');
   });
 
   it('answers files in folders, a folder with its index, and a missing file with 404', async () => {

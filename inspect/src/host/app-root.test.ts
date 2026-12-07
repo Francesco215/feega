@@ -95,6 +95,12 @@ describe('the app a session opens', () => {
     expect(await chosenApp(n('/site'), n('/site'), tree([n('/site/index.html')]), never)).toBe(n('/site'));
   });
 
+  it('a folder with a single html page is the app too', async () => {
+    const fs = { ...tree([n('/site/tutorial.html')]), html: async () => true };
+
+    expect(await chosenApp(n('/site'), n('/site'), fs, never)).toBe(n('/site'));
+  });
+
   it('a package.json app below wins over a plain page at the top', async () => {
     expect(await chosenApp(n('/repo'), n('/repo'), tree([n('/repo/index.html'), n('/repo/web/package.json')]), never)).toBe(n('/repo/web'));
   });
