@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
@@ -42,7 +42,6 @@ export enum Outcome {
   Refused = 'refused',
   Joined = 'joined',
   Started = 'started',
-  Waking = 'waking',
   Running = 'running',
   Busy = 'busy'
 }
@@ -54,7 +53,8 @@ export enum Refusal {
   NotReady = 'not_ready',
   CapDaily = 'cap_daily',
   CapMonthly = 'cap_monthly',
-  NoCommit = 'no_commit'
+  NoCommit = 'no_commit',
+  UnsavedChanges = 'unsaved_changes'
 }
 
 export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
@@ -74,7 +74,6 @@ const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
 const MINUTE_MS = 60_000;
 const STAGE_STOP_FAILED = 'stop_failed';
-const WAKING: SandboxState[] = [SandboxState.Starting, SandboxState.Running];
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
 const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
 
@@ -201,7 +200,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
-    ? await deps.store.move(row.id, [SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
+    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -223,32 +222,6 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
     await fail(deps, claimed, FAILED_STAGE_CREATE);
-    throw error;
-  }
-}
-
-async function wake(deps: Deps, input: OpenInput, row: SandboxRow): Promise<Started> {
-  const claimed = await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Starting, { stoppedAtMs: null, startedAtMs: deps.nowMs() });
-  if (!claimed) {
-    return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
-  }
-
-  try {
-    const nowMs = deps.nowMs();
-    const [share, view] = await Promise.all([sharedFor(deps, input), deps.provider.wake(row.providerName)]);
-    if (view.state !== RunState.Running) {
-      throw new NotRunning(row.providerName, view.state);
-    }
-
-    const moved = await deps.store.patch(claimed.id, WAKING, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, hostVersion: deps.host.spec });
-    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
-    await deps.provider.retarget(row.providerName, networkPolicyOf({ github: null }));
-    await upgradeHost(deps, row.providerName);
-    await startHost(deps, row.providerName, share, input);
-
-    return opened(Outcome.Waking, moved, share.sid);
-  } catch (error) {
-    await fail(deps, claimed, FAILED_STAGE_WAKE);
     throw error;
   }
 }
@@ -298,10 +271,8 @@ async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
   return { rival: live.find((row) => row.id === swap.rival.id) ?? null };
 }
 
-async function pause(deps: Deps, row: SandboxRow): Promise<string> {
-  await stopSandbox(deps, row);
-
-  return row.projectId;
+async function pause(deps: Deps, row: SandboxRow): Promise<{ projectId: string; stopped: StopResult }> {
+  return { projectId: row.projectId, stopped: await stopSandbox(deps, row, StopCause.Swap) };
 }
 
 async function open(deps: Deps, input: OpenInput): Promise<Opened> {
@@ -326,12 +297,17 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   if (hit) {
     return refused(CAP_REFUSAL[hit]);
   }
-  if (!input.sha && (!row || row.state !== SandboxState.Stopped)) {
+  if (!input.sha) {
     return refused(Refusal.NoCommit);
   }
 
-  const paused = pass.rival ? await pause(deps, pass.rival) : null;
-  const started = await (row?.state === SandboxState.Stopped ? wake(deps, input, row) : create(deps, input, row));
+  const swap = pass.rival ? await pause(deps, pass.rival) : null;
+  if (swap?.stopped === StopResult.Unsaved) {
+    return refused(Refusal.UnsavedChanges, null, swap.projectId);
+  }
+
+  const paused = swap?.projectId ?? null;
+  const started = await create(deps, input, row);
 
   return paused ? { ...started, paused } : started;
 }
@@ -364,7 +340,50 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
 
 export enum StopResult {
   Stopped = 'stopped',
-  Unverified = 'unverified'
+  Unverified = 'unverified',
+  Unsaved = 'unsaved'
+}
+
+export enum StopCause {
+  User = 'user',
+  Confirmed = 'confirmed',
+  Swap = 'swap',
+  Idle = 'idle',
+  Overdue = 'overdue',
+  Expired = 'expired',
+  Capped = 'capped',
+  Restop = 'restop',
+  Stray = 'stray'
+}
+
+enum Discard {
+  Refuse = 'refuse',
+  Allow = 'allow'
+}
+
+const DISCARD_OF: Record<StopCause, Discard> = {
+  [StopCause.User]: Discard.Refuse,
+  [StopCause.Confirmed]: Discard.Allow,
+  [StopCause.Swap]: Discard.Refuse,
+  [StopCause.Idle]: Discard.Refuse,
+  [StopCause.Overdue]: Discard.Refuse,
+  [StopCause.Expired]: Discard.Allow,
+  [StopCause.Capped]: Discard.Allow,
+  [StopCause.Restop]: Discard.Allow,
+  [StopCause.Stray]: Discard.Allow
+};
+
+async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
+
+    return Number.parseInt(stdout.trim(), 10) || 0;
+  } catch (error) {
+    if (error instanceof NotRunning) {
+      return 0;
+    }
+    throw error;
+  }
 }
 
 type Subject = { row: SandboxRow | null; providerName: string };
@@ -393,7 +412,11 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
   await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops`);
 }
 
-export async function stopSandbox(deps: Deps, row: SandboxRow): Promise<StopResult> {
+export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
+  if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
+    return StopResult.Unsaved;
+  }
+
   const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping);
   if (!(await confirmedStopped(deps, row.providerName))) {
     await refuseToStop(deps, parked ?? row);

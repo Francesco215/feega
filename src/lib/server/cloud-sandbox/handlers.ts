@@ -11,10 +11,14 @@ import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
 import { chosenAppOf } from './bootstrap';
-import { StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
+import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
-const STOP_UNVERIFIED = 'stop_unverified';
+const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
+  [StopResult.Stopped]: null,
+  [StopResult.Unverified]: { error: 'stop_unverified', status: Http.BadGateway },
+  [StopResult.Unsaved]: { error: 'unsaved_changes', status: Http.Conflict }
+};
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
 
@@ -152,9 +156,8 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const row = await found.deps.store.byProject(found.project.id);
-  if (row && (await stopSandbox(found.deps, row)) === StopResult.Unverified) {
-    return json({ ok: false, error: STOP_UNVERIFIED }, { status: Http.BadGateway });
-  }
+  const stopped = row ? await stopSandbox(found.deps, row, body.discard === true ? StopCause.Confirmed : StopCause.User) : StopResult.Stopped;
+  const failure = STOP_FAILURE[stopped];
 
-  return json({ ok: true });
+  return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
 }

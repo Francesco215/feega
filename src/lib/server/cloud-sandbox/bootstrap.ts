@@ -11,6 +11,9 @@ export enum Stage {
 }
 
 export const STAGE_FILE = '/vercel/.feega-stage';
+const BASELINE_FILE = '/vercel/.feega-baseline';
+const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
+const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
 const APP_DIR = '/vercel/app';
@@ -195,6 +198,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Boots
     'wait $HOST_JOB',
     'corepack enable',
     bunInstall(),
+    `touch ${BASELINE_FILE}`,
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir),
@@ -254,6 +258,15 @@ export function appOf(output: string): AppStatus | null {
   const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
 
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), env: valueOf(ENV_PREFIX).split(',').filter(Boolean) };
+}
+
+export function changesProbe(): string {
+  const pruned = GENERATED_DIRS.map((dir) => `-name '${dir}'`).join(' -o ');
+
+  return [
+    `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | wc -l`
+  ].join('\n');
 }
 
 export function wakeProbe(): string {
