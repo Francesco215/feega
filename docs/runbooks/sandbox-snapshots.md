@@ -14,3 +14,7 @@ the base. The reaper deletes every other snapshot older than one hour and logs e
 | Leftover snapshot | `vercel sandbox snapshots delete <id>`, or wait for the reaper |
 
 The reaper does the same on every run, with no manual step: sandboxes tagged `feega-parity`, `feega-sweep`, `feega-devtry`, `feega-devtry2` or `feega-e2e`, and any sandbox without the `feega-sandbox` tag, are removed with their snapshots once older than 1 h (`remove_leftover`). The tag list lives in `src/lib/server/cloud-sandbox/leftovers.ts`. An old base is deleted the same way once `SANDBOX_BASE_SNAPSHOT_ID` points to the new one.
+
+## Telemetry from test sandboxes
+
+Parity, sweep and devtry harnesses set `FEEGA_TELEMETRY=0` in the sandbox environment, so test runs never reach `usage_events`. Production Cloud sandboxes get `FEEGA_HOST=cloud-sandbox` from `hostEnv` and are recorded with `host = 'cloud-sandbox'`; the admin stats leave them out of installs. A local build stamped `0.3.0` or `0.0.0` sends nothing unless `FEEGA_TELEMETRY=1`.

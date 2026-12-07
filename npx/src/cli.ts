@@ -55,14 +55,15 @@ import { SCAN } from '../../inspect/src/host/home/scan-table';
 import { catalogAt, nodePorts } from '../../cli/lib/scaffold/node-ports';
 import { scaffoldProject } from '../../cli/lib/scaffold/scaffold';
 import type { NewProjectAsk } from '../../packages/home-ui/src/host';
+import { hostOfEnv } from '../../inspect/src/sources';
 
 declare const FEEGA_VERSION: string;
 
 async function usageOnce(kind: UsageKind, dims: UsageDims) {
   const usage = usageSession({
-    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
+    identity: () => ({ ...installOf(fileInstallStore()), version: FEEGA_VERSION, editor: terminalEditor(process.env), ...hostOfEnv(process.env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),
     device: () => deviceDimsOf(nodeMachine(), null),
-    enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined))
+    enabled: () => nodeUsageEnabled(process.env, settingsWith(() => undefined), FEEGA_VERSION)
   });
   usage.begin();
   usage.track(kind, dims);
