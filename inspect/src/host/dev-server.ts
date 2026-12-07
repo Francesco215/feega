@@ -11,7 +11,7 @@ import { attachRefusal } from '@feega/dev-run/attach-rule';
 import { previewBaseOf } from '@feega/dev-run/preview-base';
 import { DepsOutcome, depsMissing, ensureDeps } from './deps';
 import { InstallPolicy } from './install-policy';
-import { corepackAvailable, viaCorepack } from './corepack-bin';
+import { corepackWanted, viaCorepack } from './corepack-bin';
 import { generationFor } from './prisma-generate';
 import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, skippedReport } from './install-report';
@@ -202,7 +202,7 @@ export async function install(dir: string, argv: string[], hooks: StartHooks): P
 }
 
 function installOnce(dir: string, argv: string[], hooks: StartHooks): Promise<{ outcome: DepsOutcome | Failed; output: string }> {
-  const run = viaCorepack(argv, corepackAvailable());
+  const run = viaCorepack(argv, corepackWanted(dir));
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: dir, env: { ...childEnvOf(process.env), ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   const seen = watchOutput(child, INSTALL_FAILURES);
@@ -238,7 +238,7 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
   const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
-  const run = viaCorepack(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, corepackAvailable());
+  const run = viaCorepack(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, corepackWanted(appRoot));
   const [bin, ...args] = run.argv;
   return spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env, ...preload }, shell: process.platform === 'win32', detached: GROUPED });
 }
@@ -285,7 +285,7 @@ async function generatePrisma(appRoot: string, workspace: string, exec: string[]
   }
 
   hooks.log('feega: generating the Prisma client\n');
-  const run = viaCorepack(argv, corepackAvailable());
+  const run = viaCorepack(argv, corepackWanted(appRoot));
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: appRoot, env: { ...childEnvOf(process.env), ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
   child.stdout?.on('data', (d) => hooks.log(String(d)));

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { viaCorepack } from './corepack-bin';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { corepackWanted, viaCorepack } from './corepack-bin';
 
 describe('running the package manager the project pins', () => {
   it('goes through corepack for a pinned pnpm, so npm never reads the app devEngines', () => {
@@ -27,5 +30,27 @@ describe('running the package manager the project pins', () => {
     for (const argv of [['npm', 'install'], ['pnpm', 'install'], ['npx', '-y', 'bun@1.2.0', 'install']]) {
       expect(viaCorepack(argv, true)).toEqual({ argv, env: {} });
     }
+  });
+});
+
+describe('when corepack is worth the risk', () => {
+  const app = (manifest: object) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cp-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest));
+
+    return dir;
+  };
+
+  it('is when the app declares devEngines, which npx would enforce itself', () => {
+    expect(corepackWanted(app({ devEngines: { packageManager: { name: 'pnpm' } } }), true)).toBe(true);
+  });
+
+  it('is not for an app without devEngines, since an old corepack can fail its signature check there', () => {
+    expect(corepackWanted(app({ packageManager: 'pnpm@10.0.0' }), true)).toBe(false);
+  });
+
+  it('is not when corepack is missing, or the folder has no manifest', () => {
+    expect(corepackWanted(app({ devEngines: {} }), false)).toBe(false);
+    expect(corepackWanted('/nowhere', true)).toBe(false);
   });
 });
