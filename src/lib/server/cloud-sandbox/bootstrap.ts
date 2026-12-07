@@ -1,6 +1,7 @@
 import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 
 export enum Stage {
   Installing = 'installing',
@@ -277,7 +278,7 @@ export function hostUpgradeScript(hostPackage: string): string {
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt }: HostShare): Record<string, string> {
-  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt };
+  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, [HOST_ENV]: CLOUD_SANDBOX_HOST };
 }
 
 export function failureOf(output: string): Failure | null {
